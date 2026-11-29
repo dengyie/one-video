@@ -11,7 +11,7 @@ import { racePeriods } from "../cli/lib/timeline/events.mjs";
 import { barRaceSwapDuration } from "../shared/bar-race.mjs";
 import { viewAt } from "../shared/camera.mjs";
 import { captionWindows } from "../shared/caption-timing.mjs";
-import { textEms } from "../shared/labels.mjs";
+import { mapViewAt, textEms } from "../shared/labels.mjs";
 import { authoredCaptionBox } from "../shared/safe-layout.mjs";
 import { boxOnScreen, cameraAt, elementAt, elementGeometry, horizonAt, onScreen, ridgeDepth, ridgeTop, stageOf, stateAt } from "../shared/tableau.mjs";
 import { resolveApiKey, viaApiBase, requireApiKey } from "../cli/lib/core/http.mjs";
@@ -403,6 +403,40 @@ test("Graphics Demo settles the equator distance on its spoken cue in both aspec
     assert.ok(said !== null && settled <= said && said < fade, aspect + ": show the full distance on its spoken cue");
     assert.ok(fade - settled >= 1, aspect + ": hold the full distance for at least one second");
     assert.ok(distance.end <= laps.t, aspect + ": clear the distance for the lap count");
+  }
+});
+
+test("Graphics Demo keeps its Earth globe in frame and clear of narration captions", async () => {
+  const dir = join(ROOT, "examples", "graphics-demo");
+  const base = json(join(dir, "onevideo.json"));
+  const script = json(join(dir, "plan", "script.json"));
+  const storyboard = json(join(dir, "plan", "storyboard.json"));
+  const timings = await estimatedTimings(script, base);
+  for (const aspect of ["16:9", "9:16"]) {
+    const { timeline, errors } = compileTimeline({ config: { ...base, aspect }, script, storyboard, timings });
+    assert.deepEqual(errors, []);
+    const { width, height, fps } = timeline;
+    const { id, props, shots, start, cues, duration, captions } = timeline.scenes.find(({ id }) => id === "earth");
+    const items = timeline.captions.items.filter(({ scene }) => scene === id);
+    assert.ok(captions && timeline.captions.enabled && items.length > 0);
+    const portrait = aspect === "9:16", u = Math.min(width, height) / 1080;
+    const starts = props.views.map((view, i) => i === 0 ? 0 : cues[view.cue]);
+    const windows = captionWindows(items);
+    for (let f = 0; f < duration * fps; f++) {
+      const t = f / fps;
+      const map = mapViewAt(props.views, starts, t, props.fly ?? 1.6);
+      const shot = viewAt(shots, t);
+      const r = Math.min(width, height) * 0.42 * map.zoom * shot.zoom + u * shot.zoom;
+      const x = width * (0.5 + (0.5 - shot.x) * shot.zoom);
+      const y = height * (0.5 + (0.5 - shot.y) * shot.zoom);
+      assert.ok(Math.min(x - r, width - x - r, y - r, height - y - r) >= 24 * u, `${aspect} ${t.toFixed(2)}s: fit the entire Earth disk`);
+      const window = windows.find(({ start: from, end }) => from <= start + t && start + t < end);
+      if (window) {
+        const [, , , plateHeight] = authoredCaptionBox(window.item.text, 0, width, height, portrait);
+        const captionTop = height - (portrait ? 300 : 46) * u - plateHeight * height;
+        assert.ok(captionTop - (y + r) >= 16 * u, `${aspect} ${t.toFixed(2)}s: keep the globe above the caption`);
+      }
+    }
   }
 });
 
