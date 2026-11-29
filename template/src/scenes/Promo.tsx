@@ -5,6 +5,7 @@ import type { Scene } from "../engine/types";
 import { clamp01, easeInOut, easeOut, easeOutBack, lerp } from "../engine/motion";
 import { ClipVideo } from "../components/Media";
 import { deviceViewportHeight } from "../../../shared/safe-layout.mjs";
+import { phoneEarpiece } from "./device-chrome.mjs";
 
 // ── device ───────────────────────────────────────────────────────────────────
 // A product demo on one device that never leaves the frame: real UI captures (onevideo capture)
@@ -187,6 +188,7 @@ export const DeviceScene: React.FC<{ device?: Kind; screens: Screen[]; steps?: S
             <div style={{ position: "absolute", left: body.x - 0.08 * body.w, top: body.y + body.h, width: body.w * 1.16, height: 0.045 * body.w, background: "linear-gradient(180deg, #2a2d34, #15171b)", borderRadius: `0 0 ${24 * u}px ${24 * u}px`, clipPath: "polygon(4% 0, 96% 0, 100% 100%, 0 100%)" }} />
           )}
           <div style={{ position: "absolute", left: body.x, top: body.y, width: body.w, height: body.h, borderRadius: radius + (kind === "phone" ? 0.035 * screen.w : 0), background: bezel, boxShadow: `0 ${30 * u}px ${80 * u}px rgba(0,0,0,0.55), inset 0 0 0 ${2 * u}px rgba(255,255,255,0.08)` }}>
+            {kind === "phone" && <div style={{ ...phoneEarpiece(screen.w, screen.y - body.y), position: "absolute", left: "50%", transform: "translateX(-50%)", borderRadius: 999, background: "#000" }} />}
             {kind === "browser" && (
               <div style={{ position: "absolute", left: 0, right: 0, top: 0, height: 46 * u, display: "flex", alignItems: "center", gap: 10 * u, padding: `0 ${18 * u}px`, background: "#1d2026", borderRadius: `${radius}px ${radius}px 0 0` }}>
                 {["#ff5f57", "#febc2e", "#28c840"].map((c) => <div key={c} style={{ width: 13 * u, height: 13 * u, borderRadius: "50%", background: c }} />)}
@@ -206,7 +208,6 @@ export const DeviceScene: React.FC<{ device?: Kind; screens: Screen[]; steps?: S
             </div>
             {/* the page dims while a card is open over it */}
             <div style={{ position: "absolute", inset: 0, background: "#000", opacity: 0.45 * Math.max(0, ...cards.map((c) => easeInOut((t - c.open) / 0.5) * (1 - easeInOut((t - c.close) / 0.4)))) }} />
-            {kind === "phone" && <div style={{ position: "absolute", left: "50%", top: 0.012 * screen.h, width: 0.3 * screen.w, height: 0.036 * screen.h, transform: "translateX(-50%)", borderRadius: 999, background: "#000" }} />}
           </div>
           {cards.map((c) => {
             const o = easeOutBack(clamp01((t - c.open) / 0.55)), back = easeInOut((t - c.close) / 0.4);

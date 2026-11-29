@@ -7,7 +7,17 @@ import { isMonoDark, tintLottie } from "../cli/lib/library/catalog.mjs";
 import { deviceGate, schemaGate } from "../cli/lib/review/gates.mjs";
 import { resolveCountry } from "../cli/lib/library/geo.mjs";
 import { collectIcons, resolveIcon } from "../cli/lib/library/icons.mjs";
+import { phoneEarpiece } from "../template/src/scenes/device-chrome.mjs";
 import { example } from "./helpers.mjs";
+
+test("phone chrome stays in the bezel, clear of the captured page", () => {
+  for (const screenWidth of [200, 560, 860]) {
+    const topBezel = 0.035 * screenWidth;
+    const { top, width, height } = phoneEarpiece(screenWidth, topBezel);
+    assert.ok(top > 0 && height > 0 && top + height < topBezel, "leave space on both sides of the speaker");
+    assert.ok(width > 0 && width < screenWidth, "keep the centered speaker inside the bezel");
+  }
+});
 
 const scenes = [
   { id: "k", type: "kinetic", duration: 3, props: { lines: [{ text: "一行", style: "slam", emphasis: ["一"] }], number: { value: 3 } } },
