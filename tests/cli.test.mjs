@@ -1010,6 +1010,24 @@ test("postman example: an inland world compiles clean, the walker keeps to the n
   ]);
 });
 
+test("Postman fits its closing production credit on one line in both aspects", async () => {
+  const dir = join(ROOT, "examples", "postman");
+  const script = json(join(dir, "plan", "script.json"));
+  const storyboard = json(join(dir, "plan", "storyboard.json"));
+  for (const aspect of ["16:9", "9:16"]) {
+    const config = { ...json(join(dir, "onevideo.json")), aspect };
+    const { timeline, errors } = compileTimeline({ config, script, storyboard, timings: await estimatedTimings(script, config) });
+    assert.deepEqual(errors, []);
+    const { width, height } = timeline;
+    const { props: { subtitle } } = timeline.scenes.find(({ id }) => id === "credits");
+    const portrait = aspect === "9:16", u = Math.min(width, height) / 1080;
+    const subtitleWidth = textEms(subtitle, 0.62) * (portrait ? 42 : 38) * u;
+    const room = 0.85 * (width - 2 * (portrait ? 64 : 96) * u);
+    assert.match(subtitle, /^OneVideo · .*绘制.*配乐$/);
+    assert.ok(subtitleWidth <= room, `${aspect}: keep the production credit on one line`);
+  }
+});
+
 test("Postman shows the town under a readable title while introducing it", async () => {
   const dir = join(ROOT, "examples", "postman");
   const script = json(join(dir, "plan", "script.json"));
