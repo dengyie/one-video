@@ -13,7 +13,7 @@ import { viewAt } from "../shared/camera.mjs";
 import { captionWindows } from "../shared/caption-timing.mjs";
 import { mapViewAt, textEms } from "../shared/labels.mjs";
 import { authoredCaptionBox } from "../shared/safe-layout.mjs";
-import { boxOnScreen, cameraAt, elementAt, elementGeometry, horizonAt, onScreen, ridgeDepth, ridgeTop, stageOf, stateAt } from "../shared/tableau.mjs";
+import { bandFor, boxOnScreen, cameraAt, elementAt, elementGeometry, horizonAt, onScreen, ridgeDepth, ridgeTop, stageOf, stateAt, waveY } from "../shared/tableau.mjs";
 import { resolveApiKey, viaApiBase, requireApiKey } from "../cli/lib/core/http.mjs";
 import { reviewSubject } from "../cli/lib/core/state.mjs";
 import { fixPlan } from "../cli/lib/review/fixes.mjs";
@@ -315,6 +315,37 @@ test("Keeper lights the coat beside the keeper, not on the far side of the light
     assert.equal(blaze.y, keeper.y);
     assert.equal(blaze.depth, keeper.depth);
     assert.ok(blaze.x > tower.x && Math.abs(blaze.x - keeper.x) < 0.01, `${aspect}: stage the fire next to the keeper`);
+  }
+});
+
+test("Keeper shows the storm boat throughout its narrated reaction", async () => {
+  const dir = join(ROOT, "examples", "keeper");
+  const script = json(join(dir, "plan", "script.json"));
+  const storyboard = json(join(dir, "plan", "storyboard.json"));
+  for (const aspect of ["16:9", "9:16"]) {
+    const config = { ...json(join(dir, "onevideo.json")), aspect };
+    const { timeline, errors } = compileTimeline({ config, script, storyboard, timings: await estimatedTimings(script, config) });
+    assert.deepEqual(errors, []);
+    const { fps, width: W, height: H } = timeline;
+    const { start, props } = timeline.scenes.find(({ id }) => id === "fire");
+    const boat = props.elements.find(({ id }) => id === "boat");
+    const sea = props.elements.find(({ type }) => type === "sea");
+    const reaction = captionWindows(timeline.captions.items.filter(({ scene }) => scene === "fire"))
+      .find(({ item }) => item.text.includes("看见了"));
+    assert.ok(reaction);
+    const portrait = aspect === "9:16", u = Math.min(W, H) / 1080;
+    const [, , , plateHeight] = authoredCaptionBox(reaction.item.text, 0, W, H, portrait);
+    const captionTop = 1 - (portrait ? 300 : 46) * u / H - plateHeight;
+    const { kx } = stageOf(W, H);
+    for (let f = Math.ceil(reaction.start * fps); f < reaction.end * fps; f++) {
+      const t = f / fps - start;
+      const state = stateAt(boat, props.elements, t);
+      const horizon = horizonAt(props.elements, t);
+      state.y ??= waveY(bandFor(state.depth), state.x, t, elementAt(sea, t).swell, horizon);
+      const { depth, box } = elementGeometry(state, { W, H, horizon });
+      const [left, top, right, bottom] = boxOnScreen(cameraAt(props.camera, t), depth, box, kx);
+      assert.ok(left >= 0.05 && right <= 0.95 && top >= 0.05 && bottom <= captionTop - 0.01, `${aspect} ${t.toFixed(2)}s: keep the boat in frame above the caption`);
+    }
   }
 });
 
