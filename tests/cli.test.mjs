@@ -175,6 +175,33 @@ test("Keeper holds the opening title before fading it out for the lighthouse rev
   }
 });
 
+test("Keeper frames the lantern-carrying keeper above his first caption", async () => {
+  const dir = join(ROOT, "examples", "keeper");
+  const script = json(join(dir, "plan", "script.json"));
+  const storyboard = json(join(dir, "plan", "storyboard.json"));
+  for (const aspect of ["16:9", "9:16"]) {
+    const config = { ...json(join(dir, "onevideo.json")), aspect };
+    const { timeline, errors } = compileTimeline({ config, script, storyboard, timings: await estimatedTimings(script, config) });
+    assert.deepEqual(errors, []);
+    const { fps, width: W, height: H } = timeline;
+    const { id, start, props } = timeline.scenes.find((s) => s.id === "keeper");
+    const figure = props.elements.find((el) => el.id === id);
+    const [intro] = captionWindows(timeline.captions.items.filter((item) => item.scene === id));
+    assert.ok(timeline.captions.enabled && intro?.item.text.startsWith("守塔的老人"));
+    const portrait = aspect === "9:16", u = Math.min(W, H) / 1080;
+    const [, , , plateHeight] = authoredCaptionBox(intro.item.text, 0, W, H, portrait);
+    const captionTop = 1 - (portrait ? 300 : 46) * u / H - plateHeight;
+    const { kx } = stageOf(W, H);
+    for (let f = Math.ceil(intro.start * fps); f < intro.end * fps; f++) {
+      const t = f / fps - start;
+      const { depth, box } = elementGeometry(stateAt(figure, props.elements, t), { W, H });
+      const [left, top, right, bottom] = boxOnScreen(cameraAt(props.camera, t), depth, box, kx);
+      assert.ok(left >= 0.01 && right <= 0.99 && top >= 0.01, `${aspect} ${t.toFixed(2)}s: keep the keeper in frame`);
+      assert.ok(bottom <= captionTop - 0.01, `${aspect} ${t.toFixed(2)}s: keep his feet above the caption`);
+    }
+  }
+});
+
 test("Keeper fits its closing production credit on one line in both aspects", async () => {
   const dir = join(ROOT, "examples", "keeper");
   const script = json(join(dir, "plan", "script.json"));
