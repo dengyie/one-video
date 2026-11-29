@@ -124,7 +124,7 @@
     {
       "id": "credits", "type": "title", "background": "stars", "enter": { "type": "dip", "duration": 1.2 }, "duration": 4.5,
       "intent": "片尾：故事名和制作说明，音乐在主和弦上收尾",
-      "props": { "kicker": "一个关于灯的小故事", "title": "山中邮差", "subtitle": "OneVideo · 纯代码绘制 · 程序化叙事配乐" }
+      "props": { "kicker": "一个关于灯的小故事", "title": "山中邮差", "subtitle": "OneVideo · 纯代码绘制与程序化配乐" }
     }
   ]
 }
