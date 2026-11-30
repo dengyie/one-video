@@ -519,6 +519,22 @@
         "inherit": true,
         "elements": [
           {
+            "id": "lh",
+            "to": [
+              {
+                "cue": "climb",
+                "dur": 0.01,
+                "sweep": 0
+              },
+              {
+                "cue": "beam",
+                "dur": 1.2,
+                "lit": 0.75,
+                "beam": 1
+              }
+            ]
+          },
+          {
             "id": "keeper",
             "type": "figure",
             "size": 0.07,
@@ -529,7 +545,8 @@
             "fade": 0.6,
             "on": "lh",
             "anchor": "gallery",
-            "dx": 0.013
+            "dx": 0.013,
+            "dy": -0.009
           },
           {
             "id": "blaze",
@@ -566,22 +583,6 @@
               {
                 "cue": "climb",
                 "x": 0.86
-              }
-            ]
-          },
-          {
-            "id": "lh",
-            "to": [
-              {
-                "cue": "climb",
-                "dur": 0.01,
-                "sweep": 0
-              },
-              {
-                "cue": "beam",
-                "dur": 1.2,
-                "lit": 0.75,
-                "beam": 1
               }
             ]
           },
