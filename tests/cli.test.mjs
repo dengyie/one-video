@@ -277,6 +277,39 @@ test("Keeper has the new lighthouse lamp framed when the narration reveals it", 
   }
 });
 
+test("Keeper keeps the boat above the captions before the storm cuts to the lighthouse", async () => {
+  const dir = join(ROOT, "examples", "keeper");
+  const script = json(join(dir, "plan", "script.json"));
+  const storyboard = json(join(dir, "plan", "storyboard.json"));
+  for (const aspect of ["16:9", "9:16"]) {
+    const config = { ...json(join(dir, "onevideo.json")), aspect };
+    const { timeline, errors } = compileTimeline({ config, script, storyboard, timings: await estimatedTimings(script, config) });
+    assert.deepEqual(errors, []);
+    const { fps, width: W, height: H } = timeline;
+    const { start, cues, props } = timeline.scenes.find(({ id }) => id === "storm");
+    const boat = props.elements.find(({ id }) => id === "boat");
+    const sea = props.elements.find(({ type }) => type === "sea");
+    const windows = captionWindows(timeline.captions.items.filter(({ scene }) => scene === "storm"))
+      .filter((window) => window.start < start + cues.night);
+    assert.ok(windows.length > 0);
+    const portrait = aspect === "9:16", u = Math.min(W, H) / 1080;
+    const { kx } = stageOf(W, H);
+    for (const { item, start: from, end } of windows) {
+      const [, , , plateHeight] = authoredCaptionBox(item.text, 0, W, H, portrait);
+      const captionTop = 1 - (portrait ? 300 : 46) * u / H - plateHeight;
+      for (let f = Math.ceil(from * fps); f < Math.min(end, start + cues.night) * fps; f++) {
+        const t = f / fps - start;
+        const state = stateAt(boat, props.elements, t);
+        const horizon = horizonAt(props.elements, t);
+        state.y ??= waveY(bandFor(state.depth), state.x, t, elementAt(sea, t).swell, horizon);
+        const { depth, box } = elementGeometry(state, { W, H, horizon });
+        const [left, top, right, bottom] = boxOnScreen(cameraAt(props.camera, t), depth, box, kx);
+        assert.ok(left >= 0 && right <= 1 && top >= 0 && bottom <= captionTop - 0.01, `${aspect} ${t.toFixed(2)}s: keep the boat in frame above the caption`);
+      }
+    }
+  }
+});
+
 test("Keeper's lighthouse is dark when the narrator says the lamp went out", async () => {
   const dir = join(ROOT, "examples", "keeper");
   const base = json(join(dir, "onevideo.json"));
