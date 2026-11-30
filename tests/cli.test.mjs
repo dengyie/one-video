@@ -224,6 +224,40 @@ test("Keeper frames the lantern-carrying keeper above his first caption", async 
   }
 });
 
+test("Keeper shows the lantern-lit boat throughout the line about finding its way home", async () => {
+  const dir = join(ROOT, "examples", "keeper");
+  const script = json(join(dir, "plan", "script.json"));
+  const storyboard = json(join(dir, "plan", "storyboard.json"));
+  for (const aspect of ["16:9", "9:16"]) {
+    const config = { ...json(join(dir, "onevideo.json")), aspect };
+    const { timeline, errors } = compileTimeline({ config, script, storyboard, timings: await estimatedTimings(script, config) });
+    assert.deepEqual(errors, []);
+    const { fps, width: W, height: H } = timeline;
+    const { start, lines, props } = timeline.scenes.find(({ id }) => id === "keeper");
+    const boat = props.elements.find(({ id }) => id === "far");
+    const sea = props.elements.find(({ type }) => type === "sea");
+    const home = captionWindows(timeline.captions.items.filter(({ scene }) => scene === "keeper"))
+      .find(({ item }) => item.text.includes("就能找到回家的路"));
+    const mention = phraseTime(lines, "就能找到回家的路");
+    assert.ok(home && mention !== null);
+    const portrait = aspect === "9:16", u = Math.min(W, H) / 1080;
+    const [, , , plateHeight] = authoredCaptionBox(home.item.text, 0, W, H, portrait);
+    const captionTop = 1 - (portrait ? 300 : 46) * u / H - plateHeight;
+    const { kx } = stageOf(W, H);
+    for (let f = Math.ceil((start + mention) * fps); f < home.end * fps; f++) {
+      const t = f / fps - start;
+      const state = stateAt(boat, props.elements, t);
+      const horizon = horizonAt(props.elements, t);
+      state.y = waveY(bandFor(state.depth), state.x, t, elementAt(sea, t).swell, horizon);
+      const { depth, box } = elementGeometry(state, { W, H, horizon });
+      const [left, top, right, bottom] = boxOnScreen(cameraAt(props.camera, t), depth, box, kx);
+      assert.ok(state.shown && state.enter >= 0.9 && state.lantern > 0, `${aspect}: show the lit boat`);
+      assert.ok(left >= 0.05 && right <= 0.95 && top >= 0.05 && bottom <= captionTop - 0.01,
+        `${aspect} ${t.toFixed(2)}s: keep the boat fully in frame above the caption`);
+    }
+  }
+});
+
 test("Keeper fits its closing production credit on one line in both aspects", async () => {
   const dir = join(ROOT, "examples", "keeper");
   const script = json(join(dir, "plan", "script.json"));

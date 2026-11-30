@@ -216,11 +216,12 @@
             "dur": 2.6
           },
           {
-            "cue": "home",
-            "x": 0.5,
-            "y": 0.52,
-            "zoom": 1.02,
-            "dur": 3
+            "at": { "phrase": "就能找到回家的路", "offset": 0.2 },
+            "on": "far",
+            "place": [0.58, 0.56],
+            "zoom": 1.65,
+            "cut": true,
+            "snap": false
           }
         ]
       },
