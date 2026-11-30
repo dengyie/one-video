@@ -409,6 +409,28 @@ test("Keeper's lighthouse is dark when the narrator says the lamp went out", asy
   }
 });
 
+test("Keeper stands on the lighthouse gallery while lighting the coat", async () => {
+  const dir = join(ROOT, "examples", "keeper");
+  const script = json(join(dir, "plan", "script.json"));
+  const storyboard = json(join(dir, "plan", "storyboard.json"));
+  for (const aspect of ["16:9", "9:16"]) {
+    const config = { ...json(join(dir, "onevideo.json")), aspect };
+    const { timeline, errors } = compileTimeline({ config, script, storyboard, timings: await estimatedTimings(script, config) });
+    assert.deepEqual(errors, []);
+    const { width, height } = timeline;
+    const { props: { elements }, cues } = timeline.scenes.find(({ id }) => id === "fire");
+    const t = cues.burn + 1.6;
+    const tower = elementAt(elements.find(({ id }) => id === "lh"), t);
+    const keeper = elementAt(elements.find(({ id }) => id === "keeper"), t);
+    const { W } = stageOf(width, height);
+    const [, galleryY] = elementGeometry(tower, { W: width, H: height }).anchors.gallery;
+    const ledgeHalf = tower.h * height / W * 0.2 * 0.66 * 0.7;
+    const footReach = 0.09 * keeper.size * Math.min(W, height) / W;
+    assert.ok(Math.abs(keeper.y - galleryY) <= 0.001 && keeper.depth === tower.depth, `${aspect}: feet at the gallery surface`);
+    assert.ok(Math.abs(keeper.x - tower.x) + footReach <= ledgeHalf, `${aspect}: both feet supported by the gallery`);
+  }
+});
+
 test("Keeper lights the coat beside the keeper, not on the far side of the lighthouse", async () => {
   const dir = join(ROOT, "examples", "keeper");
   const base = json(join(dir, "onevideo.json"));

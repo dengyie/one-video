@@ -529,7 +529,7 @@
             "fade": 0.6,
             "on": "lh",
             "anchor": "gallery",
-            "dx": 0.025
+            "dx": 0.013
           },
           {
             "id": "blaze",
