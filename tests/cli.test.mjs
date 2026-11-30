@@ -13,7 +13,7 @@ import { viewAt } from "../shared/camera.mjs";
 import { captionWindows } from "../shared/caption-timing.mjs";
 import { mapViewAt, textEms } from "../shared/labels.mjs";
 import { authoredCaptionBox } from "../shared/safe-layout.mjs";
-import { bandFor, boxOnScreen, cameraAt, elementAt, elementGeometry, horizonAt, lampLevel, onScreen, ridgeDepth, ridgeTop, stageOf, stateAt, waveY } from "../shared/tableau.mjs";
+import { bandDepth, bandFor, boxOnScreen, cameraAt, elementAt, elementGeometry, horizonAt, lampLevel, onScreen, ridgeDepth, ridgeTop, stageOf, stateAt, waveY } from "../shared/tableau.mjs";
 import { resolveApiKey, viaApiBase, requireApiKey } from "../cli/lib/core/http.mjs";
 import { reviewSubject } from "../cli/lib/core/state.mjs";
 import { fixPlan } from "../cli/lib/review/fixes.mjs";
@@ -254,6 +254,28 @@ test("Keeper shows the lantern-lit boat throughout the line about finding its wa
       assert.ok(state.shown && state.enter >= 0.9 && state.lantern > 0, `${aspect}: show the lit boat`);
       assert.ok(left >= 0.05 && right <= 0.95 && top >= 0.05 && bottom <= captionTop - 0.01,
         `${aspect} ${t.toFixed(2)}s: keep the boat fully in frame above the caption`);
+    }
+  }
+});
+
+test("Keeper finishes looking up at the stars by the narrated star cue", async () => {
+  const dir = join(ROOT, "examples", "keeper");
+  const script = json(join(dir, "plan", "script.json"));
+  const storyboard = json(join(dir, "plan", "storyboard.json"));
+  for (const aspect of ["16:9", "9:16"]) {
+    const config = { ...json(join(dir, "onevideo.json")), aspect };
+    const { timeline, errors } = compileTimeline({ config, script, storyboard, timings: await estimatedTimings(script, config) });
+    assert.deepEqual(errors, []);
+    const { start, lines, props: { camera, elements } } = timeline.scenes.find(({ id }) => id === "voyage");
+    const mention = phraseTime(lines, "最远的那颗星");
+    assert.ok(mention !== null);
+    const { fps } = timeline;
+    const stars = elements.find(({ id }) => id === "stars");
+    for (let f = Math.floor((start + mention) * fps); f < (start + lines.at(-1).end) * fps; f++) {
+      const t = f / fps - start;
+      const [, horizon] = onScreen(cameraAt(camera, t), bandDepth(0), [0.5, horizonAt(elements, t)]);
+      assert.ok(horizon >= 0.85 && elementAt(stars, t).density >= 1.59,
+        `${aspect} ${t.toFixed(2)}s: hold the expanded star field through the narrated reveal`);
     }
   }
 });

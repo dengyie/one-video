@@ -238,7 +238,7 @@
       "cues": {
         "winter": "那年冬天",
         "sail": "出了海",
-        "star": "最远的那颗星"
+        "star": "它想去追"
       },
       "props": {
         "inherit": true,
@@ -270,7 +270,7 @@
             "to": [
               {
                 "cue": "star",
-                "dur": 2,
+                "dur": 0.83,
                 "density": 1.6
               }
             ]
@@ -311,7 +311,8 @@
             "x": 0.72,
             "y": 0.16,
             "zoom": 1.15,
-            "dur": 2.6
+            "dur": 0.83,
+            "snap": false
           }
         ]
       },
