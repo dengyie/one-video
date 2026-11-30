@@ -41,7 +41,7 @@
         "camera": [
           { "at": 0, "zoom": 3.1, "on": "postman" },
           { "cue": "ridge", "zoom": 2.5, "dur": 2.4, "on": "postman" },
-          { "cue": "in", "x": 0.5, "y": 0.6, "zoom": 1.2, "dur": 2.6 }
+          { "at": { "phrase": "走进镇子", "offset": -0.65 }, "zoom": 0.3, "dur": 0.78, "on": ["postman", "town"], "place": [0.5, 0.55], "snap": false }
         ]
       },
       "hold": 0.5

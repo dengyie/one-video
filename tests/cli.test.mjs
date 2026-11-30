@@ -1135,6 +1135,33 @@ test("Postman shows the town under a readable title while introducing it", async
   }
 });
 
+test("Postman frames Zhou and the town together when the narrator says he enters it", async () => {
+  const dir = join(ROOT, "examples", "postman");
+  const script = json(join(dir, "plan", "script.json"));
+  const storyboard = json(join(dir, "plan", "storyboard.json"));
+  for (const aspect of ["16:9", "9:16"]) {
+    const config = { ...json(join(dir, "onevideo.json")), aspect };
+    const { timeline, errors } = compileTimeline({ config, script, storyboard, timings: await estimatedTimings(script, config) });
+    assert.deepEqual(errors, []);
+    const { props, lines } = timeline.scenes.find(({ id }) => id === "walk");
+    const mention = phraseTime(lines, "走进镇子");
+    assert.ok(mention !== null);
+    const frame = { W: timeline.width, H: timeline.height };
+    const { kx } = stageOf(frame.W, frame.H);
+    const subjects = ["postman", "town"].map((id) => props.elements.find((el) => el.id === id));
+    for (let f = Math.floor(mention * timeline.fps); f < lines.at(-1).end * timeline.fps; f++) {
+      const t = f / timeline.fps;
+      const cam = cameraAt(props.camera, t);
+      for (const el of subjects) {
+        const { depth, box } = elementGeometry(stateAt(el, props.elements, t), frame);
+        const [left, top, right, bottom] = boxOnScreen(cam, depth, box, kx);
+        assert.ok(left >= 0.02 && top >= 0.05 && right <= 0.98 && bottom <= 0.76,
+          `${aspect} ${t.toFixed(2)}s: keep ${el.id} fully in view above the captions`);
+      }
+    }
+  }
+});
+
 test("Postman's snowy close-up settles before the lantern dims", async () => {
   const dir = join(ROOT, "examples", "postman");
   const script = json(join(dir, "plan", "script.json"));
