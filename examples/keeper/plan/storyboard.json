@@ -622,8 +622,9 @@
           },
           {
             "cue": "beam",
-            "x": 0.5,
-            "y": 0.5,
+            "on": "lh",
+            "anchor": "lamp",
+            "place": [0.22, 0.26],
             "zoom": 1,
             "dur": 3.4,
             "sway": 0.5
