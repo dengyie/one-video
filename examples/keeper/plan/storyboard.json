@@ -62,7 +62,7 @@
             "sweep": 26,
             "to": [
               {
-                "cue": "one",
+                "at": { "phrase": "只亮一盏灯", "offset": -0.45 },
                 "dur": 0.6,
                 "lit": 1
               },
