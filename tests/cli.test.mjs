@@ -409,6 +409,31 @@ test("Keeper's lighthouse is dark when the narrator says the lamp went out", asy
   }
 });
 
+test("Keeper stands on the lighthouse gallery while lighting the coat", async () => {
+  const dir = join(ROOT, "examples", "keeper");
+  const script = json(join(dir, "plan", "script.json"));
+  const storyboard = json(join(dir, "plan", "storyboard.json"));
+  for (const aspect of ["16:9", "9:16"]) {
+    const config = { ...json(join(dir, "onevideo.json")), aspect };
+    const { timeline, errors } = compileTimeline({ config, script, storyboard, timings: await estimatedTimings(script, config) });
+    assert.deepEqual(errors, []);
+    const { width, height } = timeline;
+    const { props: { elements }, cues } = timeline.scenes.find(({ id }) => id === "fire");
+    const t = cues.burn + 1.6;
+    const towerIdx = elements.findIndex(({ id }) => id === "lh");
+    const keeperIdx = elements.findIndex(({ id }) => id === "keeper");
+    const tower = elementAt(elements[towerIdx], t);
+    const keeper = elementAt(elements[keeperIdx], t);
+    const { W } = stageOf(width, height);
+    const [, galleryY] = elementGeometry(tower, { W: width, H: height }).anchors.gallery;
+    const ledgeHalf = tower.h * height / W * 0.2 * 0.66 * 0.7;
+    const footReach = 0.09 * keeper.size * Math.min(W, height) / W;
+    assert.ok(Math.abs(keeper.y - (galleryY - 0.025 * tower.h)) <= 0.001, `${aspect}: feet at the gallery surface`);
+    assert.ok(Math.abs(keeper.x - tower.x) + footReach <= ledgeHalf, `${aspect}: both feet supported by the gallery`);
+    assert.ok(keeper.depth === tower.depth && keeperIdx > towerIdx, `${aspect}: don't hide the keeper behind the tower`);
+  }
+});
+
 test("Keeper lights the coat beside the keeper, not on the far side of the lighthouse", async () => {
   const dir = join(ROOT, "examples", "keeper");
   const base = json(join(dir, "onevideo.json"));
@@ -1114,12 +1139,13 @@ test("keeper example: tableau refs resolve, the world joins by fade or dip, noth
   assert.ok(!JSON.stringify(tl.scenes).includes('"on":'));
   assert.ok(fire.props.camera.every((k) => typeof k.x === "number" && typeof k.y === "number"));
   const keeper = fire.props.elements.find((e) => e.id === "keeper"), lh = fire.props.elements.find((e) => e.id === "lh");
-  assert.ok(Math.abs(keeper.x - (lh.x + 0.025)) < 1e-3);
+  const sbPath = join(dir, "plan", "storyboard.json"), sb = json(sbPath);
+  const { dx } = sb.scenes.find((s) => s.id === "fire").props.elements.find((e) => e.id === "keeper");
+  assert.ok(Math.abs(keeper.x - (lh.x + dx)) < 1e-3);
   for (const id of ["voyage", "storm", "fire", "home"]) assert.ok(["fade", "dip"].includes(tl.scenes.find((s) => s.id === id).transitionIn.type), id);
   // One world told in six shots is not a variety repeat.
   assert.doesNotMatch(out, /\[variety\]/);
   // The hut set past the cliff's edge again: `fix --apply` puts it back on the rock.
-  const sbPath = join(dir, "plan", "storyboard.json"), sb = json(sbPath);
   sb.scenes[0].props.elements.find((e) => e.id === "hut").x = 0.31;
   writeFileSync(sbPath, JSON.stringify(sb));
   const f = ov(dir, "fix", "--apply");
