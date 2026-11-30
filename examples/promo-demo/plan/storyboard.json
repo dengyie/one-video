@@ -82,7 +82,9 @@
         "steps": [
           {
             "at": "点章节",
-            "tap": "chapter"
+            "tap": "chapter",
+            "camera": "result",
+            "focus": "summary"
           },
           {
             "at": { "phrase": "点章节", "offset": 0.25 },

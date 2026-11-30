@@ -152,6 +152,9 @@ test("Promo Demo shows the player after tapping the same chapter it captures", a
     assert.deepEqual(errors, []);
     const scene = timeline.scenes.find(({ id }) => id === "chapters");
     const [tapped, switched] = scene.props.steps;
+    const detail = timeline.scenes.find(({ id }) => id === "open").props.steps.at(-1);
+    assert.equal(tapped.camera, "result", `${aspect}: do not pull back before tapping the chapter`);
+    assert.deepEqual(tapped.focus, detail.focus, `${aspect}: keep the detail close-up through the tap`);
     assert.ok(tapped.t < switched.t && switched.t - tapped.t <= 0.3, `${aspect}: switch the player promptly after tapping`);
     assert.ok(switched.t < phraseTime(scene.lines, "跳过去"), `${aspect}: show the seek as it is narrated`);
     assert.ok(scene.duration - switched.t >= 1, `${aspect}: hold the new player time long enough to read`);
