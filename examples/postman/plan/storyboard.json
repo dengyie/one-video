@@ -68,7 +68,7 @@
         "camera": [
           { "at": 0, "x": 0.5, "y": 0.5, "zoom": 1.15, "sway": 0.4, "cut": true },
           { "cue": "seal", "x": 0.5, "y": 0.55, "zoom": 1.3, "dur": 3, "sway": 0.8 },
-          { "cue": "lamp", "zoom": 3.15, "dur": 2.4, "sway": 0.5, "on": "postman" }
+          { "at": { "phrase": "他的马灯", "offset": -0.2 }, "zoom": 3.15, "dur": 0.85, "sway": 0.5, "on": "postman" }
         ]
       },
       "hold": 0.8
