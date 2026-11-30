@@ -13,7 +13,7 @@ import { viewAt } from "../shared/camera.mjs";
 import { captionWindows } from "../shared/caption-timing.mjs";
 import { mapViewAt, textEms } from "../shared/labels.mjs";
 import { authoredCaptionBox } from "../shared/safe-layout.mjs";
-import { bandFor, boxOnScreen, cameraAt, elementAt, elementGeometry, horizonAt, onScreen, ridgeDepth, ridgeTop, stageOf, stateAt, waveY } from "../shared/tableau.mjs";
+import { bandFor, boxOnScreen, cameraAt, elementAt, elementGeometry, horizonAt, lampLevel, onScreen, ridgeDepth, ridgeTop, stageOf, stateAt, waveY } from "../shared/tableau.mjs";
 import { resolveApiKey, viaApiBase, requireApiKey } from "../cli/lib/core/http.mjs";
 import { reviewSubject } from "../cli/lib/core/state.mjs";
 import { fixPlan } from "../cli/lib/review/fixes.mjs";
@@ -175,6 +175,25 @@ test("Keeper holds the opening title before fading it out for the lighthouse rev
     assert.equal(fadeOut.t, cues.night);
     assert.ok(fadeOut.t - (title.t + title.fade) >= 1, `${aspect}: hold the title at full opacity for at least one second`);
     assert.ok(elementAt(title, cues.one).opacity < 0.01, `${aspect}: clear the title for the lighthouse reveal`);
+  }
+});
+
+test("Keeper's opening lamp is fully lit when the narrator mentions it", async () => {
+  const dir = join(ROOT, "examples", "keeper");
+  const script = json(join(dir, "plan", "script.json"));
+  const storyboard = json(join(dir, "plan", "storyboard.json"));
+  for (const aspect of ["16:9", "9:16"]) {
+    const config = { ...json(join(dir, "onevideo.json")), aspect };
+    const { timeline, errors } = compileTimeline({ config, script, storyboard, timings: await estimatedTimings(script, config) });
+    assert.deepEqual(errors, []);
+    const { cues, lines, props } = timeline.scenes.find(({ id }) => id === "hook");
+    const lamp = props.elements.find(({ id }) => id === "lh");
+    const mention = phraseTime(lines, "只亮一盏灯");
+    assert.ok(mention !== null);
+    assert.equal(elementAt(lamp, cues.night).lit, 0, `${aspect}: keep the lamp dark before its reveal`);
+    const frameTime = Math.floor(mention * timeline.fps) / timeline.fps;
+    assert.equal(lampLevel(elementAt(lamp, frameTime).lit, frameTime), 1,
+      `${aspect}: show a fully lit lamp on the spoken phrase`);
   }
 });
 
