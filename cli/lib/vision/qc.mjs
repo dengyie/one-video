@@ -229,8 +229,11 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
   const t = deepMerge(QC_DEFAULTS, thresholds);
   const checks = [];
   const add = (id, status, detail) => checks.push({ id, status, detail });
-  const fallback = bounds?.voiceFallback;
-  if (fallback?.fallbackFor) add("voice-fallback", "warn", `used stock voice "${fallback.voice}" (${fallback.model}) instead of the requested clone (${fallback.fallbackFor.model})`);
+  const voice = bounds?.voice;
+  const fallback = voice?.fallbackFor ? voice : bounds?.voiceFallback;
+  if (fallback?.fallbackFor) add("voice-fallback", "warn", fallback.provider && fallback.provider !== "mango"
+    ? `used ${fallback.provider} (${fallback.model}) for all narration instead of ${fallback.fallbackFor.provider} (${fallback.fallbackFor.model})`
+    : `used stock voice "${fallback.voice}" (${fallback.model}) instead of the requested clone (${fallback.fallbackFor.model})`);
 
   const probe = await ffprobe(video);
   const v = probe.streams.find((s) => s.codec_type === "video");
@@ -301,6 +304,7 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
     verdict,
     probe: { duration, width: v?.width, height: v?.height, videoCodec: v?.codec_name, audioCodec: a?.codec_name, sizeBytes: Number(probe.format.size) },
     loudness: loud,
+    ...(voice && { voice }),
     checks,
     frames: samples.map(({ scene, type, at, file }) => ({ scene, type, at: Math.round((at + offset) * 100) / 100, file })),
   };

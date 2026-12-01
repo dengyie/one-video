@@ -27,10 +27,10 @@ export function readQcBounds(video) {
     const { size, signature } = identity(video);
     if (data.size !== size || data.signature !== signature) return null;
     return { step: data.step, samples: data.samples.map((boxes) => Array.isArray(boxes) && boxes.every(isRect) ? boxes : null),
-      ...(data.voiceFallback && { voiceFallback: data.voiceFallback }) };
+      ...(data.voice && { voice: data.voice }), ...(data.voiceFallback && { voiceFallback: data.voiceFallback }) };
   } catch { return null; }
 }
 
-export function writeQcBounds(video, { step, samples, voiceFallback }) {
-  writeJson(qcBoundsPath(video), { version: 1, ...identity(video), step, samples, voiceFallback });
+export function writeQcBounds(video, { step, samples, voice, voiceFallback }) {
+  writeJson(qcBoundsPath(video), { version: 1, ...identity(video), step, samples, voice, voiceFallback });
 }

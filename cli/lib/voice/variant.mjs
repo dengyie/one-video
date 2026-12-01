@@ -8,6 +8,7 @@ import { relative } from "node:path";
 import { log, readJson, writeJson } from "../core/project.mjs";
 import { normalizeForMatch, spokenLength } from "../core/text.mjs";
 import { runTts, sceneSpeech, timingHashes, timingLinesMatch, timingVoice } from "./tts.mjs";
+import { QWEN3_PROVIDER } from "./qwen3.mjs";
 
 const round = (x) => Math.round(x * 1000) / 1000;
 const audioHash = (hashes) => (hashes[0] ?? "").split(".")[0];
@@ -48,9 +49,9 @@ export function respan(main, variant) {
 // The variant timings from the main ones, or null when some scene speaks different audio in the
 // variant (line unit with a different cut, or explicit lines spoken differently) or the main
 // timings miss a scene: then only a real tts run can time it.
-export function variantTimings(script, mainTimings, mainConfig, config) {
-  const t = timingVoice(config, mainTimings.voice);
-  const mainVoice = timingVoice(mainConfig, mainTimings.voice);
+export function variantTimings(script, mainTimings, mainConfig, config, root) {
+  const t = timingVoice(config, mainTimings.voice, root);
+  const mainVoice = timingVoice(mainConfig, mainTimings.voice, root);
   if (!t || !mainVoice) return null;
   const lexicon = { ...(config.lexicon ?? {}), ...(script.lexicon ?? {}) };
   const mainLex = { ...(mainConfig.lexicon ?? {}), ...(script.lexicon ?? {}) };
@@ -72,8 +73,8 @@ export function variantTimings(script, mainTimings, mainConfig, config) {
 }
 
 // Timings that match the script line for line under this config (what the timings gate checks).
-export function timingsFresh(script, timings, config) {
-  const t = timingVoice(config, timings?.voice);
+export function timingsFresh(script, timings, config, root) {
+  const t = timingVoice(config, timings?.voice, root);
   const lexicon = { ...(config.lexicon ?? {}), ...(script.lexicon ?? {}) };
   return Boolean(t) && script.scenes.every((s) => timingLinesMatch(timings?.scenes?.[s.id]?.lines ?? [],
     timingHashes(s, config, lexicon, t), sceneSpeech(s, config, lexicon).lines));
@@ -86,17 +87,25 @@ export async function ensureVariantTimings(project) {
   if (!project.aspect || !existsSync(project.paths.script)) return null;
   const script = readJson(project.paths.script);
   const have = existsSync(project.paths.timings) ? readJson(project.paths.timings) : null;
-  const fresh = Boolean(have) && timingsFresh(script, have, project.config);
-  if (fresh && !have.derivedFrom && !have.voice?.fallbackFor) return have;
+  const fresh = Boolean(have) && timingsFresh(script, have, project.config, project.root);
+  const main = project.main && existsSync(project.main.timings) ? readJson(project.main.timings) : null;
+  const mainFresh = main && timingsFresh(script, main, project.main.config, project.root);
   const to = relative(project.root, project.paths.timings);
+  if (mainFresh && main.voice?.fallbackFor && main.voice.provider === QWEN3_PROVIDER) {
+    const derived = variantTimings(script, main, project.main.config, project.config, project.root);
+    if (derived) {
+      log(`caption timings for ${project.aspect} from the main cut's voice fallback → ${to}`);
+      writeJson(project.paths.timings, derived);
+      return derived;
+    }
+  }
+  if (fresh && !have.derivedFrom && !have.voice?.fallbackFor) return have;
   // Derived timings are replaced by measured ones once the voice audio is cached.
   const cached = await runTts(project, script, { cachedOnly: true });
   if (cached) { log(`caption timings for ${project.aspect} → ${to}`); writeJson(project.paths.timings, cached); return cached; }
   if (fresh && !have.voice?.fallbackFor) return have;
-  const main = project.main && existsSync(project.main.timings) ? readJson(project.main.timings) : null;
-  const mainFresh = main && timingsFresh(script, main, project.main.config);
   if (fresh && (!mainFresh || main.voice?.fallbackFor)) return have;
-  const derived = mainFresh ? variantTimings(script, main, project.main.config, project.config) : null;
+  const derived = mainFresh ? variantTimings(script, main, project.main.config, project.config, project.root) : null;
   if (derived) { log(`caption timings for ${project.aspect} from ${relative(project.root, project.main.timings)} (voice audio not cached) → ${to}`); writeJson(project.paths.timings, derived); return derived; }
   if (fresh) return have;
   log(`caption timings for ${project.aspect} → ${to}`);

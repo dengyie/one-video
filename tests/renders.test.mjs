@@ -42,11 +42,14 @@ test("render bounds follow the alias, reject substituted MP4s, and are pruned wi
   const p = project();
   const { file, v } = versionFile(p, {});
   const alias = join(p.paths.out, "demo.mp4");
+  const voice = { provider: "qwen3-tts-local", model: "qwen", revision: "abc", reference: { file: "ref.wav", sha256: "123" } };
   const bounds = { step: 15, samples: [[], [[0.25, 0.8, 0.75, 0.9]], null],
+    voice,
     voiceFallback: { model: "stock", voice: "白桦", fallbackFor: { model: "clone" } } };
   writeFileSync(file, "first");
   writeQcBounds(file, bounds);
-  recordRender(p, { file, v }, { alias });
+  recordRender(p, { file, v, voice }, { alias });
+  assert.deepEqual(readRenders(p)[0].voice, voice);
   assert.deepEqual(readQcBounds(alias), bounds);
   assert.deepEqual(readQcBounds(file), bounds);
   writeFileSync(file, "other");

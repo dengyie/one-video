@@ -106,6 +106,35 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "provider": {
+          "description": "Mango API (default) or the independent local Qwen3 clone runner.",
+          "enum": ["mango", "qwen3-tts-local"]
+        },
+        "refText": {
+          "description": "Exact transcript of the reference WAV for Qwen3.",
+          "type": "string",
+          "minLength": 1
+        },
+        "device": {
+          "description": "Qwen3 PyTorch device (cpu by default; CUDA uses bfloat16).",
+          "type": "string",
+          "pattern": "^(cpu|cuda(:[0-9]+)?)$"
+        },
+        "fallbacks": {
+          "description": "Ordered independent Qwen3 takes tried for the entire film if the primary fails. Each can inherit ref and refText. Tried before fallbackVoice, if present.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["provider"],
+            "properties": {
+              "provider": { "const": "qwen3-tts-local" },
+              "ref": { "type": "string", "minLength": 1 },
+              "refText": { "type": "string", "minLength": 1 },
+              "device": { "type": "string", "pattern": "^(cpu|cuda(:[0-9]+)?)$" }
+            }
+          }
+        },
         "baseUrl": {
           "type": "string"
         },
@@ -179,7 +208,7 @@
           "type": "string"
         },
         "fallbackVoice": {
-          "description": "Optional built-in MiMo voice for all narration if voice design or cloning returns HTTP 503 after retries. Requires design or ref; never falls back during a partial --only run.",
+          "description": "Optional built-in MiMo voice for all narration on a clone/design HTTP 503, or as the last attempt after configured independent fallbacks. Requires Mango design or ref; never falls back during a partial --only run.",
           "type": "string",
           "minLength": 1
         },
