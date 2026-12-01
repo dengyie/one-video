@@ -728,13 +728,14 @@
           {
             "id": "lamp2",
             "type": "fire",
-            "r": 0.012,
+            "r": 0.008,
             "cue": "more",
             "fade": 0.32,
             "intensity": 0.7,
             "on": "lh",
             "anchor": "gallery",
-            "dx": 0.025
+            "dx": 0.013,
+            "dy": -0.009
           }
         ],
         "camera": [
