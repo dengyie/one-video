@@ -454,6 +454,35 @@ test("Keeper lights the coat beside the keeper, not on the far side of the light
   }
 });
 
+test("Keeper keeps the lighthouse beam's source and the sea in frame together", async () => {
+  const dir = join(ROOT, "examples", "keeper");
+  const script = json(join(dir, "plan", "script.json"));
+  const storyboard = json(join(dir, "plan", "storyboard.json"));
+  for (const aspect of ["16:9", "9:16"]) {
+    const config = { ...json(join(dir, "onevideo.json")), aspect };
+    const { timeline, errors } = compileTimeline({ config, script, storyboard, timings: await estimatedTimings(script, config) });
+    assert.deepEqual(errors, []);
+    const { width: W, height: H, fps } = timeline;
+    const { props: { camera, elements }, start, lines } = timeline.scenes.find(({ id }) => id === "fire");
+    const lighthouse = elements.find(({ id }) => id === "lh");
+    const { kx } = stageOf(W, H);
+    const phrase = "照到了海上";
+    const from = phraseTime(lines, phrase), line = lines.find(({ text }) => text.includes(phrase));
+    assert.ok(from !== null && line && from < line.end);
+    for (let frame = Math.ceil((start + from) * fps); frame < (start + line.end) * fps; frame++) {
+      const t = frame / fps - start;
+      const tower = stateAt(lighthouse, elements, t);
+      const { depth, anchors } = elementGeometry(tower, { W, H });
+      const cam = cameraAt(camera, t);
+      const [x, y] = onScreen(cam, depth, anchors.lamp, kx);
+      const [, horizon] = onScreen(cam, bandDepth(0), [0.5, horizonAt(elements, t)], kx);
+      assert.ok(tower.beam >= 0.9 && tower.lit >= 0.7, `${aspect}: the beam is lit as it reaches the sea`);
+      assert.ok(x >= 0.1 && x <= 0.45 && y >= 0.1 && y <= 0.5, `${aspect}: keep the beam's source in view with room to the right`);
+      assert.ok(horizon >= 0.45 && horizon <= 0.88, `${aspect}: keep the sea in view beneath the beam`);
+    }
+  }
+});
+
 test("Keeper shows the storm boat throughout its narrated reaction", async () => {
   const dir = join(ROOT, "examples", "keeper");
   const script = json(join(dir, "plan", "script.json"));
