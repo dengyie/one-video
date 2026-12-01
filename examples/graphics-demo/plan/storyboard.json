@@ -110,6 +110,7 @@
           "text": "× 7.5",
           "style": "slam",
           "at": "7.5圈",
+          "duration": 1.6,
           "y": 0.5,
           "size": 240,
           "color": "#FACC15"
