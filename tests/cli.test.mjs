@@ -327,6 +327,39 @@ test("Keeper shows the boat reaching the visible shore before the lamp reveal", 
   }
 });
 
+test("Keeper's sun clears the sea during the narrated dawn landing", async () => {
+  const dir = join(ROOT, "examples", "keeper");
+  const base = json(join(dir, "onevideo.json"));
+  const script = json(join(dir, "plan", "script.json"));
+  const storyboard = json(join(dir, "plan", "storyboard.json"));
+  for (const aspect of ["16:9", "9:16"]) {
+    const config = { ...base, aspect };
+    const { timeline, errors } = compileTimeline({ config, script, storyboard, timings: await estimatedTimings(script, config) });
+    assert.deepEqual(errors, []);
+    const frame = { W: timeline.width, H: timeline.height };
+    const { kx } = stageOf(frame.W, frame.H);
+    const { lines, props: { camera, elements } } = timeline.scenes.find(({ id }) => id === "home");
+    const landing = lines.find(({ text }) => text.includes("小船靠了岸"));
+    assert.ok(landing, `${aspect}: find the narrated landing`);
+    const sun = elements.find(({ id }) => id === "sun");
+    const sunriseAt = (t) => {
+      const cam = cameraAt(camera, t);
+      const { depth, box } = elementGeometry(stateAt(sun, elements, t), frame);
+      return {
+        disk: boxOnScreen(cam, depth, box, kx),
+        sea: onScreen(cam, bandDepth(0), [0.5, horizonAt(elements, t)], kx)[1],
+      };
+    };
+    const opening = sunriseAt(0);
+    assert.ok(opening.disk[1] >= opening.sea, `${aspect}: start with the sun below the sea line`);
+    for (let i = 0; i <= Math.floor(timeline.fps * 0.4); i++) {
+      const { disk: [left, , right, bottom], sea } = sunriseAt(landing.end - i / timeline.fps);
+      assert.ok(left >= 0.03 && right <= 0.97 && bottom < sea,
+        `${aspect}: show the full sun above the sea before the landing line ends`);
+    }
+  }
+});
+
 test("Keeper has the new lighthouse lamp framed when the narration reveals it", async () => {
   const dir = join(ROOT, "examples", "keeper");
   const base = json(join(dir, "onevideo.json"));
