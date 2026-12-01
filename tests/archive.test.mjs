@@ -5,6 +5,8 @@ import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ARCHIVE, Drive, archiveFiles, archiveProject, driveConfig, loadArchive, prunable, restoreProject } from "../cli/lib/archive/index.mjs";
+import { writeWav } from "../cli/lib/audio/wav.mjs";
+import { timingVoice } from "../cli/lib/voice/tts.mjs";
 
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 
@@ -56,6 +58,27 @@ test("archiveFiles: lasting files only — no frames, QC, library sound, or the 
   assert.deepEqual(prunable(["out/versions/v10.mp4", "out/versions/v9.mp4", "out/versions/v2.mp4", "plan/x.json"], 2), ["out/versions/v2.mp4"]);
   // Drafts and partial renders are counted apart from full renders.
   assert.deepEqual(prunable(["out/versions/v1.mp4", "out/versions/v2-draft.mp4", "out/versions/v3-draft.mp4", "out/versions/v4-draft.mp4", "out/versions/v5-part.mp4", "out/versions/v6.mp4"], 2), ["out/versions/v2-draft.mp4"]);
+});
+
+test("restore retains project-relative voice references needed to validate Qwen3 timings", async () => {
+  const p = project();
+  p.config.tts = { provider: "qwen3-tts-local", ref: "voice.wav", refText: "参考音色",
+    fallbacks: [{ provider: "qwen3-tts-local", ref: "public/audio/backup.wav" }, { provider: "qwen3-tts-local", ref: "external.wav" }] };
+  p.w("onevideo.json", JSON.stringify(p.config));
+  const wav = { samples: new Int16Array(240), channels: 1, sampleRate: 24000 };
+  writeWav(join(p.root, "voice.wav"), wav);
+  writeWav(join(p.root, "public/audio/backup.wav"), wav);
+  const outside = join(project().root, "voice.wav");
+  writeWav(outside, wav);
+  symlinkSync(outside, join(p.root, "external.wav"));
+  const before = timingVoice(p.config, null, p.root);
+  const d = fakeDrive();
+  await archiveProject(p, { drive: d });
+  const root = mkdtempSync(join(tmpdir(), "ov-voice-restore-"));
+  await restoreProject({ root, name: "demo", drive: d });
+  assert.equal(timingVoice(p.config, null, root).referenceSha256, before.referenceSha256);
+  assert.equal(archiveFiles(root).filter((path) => path === "public/audio/backup.wav").length, 1);
+  assert.equal(existsSync(join(root, "external.wav")), false);
 });
 
 test("archiveProject with settle leaves files still being written for the next run", async () => {

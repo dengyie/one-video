@@ -1,8 +1,8 @@
 // Archive domain: a project's lasting files go to MangoDrive, each one read back and checked against
 // its sha256 before it counts; plan/archive.json records what is up there. Old renders can then be
 // dropped here (--prune) and brought back with restore.
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, createWriteStream } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, createWriteStream } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { hostname } from "node:os";
 import { UserError, readJson, writeJson } from "../core/project.mjs";
 import { Drive, driveConfig, joinRemote, sha256File } from "./drive.mjs";
@@ -16,6 +16,27 @@ export const ARCHIVE = "plan/archive.json";
 // synthesized), except the exact generated story scores referenced by compiled cuts.
 const DIRS = ["out/versions", "out/publish", "plan", "public/assets", "public/audio"];
 const FILES = ["onevideo.json", "state.json", "out/renders.json"];
+
+const within = (path) => path && path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path);
+
+function voiceReferences(root) {
+  const tts = readJson(join(root, "onevideo.json"), {})?.tts;
+  const refs = [tts?.ref, ...(Array.isArray(tts?.fallbacks) ? tts.fallbacks.map((f) => f?.ref) : [])];
+  const project = realpathSync(root);
+  return refs.flatMap((ref) => {
+    if (typeof ref !== "string" || isAbsolute(ref)) return [];
+    const file = resolve(root, ref);
+    const rel = relative(root, file);
+    if (!within(rel) || !statSync(file, { throwIfNoEntry: false })?.isFile() ||
+      !within(relative(project, realpathSync(file)))) return [];
+    const head = Buffer.alloc(12);
+    const fd = openSync(file, "r");
+    try {
+      return readSync(fd, head) === head.length && head.toString("ascii", 0, 4) === "RIFF" &&
+        head.toString("ascii", 8, 12) === "WAVE" ? [rel] : [];
+    } finally { closeSync(fd); }
+  });
+}
 
 export function archiveFiles(root, { name, library = process.env.ONEVIDEO_LIBRARY_EXT || "/srv/onevideo/library" } = {}) {
   const lib = existsSync(library) ? realpathSync(library) + sep : null;
@@ -36,6 +57,7 @@ export function archiveFiles(root, { name, library = process.env.ONEVIDEO_LIBRAR
   };
   for (const d of DIRS) if (existsSync(join(root, d))) walk(d);
   for (const f of FILES) if (existsSync(join(root, f))) add(f);
+  for (const ref of voiceReferences(root)) if (!out.includes(ref.split(sep).join("/"))) add(ref);
   const scores = new Set();
   for (const path of out) {
     if (!/^plan\/timeline(?:\.\d+x\d+)?\.json$/.test(path)) continue;
