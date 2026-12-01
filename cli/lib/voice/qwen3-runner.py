@@ -25,6 +25,8 @@ def main():
         attn_implementation="sdpa",
     )
     audio, rate = sf.read(request.with_name("reference.wav"), dtype="float32")
+    if audio.ndim > 1:
+        audio = audio.mean(axis=1)
     prompt = model.create_voice_clone_prompt(ref_audio=(audio, rate), ref_text=data["refText"])
     for i, text in enumerate(data["texts"]):
         clips, rate = model.generate_voice_clone(
