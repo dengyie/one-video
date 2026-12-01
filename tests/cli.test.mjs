@@ -672,6 +672,28 @@ test("Graphics Demo settles the equator distance on its spoken cue in both aspec
   }
 });
 
+test("Graphics Demo clears the Earth lap count before the distance comparison enters", async () => {
+  const dir = join(ROOT, "examples", "graphics-demo");
+  const base = json(join(dir, "onevideo.json"));
+  const script = json(join(dir, "plan", "script.json"));
+  const storyboard = json(join(dir, "plan", "storyboard.json"));
+  const timings = await estimatedTimings(script, base);
+  for (const aspect of ["16:9", "9:16"]) {
+    const { timeline, errors } = compileTimeline({ config: { ...base, aspect }, script, storyboard, timings });
+    assert.deepEqual(errors, []);
+    const earth = timeline.scenes.find(({ id }) => id === "earth");
+    const distance = timeline.scenes.find(({ id }) => id === "distance");
+    const laps = earth.overlays.find(({ text }) => text === "× 7.5");
+    const line = earth.lines.find(({ text }) => text.includes("7.5圈"));
+    assert.ok(line, `${aspect}: find the spoken lap count`);
+    const entrance = laps.t + 0.22;
+    const fade = laps.end - 0.3;
+    assert.ok(fade - entrance >= 1 && line.end <= fade, `${aspect}: keep the lap count readable through the line`);
+    const comparisonEnters = distance.start - distance.transitionIn.lead / timeline.fps;
+    assert.ok(earth.start + laps.end <= comparisonEnters, `${aspect}: clear the lap count before the comparison overlaps it`);
+  }
+});
+
 test("Graphics Demo keeps its Earth globe in frame and clear of narration captions", async () => {
   const dir = join(ROOT, "examples", "graphics-demo");
   const base = json(join(dir, "onevideo.json"));
