@@ -91,9 +91,11 @@ test("Mango failure after a successful scene selects the configured Qwen3 voice 
   const keyEnv = "OV_QWEN3_TEST_KEY";
   process.env[keyEnv] = "test";
   ctx.after(() => delete process.env[keyEnv]);
+  writeFileSync(join(p.root, "invalid.wav"), "not a WAV");
   p.config = { ...config, tts: { ...config.tts,
     provider: "mango", keyEnv, baseUrl: `http://127.0.0.1:${server.address().port}`, concurrency: 1,
-    fallbacks: [{ provider: QWEN3_PROVIDER, device: "cuda:0" }], fallbackVoice: "白桦",
+    fallbacks: [{ provider: QWEN3_PROVIDER, ref: "missing.wav" }, { provider: QWEN3_PROVIDER, ref: "invalid.wav" },
+      { provider: QWEN3_PROVIDER, device: "cuda:0" }], fallbackVoice: "白桦",
   } };
   assert.deepEqual(schemaGate("project", p.config), []);
   await assert.rejects(runTts(p, script, { only: ["b"] }), /rerun without --only/);

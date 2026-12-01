@@ -262,7 +262,7 @@ export async function runTts(project, script, options = {}) {
     const stock = fallback && candidate.provider === "mango";
     if (stock && !chain.length && !(previous instanceof TtsUnavailable)) break;
     try {
-      const result = await synthesizeNarration(project, script, localReference(candidate, project.root),
+      const result = await synthesizeNarration(project, script, candidate,
         fallback ? { ...options, force: stock ? false : options.force } : options,
         fallback ? { provider: t.provider, model: t.model, voice: t.voice, revision: t.revision,
           ...(previous instanceof TtsUnavailable && { unavailableModel: previous.model }) } : undefined);
@@ -289,6 +289,12 @@ class ProviderFailure extends Error {}
 
 async function synthesizeNarration(project, script, t, { force = false, only = [], dry = false, cachedOnly = false }, fallbackFor) {
   const { config, paths } = project;
+  try {
+    t = localReference(t, project.root);
+  } catch (cause) {
+    if (cachedOnly) return null;
+    throw new ProviderFailure("voice reference unavailable", { cause });
+  }
   const lexicon = { ...(config.lexicon ?? {}), ...(script.lexicon ?? {}) };
   const jobs = [];
   const scenes = script.scenes.map((scene) => {
