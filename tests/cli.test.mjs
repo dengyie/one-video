@@ -347,6 +347,16 @@ test("Keeper has the new lighthouse lamp framed when the narration reveals it", 
     const settled = Math.max(lamp.t + lamp.fade, closeUp.t + closeUp.dur);
     assert.ok(settled <= reveal && reveal < pullback.t, `${aspect}: show the lit lamp in the settled close-up on cue`);
     assert.ok(pullback.t - settled >= 1, `${aspect}: hold the fully lit close-up for at least one second`);
+    const tower = props.elements.find(({ id }) => id === "lh");
+    const lh = stateAt(tower, props.elements, reveal);
+    const lampBody = elementGeometry(stateAt(lamp, props.elements, reveal), frame);
+    const { anchors: { gallery } } = elementGeometry(lh, frame);
+    const { W: stageWidth } = stageOf(frame.W, frame.H);
+    const galleryHalf = 0.2 * 0.66 * 0.7 * lh.h * frame.H / stageWidth;
+    const windowHalf = 0.2 * 0.66 * 0.78 / 2 * lh.h * frame.H / stageWidth;
+    assert.ok(lampBody.depth === lh.depth && props.elements.indexOf(lamp) > props.elements.indexOf(tower), `${aspect}: draw the lamp on the gallery layer in front of the tower`);
+    assert.ok(lampBody.anchors.base[0] > gallery[0] + windowHalf && lampBody.box[2] <= gallery[0] + galleryHalf, `${aspect}: fit the lamp base on the gallery beside the main window`);
+    assert.ok(Math.abs(lampBody.anchors.base[1] - (gallery[1] - 0.025 * lh.h)) <= 0.001, `${aspect}: seat the lamp on the gallery surface`);
     for (const t of [reveal, reveal + 0.45]) {
       const { depth, box } = elementGeometry(stateAt(lamp, props.elements, t), frame);
       const [left, top, right, bottom] = boxOnScreen(cameraAt(props.camera, t), depth, box, stageOf(frame.W, frame.H).kx);
