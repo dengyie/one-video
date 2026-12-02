@@ -91,7 +91,7 @@ async function renderWithBounds(project, flags, tl, file, range) {
     const samples = [];
     for (let frame = start; frame <= end; frame += step) samples.push(readJson(join(artifacts, `${frame}.json`), null));
     if (samples.some((boxes) => boxes === null)) warn("some QC overlay bounds are missing; those samples will use legacy detection");
-    writeQcBounds(video, { step, samples, voiceFallback: tl.voiceFallback });
+    writeQcBounds(video, { step, samples, voice: tl.voice, voiceFallback: tl.voiceFallback });
   } finally {
     rmSync(artifacts, { recursive: true, force: true });
     rmSync(dir, { recursive: true, force: true });
@@ -150,7 +150,7 @@ export async function render(args) {
   const rec = recordRender(project, {
     v, file, at: new Date().toISOString(), draft, part, offset: range ? +(range[0] / tl.fps).toFixed(3) : 0,
     frames: range ?? [0, Math.round(tl.duration * tl.fps) - 1], ...(args.scenes ? { scenes: String(args.scenes).split(",") } : {}),
-    timeline: hash, seconds: secs, ...(typeof args.note === "string" ? { note: args.note } : {}),
+    timeline: hash, seconds: secs, ...(tl.voice && { voice: tl.voice }), ...(typeof args.note === "string" ? { note: args.note } : {}),
   }, { alias });
   log(`rendered v${v} in ${secs}s → ${rec.file} (${rec.alias})${prev && prev.timeline === hash ? `; timeline unchanged since v${prev.v}` : ""}`);
   if (prev) log(`compare: onevideo sheet --vs v${prev.v}`);
@@ -446,8 +446,10 @@ export async function doctor() {
   let cfg = {};
   try { cfg = loadProject().config; add(true, "project", cfg.name); } catch { add(true, "project", "not inside a project (ok)"); }
   const t = ttsConfig(cfg);
-  const key = resolveApiKey(t.keyEnv, t.baseUrl);
-  add(Boolean(key), "tts key", key ? `found via ${key.source}` : trustedKeyHost(t.baseUrl) ? `missing: set ${t.keyEnv}` : `missing: ${new URL(t.baseUrl).host} needs its own keyEnv variable`);
+  if (t.provider === "mango") {
+    const key = resolveApiKey(t.keyEnv, t.baseUrl);
+    add(Boolean(key), "tts key", key ? `found via ${key.source}` : trustedKeyHost(t.baseUrl) ? `missing: set ${t.keyEnv}` : `missing: ${new URL(t.baseUrl).host} needs its own keyEnv variable`);
+  } else add(true, "tts provider", `${t.provider} on ${t.device}; run: onevideo tts --sample to check synthesis`);
   add(true, "pexels", process.env.PEXELS_API_KEY ? "PEXELS_API_KEY set" : "optional; unset (NASA/Wikimedia/Openverse/Internet Archive still work)");
   add(existsSync(join(ONEVIDEO_ROOT, "template", "src", "index.ts")), "template", join(ONEVIDEO_ROOT, "template"));
   // Generation and review share the relay key; listing the model order is enough here (no calls).

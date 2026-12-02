@@ -44,7 +44,7 @@ export function checkProject(project, { needTimings = false, plan = loadPlan(pro
     issues.push(...drawnGate(plan.storyboard, plan.assets, config));
     if (plan.assets && !plan.timings) issues.push(...assetsGate(plan.assets, config));
     if (plan.timings) {
-      issues.push(...timingsGate(plan.script, plan.timings, config));
+      issues.push(...timingsGate(plan.script, plan.timings, config, project.root));
       issues.push(...rateGate(plan.script, plan.timings, config));
       const res = compileTimeline({ config, script: plan.script, storyboard: plan.storyboard, timings: plan.timings, assets: plan.assets, research: plan.research, root: project.root });
       issues.push(...budgetGate(plan.script, config, res.timeline));

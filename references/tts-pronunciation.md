@@ -1,5 +1,35 @@
 # TTS 读音与发音修正
 
+## 本地 Qwen3 音色复刻 / Local Qwen3 voice cloning
+
+`qwen3-tts-local` independently runs Qwen3-TTS 0.6B Base at the pinned Hugging Face revision. It needs neither a Mango API key nor a Mango channel. Python is optional and is not installed by the OneVideo setup or CI. To install in a dedicated Python 3.10+ environment, from the OneVideo checkout:
+
+```sh
+python3 -m venv "$HOME/.venvs/onevideo-qwen3"
+"$HOME/.venvs/onevideo-qwen3/bin/python" -m pip install \
+  --extra-index-url https://download.pytorch.org/whl/cpu \
+  -r cli/lib/voice/qwen3-requirements.txt
+export ONEVIDEO_QWEN3_PYTHON="$HOME/.venvs/onevideo-qwen3/bin/python"
+```
+
+The first run downloads weights into the Hugging Face cache. Once cached, `HF_HUB_OFFLINE=1` runs without network. CPU is the default; `"device": "cuda:0"` requires a compatible CUDA PyTorch installation and BF16 support. The runner loads the model and prepares the clone prompt once per batch. On the test VM (four CPU threads), five Postman scenes took about two minutes to synthesize; allow at least 8 GiB of free RAM for the local runner.
+
+In the film's `onevideo.json`, select Qwen3 for the storyboard with an authorized project-relative reference WAV and its exact transcript, then run `onevideo tts` and render normally:
+
+```json
+{
+  "tts": {
+    "provider": "qwen3-tts-local",
+    "ref": "voice.wav",
+    "refText": "这是参考音频里实际说的话。"
+  }
+}
+```
+
+To keep Mango as the primary, omit `provider` (or set it to `mango`) and add `"fallbacks": [{ "provider": "qwen3-tts-local" }]` to the same `tts` block. Each entry can override `ref`, `refText` and `device`. For a Mango `design` primary, supply an existing WAV and transcript on the fallback entry: an outage cannot be allowed to block creation of the fallback's reference. Put the independent take before any legacy `fallbackVoice` stock take. If a primary synthesis request fails, the CLI switches for the entire take; it does not mix primary and fallback clips, and `--only` will not switch providers. Re-running full TTS tries the primary again. On Qwen3, changing the WAV bytes or transcript invalidates its cached clips; use `tempo` for pace, since Mango `style`/instructions do not apply to Qwen3 Base.
+
+The actual voice is recorded in `plan/timings.json`, versioned render logs, a sidecar tied to the rendered MP4 (including custom outputs), and the QC JSON. QC warns only if a fallback was actually used.
+
 字幕显示 `text`，TTS 念 `speak`。默认 `speak = speakable(text, lexicon)`；需要时可以逐行覆盖。
 
 ## 自动规则（`cli/lib/core/text.mjs`）

@@ -144,9 +144,9 @@ function cueRefs(v, out = []) {
 
 // timings.json must match the current narration line for line (same text, pronunciation and voice);
 // otherwise captions and cues would be timed against audio of a different script.
-export function timingsGate(script, timings, config) {
+export function timingsGate(script, timings, config, root) {
   const lexicon = { ...(config.lexicon ?? {}), ...(script.lexicon ?? {}) };
-  const voice = timingVoice(config, timings.voice);
+  const voice = timingVoice(config, timings.voice, root);
   const out = [];
   for (const s of script.scenes) {
     const want = timingHashes(s, config, lexicon, voice ?? undefined);

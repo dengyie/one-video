@@ -1,8 +1,8 @@
 // Archive domain: a project's lasting files go to MangoDrive, each one read back and checked against
 // its sha256 before it counts; plan/archive.json records what is up there. Old renders can then be
 // dropped here (--prune) and brought back with restore.
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, statSync, createWriteStream } from "node:fs";
-import { dirname, join, relative, sep } from "node:path";
+import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, createWriteStream } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { hostname } from "node:os";
 import { UserError, readJson, writeJson } from "../core/project.mjs";
 import { Drive, driveConfig, joinRemote, sha256File } from "./drive.mjs";
@@ -17,18 +17,48 @@ export const ARCHIVE = "plan/archive.json";
 const DIRS = ["out/versions", "out/publish", "plan", "public/assets", "public/audio"];
 const FILES = ["onevideo.json", "state.json", "out/renders.json"];
 
+const within = (path) => path && path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path);
+const transient = (name) => name.startsWith(".") || name.endsWith(".frames") || name.endsWith(".part");
+const localSound = (path) => ["music", "sfx"].some((dir) => path.startsWith(join("public", dir) + sep));
+const excludedReference = (path) => localSound(path) || path.split(sep).some(transient) ||
+  ["stills", "qc", "preview"].some((dir) => path.startsWith(join("out", dir) + sep));
+
+function voiceReferences(root, project, lib) {
+  const tts = readJson(join(root, "onevideo.json"), {})?.tts;
+  const refs = [tts?.ref, ...(Array.isArray(tts?.fallbacks) ? tts.fallbacks.map((f) => f?.ref) : [])];
+  return refs.flatMap((ref) => {
+    if (typeof ref !== "string" || isAbsolute(ref)) return [];
+    const file = resolve(root, ref);
+    const rel = relative(root, file);
+    if (!within(rel) || excludedReference(rel) || !statSync(file, { throwIfNoEntry: false })?.isFile()) return [];
+    const target = realpathSync(file);
+    const targetRel = relative(project, target);
+    if (!within(targetRel) || excludedReference(targetRel) || (lib && target.startsWith(lib))) return [];
+    const head = Buffer.alloc(12);
+    const fd = openSync(file, "r");
+    try {
+      return readSync(fd, head) === head.length && head.toString("ascii", 0, 4) === "RIFF" &&
+        head.toString("ascii", 8, 12) === "WAVE" ? [rel] : [];
+    } finally { closeSync(fd); }
+  });
+}
+
 export function archiveFiles(root, { name, library = process.env.ONEVIDEO_LIBRARY_EXT || "/srv/onevideo/library" } = {}) {
   const lib = existsSync(library) ? realpathSync(library) + sep : null;
+  const project = existsSync(root) ? realpathSync(root) : root;
   const out = [];
   const add = (rel) => {
     const abs = join(root, rel);
-    // A file that resolves into the sound library is a licensed copy: it stays.
-    if (lib && lstatSync(abs).isSymbolicLink() && realpathSync(abs).startsWith(lib)) return;
+    // A symlink to local-only sound stays local as well.
+    if (lstatSync(abs).isSymbolicLink() && existsSync(abs)) {
+      const target = realpathSync(abs);
+      if ((lib && target.startsWith(lib)) || localSound(relative(project, target))) return;
+    }
     if (rel !== ARCHIVE) out.push(rel.split(sep).join("/"));
   };
   const walk = (rel) => {
     for (const e of readdirSync(join(root, rel), { withFileTypes: true })) {
-      if (e.name.startsWith(".") || e.name.endsWith(".frames") || e.name.endsWith(".part")) continue;
+      if (transient(e.name)) continue;
       const r = join(rel, e.name);
       if (e.isDirectory()) walk(r);
       else if (e.isFile() || e.isSymbolicLink()) add(r);
@@ -36,6 +66,7 @@ export function archiveFiles(root, { name, library = process.env.ONEVIDEO_LIBRAR
   };
   for (const d of DIRS) if (existsSync(join(root, d))) walk(d);
   for (const f of FILES) if (existsSync(join(root, f))) add(f);
+  for (const ref of voiceReferences(root, project, lib)) if (!out.includes(ref.split(sep).join("/"))) add(ref);
   const scores = new Set();
   for (const path of out) {
     if (!/^plan\/timeline(?:\.\d+x\d+)?\.json$/.test(path)) continue;

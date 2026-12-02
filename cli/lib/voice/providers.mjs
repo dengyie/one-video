@@ -1,5 +1,6 @@
-import { request } from "../core/http.mjs";
+import { pool, request, requireApiKey } from "../core/http.mjs";
 import { parseWav } from "../audio/wav.mjs";
+import { QWEN3_PROVIDER, synthesizeQwen3 } from "./qwen3.mjs";
 
 export class TtsUnavailable extends Error {
   constructor(model) {
@@ -44,7 +45,20 @@ export async function synthesize(speak, t, key, send = request) {
     if (error.status === 503) throw new TtsUnavailable(t.model);
     throw error;
   }
-  if (wav.subarray(0, 4).toString() !== "RIFF") throw new Error(`TTS returned non-WAV data: ${wav.subarray(0, 200).toString()}`);
+  return validatedWav(wav);
+}
+
+function validatedWav(wav) {
+  if (wav.subarray(0, 4).toString() !== "RIFF") throw new Error("TTS returned non-WAV data");
   parseWav(wav, { strict: true }); // fail fast on a truncated file
   return wav;
 }
+
+export const VOICE_PROVIDERS = {
+  mango: async (texts, t, reference) => {
+    const key = requireApiKey(t.keyEnv, t.baseUrl);
+    const refData = t.voiceTag ? await reference(key) : undefined;
+    return pool(texts, t.concurrency, (text) => synthesize(text, { ...t, refData }, key));
+  },
+  [QWEN3_PROVIDER]: async (texts, t) => (await synthesizeQwen3(texts, t)).map(validatedWav),
+};

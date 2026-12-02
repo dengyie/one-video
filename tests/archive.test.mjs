@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, symlinkSync, utimesSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, symlinkSync, utimesSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ARCHIVE, Drive, archiveFiles, archiveProject, driveConfig, loadArchive, prunable, restoreProject } from "../cli/lib/archive/index.mjs";
+import { writeWav } from "../cli/lib/audio/wav.mjs";
+import { timingVoice } from "../cli/lib/voice/tts.mjs";
 
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 
@@ -56,6 +58,33 @@ test("archiveFiles: lasting files only — no frames, QC, library sound, or the 
   assert.deepEqual(prunable(["out/versions/v10.mp4", "out/versions/v9.mp4", "out/versions/v2.mp4", "plan/x.json"], 2), ["out/versions/v2.mp4"]);
   // Drafts and partial renders are counted apart from full renders.
   assert.deepEqual(prunable(["out/versions/v1.mp4", "out/versions/v2-draft.mp4", "out/versions/v3-draft.mp4", "out/versions/v4-draft.mp4", "out/versions/v5-part.mp4", "out/versions/v6.mp4"], 2), ["out/versions/v2-draft.mp4"]);
+});
+
+test("restore retains project-relative voice references but not local-only sound", async (t) => {
+  const p = project();
+  const outside = mkdtempSync(join(tmpdir(), "ov-voice-external-"));
+  const root = mkdtempSync(join(tmpdir(), "ov-voice-restore-"));
+  for (const dir of [p.root, outside, root]) t.after(() => rmSync(dir, { recursive: true, force: true }));
+  p.config.tts = { provider: "qwen3-tts-local", ref: "voice.wav", refText: "参考音色",
+    fallbacks: ["public/audio/backup.wav", "voices/alternate.wav", "external.wav",
+      "public/music/ref.wav", "public/sfx/ref.wav", "music-alias.wav", "public/assets/music-alias.wav"].map((ref) => ({ provider: "qwen3-tts-local", ref })) };
+  p.w("onevideo.json", JSON.stringify(p.config));
+  const wav = { samples: new Int16Array(240), channels: 1, sampleRate: 24000 };
+  mkdirSync(join(p.root, "voices"));
+  for (const ref of ["voice.wav", "public/audio/backup.wav", "voices/alternate.wav", "public/music/ref.wav", "public/sfx/ref.wav"]) writeWav(join(p.root, ref), wav);
+  writeWav(join(outside, "voice.wav"), wav);
+  symlinkSync(join(outside, "voice.wav"), join(p.root, "external.wav"));
+  symlinkSync(join(p.root, "public/music/ref.wav"), join(p.root, "music-alias.wav"));
+  symlinkSync(join(p.root, "public/music/ref.wav"), join(p.root, "public/assets/music-alias.wav"));
+  const before = timingVoice(p.config, null, p.root);
+  const d = fakeDrive();
+  const { uploaded } = await archiveProject(p, { drive: d });
+  assert.deepEqual(uploaded.filter((path) => /voice\.wav|ref\.wav|alternate\.wav|backup\.wav|external\.wav|alias\.wav/.test(path)),
+    ["public/audio/backup.wav", "voice.wav", "voices/alternate.wav"]);
+  await restoreProject({ root, name: "demo", drive: d });
+  assert.equal(timingVoice(p.config, null, root).referenceSha256, before.referenceSha256);
+  assert.equal(archiveFiles(root).filter((path) => path === "public/audio/backup.wav").length, 1);
+  assert.equal(existsSync(join(root, "external.wav")), false);
 });
 
 test("archiveProject with settle leaves files still being written for the next run", async () => {
