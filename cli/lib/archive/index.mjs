@@ -2,7 +2,7 @@
 // its sha256 before it counts; plan/archive.json records what is up there. Old renders can then be
 // dropped here (--prune) and brought back with restore.
 import { closeSync, constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, createWriteStream } from "node:fs";
-import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { hostname } from "node:os";
 import { costLedgerPath } from "../core/costs.mjs";
 import { UserError, readJson, writeJson } from "../core/project.mjs";
@@ -19,11 +19,20 @@ export const ARCHIVE = "plan/archive.json";
 const DIRS = ["out/versions", "out/publish", "plan", "public/assets", "public/audio"];
 const FILES = ["onevideo.json", "state.json", "out/renders.json"];
 
-const isStemDir = (dir) => dir === join("out", "publish", "stems") || (dir.startsWith(`out${sep}`) && dir.endsWith(".mp4.stems"));
+const legacyStemAspect = (dir) => dirname(dir) === "out" ? /^stems\.(\d+x\d+)$/.exec(basename(dir))?.[1] : undefined;
+const isStemDir = (dir) => dir === join("out", "publish", "stems") || (dir.startsWith(`out${sep}`) && dir.endsWith(".mp4.stems")) || legacyStemAspect(dir);
 const stemBundle = (path) => {
   const dir = dirname(normalize(path));
   return isStemDir(dir) ? dir : null;
 };
+
+const includesLegacyStem = (report, file) => file === "stems.json" ||
+  (Array.isArray(report?.tracks) && report.tracks.some((track) => track?.file === file));
+
+function legacyStemReport(file) {
+  try { return readJson(file, null); }
+  catch (e) { if (e instanceof UserError) return null; throw e; }
+}
 
 const within = (path) => path && path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path);
 const transient = (name) => name.startsWith(".") || name.endsWith(".frames") || name.endsWith(".part");
@@ -146,7 +155,24 @@ export async function archiveProject(project, { dry = false, prune = false, keep
   }
   record.remote = remote;
   record.host = host;
-  const files = archiveFiles(root, { name: project.config.name, stems });
+  const stemReports = new Map();
+  const files = [];
+  for (const rel of archiveFiles(root, { name: project.config.name, stems })) {
+    const bundle = stemBundle(rel);
+    const aspect = bundle && legacyStemAspect(bundle);
+    if (aspect) {
+      if (!stemReports.has(bundle)) {
+        const report = legacyStemReport(join(root, bundle, "stems.json"));
+        const video = join(root, "out", `${project.config.name}.${aspect}.mp4`);
+        const matches = report?.videoSha256 && existsSync(video) && report.videoSha256 === (await sha256File(video)).sha256;
+        stemReports.set(bundle, matches ? report : null);
+        if (!matches) warn(`${bundle}: stems do not match the local MP4 or cannot be verified; bundle skipped`);
+      }
+      const report = stemReports.get(bundle);
+      if (!report || !includesLegacyStem(report, basename(rel))) continue;
+    }
+    files.push(rel);
+  }
   const fresh = settle > 0 ? files.filter((f) => Date.now() - statSync(join(root, f)).mtimeMs < settle * 1000) : [];
   if (fresh.length) warn(`${fresh.length} file(s) written in the last ${settle}s left for the next run (${fresh.slice(0, 3).join(", ")}${fresh.length > 3 ? ", …" : ""})`);
   const todo = changedFiles(root, files, record).filter((f) => !fresh.includes(f));
@@ -168,8 +194,8 @@ export async function archiveProject(project, { dry = false, prune = false, keep
     const local = await sha256File(abs);
     try { await d.put(joinRemote(remote, rel), abs); }
     catch (e) {
-      if (!(bundle || /^out\/stems\.\d+x\d+\//.test(rel)) || !rel.endsWith(".wav") || e.code !== 413) throw e;
-      if (bundle) incomplete.add(bundle);
+      if (!bundle || !rel.endsWith(".wav") || e.code !== 413) throw e;
+      incomplete.add(bundle);
       warn(`archive: ${e.message}; kept stem locally`);
       continue;
     }
@@ -225,10 +251,11 @@ async function fetchTo(d, remotePath, abs, sha256, { keepExisting = false } = {}
   }
 }
 
-async function restorableStemBundle(root, remote, d, bundle, files, replaceManifest) {
+async function restorableStemBundle(root, name, remote, d, bundle, files, replaceManifest) {
   const manifest = join(bundle, "stems.json").split(sep).join("/");
   if (!files[manifest]) return false;
-  const video = bundle === join("out", "publish", "stems")
+  const aspect = legacyStemAspect(bundle);
+  const video = aspect ? join("out", `${name}.${aspect}.mp4`) : bundle === join("out", "publish", "stems")
     ? readJson(join(root, "plan", "publish.json"), null)?.video : bundle.slice(0, -".stems".length);
   if (typeof video !== "string" || isAbsolute(video) || !within(relative(root, resolve(root, video))) || !existsSync(join(root, video))) return false;
   const dir = mkdtempSync(join(root, ".restore-stems-"));
@@ -236,8 +263,10 @@ async function restorableStemBundle(root, remote, d, bundle, files, replaceManif
     const file = join(dir, "stems.json");
     await fetchTo(d, joinRemote(remote, manifest), file, files[manifest].sha256);
     const { sha256 } = await sha256File(join(root, video));
-    const local = !replaceManifest && readJson(join(root, manifest), null);
-    return readJson(file)?.videoSha256 === sha256 && (!local || local.videoSha256 === sha256);
+    const readReport = aspect ? legacyStemReport : (path) => readJson(path, null);
+    const local = !replaceManifest && readReport(join(root, manifest));
+    const report = readReport(file);
+    return report?.videoSha256 === sha256 && (!local || local.videoSha256 === sha256) ? report : null;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -282,11 +311,14 @@ export async function restoreProject({ root, name, only = [], force = false, dri
     }
   }
   for (const [bundle, entries] of bundles) {
-    if (!(await restorableStemBundle(root, remote, d, bundle, record.files, entries.some(([rel]) => rel.endsWith("/stems.json"))))) {
+    const report = await restorableStemBundle(root, name, remote, d, bundle, record.files, entries.some(([rel]) => rel.endsWith("/stems.json")));
+    if (!report) {
       warn(`${bundle}: stems do not match the local MP4 or cannot be verified; bundle skipped`);
       continue;
     }
-    for (const [rel, r] of entries) await restoreFile(rel, r);
+    for (const [rel, r] of entries) {
+      if (!legacyStemAspect(bundle) || includesLegacyStem(report, basename(rel))) await restoreFile(rel, r);
+    }
   }
   writeJson(join(root, ARCHIVE), record);
   return { restored, remote };

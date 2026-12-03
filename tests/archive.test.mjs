@@ -213,17 +213,34 @@ test("restore only installs variants' stems when the recorded SHA-256 matches th
   assert.equal(readFileSync(join(root, `${other}.stems/voice.wav`), "utf8"), "voice");
 });
 
-test("a legacy alternate export is selected only by an explicit stem archive", async (t) => {
+test("legacy alternate stems are archived and restored only when bound to the matching MP4", async (t) => {
   const p = project();
-  t.after(() => rmSync(p.root, { recursive: true, force: true }));
+  const root = mkdtempSync(join(tmpdir(), "ov-legacy-stems-restore-"));
+  t.after(() => { for (const dir of [p.root, root]) rmSync(dir, { recursive: true, force: true }); });
+  const video = "out/demo.9x16.mp4";
   const stem = "out/stems.9x16/voice.wav";
+  const manifest = "out/stems.9x16/stems.json";
+  const warnings = [];
+  const warn = (msg) => warnings.push(msg);
   p.w(stem, "legacy portrait voice");
   const drive = fakeDrive();
   assert.ok(!(await archiveProject(p, { drive })).uploaded.includes(stem));
-  assert.deepEqual((await archiveProject(p, { drive, stems: true })).uploaded, [stem]);
+  assert.deepEqual((await archiveProject(p, { drive, stems: true, warn })).uploaded, []);
+  assert.match(warnings.pop(), /stems\.9x16: stems do not match the local MP4 or cannot be verified/);
+  p.w(manifest, JSON.stringify({ videoSha256: sha("tall"), tracks: [{ role: "voice", file: "voice.wav" }] }));
+  assert.deepEqual((await archiveProject(p, { drive, stems: true })).uploaded, [stem, manifest]);
   rmSync(join(p.root, stem));
   assert.deepEqual((await restoreProject({ root: p.root, name: p.config.name, only: [stem], drive })).restored, [stem]);
   assert.equal(readFileSync(join(p.root, stem), "utf8"), "legacy portrait voice");
+  p.w(video, "replacement alternate cut");
+  p.w(stem, "changed but stale WAV");
+  assert.deepEqual((await archiveProject(p, { drive, stems: true, warn })).uploaded, [video]);
+  assert.match(warnings.pop(), /stems\.9x16: stems do not match the local MP4 or cannot be verified/);
+  const result = await restoreProject({ root, name: p.config.name, drive, warn });
+  assert.ok(result.restored.includes(video));
+  assert.equal(readFileSync(join(root, video), "utf8"), "replacement alternate cut");
+  assert.ok(!existsSync(join(root, "out/stems.9x16")));
+  assert.match(warnings.pop(), /stems\.9x16: stems do not match the local MP4 or cannot be verified/);
 });
 
 test("forced restore keeps a newer local cost ledger", async (t) => {

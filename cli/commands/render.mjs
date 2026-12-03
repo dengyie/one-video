@@ -5,7 +5,7 @@ import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { UserError, loadProject, pipelineDef, readJson, writeJson, log, warn, ONEVIDEO_ROOT } from "../lib/core/project.mjs";
-import { archiveProject, driveConfig } from "../lib/archive/index.mjs";
+import { archiveProject, driveConfig, sha256File } from "../lib/archive/index.mjs";
 import { productsHash, reviewSubject, stageStatus } from "../lib/core/state.mjs";
 import { checkProject, printIssues } from "../lib/review/check.mjs";
 import { REMOTION_BIN, TEMPLATE_DIR, requireRemotion, run, ffmpeg, ffprobe } from "../lib/core/ffmpeg.mjs";
@@ -449,6 +449,7 @@ export async function stems(args = {}) {
   const dir = project.aspect ? legacyAspectStemsPath(project.paths.out, aspectTag(project.aspect))
     : !args.publish && (args.video || existsSync(join(publishDir, "stems.json")))
       ? project.p("out", "stems", basename(video)) : publishDir;
+  const videoHash = project.aspect && await sha256File(video);
   mkdirSync(dir, { recursive: true });
   if (existsSync(join(dir, "stems.json"))) {
     rmSync(join(dir, "stems.json"));
@@ -461,6 +462,10 @@ export async function stems(args = {}) {
       writeJson(props, { ...tl, stem: g });
       await run(REMOTION_BIN, ["render", ENTRY, COMPOSITION, file, `--props=${props}`, `--public-dir=${project.p("public")}`, "--codec=wav", "--log=error"], { cwd: TEMPLATE_DIR });
       log(`✓ ${relative(project.root, file)}`);
+    }
+    if (videoHash) {
+      writeJson(join(dir, "stems.json"), { videoSha256: videoHash.sha256,
+        tracks: groups.map((role) => ({ role, file: `${role}.wav` })) });
     }
   } finally {
     rmSync(tmp, { recursive: true, force: true });

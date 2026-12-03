@@ -146,6 +146,10 @@ test("publish --stems uses the Remotion export for a Remotion-audio MP4 even wit
   const alias = join(p.paths.out, "demo.mp4");
   recordRender(p, { v, file }, { alias });
   assert.deepEqual(readQcBounds(alias), bounds);
+  const portrait = join(p.paths.out, "demo.9x16.mp4");
+  writeFileSync(portrait, "legacy portrait delivery");
+  writeQcBounds(portrait, bounds);
+  writeFileSync(join(p.root, "plan", "timeline.9x16.json"), JSON.stringify({ ...TL, music: { src: "music.wav" } }));
 
   const module = new URL("../cli/commands/render.mjs", import.meta.url);
   execFileSync(process.execPath, ["--input-type=module", "-e", `
@@ -178,8 +182,13 @@ test("publish --stems uses the Remotion export for a Remotion-audio MP4 even wit
     assert.equal(readFileSync("out/publish/stems/master.wav", "utf8"), "external master");
     assert.equal(readFileSync("out/publish/stems/stems.json", "utf8"), "external manifest");
     assert.equal(readFileSync("out/stems/v1.mp4/music.wav", "utf8"), "Remotion PCM");
+    await stems({ aspect: "9:16" });
   `, file], { cwd: p.root });
   assert.equal(readFileSync(join(p.paths.out, "publish", "stems", "music.wav"), "utf8"), "published PCM");
+  assert.deepEqual(JSON.parse(readFileSync(join(p.paths.out, "stems.9x16", "stems.json"), "utf8")), {
+    videoSha256: createHash("sha256").update(readFileSync(portrait)).digest("hex"),
+    tracks: [{ role: "music", file: "music.wav" }],
+  });
   assert.equal(existsSync(deliveryStemsPath(file)), false);
   assert.equal(readFileSync(file, "utf8"), "legacy delivery");
 });
