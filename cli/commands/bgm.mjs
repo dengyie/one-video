@@ -1,0 +1,64 @@
+import { hasPendingStoryScore, prepareCutMusic, prepareMusic, preparedMusicSourceIssue } from "../lib/audio/music.mjs";
+import { sceneLines } from "../lib/captions/lines.mjs";
+import { loadProject, readJson, warn } from "../lib/core/project.mjs";
+import { checkProject } from "../lib/review/check.mjs";
+import { timingsGate } from "../lib/review/gates-plan.mjs";
+import { recordAudioManifest } from "../lib/timeline/audio-manifest.mjs";
+import { withAspect } from "../lib/timeline/aspect.mjs";
+import { ensureVariantTimings } from "../lib/voice/variant.mjs";
+
+export async function bgm(args) {
+  const main = loadProject();
+  const project = withAspect(main, args.aspect);
+  const music = project.config.music;
+  if (project.aspect) {
+    if (args.preset !== undefined || args.duration !== undefined || args.force) {
+      return warn("bgm: alternate aspects reuse prepared music; run onevideo bgm without --aspect to change it");
+    }
+    const issue = preparedMusicSourceIssue(project);
+    if (issue) return warn(`bgm: ${issue}`);
+  }
+  const needsSceneAnchors = args.duration && music?.enabled !== false && !music?.file &&
+    (args.preset ?? music?.preset) === "story" && music?.arc?.some(({ at }) => typeof at === "string");
+  let ready = false;
+  let savedAnchors = false;
+  try {
+    const timings = project.aspect
+      ? await ensureVariantTimings(project, { reuseOnly: true })
+      : readJson(project.paths.timings, null);
+    const script = timings && readJson(project.paths.script, null);
+    if (script) {
+      const complete = script.scenes.every((scene) => {
+        if (!sceneLines(scene, project.config).length) return true;
+        const measured = timings.scenes?.[scene.id];
+        return measured?.lines?.length && Number.isFinite(measured.duration) && measured.duration > 0;
+      });
+      if (!complete && (project.aspect || needsSceneAnchors)) {
+        return warn("bgm: narration timings are incomplete; not placing music cues");
+      }
+      ready = !timingsGate(script, timings, project.config, project.root).length;
+      savedAnchors = !project.aspect && needsSceneAnchors && complete;
+    }
+  } catch (error) {
+    warn(`bgm: narration timings unavailable: ${error.message}`);
+  }
+  const pre = ready || savedAnchors ? checkProject(project) : { plan: { script: null }, timeline: null };
+  if (project.aspect) {
+    if (!ready || !pre.timeline) return;
+    if (hasPendingStoryScore(pre.timeline)) {
+      return warn("bgm: the story score for this cut has not been rendered yet; render this aspect first");
+    }
+    await recordAudioManifest(project, pre.timeline);
+    return;
+  }
+  if (!pre.timeline && music?.enabled !== false && !music?.file && !args.duration) {
+    return warn("bgm: need fresh timings to size the music; run: onevideo tts (or pass --duration <sec>)");
+  }
+  await prepareMusic(project, args, pre);
+  if (!ready || !pre.timeline) return;
+  let { timeline } = checkProject(project, { plan: pre.plan });
+  if (prepareCutMusic(project.root, music, timeline, pre.plan.script)) {
+    ({ timeline } = checkProject(project, { plan: pre.plan }));
+  }
+  if (timeline) await recordAudioManifest(project, timeline);
+}

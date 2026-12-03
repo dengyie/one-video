@@ -4,6 +4,7 @@ import { basename, isAbsolute, posix, relative, sep } from "node:path";
 import { ffmpeg, ffprobe } from "../core/ffmpeg.mjs";
 import { readJson, warn, writeJson } from "../core/project.mjs";
 import { loadCatalog } from "../library/catalog.mjs";
+import { recordMusicTrack } from "../audio/music.mjs";
 import { recordSfxTrack } from "./sfx.mjs";
 
 const SAMPLE_RATE = 48000;
@@ -119,15 +120,7 @@ export async function collectAudioManifest(project, timeline, { catalog = loadCa
       reason: "recorded-voice-fallback", scope: "whole-cut" });
   }
 
-  if (music) await track("music", [{
-    src: music.src, id: "music:bed", start: 0, end: totalFrames, gain: music.volume,
-    sourceInSample: sampleAtFrame(Math.round((music.offset ?? 0) * fps)), loop: true,
-    fadeSamples: Math.round(music.fade * SAMPLE_RATE),
-  }], () => ({
-    provenance: { kind: "unknown", configuredProvider: project.config.music?.file ? "provided" : "procedural",
-      ...(project.config.music?.file == null && { configuredPreset: project.config.music?.preset ?? "ambient" }) },
-    ...(music.credit != null && { credit: music.credit }),
-  }));
+  const bgm = await recordMusicTrack(project, timeline, { sampleRate: SAMPLE_RATE, sampleAtFrame, totalSamples, track });
 
   await recordSfxTrack(timeline, catalog, fallbacks, track);
 
@@ -139,10 +132,7 @@ export async function collectAudioManifest(project, timeline, { catalog = loadCa
         attackMs: LEGACY_DUCK_RAMP_SECONDS * 1000, releaseMs: LEGACY_DUCK_RAMP_SECONDS * 1000 } : { mode: "off" },
       master: { normalization: { mode: "none" } } },
     mux: { mode: "render-integrated", videoStream: "encode", audioCodec: "aac" },
-    ...(music && {
-      musicSections: [{ sectionId: "whole-cut", mode: "bed", startSample: 0, endSample: totalSamples, placementIds: ["music:bed"] }],
-      beatGridHash: jsonHash({ beats: timeline.beats, downbeats: timeline.downbeats }),
-    }) };
+    ...bgm };
 }
 
 export async function recordAudioManifest(project, timeline, { snapshot = false } = {}) {

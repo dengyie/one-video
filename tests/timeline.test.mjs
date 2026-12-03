@@ -10,6 +10,8 @@ import { linePointTimes, lineProgress, lineSegmentStart } from "../shared/line-r
 import { prepareCutMusic, loadMusicGrid, compileMusic } from "../cli/lib/audio/music.mjs";
 import { beatsFile, gridBeats } from "../cli/lib/audio/beats.mjs";
 import { readWav } from "../cli/lib/audio/wav.mjs";
+import { collectAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
+import { validateNamed } from "../cli/lib/core/schema.mjs";
 
 test("a re-timed cut gets its own story arrangement long enough to play without looping", () => {
   const { root } = example({ media: ["music/bgm.wav"] });
@@ -41,7 +43,7 @@ test("a re-timed cut gets its own story arrangement long enough to play without 
   assert.equal(readFileSync(base, "utf8"), "original score");
 });
 
-test("an extended story score resolves late beat cues before the audio is generated", () => {
+test("an extended story score resolves late beat cues before the audio is generated", async () => {
   const { root } = example({ media: ["music/bgm.wav"] });
   const beats = gridBeats(80, 5);
   writeFileSync(beatsFile(join(root, "public", "music", "bgm.wav")), JSON.stringify({
@@ -57,8 +59,14 @@ test("an extended story score resolves late beat cues before the audio is genera
     ] },
   ] };
   const compile = () => compileTimeline({ root, config, script, storyboard });
+  const p = (...parts) => join(root, ...parts);
+  const project = { p, paths: { timeline: p("plan", "timeline.json"), timings: p("plan", "timings.json") }, config };
   const first = compile();
   assert.deepEqual(first.errors, []);
+  assert.equal(first.timeline.music.src, "music/bgm.wav");
+  assert.ok(first.timeline.beats.includes(8.25));
+  const baseManifest = await collectAudioManifest(project, first.timeline);
+  assert.deepEqual(baseManifest.beatGrid.beatSamples, beats.map((beat) => Math.round(beat * 48000)));
   assert.equal(prepareCutMusic(root, config.music, first.timeline, script), true);
   const { timeline, errors } = compile();
   assert.deepEqual(errors, []);
@@ -66,6 +74,14 @@ test("an extended story score resolves late beat cues before the audio is genera
   assert.equal(readWav(join(root, "public", timeline.music.src)).duration, 11);
   assert.deepEqual(timeline.scenes[1].shots.filter((s) => s.k !== undefined).map((s) => s.t), [0, 0.75, 1.5]);
   assert.ok(timeline.beats.includes(8.25));
+  const manifest = await collectAudioManifest(project, timeline);
+  assert.deepEqual(validateNamed("audio-manifest", manifest), []);
+  assert.deepEqual(manifest.musicSections.map(({ mood, startSample, endSample }) => [mood, startSample, endSample]), [
+    ["intro", 0, 288000], ["resolve", 288000, 432000],
+  ]);
+  assert.deepEqual(manifest.beatGrid.downbeatSamples, [0, 144000, 288000, 432000]);
+  assert.ok(manifest.beatGrid.beatSamples.includes(396000));
+  assert.equal(manifest.tracks.find(({ role }) => role === "music").assets[0].path, `public/${timeline.music.src}`);
 });
 
 test("line draws to cued points without shifting or previewing their values", () => {
