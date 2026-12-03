@@ -87,6 +87,10 @@ function freshTimeline(project, { force = false, onCheck, prepareSounds = false 
   return res.timeline;
 }
 
+export function prepareCutTimeline(project, options) {
+  return freshTimeline(project, { ...options, prepareSounds: true });
+}
+
 function commonFlags(project) {
   return [`--props=${project.paths.timeline}`, `--public-dir=${project.p("public")}`];
 }
@@ -129,7 +133,7 @@ export async function render(args) {
   await prepareRenderBeats(project);
   await ensureVariantTimings(project);
   let audioIssue;
-  const tl = freshTimeline(project, { force: Boolean(args.force), prepareSounds: true, onCheck({ errors }) {
+  const tl = prepareCutTimeline(project, { force: Boolean(args.force), onCheck({ errors }) {
     audioIssue = errors.find(({ gate }) => gate === "timings" || gate === "timeline")?.msg;
   } });
   mkdirSync(join(project.paths.out, "versions"), { recursive: true });
@@ -252,7 +256,7 @@ export async function preview(args) {
   requireProjectRenderer(project);
   await ensureClipFrames(project);
   await prepareRenderBeats(project);
-  const tl = freshTimeline(project, { force: Boolean(args.force) });
+  const tl = prepareCutTimeline(project, { force: Boolean(args.force) });
   const dir = join(project.paths.out, "preview");
   rmSync(dir, { recursive: true, force: true });
   const manifest = project.p("plan", "preview.json");

@@ -4,7 +4,9 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { readJson, writeJson } from "../cli/lib/core/project.mjs";
+import { loadProject, readJson, writeJson } from "../cli/lib/core/project.mjs";
+import { previewOutdated, productsHash } from "../cli/lib/core/state.mjs";
+import { prepareCutTimeline } from "../cli/commands/render.mjs";
 import { loadCatalog } from "../cli/lib/library/catalog.mjs";
 import { createSfxCuePlan } from "../cli/lib/timeline/sfx.mjs";
 import { estimatedTimings, example, ROOT } from "./helpers.mjs";
@@ -143,6 +145,20 @@ test("unlocked local WAVs with catalog and procedural names are not overwritten"
   const { sounds } = readJson(path("plan", "sfx-lock.json"));
   assert.deepEqual(sounds, Object.fromEntries(names.map((id) => [id, { kind: "local", id, sha256: custom.sha256 }])));
   for (const file of files) assert.deepEqual(readFileSync(file), bytes);
+});
+
+test("preparing a cut before preview leaves its timeline unchanged at full render", async (t) => {
+  const { path, root, storyboard, save, time } = projectWithTimings(t);
+  storyboard.scenes[0].sfx = [{ sound: "click", at: 0 }];
+  save();
+  await time();
+  const project = loadProject(root);
+  const preview = prepareCutTimeline(project, { force: true });
+  assert.equal(preview.sfx[0].resolvedSound, "click-01");
+  assert.ok(existsSync(path("plan", "sfx-lock.json")));
+  writeJson(path("plan", "preview.json"), { timeline: productsHash(root, ["plan/timeline.json"]) });
+  assert.deepEqual(prepareCutTimeline(project, { force: true }), preview);
+  assert.equal(previewOutdated(project), null);
 });
 
 test("auto motion keeps the locked rotation on a host without any catalog variants", (t) => {
