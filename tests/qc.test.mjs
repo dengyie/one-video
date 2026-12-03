@@ -98,6 +98,9 @@ test("dense black recheck separates missing overlay evidence from actual picture
   const dip = (start, end) => [{ start, end, kind: "dip" }];
   const unresolved = (from, to) => ({ from, to, confirmed: null });
   const clear = [{ from: 30, to: 60, confirmed: false }];
+  const captionTimeline = { fps, width: 1920, height: 1080,
+    scenes: [{ id: "a", type: "title", from: 0, durationInFrames: frameCount, captions: true }],
+    captions: { enabled: true, style: "line", items: [{ scene: "a", start: 1.22, end: 1.28, y: 0.36, text: "A centered caption plate" }] } };
   const cases = [
     { name: "full-screen recovery splits two short dark runs", dark: [28, 48], recovery: [36, 40], expected: clear },
     { name: "19 dark frames exceed 0.6 seconds", dark: [28, 47], expected: [{ from: 28, to: 47, confirmed: true }] },
@@ -117,8 +120,12 @@ test("dense black recheck separates missing overlay evidence from actual picture
     { name: "legacy bounds-free blackout survives scattered bright overlay pixels", dark: [28, 48],
       scattered: [28, 48], boxesAt: () => undefined, expected: [{ from: 28, to: 48, confirmed: true }] },
     { name: "unprobed localized picture recovery splits a blackout", dark: [28, 48], detail: [36, 40], expected: clear },
+    { name: "an unprobed centered caption plate does not split a blackout", dark: [28, 48], plate: [36, 40],
+      timeline: captionTimeline, expected: [unresolved(28, 48)] },
+    { name: "detail outside an active caption band can still split a blackout", dark: [28, 48], plate: [36, 40], lowerDetail: [36, 40],
+      timeline: captionTimeline, expected: clear },
   ];
-  for (const { name, dark, recovery, text, scattered, detail, boxesAt = sparse, transitions, expected } of cases) await t.test(name, async () => {
+  for (const { name, dark, recovery, text, scattered, detail, plate, lowerDetail, boxesAt = sparse, transitions, timeline, expected } of cases) await t.test(name, async () => {
     const within = (f, interval) => interval && f >= interval[0] && f < interval[1];
     const picture = (f) => {
       const pixels = frame(within(f, dark) && !within(f, recovery) ? 0 : 120, 64 * 36);
@@ -127,13 +134,15 @@ test("dense black recheck separates missing overlay evidence from actual picture
         for (const y of [2, 4, 30, 32]) for (let x = 18; x < 50; x += 2) pixels[y * 64 + x] = 160;
       }
       if (within(f, detail)) for (let y = 12; y < 24; y++) pixels.fill(90, y * 64 + 24, y * 64 + 40);
+      if (within(f, plate)) for (let y = 13; y < 16; y++) pixels.fill(180, y * 64 + 16, y * 64 + 48);
+      if (within(f, lowerDetail)) for (let y = 20; y < 25; y++) pixels.fill(90, y * 64 + 24, y * 64 + 40);
       return pixels;
     };
     const coarse = Array.from({ length: frameCount / step }, (_, i) => i * step);
     const candidates = analyzeFrames(coarse.map(picture), fps / step, QC_DEFAULTS, coarse.map(boxesAt)).black;
     assert.deepEqual(candidates, [[1, 2]]);
     const read = async (_, __, pick) => Array.from({ length: frameCount }, (_, i) => i).filter(pick).map(picture);
-    assert.deepEqual(await verifyBlackRuns({ candidates, fps, step, frameCount, luma, maxRun, boxesAt, transitions, read }), expected);
+    assert.deepEqual(await verifyBlackRuns({ candidates, fps, step, frameCount, luma, maxRun, boxesAt, transitions, timeline, read }), expected);
   });
 });
 

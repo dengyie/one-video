@@ -6,6 +6,8 @@ import { inflateSync } from "node:zlib";
 import { ffmpeg, ffprobe } from "../core/ffmpeg.mjs";
 import { LOUDNESS_DEFAULTS } from "../core/audio-settings.mjs";
 import { pool } from "../core/http.mjs";
+import { captionAt, captionWindows } from "../../../shared/caption-timing.mjs";
+import { authoredCaptionBox, deviceCaptionSlot } from "../../../shared/safe-layout.mjs";
 
 export const QC_DEFAULTS = {
   loudness: LOUDNESS_DEFAULTS,
@@ -98,12 +100,46 @@ function isBlackPicture(frame, luma, boxes) {
     && !hasPictureDetail(picture, 1.6 * luma);
 }
 
-function blackFrameState(frame, luma, boxes, hasOverlayProbes) {
-  if (!hasOverlayProbes || boxes) return isBlackPicture(frame, luma, boxes) ? "dark" : "picture";
-  if (isBlackPicture(frame, luma, boxes ?? [])) return "dark";
+function captionRecoveryMasks(timeline, offsetFrame) {
+  const captions = timeline?.captions;
+  if (!captions?.enabled || captions.style === "none") return () => undefined;
+  const { width, height, fps, scenes } = timeline;
+  const u = Math.min(width, height) / 1080, portrait = height >= width * 1.5;
+  const slot = deviceCaptionSlot(height, u, portrait);
+  const visible = new Map(scenes.filter((s) => s.captions).map((s) => [
+    s.id, { start: s.from / fps, end: (s.from + s.durationInFrames) / fps, device: s.type === "device" },
+  ]));
+  const windows = captionWindows(captions.items.filter((item) => visible.has(item.scene)), visible);
+  const masks = new Map();
+  return (fileFrame) => {
+    const caption = captionAt(windows, (offsetFrame + fileFrame) / fps);
+    if (!caption?.opacity) return undefined;
+    const { item } = caption;
+    if (!masks.has(item)) {
+      let top, bottom;
+      if (visible.get(item.scene).device) {
+        top = slot.top / height;
+        bottom = 1 - slot.bottom / height;
+      } else {
+        const plateHeight = authoredCaptionBox(item.text, 0, width, height, portrait)[3];
+        const bottomAligned = item.y === undefined && !item.top;
+        top = item.y ?? (bottomAligned ? 1 - (portrait ? 300 : 46) * u / height - plateHeight : (portrait ? 220 : 46) * u / height);
+        bottom = top + plateHeight;
+      }
+      const motion = captions.style === "kinetic" ? 18 * u / height : 0;
+      masks.set(item, pictureMask([[0, top - motion, 1, bottom + motion]]));
+    }
+    return masks.get(item);
+  };
+}
+
+function blackFrameState(frame, luma, boxes, hasOverlayProbes, captionMask) {
+  if (boxes || (!hasOverlayProbes && !captionMask)) return isBlackPicture(frame, luma, boxes) ? "dark" : "picture";
+  if (isBlackPicture(frame, luma, [])) return "dark";
+  const uncovered = captionMask ? frame.map((value, i) => captionMask[i] ? 0 : value) : frame;
   const detail = 1.6 * luma;
-  if (frame.reduce((n, value) => n + Number(value >= detail), 0) >= MIN_PICTURE_SHARE * frame.length ||
-      (frame.length === SAMPLE_SIZE && hasPictureDetail(frame, detail, CENTER_TOP, CENTER_BOTTOM))) return "picture";
+  if (uncovered.reduce((n, value) => n + Number(value >= detail), 0) >= MIN_PICTURE_SHARE * frame.length ||
+      (uncovered.length === SAMPLE_SIZE && hasPictureDetail(uncovered, detail, CENTER_TOP, CENTER_BOTTOM))) return "picture";
   return "unknown";
 }
 
@@ -263,7 +299,8 @@ export async function sampleGrayFrames(video, step, select = (index) => index % 
   return frames;
 }
 
-export async function verifyBlackRuns({ video, candidates, fps, step, frameCount, luma, maxRun, boxesAt, transitions = [], read = sampleGrayFrames }) {
+export async function verifyBlackRuns({ video, candidates, fps, step, frameCount, luma, maxRun, boxesAt, transitions = [],
+  timeline, offsetFrame = 0, read = sampleGrayFrames }) {
   const windows = candidates.map(([from, to]) => {
     const first = Math.round(from * fps), end = Math.min(frameCount, Math.round(to * fps));
     const left = Math.max(0, first - step), right = Math.min(frameCount - 1, end + step);
@@ -275,12 +312,13 @@ export async function verifyBlackRuns({ video, candidates, fps, step, frameCount
   const keys = new Set(wanted);
   const frames = await read(video, 1, (index) => keys.has(index));
   const byFrame = new Map(wanted.map((f, i) => [f, frames[i]]));
+  const captionMaskAt = captionRecoveryMasks(timeline, offsetFrame);
   return windows.flatMap(({ first, end, indices }) => {
     if (indices.some((f) => !byFrame.get(f))) return [{ from: first, to: end, confirmed: null }];
     const left = indices[0];
     const boxes = indices.map(boxesAt);
     const hasOverlayProbes = boxes.some(Array.isArray);
-    const states = indices.map((f, i) => blackFrameState(byFrame.get(f), luma, boxes[i], hasOverlayProbes));
+    const states = indices.map((f, i) => blackFrameState(byFrame.get(f), luma, boxes[i], hasOverlayProbes, boxes[i] ? undefined : captionMaskAt(f)));
     const findings = [];
     for (const [a, b] of runs(states.map((state) => state !== "picture"), 1)) {
       const from = left + a, to = left + b;
@@ -384,9 +422,11 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
   const overlaySamples = frames.map((_, i) => boxesAt(i * step));
   const fa = analyzeFrames(frames, fps / step, t, overlaySamples);
   const frameCount = Number(v?.nb_frames) || Math.round(duration * fps);
-  const transitions = trustTransitions && fps === timeline.fps ? blackTransitionWindows(timeline, Math.round(offset * fps), frameCount) : [];
+  const linkedTimeline = trustTransitions && fps === timeline.fps ? timeline : undefined;
+  const offsetFrame = Math.round(offset * fps);
+  const transitions = linkedTimeline ? blackTransitionWindows(linkedTimeline, offsetFrame, frameCount) : [];
   const blackAudit = await verifyBlackRuns({ video, candidates: fa.black, fps, step, frameCount,
-    luma: t.black.luma, maxRun: t.black.maxRun, boxesAt, transitions });
+    luma: t.black.luma, maxRun: t.black.maxRun, boxesAt, transitions, timeline: linkedTimeline, offsetFrame });
   const black = blackAudit.filter((r) => r.confirmed !== false && !r.expected);
   add("black-frames", black.length ? "fail" : "pass", black.length ? fmt(black.map(({ from, to }) => [from / fps, to / fps])) : "none");
   add("frozen-segments", fa.frozen.length ? "warn" : "pass", fa.frozen.length ? `${fmt(fa.frozen)} (> ${t.frozen.maxRun}s without motion)` : "none");
