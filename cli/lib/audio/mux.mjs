@@ -39,13 +39,13 @@ export function regenerateDeliveryStems(options) {
   return writeDeliveryAudio({ ...options, regenerate: true });
 }
 
-async function writeDeliveryAudio({ video, project, cutId, timeline, snapshot, frames, regenerate = false, legacy = false, audioIssue, getMusicEntry }) {
+async function writeDeliveryAudio({ video, project, cutId, timeline, snapshot, frames, regenerate = false, legacy = false, audioIssue }) {
   try {
     if (!regenerate) removeDeliveryStems(video);
     if (legacy) return null;
     if (audioIssue) throw new UserError(audioIssue);
     if (!snapshot) throw new UserError("render did not record an audio manifest");
-    const input = readMixManifest(project, project.p(snapshot.path), cutId, snapshot, { requireFresh: true, musicEntry: getMusicEntry?.() });
+    const input = readMixManifest(project, project.p(snapshot.path), cutId, snapshot, { requireFresh: true });
     const { manifest } = input;
     if (manifest.cutHash !== sha256(JSON.stringify(timeline))) throw new UserError("audio manifest does not describe the rendered timeline");
     const music = project.config.music;

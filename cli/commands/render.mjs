@@ -31,7 +31,7 @@ import { assetFileExists, clipFrames, countFrames, framesDir } from "../lib/asse
 import { IMAGE_DEFAULTS, VIDEO_DEFAULTS } from "../lib/generate/index.mjs";
 import { llmConfig } from "../lib/llm/client.mjs";
 import { ensureMusicBeats, prepareCutMusic, prepareProvidedPlayback } from "../lib/audio/music.mjs";
-import { prepareCatalogMusic, selectedMusicEntry } from "../lib/library/music.mjs";
+import { prepareCatalogMusic } from "../lib/library/music.mjs";
 import { writeImageSheets } from "../lib/vision/sheet.mjs";
 import { workerHosts } from "../lib/core/worker.mjs";
 import { buildMode, lockedRenderRuntime } from "../lib/core/production.mjs";
@@ -106,7 +106,7 @@ async function renderWithBounds(project, flags, tl, file, range, manifest, { leg
     await run(REMOTION_BIN, [...flags, `--props=${props}`, `--public-dir=${project.p("public")}`], { cwd: TEMPLATE_DIR, stdio: "inherit" });
     const cutId = project.aspect ? `main-${aspectTag(project.aspect)}` : "main";
     const stems = await muxDeliveryAudio({ video, project, cutId, timeline: tl, snapshot: manifest,
-      frames: [start, end], legacy, audioIssue, getMusicEntry: () => selectedMusicEntry(project.config.music) });
+      frames: [start, end], legacy, audioIssue });
     if (stems) log(`external audio: AAC master muxed, PCM stems → ${relative(project.root, stems)}`);
     const samples = [];
     for (let frame = start; frame <= end; frame += step) samples.push(readJson(join(artifacts, `${frame}.json`), null));
@@ -423,8 +423,7 @@ export async function stems(args = {}) {
       const timeline = readJson(project.paths.timeline, null);
       if (!timeline) throw new UserError("cannot regenerate stems without the compiled timeline; render the requested cut again");
       const cutId = project.aspect ? `main-${aspectTag(project.aspect)}` : "main";
-      await regenerateDeliveryStems({ video, project, cutId, timeline, snapshot, frames: snapshot.frames,
-        getMusicEntry: () => selectedMusicEntry(project.config.music) });
+      await regenerateDeliveryStems({ video, project, cutId, timeline, snapshot, frames: snapshot.frames });
       bundle = await readDeliveryStems(video);
     }
     if (bundle) {

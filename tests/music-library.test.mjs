@@ -5,7 +5,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSy
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { musicBytesHash, musicHash } from "../cli/lib/audio/music-ingest.mjs";
-import { readMixManifest } from "../cli/lib/audio/mix-inputs.mjs";
+import { readMixManifest, sha256 } from "../cli/lib/audio/mix-inputs.mjs";
 import { beatsFile } from "../cli/lib/audio/beats.mjs";
 import { encodeWav } from "../cli/lib/audio/wav.mjs";
 import { ONEVIDEO_ROOT, readJson, writeJson } from "../cli/lib/core/project.mjs";
@@ -226,4 +226,10 @@ test("MusicGen verifies canonical bytes and only registers mismatches under a se
   assert.deepEqual(readMixManifest(project, file, "main", null, { musicEntry: loopEntry }).manifest, loopManifest);
   const reimported = { ...loopEntry, loop_points: { start: 0.5, end: 1.75 } };
   assert.throws(() => readMixManifest(project, file, "main", null, { musicEntry: reimported }), /audio manifest is stale/);
+  for (const inputHashes of [loopManifest.inputHashes, { ...loopManifest.inputHashes, musicLoop: undefined }]) {
+    writeJson(file, { ...loopManifest, inputHashes });
+    const snapshot = { sha256: sha256(readFileSync(file)) };
+    const { manifest: archived } = readMixManifest(project, file, "main", snapshot, { requireFresh: true, musicEntry: reimported });
+    assert.equal(archived.tracks.find(({ role }) => role === "music").placements[0].sourceOutSample, 72000);
+  }
 });

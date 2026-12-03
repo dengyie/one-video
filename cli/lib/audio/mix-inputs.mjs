@@ -41,7 +41,7 @@ export function readMixManifest(project, file, cutId, snapshot, { requireFresh =
   if (issue) throw new UserError(`invalid audio manifest: ${issue}`);
   if (manifest.cutId !== cutId) throw new UserError(`manifest belongs to ${manifest.cutId}, not ${cutId}`);
   if (requireFresh) {
-    const expected = mixInputHashes(project, musicEntry);
+    const expected = mixInputHashes(project, snapshot ? undefined : musicEntry);
     if (Object.entries(expected).some(([key, hash]) => manifest.inputHashes?.[key] !== hash)) {
       throw new UserError("audio manifest is stale or predates input hashes; refresh it with onevideo timeline, narration, or render");
     }
