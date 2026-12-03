@@ -193,12 +193,14 @@ test("QC reuses exact frame bounds when it samples at a different cadence", asyn
     }
     await ffmpeg(["-framerate", "30", "-start_number", "0", "-i", join(dir, "in%03d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", video]);
     const timeline = { width: 64, height: 36, fps: 30, duration: 4, scenes: [] };
+    timeline.sfx = Array.from({ length: 5 }, (_, i) => ({ sound: "new-cut-sound", at: i * 0.5 }));
     const boxes = [[20 / 64, 29 / 36, 44 / 64, 32 / 36]];
     const bounds = { step: 15, samples: [[], [], boxes, boxes, boxes, boxes, [], []] };
     bounds.voice = { provider: "qwen3-tts-local", model: "qwen", revision: "revision", reference: { file: "ref.wav", sha256: "hash" } };
     const report = await runQc({ video, timeline, outDir: join(dir, "qc"), bounds, thresholds: { sampleFps: 1 } });
     assert.deepEqual(report.voice, bounds.voice);
     assert.equal(report.checks.some((c) => c.id === "voice-fallback"), false);
+    assert.equal(report.checks.some((c) => c.id === "sfx-repeat"), false);
     assert.deepEqual(report.checks.find((c) => c.id === "black-frames"), { id: "black-frames", status: "fail", detail: "1.0–3.0s" });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
