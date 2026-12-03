@@ -321,15 +321,17 @@ export async function runTts(project, script, options = {}) {
   }
   const t = ttsConfig(project.config);
   const chain = fallbackCandidates(t);
-  const fallbackFor = (previous) => ({ provider: t.provider, model: t.model, voice: t.voice, revision: t.revision,
+  const fallbackFor = (previous, stock) => ({ provider: t.provider, model: t.model, voice: t.voice, revision: t.revision,
     ...(t.referenceId && { referenceId: t.referenceId }),
+    ...(stock && t.legacy && { mangoClone: { provider: t.legacy.provider, model: t.legacy.model, voice: t.legacy.voice } }),
     ...(previous instanceof TtsUnavailable && { unavailableModel: previous.model }) });
   if (options.context && !options.force && !options.dry && !options.only?.length) {
     const stockTake = options.context.spendPolicy === "free-only" && project.paths.timings
       ? readJson(project.paths.timings, null)?.voice : null;
     for (const { config: candidate, stock } of [{ config: t }, ...chain]) {
       if (stock && (!stockTake?.fallbackFor || !matchesVoice(candidate, stockTake) ||
-        stockTake.design !== candidate.design || !timingVoice(project.config, stockTake, project.root))) continue;
+        stockTake.design !== candidate.design || !timingVoice(project.config, stockTake, project.root) ||
+        (t.legacy && (!stockTake.fallbackFor.mangoClone || !matchesVoice(t.legacy, stockTake.fallbackFor.mangoClone))))) continue;
       const result = await synthesizeNarration(project, script, candidate, { ...options, cachedOnly: true },
         stock ? stockTake.fallbackFor : candidate === t ? undefined : fallbackFor());
       if (result) return result;
@@ -343,7 +345,7 @@ export async function runTts(project, script, options = {}) {
     try {
       const result = await synthesizeNarration(project, script, candidate,
         fallback ? { ...options, force: stock ? false : options.force } : options,
-        fallback ? fallbackFor(previous) : undefined);
+        fallback ? fallbackFor(previous, stock) : undefined);
       if (fallback) warn(`using ${candidate.provider} (${candidate.model}) for all narration instead of ${t.provider} (${t.model})`);
       return result;
     } catch (error) {
