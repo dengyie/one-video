@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -179,6 +179,33 @@ test("a fresh main Fish take replaces still-valid legacy Mango variant timings",
   writeFileSync(p.paths.timings, JSON.stringify(current));
   assert.deepEqual((await ensureVariantTimings(variant)).voice, current.voice);
   assert.equal(fish.mock.callCount(), 1, "reuse the main Fish cache");
+});
+
+test("an offline line-mode variant keeps its finished Mango narration when Fish cannot be reused", async (ctx) => {
+  const p = project(ctx, { unit: "line" });
+  const script = { scenes: [{ id: "a", narration: "一条窄窄的山路穿过树林，通往遥远的小镇。" }] };
+  const variant = {
+    ...p, aspect: "9:16", config: { ...p.config, aspect: "9:16" },
+    main: { config: p.config, timings: p.paths.timings },
+    paths: { ...p.paths, audioDir: join(p.root, "public", "audio", "9x16"), audioRel: "audio/9x16", timings: join(p.root, "timings.9x16.json") },
+  };
+  const mango = ctx.mock.method(VOICE_PROVIDERS, "mango", async (lines) => lines.map(() => clip(1)));
+  const fish = ctx.mock.method(VOICE_PROVIDERS, FISH_PROVIDER, async (lines) => lines.map(() => clip(2)));
+  const legacy = await runTts({ ...variant, config: { ...variant.config, tts: { ...p.config.tts, provider: "mango" } } }, script);
+  const current = await runTts(p, script);
+  assert.notEqual(legacy.scenes.a.lines.length, current.scenes.a.lines.length);
+  writeFileSync(p.paths.script, JSON.stringify(script));
+  writeFileSync(p.paths.timings, JSON.stringify(current));
+  const saved = JSON.stringify(legacy);
+  writeFileSync(variant.paths.timings, saved);
+  rmSync(p.paths.linesDir, { recursive: true });
+  fish.mock.mockImplementation(async () => { throw new Error("offline"); });
+  mango.mock.mockImplementation(async () => { throw new Error("offline"); });
+  const warnings = ctx.mock.method(console, "error", () => {});
+  assert.deepEqual(await ensureVariantTimings(variant), legacy);
+  assert.equal(readFileSync(variant.paths.timings, "utf8"), saved);
+  assert.match(warnings.mock.calls[0].arguments.join(" "), /keeping existing Mango narration.*no reusable Fish audio/);
+  assert.equal(fish.mock.callCount(), 1, "offline render does not request fresh Fish audio");
 });
 
 test("a partial edit of a recorded Mango take uses only the Mango voice", async (ctx) => {

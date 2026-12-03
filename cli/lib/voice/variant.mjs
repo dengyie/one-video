@@ -4,8 +4,8 @@
 // boundary that falls on a main line boundary takes that pause exactly; one inside a main line is
 // placed by its share of the line's spoken length. The scene file and duration are the main ones.
 import { existsSync } from "node:fs";
-import { relative } from "node:path";
-import { log, readJson, writeJson } from "../core/project.mjs";
+import { join, relative } from "node:path";
+import { log, readJson, warn, writeJson } from "../core/project.mjs";
 import { normalizeForMatch, spokenLength } from "../core/text.mjs";
 import { runTts, sceneSpeech, timingHashes, timingLinesMatch, timingVoice } from "./tts.mjs";
 import { FISH_PROVIDER } from "./fish.mjs";
@@ -93,7 +93,7 @@ export async function ensureVariantTimings(project) {
   const supersededMango = have?.voice && (have.voice.provider ?? "mango") === "mango" &&
     mainFresh && main.voice?.provider === FISH_PROVIDER &&
     timingVoice(project.config, main.voice, project.root)?.provider === FISH_PROVIDER;
-  const fresh = Boolean(have) && !supersededMango && timingsFresh(script, have, project.config, project.root);
+  const fresh = Boolean(have) && timingsFresh(script, have, project.config, project.root);
   const to = relative(project.root, project.paths.timings);
   if (mainFresh && main.voice?.fallbackFor &&
       (main.voice.provider === QWEN3_PROVIDER || main.voice.fallbackFor.provider === FISH_PROVIDER)) {
@@ -104,15 +104,20 @@ export async function ensureVariantTimings(project) {
       return derived;
     }
   }
-  if (fresh && !have.derivedFrom && !have.voice?.fallbackFor) return have;
+  if (fresh && !supersededMango && !have.derivedFrom && !have.voice?.fallbackFor) return have;
   // Derived timings are replaced by measured ones once the voice audio is cached.
   const cached = await runTts(project, script, { cachedOnly: true });
   if (cached) { log(`caption timings for ${project.aspect} → ${to}`); writeJson(project.paths.timings, cached); return cached; }
-  if (fresh && !have.voice?.fallbackFor) return have;
-  if (fresh && (!mainFresh || main.voice?.fallbackFor)) return have;
+  if (fresh && !supersededMango && !have.voice?.fallbackFor) return have;
+  if (fresh && !supersededMango && (!mainFresh || main.voice?.fallbackFor)) return have;
   const derived = mainFresh ? variantTimings(script, main, project.main.config, project.config, project.root) : null;
   if (derived) { log(`caption timings for ${project.aspect} from ${relative(project.root, project.main.timings)} (voice audio not cached) → ${to}`); writeJson(project.paths.timings, derived); return derived; }
-  if (fresh) return have;
+  if (fresh && !supersededMango) return have;
+  if (fresh && Object.values(have.scenes).every((scene) =>
+    !scene.lines?.length || (scene.file && existsSync(join(project.root, "public", scene.file))))) {
+    warn(`keeping existing Mango narration for ${project.aspect}: no reusable Fish audio for this variant`);
+    return have;
+  }
   log(`caption timings for ${project.aspect} → ${to}`);
   const made = await runTts(project, script);
   writeJson(project.paths.timings, made);
