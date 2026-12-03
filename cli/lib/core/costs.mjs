@@ -19,9 +19,6 @@ export function projectCosts({ root, config }) {
   const path = costLedgerPath(root);
   const policy = config.cost;
   if (policy === undefined && !existsSync(path)) return null;
-  if (!policy || typeof policy !== "object") throw new UserError("restore the project cost policy before using a metered provider");
-  const budget = usd(policy.budgetUsd, "cost.budgetUsd");
-  const threshold = usd(policy.approvalThresholdUsd ?? 0.5, "cost.approvalThresholdUsd");
   const lock = join(dirname(path), ".costs.lock");
 
   async function update(change) {
@@ -47,6 +44,9 @@ export function projectCosts({ root, config }) {
 
   return {
     async reserve(key) {
+      if (!policy || typeof policy !== "object") throw new UserError("restore the project cost policy before using a metered provider");
+      const budget = usd(policy.budgetUsd, "cost.budgetUsd");
+      const threshold = usd(policy.approvalThresholdUsd ?? 0.5, "cost.approvalThresholdUsd");
       const rate = policy.ratesUsd?.[key];
       if (rate === undefined) throw new UserError(`no cost estimate for ${key}; set cost.ratesUsd["${key}"]`);
       const estimate = usd(rate, `cost.ratesUsd["${key}"]`, true);

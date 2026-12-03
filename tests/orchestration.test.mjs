@@ -98,7 +98,9 @@ test("a paid attempt is reserved before transport; concurrent and uncertain atte
   await assert.rejects(projectCosts({ root, config }).reserve("video/slow"), /remaining project budget/);
   writeJson(join(root, "onevideo.json"), {});
   assert.equal(hasLocalCostPolicy(root), true);
-  assert.throws(() => projectCosts({ root, config: {} }), /restore the project cost policy/);
+  const unconfigured = projectCosts({ root, config: {} });
+  assert.ok(unconfigured);
+  await assert.rejects(unconfigured.reserve("video/slow"), /restore the project cost policy/);
 });
 
 test("reconciled actuals release the unused portion of a reservation", async (t) => {
