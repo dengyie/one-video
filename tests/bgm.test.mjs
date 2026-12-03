@@ -37,15 +37,18 @@ test("BGM prepares and records the first alternate cut without preparing SFX or 
   const sha256 = createHash("sha256").update(readFileSync(bed)).digest("hex");
   assert.ok(!existsSync(path("plan", "audio", "main.json")));
   await time();
+  run("bgm");
+  const preparedHash = createHash("sha256").update(readFileSync(bed)).digest("hex");
   run("bgm", "--aspect", "9:16");
   assert.equal(readJson(path("plan", "timings.9x16.json")).derivedFrom, "plan/timings.json");
   const manifest = readJson(path("plan", "audio", "main-9x16.json"));
   const [{ assets }] = manifest.tracks.filter(({ role }) => role === "music");
-  assert.equal(assets[0].sha256, sha256);
+  assert.notEqual(preparedHash, sha256);
+  assert.equal(assets[0].sha256, preparedHash);
   assert.equal(assets[0].provenance.configuredProvider, "procedural");
   assert.ok(manifest.beatGrid.beatSamples.length > 0);
   assert.ok(!existsSync(path("public", "sfx", "synth-tick.wav")));
-  assert.ok(!existsSync(path("plan", "audio", "main.json")));
+  assert.equal(readJson(path("plan", "audio", "main.json")).tracks.find(({ role }) => role === "music").assets[0].sha256, preparedHash);
 });
 
 test("BGM preserves the last manifest after a narration edit and can prepare with an explicit duration", async (t) => {
@@ -127,7 +130,7 @@ test("alternate BGM does not place music when a timed scene has no measured dura
   const { path, save, time, run } = fixture(t);
   save();
   await time();
-  run("bgm", "--duration", "1");
+  run("bgm");
   run("bgm", "--aspect", "9:16");
   const manifest = path("plan", "audio", "main-9x16.json");
   const before = readFileSync(manifest, "utf8");
@@ -138,4 +141,24 @@ test("alternate BGM does not place music when a timed scene has no measured dura
   writeJson(saved, incomplete);
   assert.match(run("bgm", "--aspect", "9:16").stderr, /narration timings are incomplete; not placing music cues/);
   assert.equal(readFileSync(manifest, "utf8"), before);
+});
+
+test("alternate BGM does not publish music without beat metadata or cut coverage", async (t) => {
+  const { path, config, save, time, run } = fixture(t);
+  save();
+  await time();
+  const manifest = path("plan", "audio", "main-9x16.json");
+  const grid = path("public", "music", "bgm.wav.beats.json");
+  run("bgm", "--duration", "1");
+  assert.match(run("bgm", "--aspect", "9:16").stderr, /track and beat cache do not cover this cut/);
+  assert.ok(!existsSync(manifest));
+  rmSync(grid);
+  assert.match(run("bgm", "--aspect", "9:16").stderr, /prepared track has no beat cache/);
+  assert.ok(!existsSync(manifest));
+  assert.ok(!existsSync(grid));
+  config.music.preset = "story";
+  save();
+  run("music", "--duration", "1");
+  assert.match(run("bgm", "--aspect", "9:16").stderr, /story score for this cut has not been rendered yet/);
+  assert.ok(!existsSync(manifest));
 });

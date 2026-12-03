@@ -79,8 +79,13 @@ const MUSIC_PROVIDERS = {
 const musicProvider = (config) => MUSIC_PROVIDERS[config?.file ? "provided" : "procedural"];
 const sourcePath = (config) => musicProvider(config).src(config);
 
-export function hasPreparedMusic(project) {
-  return project.config.music?.enabled === false || existsSync(project.p("public", sourcePath(project.config.music)));
+export function preparedMusicSourceIssue(project) {
+  const config = project.config.music;
+  if (config?.enabled === false) return null;
+  const file = project.p("public", sourcePath(config));
+  if (!existsSync(file)) return "no prepared music to reuse; run onevideo bgm without --aspect first";
+  if (!existsSync(beatsFile(file))) return "the prepared track has no beat cache; run onevideo bgm without --aspect first";
+  return null;
 }
 
 export async function prepareMusic(project, args, pre) {
@@ -119,7 +124,7 @@ function cutStory(config, { offset, grid, scenes, script, duration }) {
 
 function storyBeatGrid(duration) {
   const beats = gridBeats(STORY_BPM, duration);
-  return { beats, downbeats: everyFourth(beats) };
+  return { bpm: STORY_BPM, beats, downbeats: everyFourth(beats) };
 }
 
 export function prepareCutMusic(root, config, timeline, script) {
@@ -190,6 +195,23 @@ export function resolveMusic(config, { root, cut, script, duration, dryHits }) {
       });
     },
   };
+}
+
+export function preparedMusicIssue(config, timeline, manifest) {
+  if (config?.enabled === false) return null;
+  const { grid, pendingScore } = musicMetadata.get(timeline) ?? {};
+  if (pendingScore) return "the story score for this cut has not been rendered yet; render this aspect first";
+  if (!grid?.beats?.length || !(grid.bpm > 0)) return "the prepared track has no beat cache; run onevideo bgm without --aspect first";
+  const { assets, placements } = manifest.tracks.find(({ role }) => role === "music") ?? {};
+  const placement = placements?.[0];
+  const asset = assets?.[0];
+  const end = (placement?.sourceInSample + manifest.totalSamples) / manifest.sampleRate;
+  const audioEnd = asset?.samples / manifest.sampleRate;
+  const lastBeat = grid.beats.at(-1);
+  if (!(audioEnd >= end) || !(lastBeat <= audioEnd + 0.001 && lastBeat + 60 / grid.bpm + 0.001 >= end) || !manifest.beatGrid) {
+    return "the prepared track and beat cache do not cover this cut; prepare a longer bed on the main cut";
+  }
+  return null;
 }
 
 export async function recordMusicTrack(project, timeline, { sampleRate, sampleAtFrame, totalSamples, track }) {

@@ -1,4 +1,4 @@
-import { hasPreparedMusic, prepareCutMusic, prepareMusic } from "../lib/audio/music.mjs";
+import { prepareCutMusic, prepareMusic, preparedMusicSourceIssue } from "../lib/audio/music.mjs";
 import { sceneLines } from "../lib/captions/lines.mjs";
 import { loadProject, readJson, warn } from "../lib/core/project.mjs";
 import { checkProject } from "../lib/review/check.mjs";
@@ -15,9 +15,8 @@ export async function bgm(args) {
     if (args.preset !== undefined || args.duration !== undefined || args.force) {
       return warn("bgm: alternate aspects reuse prepared music; run onevideo bgm without --aspect to change it");
     }
-    if (!hasPreparedMusic(project)) {
-      return warn("bgm: no prepared music to reuse; run onevideo bgm without --aspect first");
-    }
+    const issue = preparedMusicSourceIssue(project);
+    if (issue) return warn(`bgm: ${issue}`);
   }
   const needsSceneAnchors = args.duration && music?.enabled !== false && !music?.file &&
     (args.preset ?? music?.preset) === "story" && music?.arc?.some(({ at }) => typeof at === "string");
@@ -45,7 +44,7 @@ export async function bgm(args) {
   }
   const pre = ready || savedAnchors ? checkProject(project) : { plan: { script: null }, timeline: null };
   if (project.aspect) {
-    if (ready && pre.timeline) await recordAudioManifest(project, pre.timeline);
+    if (ready && pre.timeline) await recordAudioManifest(project, pre.timeline, { requirePreparedMusic: true });
     return;
   }
   if (!pre.timeline && music?.enabled !== false && !music?.file && !args.duration) {
