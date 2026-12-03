@@ -74,6 +74,15 @@ test("word-cards carry a straight opening quote forward and leave the closing qu
   }
 });
 
+test("word-cards pair adjacent straight quotes instead of treating a colon as an opening cue", () => {
+  const options = { ...tall, fps: 30, place: () => {} };
+  const text = '填写"姓名:"即可提交';
+  const scene = { id: "s", from: 0, lines: [{ text, start: 0, end: 2 }] };
+  const [item] = compileCaptions([scene], { style: "word-cards", maxChars: 6 }, options).items;
+  assert.deepEqual(item.pages.map((p) => p.text), ['填写"姓名:"', "即可提交"]);
+  assert.deepEqual(item.pages.flatMap((p) => p.words.map((w) => w.text)), ["填写", '"姓名:"', "即可", "提交"]);
+});
+
 test("word-card breaks consider pauses, phrase ends and token count", () => {
   const phrase = ["One ", "two, ", "six ", "ten"];
   assert.deepEqual(pagesOf(phrase, wide).map((p) => p.text), ["One two, ", "six ten"]);

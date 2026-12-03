@@ -6,19 +6,30 @@ const PHRASE_END = /[，,、：:；;。！？!?…][”’」』）)】\]》]*$/
 export const CARD_PAUSE_MS = 180;
 const MAX_TOKENS = 5;
 const MIN_PHRASE_MS = 320;
-const STRAIGHT_OPEN = /(?:^|[\s(\[{“‘「『:：])(["'])$/u;
 
-function attachCardPrefixes(words, currencyPrefixes) {
+function addQuotePrefixes(text, protectedCuts, prefixes) {
+  const open = new Set();
+  for (const { 0: span, 1: quote, index } of text.matchAll(/(["'])\s*/gu)) {
+    if (quote === "'" && protectedCuts.has(index) && protectedCuts.has(index + 1)) continue;
+    if (!open.delete(quote)) {
+      open.add(quote);
+      prefixes.set(index + span.length, span.length);
+    }
+  }
+}
+
+function attachCardPrefixes(words, prefixes) {
   let prefix = "";
   let offset = 0;
   return words.map((word, i) => {
-    const next = words[i + 1]?.text;
     const text = prefix + word.text;
     offset += word.text.length;
-    const currencyLength = currencyPrefixes.get(offset);
-    const currency = currencyLength ? text.slice(-currencyLength) : undefined;
-    prefix = next ? currency ?? text.match(STRAIGHT_OPEN)?.[1] ?? "" : "";
-    const display = text.slice(0, text.length - prefix.length);
+    let cut = offset;
+    if (i + 1 < words.length) {
+      for (let size; (size = prefixes.get(cut)) && cut - size >= offset - word.text.length;) cut -= size;
+    }
+    const display = text.slice(0, text.length - (offset - cut));
+    prefix = text.slice(display.length);
     return display === word.text ? word : { ...word, text: display };
   });
 }
@@ -27,6 +38,7 @@ export function captionCardWords(text, words, config) {
   const portrait = config.height >= config.width * 1.5;
   const limit = Math.min(captionMaxChars(config), portrait ? 10 : 16);
   const { protectedCuts, prefixes } = captionTokenCuts(text, limit, true);
+  addQuotePrefixes(text, protectedCuts, prefixes);
   const cardWords = attachCardPrefixes(words, prefixes);
   const cuts = new Set();
   let offset = 0;
