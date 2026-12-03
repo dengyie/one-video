@@ -325,10 +325,13 @@ export async function runTts(project, script, options = {}) {
     ...(t.referenceId && { referenceId: t.referenceId }),
     ...(previous instanceof TtsUnavailable && { unavailableModel: previous.model }) });
   if (options.context && !options.force && !options.dry && !options.only?.length) {
+    const stockTake = options.context.spendPolicy === "free-only" && project.paths.timings
+      ? readJson(project.paths.timings, null)?.voice : null;
     for (const { config: candidate, stock } of [{ config: t }, ...chain]) {
-      if (stock) continue;
+      if (stock && (!stockTake?.fallbackFor || !matchesVoice(candidate, stockTake) ||
+        stockTake.design !== candidate.design || !timingVoice(project.config, stockTake, project.root))) continue;
       const result = await synthesizeNarration(project, script, candidate, { ...options, cachedOnly: true },
-        candidate === t ? undefined : fallbackFor());
+        stock ? stockTake.fallbackFor : candidate === t ? undefined : fallbackFor());
       if (result) return result;
     }
   }
