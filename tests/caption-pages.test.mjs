@@ -59,6 +59,22 @@ test("word cards give each word voiced time even when a short pause covers its o
   assert.deepEqual(frames.slice(9, 13), [undefined, undefined, undefined, undefined]);
 });
 
+test("word-card pause anchors and word estimates both exclude leading and trailing silence", () => {
+  const scene = { id: "s", from: 0, lines: [{ text: "one two six", start: 0, end: 1.6 }] };
+  const options = { ...wide, fps: 30, place: () => {}, speechPauses: () => [[0, 0.6], [0.8, 1.05], [1.45, 1.6]] };
+  const [item] = compileCaptions([scene], { style: "word-cards" }, options).items;
+  assert.deepEqual(item.pages.map(({ text, startMs, endMs }) => [text, startMs, endMs]), [
+    ["one ", 600, 800], ["two six", 1050, 1450],
+  ]);
+  const pick = (t) => {
+    const { page, active } = captionPageAt(item.pages, t, item.cardSilences);
+    return page.words[active]?.text.trim();
+  };
+  assert.deepEqual([0.59, 0.6, 0.79, 0.8, 1.049, 1.05, 1.25, 1.45].map(pick), [
+    undefined, "one", "one", undefined, undefined, "two", "six", undefined,
+  ]);
+});
+
 test("width constraints preserve wide numbers, apostrophes and opening punctuation", () => {
   const pages = pagesOf(["金额", "超过", "3,500,000,000,000", "美元", "（", "Space", "X", "’s）"], tall);
   assert.deepEqual(pages.map((p) => p.text), ["金额超过", "3,500,000,000,000美元", "（SpaceX’s）"]);
