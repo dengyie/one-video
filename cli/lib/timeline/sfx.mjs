@@ -95,6 +95,15 @@ function readSfxLock(root) {
 }
 
 const sceneSounds = (scene) => scene.sfx ?? [];
+const matchesSfxName = (entry, name) => (entry.kind ?? "sfx") === "sfx" && (entry.id === name || entry.category === name);
+
+function attributionText(entry) {
+  const { attribution, license, url } = entry.provenance;
+  const cc = /^(CC[- ]BY(?:[- ]NC)?(?:[- ]SA)?)\s+([\d.]+)$/i.exec(license);
+  if (!cc || !attribution) return null;
+  const licenseUrl = `https://creativecommons.org/licenses/${cc[1].slice(3).replaceAll(" ", "-").toLowerCase()}/${cc[2]}/`;
+  return [entry.id, attribution, url, `${license} ${licenseUrl}`].filter(Boolean).join(" · ");
+}
 
 export function createSfxCuePlan(config, fps) {
   const cfg = { transition: null, volume: 0.5, ...config };
@@ -135,17 +144,34 @@ export function createSfxCuePlan(config, fps) {
       }
       cues.sort((a, b) => a.at - b.at);
       const lengths = new Map();
+      const credits = new Map();
       const missing = new Set();
+      if (root && cues.some(({ volume }) => volume !== 0)) catalog ??= loadCatalog();
+      const credited = new Map();
+      for (const entry of catalog?.entries ?? []) {
+        const credit = (entry.kind ?? "sfx") === "sfx" && entry.provenance && attributionText(entry);
+        if (credit) credited.set(entry.sha256, credit);
+      }
       if (root) for (const cue of cues) {
         if (lock && Object.hasOwn(lock.sounds, cue.sound)) cue.resolvedSound = lock.sounds[cue.sound].id;
         if (!lengths.has(cue.src)) {
           const file = join(root, "public", cue.src);
           let duration = null;
           if (!existsSync(file)) missing.add(cue.src);
-          else try { duration = r3(parseWav(readFileSync(file)).duration); } catch { /* Unknown length keeps the player default. */ }
+          else {
+            try {
+              const bytes = readFileSync(file);
+              if (credited.size) {
+                const credit = credited.get(createHash("sha256").update(bytes).digest("hex"));
+                if (credit) credits.set(cue.src, credit);
+              }
+              duration = r3(parseWav(bytes).duration);
+            } catch { /* Unknown length keeps the player default. */ }
+          }
           lengths.set(cue.src, duration);
         }
         if (lengths.get(cue.src)) cue.duration = lengths.get(cue.src);
+        if (cue.volume !== 0 && credits.has(cue.src)) cue.credit = credits.get(cue.src);
       }
       const names = new Set();
       for (const cue of cues) if (missing.has(cue.src) && !names.has(cue.sound)) {
@@ -210,7 +236,7 @@ export function prepareSfx(project, { names: extra, force, reserve = false, allo
     }
     const synthName = name.startsWith("synth:") ? name.slice(6) : null;
     const existingHash = !locked && !force && existsSync(file) ? sha256(file) : null;
-    const isCatalogMatch = ({ id, category, sha256 }) => (id === name || category === name) && sha256 === existingHash;
+    const isCatalogMatch = (entry) => matchesSfxName(entry, name) && entry.sha256 === existingHash;
     const existingEntry = existingHash && !synthName && sounds.find(isCatalogMatch);
     const exact = locked?.kind === "catalog" ? byId.get(locked.id) : !locked && (existingEntry || byId.get(name));
     if (existingHash && !existingEntry && (exact || (!synthName && categories(catalog).includes(name)))) {
@@ -270,8 +296,7 @@ export function recordSfxTrack(timeline, catalog, fallbacks, track) {
     return { src: cue.src, id: `sfx:${i + 1}`, requestedSound: cue.sound, start,
       end: start + Math.round((cue.duration ?? 3) * fps) + 2, gain: cue.volume, ...(cue.motion && { cue: cue.motion }) };
   }), (asset, { requestedSound }) => {
-    const entry = asset.sha256 && catalog.entries.find((e) => (e.kind ?? "sfx") === "sfx" &&
-      e.sha256 === asset.sha256 && (e.id === requestedSound || e.category === requestedSound));
+    const entry = asset.sha256 && catalog.entries.find((e) => matchesSfxName(e, requestedSound) && e.sha256 === asset.sha256);
     if (!entry) return { provenance: { kind: "unknown" } };
     const expected = catalog.defaults[requestedSound];
     if (expected && expected !== entry.id && requestedSound !== entry.id) {

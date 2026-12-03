@@ -39,6 +39,8 @@ export function creditsText(timeline, research) {
     for (const src of sources) lines.push(`- ${src.line}${src.url ? ` ${src.url}` : ""}`);
   }
   if (timeline.music?.credit) lines.push(`背景音乐：${timeline.music.credit}`);
+  const effects = new Set((timeline.sfx ?? []).map((cue) => cue.credit).filter(Boolean));
+  if (effects.size) lines.push("音效来源：", ...[...effects].map((credit) => `- ${credit}`));
   return lines.join("\n");
 }
 
