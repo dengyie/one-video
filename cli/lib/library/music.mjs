@@ -1,6 +1,6 @@
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { beatsFile, ensureBeats } from "../audio/beats.mjs";
 import { MUSIC_INGEST_VERSION, catalogMusicSrc, musicBytesHash, musicHash, normalizeMusicFile } from "../audio/music-ingest.mjs";
 import { download, pool } from "../core/http.mjs";
@@ -8,7 +8,8 @@ import { ONEVIDEO_ROOT, UserError, readJson, writeJson } from "../core/project.m
 import { validateNamed } from "../core/schema.mjs";
 
 export const MUSIC_CATALOG = join(ONEVIDEO_ROOT, "library", "music", "catalog.json");
-const cacheRoot = () => process.env.ONEVIDEO_MUSIC_CACHE || join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "onevideo", "music");
+const cacheRoot = () => resolve(ONEVIDEO_ROOT,
+  process.env.ONEVIDEO_MUSIC_CACHE || join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "onevideo", "music"));
 const empty = { version: 1, entries: [] };
 export const musicReceipt = (file) => `${file}.music.json`;
 

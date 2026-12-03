@@ -3,11 +3,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { musicBytesHash, musicHash } from "../cli/lib/audio/music-ingest.mjs";
 import { beatsFile } from "../cli/lib/audio/beats.mjs";
 import { encodeWav } from "../cli/lib/audio/wav.mjs";
-import { readJson } from "../cli/lib/core/project.mjs";
+import { ONEVIDEO_ROOT, readJson } from "../cli/lib/core/project.mjs";
 import { validateNamed } from "../cli/lib/core/schema.mjs";
 import { fetchMusic, importMusic, loadMusicCatalog, musicCacheStatus, prepareCatalogMusic, searchMusic, selectedMusicEntry, validateMusicCatalog, workerMusicEnv } from "../cli/lib/library/music.mjs";
 import { collectAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
@@ -40,7 +40,7 @@ test("music catalog validates the checked-in inventory, NC flags and project sou
 test("music import checks raw hashes, normalizes, detects beats, and records the selected catalog license", async (t) => {
   const parent = mkdtempSync(join(tmpdir(), "ov-music-cache-"));
   const env = process.env.ONEVIDEO_MUSIC_CACHE;
-  process.env.ONEVIDEO_MUSIC_CACHE = parent;
+  process.env.ONEVIDEO_MUSIC_CACHE = relative(ONEVIDEO_ROOT, parent);
   t.after(() => {
     if (env === undefined) delete process.env.ONEVIDEO_MUSIC_CACHE;
     else process.env.ONEVIDEO_MUSIC_CACHE = env;
@@ -71,6 +71,10 @@ test("music import checks raw hashes, normalizes, detects beats, and records the
   assert.ok(entry.audio.source_lufs < -30);
   assert.ok(entry.audio.true_peak_dbtp <= -1.5);
   assert.equal(musicCacheStatus(entry), "ok");
+  assert.equal(execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import { musicCacheStatus } from ${JSON.stringify(new URL("../cli/lib/library/music.mjs", import.meta.url).href)};
+    console.log(musicCacheStatus(${JSON.stringify(entry)}));
+  `], { cwd: join(ONEVIDEO_ROOT, "template"), encoding: "utf8" }).trim(), "ok");
   assert.deepEqual(searchMusic("tech synth", catalog), [entry]);
   const noNetwork = async () => { throw Error("unexpected download"); };
   const cached = await fetchMusic(entry, { fetchBytes: noNetwork });
