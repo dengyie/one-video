@@ -7,13 +7,15 @@ export const CARD_PAUSE_MS = 180;
 const MAX_TOKENS = 5;
 const MIN_PHRASE_MS = 320;
 const CURRENCY_TAIL = new RegExp(`${CURRENCY_SIGN.source}\\s*$`, "u");
+const STRAIGHT_OPEN = /(?:^|[\s(\[{“‘「『:：])(["'])$/u;
 
 function attachCardPrefixes(words) {
   let prefix = "";
   return words.map((word, i) => {
     const next = words[i + 1]?.text;
     const text = prefix + word.text;
-    prefix = next && /^\d/u.test(next) ? text.match(CURRENCY_TAIL)?.[0] ?? "" : "";
+    const currency = next && /^\d/u.test(next) ? text.match(CURRENCY_TAIL)?.[0] : undefined;
+    prefix = next ? currency ?? text.match(STRAIGHT_OPEN)?.[1] ?? "" : "";
     const display = text.slice(0, text.length - prefix.length);
     return display === word.text ? word : { ...word, text: display };
   });

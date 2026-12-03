@@ -44,6 +44,20 @@ test("word-card limits keep currency signs, units and ampersand names with their
   assert.deepEqual(pages.map((p, i) => p.some((text) => text.includes(cases[i][1]))), [true, true, true], JSON.stringify(pages));
 });
 
+test("word-cards carry a straight opening quote forward and leave the closing quote behind", () => {
+  const options = { ...wide, fps: 30, place: () => {} };
+  for (const quote of ['"', "'"]) {
+    const text = `one two three four five ${quote}hello red sky today again${quote} next`;
+    const scene = { id: "s", from: 0, lines: [{ text, start: 0, end: 4 }] };
+    const [item] = compileCaptions([scene], { style: "word-cards" }, options).items;
+    assert.deepEqual(item.pages.map((p) => p.text), [
+      "one two three four five ", `${quote}hello red sky today again${quote} `, "next",
+    ]);
+    assert.equal(item.pages[1].words[0].text, `${quote}hello `);
+    assert.equal(item.words.map((word) => word.text).join(""), text);
+  }
+});
+
 test("word-card breaks consider pauses, phrase ends and token count", () => {
   const phrase = ["One ", "two, ", "six ", "ten"];
   assert.deepEqual(pagesOf(phrase, wide).map((p) => p.text), ["One two, ", "six ten"]);
