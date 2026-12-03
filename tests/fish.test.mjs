@@ -157,6 +157,25 @@ test("existing legacy timings remain usable without presenting them as a Fish fa
   assert.equal(await runTts(p, script, { cachedOnly: true }), null, "legacy audio is not a Fish cache hit");
 });
 
+test("the Fish default migration preserves existing Mango takes without accepting an explicit voice change", async (ctx) => {
+  const previous = "6ce7ea8ada884bf3889fa7c7fb206691";
+  const p = project(ctx, { referenceId: previous });
+  ctx.mock.method(VOICE_PROVIDERS, FISH_PROVIDER, async () => { throw new Error("Fish unavailable"); });
+  ctx.mock.method(VOICE_PROVIDERS, "mango", async (lines) => lines.map(() => clip(1)));
+  const fallback = await runTts(p, script);
+  const standalone = await runTts({ ...p, config: { ...p.config, tts: { provider: "mango" } } }, script);
+  assert.equal(fallback.voice.provider, "mango");
+  assert.equal(fallback.voice.fallbackFor.referenceId, previous);
+  assert.equal(standalone.voice.fallbackFor, undefined);
+  for (const take of [fallback, standalone]) {
+    assert.deepEqual(timingsGate(script, take, { ...p.config, tts: {} }, p.root), []);
+    assert.deepEqual(timingsGate(script, take, p.config, p.root), []);
+    assert.equal(timingsGate(script, take, { ...p.config, tts: { voice: "female" } }, p.root).length, 2);
+    assert.equal(timingsGate(script, take, { ...p.config, tts: { referenceId: FISH_VOICE } }, p.root).length, 2);
+    assert.equal(timingsGate(script, take, { ...p.config, tts: { model: "s3-pro" } }, p.root).length, 2);
+  }
+});
+
 test("one Fish scene failure discards the partial take and tries the old voice, then configured Qwen3", async (ctx) => {
   envKey(ctx, "fixture-value");
   const p = project(ctx, { design: "沉稳的讲述者", ref: "voice.wav", refText: "参考音。", concurrency: 1, loudness: false });

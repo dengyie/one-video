@@ -15,7 +15,7 @@ import { meteredRequest, projectCosts } from "../core/costs.mjs";
 import { request } from "../core/http.mjs";
 import { integratedLoudness, normalizeLoudness } from "../audio/loudness.mjs";
 import { synthesize, TtsUnavailable, voiceProviders } from "./providers.mjs";
-import { FISH_MODEL, FISH_MODELS, FISH_PROVIDER, FISH_VOICE, FISH_VOICE_PRESETS } from "./fish.mjs";
+import { FISH_LEGACY_DEFAULT_VOICE, FISH_MODEL, FISH_MODELS, FISH_PROVIDER, FISH_VOICE, FISH_VOICE_PRESETS } from "./fish.mjs";
 import { QWEN3_MODEL, QWEN3_PROVIDER, QWEN3_REVISION } from "./qwen3.mjs";
 
 export { chatRequest } from "./providers.mjs";
@@ -67,6 +67,8 @@ export function autoTempo(rates, [lo, hi] = BAND) {
 
 const sha = (...parts) => createHash("sha1").update(parts.join("\u0001")).digest("hex").slice(0, 12);
 const referenceHash = (wav) => createHash("sha256").update(wav).digest("hex");
+const fishPreset = (voice) => typeof voice === "string" && Object.hasOwn(FISH_VOICE_PRESETS, voice)
+  ? FISH_VOICE_PRESETS[voice] : undefined;
 
 export function ttsConfig(config) {
   const raw = config.tts ?? {};
@@ -89,7 +91,7 @@ export function ttsConfig(config) {
   if (t.provider === FISH_PROVIDER) {
     const selectFishModel = raw.provider === FISH_PROVIDER || FISH_MODELS.includes(raw.model);
     const model = (selectFishModel ? raw.model : undefined) ?? FISH_MODEL;
-    const preset = typeof raw.voice === "string" && Object.hasOwn(FISH_VOICE_PRESETS, raw.voice) ? FISH_VOICE_PRESETS[raw.voice] : undefined;
+    const preset = fishPreset(raw.voice);
     const referenceId = raw.referenceId ?? preset ?? FISH_VOICE;
     if (!FISH_MODELS.includes(model)) throw new UserError(`Fish Audio tts.model: use ${FISH_MODELS.join(" or ")}`);
     if (typeof referenceId !== "string" || !/^[a-f\d]{32}$/i.test(referenceId)) {
@@ -195,11 +197,16 @@ const matchesVoice = (t, voice) => (voice.provider ?? "mango") === t.provider &&
 
 export function timingVoice(config, voice, root = process.cwd()) {
   const t = ttsConfig(config);
+  const implicitFishVoice = config.tts?.referenceId == null && !fishPreset(config.tts?.voice);
+  const legacyFishDefault = t.legacy && t.model === FISH_MODEL &&
+    (implicitFishVoice || t.referenceId === FISH_LEGACY_DEFAULT_VOICE);
   const recordedPrimary = voice?.fallbackFor ?? voice;
-  const primary = t.legacy && t.model === FISH_MODEL && t.referenceId === FISH_VOICE &&
+  const primary = legacyFishDefault &&
     recordedPrimary && matchesVoice(t.legacy, recordedPrimary) ? t.legacy : t;
   if (!voice?.fallbackFor) return localReference(primary, root);
-  if (!matchesVoice(primary, voice.fallbackFor)) return null;
+  const oldFishFallback = legacyFishDefault && implicitFishVoice && primary === t &&
+    matchesVoice({ ...t, voice: FISH_LEGACY_DEFAULT_VOICE }, voice.fallbackFor);
+  if (!matchesVoice(primary, voice.fallbackFor) && !oldFishFallback) return null;
   for (const { config: candidate } of fallbackCandidates(primary)) {
     if (!matchesVoice(candidate, voice)) continue;
     const selected = localReference(candidate, root);
