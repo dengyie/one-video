@@ -132,6 +132,21 @@ test("archiveProject uploads, verifies by read-back, skips unchanged, prunes old
   assert.equal(readFileSync(join(fresh, "public/assets/a.jpg"), "utf8"), "photo");
 });
 
+test("forced restore keeps a newer local cost ledger", async (t) => {
+  const p = project();
+  t.after(() => rmSync(p.root, { recursive: true, force: true }));
+  p.w("plan/costs.json", JSON.stringify({ version: 1, currency: "USD", operations: { old: { status: "completed", chargedUsd: 0.1 } } }));
+  const d = fakeDrive();
+  await archiveProject(p, { drive: d });
+  p.w("plan/costs.json", JSON.stringify({ version: 1, currency: "USD", operations: {
+    old: { status: "completed", chargedUsd: 0.1 },
+    newer: { status: "uncertain", chargedUsd: 0.8 },
+  } }));
+  const restored = await restoreProject({ root: p.root, name: "demo", drive: d, force: true });
+  assert.ok(!restored.restored.includes("plan/costs.json"));
+  assert.deepEqual(JSON.parse(readFileSync(join(p.root, "plan/costs.json"), "utf8")).operations.newer.status, "uncertain");
+});
+
 test("restore brings back the exact generated scores referenced by the main and aspect timelines", async () => {
   const p = project();
   const main = "music/story-0123456789abcdef.wav";

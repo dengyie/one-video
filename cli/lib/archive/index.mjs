@@ -198,6 +198,10 @@ export async function restoreProject({ root, name, only = [], force = false, dri
   const restored = [];
   for (const [rel, r] of Object.entries(record.files)) {
     const abs = join(root, rel);
+    if (rel === "plan/costs.json" && existsSync(abs)) {
+      log(`keeping live ${rel}`);
+      continue;
+    }
     if (!wanted(rel) || (existsSync(abs) && !force)) continue;
     await fetchTo(d, joinRemote(remote, rel), abs, r.sha256);
     const { pruned: _p, ...kept } = r;
