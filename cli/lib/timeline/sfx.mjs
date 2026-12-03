@@ -88,6 +88,8 @@ function readSfxLock(root) {
   if (lock?.version !== 1 || !isObject(lock.sounds) || !isObject(lock.motion)
     || !Object.entries(lock.sounds).every(([name, v]) => isSound(name) && isSound(v?.id)
       && isHash(v?.sha256) && ["catalog", "synth", "local"].includes(v?.kind))
+    || (Object.hasOwn(lock, "categoryCopies") && (!isObject(lock.categoryCopies)
+      || !Object.entries(lock.categoryCopies).every(([name, sha]) => isSound(name) && isHash(sha))))
     || !Object.entries(lock.motion).every(([cat, ids]) => isSound(cat) && Array.isArray(ids) && ids.length && ids.every(isSound))) {
     throw new UserError(`invalid SFX lockfile: ${file}`);
   }
@@ -208,6 +210,7 @@ export function prepareSfx(project, { names: extra, force, reserve = false, allo
   const catalog = loadCatalog();
   const sounds = catalog.entries.filter((e) => (e.kind ?? "sfx") === "sfx");
   const byId = new Map(sounds.map((entry) => [entry.id, entry]));
+  const cats = categories(catalog);
   const lock = readSfxLock(project.root);
   const before = JSON.stringify(lock);
   // Legacy callers warm variants for later cuts; early calls can prepare before any timings exist.
@@ -223,11 +226,17 @@ export function prepareSfx(project, { names: extra, force, reserve = false, allo
     if (!isSound(name)) throw new UserError(`invalid SFX name "${name}"`);
     const file = project.p("public", sfxFile(name));
     const locked = Object.hasOwn(lock.sounds, name) ? lock.sounds[name] : null;
+    const category = cats.includes(name);
+    const copiedHash = lock.categoryCopies && Object.hasOwn(lock.categoryCopies, name) ? lock.categoryCopies[name] : null;
     const pin = (kind, id, sha) => {
       if (locked && (locked.kind !== kind || locked.id !== id || locked.sha256 !== sha)) {
         throw new UserError(`SFX "${name}" no longer matches ${locked.id} in plan/sfx-lock.json (expected ${locked.sha256}, found ${sha})`);
       }
       if (scheduled.has(name)) lock.sounds[name] = { kind, id, sha256: sha };
+      if (kind === "local" && copiedHash) delete lock.categoryCopies[name];
+    };
+    const remember = (sha, wrote) => {
+      if (category && (wrote || scheduled.has(name))) (lock.categoryCopies ??= {})[name] = sha;
     };
     if (locked?.kind === "local") {
       if (!existsSync(file)) throw new UserError(`locked local SFX "${name}" is missing: ${file}`);
@@ -236,11 +245,12 @@ export function prepareSfx(project, { names: extra, force, reserve = false, allo
     }
     const synthName = name.startsWith("synth:") ? name.slice(6) : null;
     const existingHash = !locked && !force && existsSync(file) ? sha256(file) : null;
-    const isCatalogMatch = (entry) => matchesSfxName(entry, name) && entry.sha256 === existingHash;
-    const existingEntry = existingHash && !synthName && sounds.find(isCatalogMatch);
-    const exact = locked?.kind === "catalog" ? byId.get(locked.id) : !locked && byId.get(name);
-    if (existingHash && !existingEntry && (exact || (!synthName && categories(catalog).includes(name)))) {
-      pin("local", name, existingHash);
+    const unmanagedHash = existingHash && existingHash !== copiedHash ? existingHash : null;
+    const installed = category && unmanagedHash && sounds.find((e) =>
+      e.category === name && e.sha256 === unmanagedHash && entryAvailable(e));
+    const exact = locked?.kind === "catalog" ? byId.get(locked.id) : !locked && (installed || byId.get(name));
+    if (unmanagedHash && (exact || category) && exact?.sha256 !== unmanagedHash) {
+      pin("local", name, unmanagedHash);
       continue;
     }
     if (locked?.kind === "catalog" || exact) {
@@ -255,34 +265,38 @@ export function prepareSfx(project, { names: extra, force, reserve = false, allo
       const sha = sha256(source);
       pin("catalog", lib.entry.id, sha);
       if (sha !== lib.entry.sha256) throw new UserError(`SFX "${lib.entry.id}" does not match its catalog hash: ${source}`);
-      if (force || !existsSync(file) || sha256(file) !== sha) {
+      const wrote = force || !existsSync(file) || sha256(file) !== sha;
+      if (wrote) {
         mkdirSync(dirname(file), { recursive: true });
         copyFileSync(source, file);
       }
+      remember(sha, wrote);
       used.push(`${name}→${lib.entry.id}`);
       continue;
     }
-    const near = !synthName && !SFX[name] && categories(catalog).includes(name) ? SYNTH_NEAREST.find(([re]) => re.test(name))?.[1] : null;
+    const near = !synthName && !SFX[name] && category ? SYNTH_NEAREST.find(([re]) => re.test(name))?.[1] : null;
     const proc = locked?.kind === "synth" ? locked.id.slice(6) : synthName ?? near ?? name;
     if (!Object.hasOwn(SFX, proc)) {
       if (allowLocal && !locked && existsSync(file)) {
         pin("local", name, sha256(file));
         continue;
       }
-      throw new UserError(`unknown sfx "${name}": not in the library (${categories(catalog).join(", ") || "empty; run: onevideo lib import"}) nor procedural (${Object.keys(SFX).join(", ")})`);
+      throw new UserError(`unknown sfx "${name}": not in the library (${cats.join(", ") || "empty; run: onevideo lib import"}) nor procedural (${Object.keys(SFX).join(", ")})`);
     }
     const wav = encodeWav(synthSfx(proc));
     const sha = createHash("sha256").update(wav).digest("hex");
-    if (existingHash && existingHash !== sha) {
-      pin("local", name, existingHash);
+    if (unmanagedHash && unmanagedHash !== sha) {
+      pin("local", name, unmanagedHash);
       continue;
     }
     if (near && !locked) warn(`sfx "${name}": no library file on this host; using procedural ${near}`);
     pin("synth", `synth:${proc}`, sha);
-    if (force || !existsSync(file) || sha256(file) !== sha) {
+    const wrote = force || !existsSync(file) || sha256(file) !== sha;
+    if (wrote) {
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, wav);
     }
+    remember(sha, wrote);
     used.push(`${name}→synth`);
   }
   if (JSON.stringify(lock) !== before) writeJson(lockPath(project.root), lock);

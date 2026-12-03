@@ -161,11 +161,32 @@ test("clearing a category lock reselects the available default rather than locki
   writeJson(lockFile, { version: 1, sounds: { click: fallback }, motion: {} });
   run("sfx");
   assert.equal(cachedHash(), fallback.sha256);
-  writeJson(lockFile, { version: 1, sounds: {}, motion: {} });
+  const cleared = readJson(lockFile);
+  delete cleared.sounds.click;
+  writeJson(lockFile, cleared);
   run("sfx");
   const expected = pin(catalog.defaults.click);
   assert.equal(cachedHash(), expected.sha256);
   assert.deepEqual(readJson(lockFile).sounds.click, expected);
+});
+
+test("a manually installed catalog variant survives warming and the first category lock", async (t) => {
+  const { path, run, storyboard, save, time } = projectWithTimings(t);
+  storyboard.scenes[0].sfx = [{ sound: "click", at: 0 }];
+  save();
+  const variant = loadCatalog().entries.find((e) => e.id === "click-02");
+  const bytes = readFileSync(join(ROOT, "library", variant.file));
+  const wav = path("public", "sfx", "click.wav");
+  const lockFile = path("plan", "sfx-lock.json");
+  mkdirSync(path("public", "sfx"), { recursive: true });
+  writeFileSync(wav, bytes);
+  run("sfx");
+  assert.deepEqual(readFileSync(wav), bytes);
+  assert.ok(!existsSync(lockFile));
+  await time();
+  run("sfx");
+  assert.deepEqual(readFileSync(wav), bytes);
+  assert.deepEqual(readJson(lockFile).sounds.click, { kind: "catalog", id: variant.id, sha256: variant.sha256 });
 });
 
 test("preparing a cut before preview leaves its timeline unchanged at full render", async (t) => {

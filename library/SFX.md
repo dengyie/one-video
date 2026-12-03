@@ -13,6 +13,8 @@ Search includes action, material, mood and duration class. The audition command 
 
 Use an exact ID or a category in storyboard SFX. `onevideo sfx` (with narration timings available), `onevideo preview`, and `onevideo render` write `plan/sfx-lock.json`. Keep that file with the project: it pins the IDs and SHA-256 digests of used cues and the variant order for auto motion. An unlocked category may choose an available alternative when the default is absent, with a warning. An existing custom WAV is preserved when first locking, unless you explicitly replace it via `onevideo sfx --force`. Exact external IDs and locked sources must be present and match their hash, even with `--force`. Set `ONEVIDEO_LIBRARY_EXT` to the local external store. To intentionally choose a different source for an existing request, remove its entry from the project's lock; to intentionally build a new auto-motion rotation, remove the relevant `motion` list as well.
 
+Remove just the category's entry under `sounds` to let OneVideo reselect its default. Keep `categoryCopies`: its hashes distinguish previously managed copies from WAVs you installed by hand. If you intentionally want to replace a hand-installed category WAV, move it out of `public/sfx/` and clear its lock first.
+
 ## Sources and licensing
 
 The catalog records the license, attribution, source, and commercial-use and redistribution flags for each SFX entry. Catalog WAVs are converted to 48 kHz stereo and targeted at −20 LUFS with peak limiting. Raw packs, and the 70 externally stored Sonniss GDC effects, are not included.
