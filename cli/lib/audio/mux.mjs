@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { LOUDNESS_DEFAULTS } from "../core/audio-settings.mjs";
 import { ffmpeg, ffprobe } from "../core/ffmpeg.mjs";
 import { readJson, UserError, warn, writeJson } from "../core/project.mjs";
 import { deliveryStemsPath, removeDeliveryStems } from "../core/render-stems.mjs";
@@ -9,6 +10,8 @@ import { readMixManifest, sha256 } from "./mix-inputs.mjs";
 import { buildShadowMix } from "./mix.mjs";
 
 export const DELIVERY_AUDIO_BITRATE = "192k";
+
+class DeliveryPeakError extends UserError {}
 
 async function fileHash(file) {
   const hash = createHash("sha256");
@@ -21,6 +24,48 @@ async function streamHash(file, kind) {
     "-f", "streamhash", "-hash", "sha256", "-"]);
   if (!stdout.trim()) throw new UserError(`cannot hash copied ${kind === "v" ? "video" : "audio"} stream`);
   return stdout.trim();
+}
+
+async function limitDeliveryPeaks(master, limited, rate, ceiling) {
+  const oversampledRate = rate * 4;
+  const attackMs = 5;
+  // Flush and remove the lookahead delay, including on FFmpeg versions without latency compensation.
+  const delay = Math.trunc(oversampledRate * attackMs / 1000) - 1;
+  const limit = Math.max(0.0625, 10 ** (ceiling / 20));
+  await mixFfmpeg(["-v", "error", "-y", "-i", master, "-af", [
+    `aresample=${oversampledRate}`, `apad=pad_len=${delay}`,
+    `alimiter=limit=${limit}:attack=${attackMs}:release=15:level=0`,
+    `atrim=start_sample=${delay}`, "asetpts=N/SR/TB", `aresample=${rate}`,
+  ].join(","), "-c:a", "pcm_f32le", limited]);
+}
+
+async function encodeDelivery({ video, master, limited, candidate, rate, normalization, regenerate }) {
+  const encode = (source) => ffmpeg(["-v", "error", "-y", "-i", video, "-i", source, "-map", "0:v", "-map", "1:a:0",
+    "-c:v", "copy", "-c:a", "aac", "-b:a", DELIVERY_AUDIO_BITRATE, "-ar", String(rate),
+    "-movie_timescale", String(rate), "-movflags", "+faststart", candidate]);
+  const { targetLufs, pcmTruePeakDbtp, deliveryTruePeakDbtp } = normalization;
+  const maximum = Math.min(LOUDNESS_DEFAULTS.maxTruePeak, deliveryTruePeakDbtp);
+  // loudnorm rounds the measured peak to hundredths of a dB.
+  const target = maximum - 0.01;
+  const measure = () => measureMix(candidate, { targetLufs, pcmTruePeakDbtp }, ffmpeg);
+  await encode(master);
+  try {
+    let loudness = await measure();
+    const passes = ({ truePeakDbtp }) => truePeakDbtp === null || truePeakDbtp <= target;
+    if (passes(loudness)) return loudness;
+    if (regenerate && await streamHash(video, "a") === await streamHash(candidate, "a")) return loudness;
+    let ceiling = pcmTruePeakDbtp;
+    for (let retry = 0; retry < 4; retry++) {
+      ceiling -= loudness.truePeakDbtp - target + 0.2;
+      await limitDeliveryPeaks(master, limited, rate, ceiling);
+      await encode(limited);
+      loudness = await measure();
+      if (passes(loudness)) return loudness;
+    }
+    throw new UserError(`decoded AAC still measures ${loudness.truePeakDbtp} dBTP (max ${maximum} dBTP)`);
+  } catch (error) {
+    throw new DeliveryPeakError(`cannot verify AAC delivery peak: ${error.message}`);
+  }
 }
 
 const streamsOf = (probe, type) => probe.streams.filter((s) => s.codec_type === type);
@@ -75,9 +120,8 @@ async function writeDeliveryAudio({ video, project, cutId, timeline, snapshot, f
       const trim = `atrim=start_sample=${start}:end_sample=${end},asetpts=N/SR/TB`;
       await mixFfmpeg(["-v", "error", ...roles.flatMap(([, source]) => ["-i", join(mixed, `${source}.wav`)]),
         ...roles.flatMap(([role], i) => ["-map", `${i}:a:0`, "-af", trim, "-c:a", "pcm_f32le", join(stems, `${role}.wav`)])]);
-      await ffmpeg(["-v", "error", "-i", video, "-i", join(stems, "master.wav"), "-map", "0:v", "-map", "1:a:0",
-        "-c:v", "copy", "-c:a", "aac", "-b:a", DELIVERY_AUDIO_BITRATE, "-ar", String(sampleRate),
-        "-movie_timescale", String(sampleRate), "-movflags", "+faststart", candidate]);
+      const loudness = await encodeDelivery({ video, master: join(stems, "master.wav"), limited: join(work, "limited.wav"),
+        candidate, rate: sampleRate, normalization: report.master, regenerate });
       const [beforeHash, afterHash, before, after] = await Promise.all([
         streamHash(video, "v"), streamHash(candidate, "v"), ffprobe(video), ffprobe(candidate),
       ]);
@@ -105,7 +149,7 @@ async function writeDeliveryAudio({ video, project, cutId, timeline, snapshot, f
         return { role, file, sha256, sampleCount, loudness };
       }));
       const delivered = regenerate ? video : candidate;
-      const [loudness, videoSha256] = await Promise.all([measureMix(delivered, settings), fileHash(delivered)]);
+      const videoSha256 = await fileHash(delivered);
       writeJson(join(stems, "stems.json"), { version: 1, cutId, frames, sampleRate, startSample: start, sampleCount,
         manifestSha256: input.digest, normalization: report.master, tracks, videoSha256,
         mux: { mode: "external-audio", videoStream: "copy", videoStreamHash: afterHash, audioCodec: "aac",
@@ -124,6 +168,7 @@ async function writeDeliveryAudio({ video, project, cutId, timeline, snapshot, f
     }
   } catch (error) {
     if (regenerate) throw new UserError(`cannot regenerate stems: ${error.message}; render the requested cut again`);
+    if (error instanceof DeliveryPeakError) throw error;
     warn(`external audio: ${error.message}; keeping Remotion audio`);
     return null;
   }
