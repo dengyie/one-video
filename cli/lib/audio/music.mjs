@@ -218,7 +218,7 @@ function playbackDuration(root, config, grid, catalogMusic) {
 }
 
 function repeatGrid(list = [], start, end, duration) {
-  const times = list.filter((beat) => beat >= start && beat < end).map((beat) => beat - start);
+  const times = list.filter((beat) => beat >= r3(start) && beat < end).map((beat) => Math.max(0, beat - start));
   if (!times.length || !(end > start) || !(duration > 0)) return [];
   const span = end - start, result = new Set();
   for (let iteration = 0; iteration * span <= duration; iteration++) {
@@ -242,7 +242,7 @@ export function resolveMusic(config, { root, cut, script, duration, fps = 30, dr
   const effectiveEnd = trimAfter ?? sourceDuration;
   let offset = typeof config?.offset === "number" ? config.offset : 0;
   if (config?.offset === "auto" && grid.downbeats?.length && !grid.scored) {
-    const downbeats = grid.downbeats.filter((beat) => beat >= start && (effectiveEnd === undefined || beat < effectiveEnd));
+    const downbeats = grid.downbeats.filter((beat) => beat >= r3(start) && (effectiveEnd === undefined || beat < effectiveEnd));
     offset = start + bestOffset(dryHits(), downbeats, { start, end: effectiveEnd, duration, fps });
   }
   if (trimAfter !== undefined && (offset < start || Math.round(offset * fps) >= Math.round(trimAfter * fps))) offset = start;

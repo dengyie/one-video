@@ -308,6 +308,20 @@ test("auto offset keeps the downbeat on the first playback frame of a nonzero lo
   assert.deepEqual(loop.downbeats, [0, 2, 4, 5, 7]);
 });
 
+test("a grid beat rounded down to milliseconds still lands on the loop's first frame", (t) => {
+  const media = "music/catalog/fixture.wav";
+  const { root } = example({ media: [media] });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const start = 4 / 30;
+  const downbeats = gridBeats(30, 4, start);
+  assert.ok(downbeats[0] < start);
+  writeFileSync(beatsFile(join(root, "public", media)), JSON.stringify({ beats: [0.132, ...downbeats], downbeats }));
+  const catalogMusic = { entry: { loop_points: { start, end: start + 4 } }, duration: 6 };
+  const loop = resolveMusic({ track: "fixture" }, { root, duration: 5, fps: 30, catalogMusic });
+  assert.deepEqual(loop.beats, [0, 2, 4]);
+  assert.deepEqual(loop.downbeats, loop.beats);
+});
+
 test("text over media: words dodge the depth subject, scrims follow contrast, captions read the shot", () => {
   const w = 64, h = 36, px = new Uint8Array(w * h).fill(40);
   for (let y = 10; y < 26; y++) for (let x = 26; x < 38; x++) px[y * w + x] = 230;
