@@ -181,6 +181,20 @@ test("a fresh main Fish take replaces still-valid legacy Mango variant timings",
   assert.equal(fish.mock.callCount(), 1, "reuse the main Fish cache");
 });
 
+test("a partial edit of a recorded Mango take uses only the Mango voice", async (ctx) => {
+  const p = project(ctx, { design: "沉稳的讲述者" });
+  const mango = ctx.mock.method(VOICE_PROVIDERS, "mango", async (lines) => lines.map(() => clip(1)));
+  const fish = ctx.mock.method(VOICE_PROVIDERS, FISH_PROVIDER, async (lines) => lines.map(() => clip(2)));
+  const recorded = await runTts({ ...p, config: { ...p.config, tts: { ...p.config.tts, provider: "mango" } } }, script);
+  writeFileSync(p.paths.timings, JSON.stringify(recorded));
+  const edited = { scenes: [{ ...script.scenes[0], narration: "重新开始。" }, script.scenes[1]] };
+  const out = await runTts(p, edited, { only: ["a"] });
+  assert.deepEqual(out.voice, recorded.voice);
+  assert.deepEqual(mango.mock.calls[1].arguments[0], ["重新开始。"]);
+  assert.equal(fish.mock.callCount(), 0);
+  assert.deepEqual(out.scenes.b.lines, recorded.scenes.b.lines);
+});
+
 test("a Mango audition tells default Fish projects how to select the winner", async (ctx) => {
   const p = project(ctx, { model: "s3-pro-free" });
   writeFileSync(join(p.root, "onevideo.json"), JSON.stringify(p.config));

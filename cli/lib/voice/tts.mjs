@@ -10,7 +10,7 @@ import { join, resolve } from "node:path";
 import { readWav, toMono, trimSilence, shortenPauses, concatWithGaps, findPauses, timeStretch, writeWav } from "../audio/wav.mjs";
 import { speakable, spokenLength } from "../core/text.mjs";
 import { sceneLines } from "../captions/lines.mjs";
-import { log, warn, UserError } from "../core/project.mjs";
+import { log, readJson, warn, UserError } from "../core/project.mjs";
 import { integratedLoudness, normalizeLoudness } from "../audio/loudness.mjs";
 import { synthesize, TtsUnavailable, VOICE_PROVIDERS } from "./providers.mjs";
 import { FISH_MODEL, FISH_MODELS, FISH_PROVIDER, FISH_VOICE } from "./fish.mjs";
@@ -293,6 +293,20 @@ export function alignLines(weights, duration, pauses, kinds = []) {
 // scene (or one line, in line unit) re-synthesizes only that part. `cachedOnly` returns null
 // instead of synthesizing when some unit is not cached yet (no key needed).
 export async function runTts(project, script, options = {}) {
+  const recorded = options.only?.length && project.paths.timings
+    ? readJson(project.paths.timings, null)?.voice : null;
+  if (recorded) {
+    const selected = timingVoice(project.config, recorded, project.root);
+    if (!selected || !matchesVoice(selected, recorded)) {
+      throw new UserError("the recorded narration voice no longer matches this project; rerun without --only to change voices for all narration");
+    }
+    try {
+      return await synthesizeNarration(project, script, selected, options, recorded.fallbackFor);
+    } catch (error) {
+      if (!(error instanceof ProviderFailure)) throw error;
+      throw new UserError(`${error.cause.message}; rerun without --only to use another voice for all narration`);
+    }
+  }
   const t = ttsConfig(project.config);
   const chain = fallbackCandidates(t);
   const failures = [];
