@@ -269,25 +269,29 @@ export async function verifyBlackRuns({ video, candidates, fps, step, frameCount
     const keep = { from: first, to: end, confirmed: null };
     if (indices.some((f) => !sample(f))) return keep;
     const inRun = indices.filter((f) => f >= first && f < end);
-    if (inRun.some((f) => boxesAt(f)?.length) && inRun.some((f) => boxesAt(f) === undefined)) return keep;
-    const black = (f) => isBlackPicture(sample(f), luma, boxesAt(f));
+    const usesBounds = indices.some((f) => boxesAt(f)?.length);
+    const black = (f) => isBlackPicture(sample(f), luma, boxesAt(f) ?? (usesBounds ? [] : undefined));
+    const needsMask = inRun.some((f) => boxesAt(f)?.length && black(f) && !isBlackPicture(sample(f), luma, []));
+    const uncertain = new Set(needsMask ? indices.filter((f) => boxesAt(f) == null && !black(f)) : []);
     const groups = [];
     let start;
     for (const f of indices) {
-      if (black(f)) start ??= f;
+      if (black(f) || uncertain.has(f)) start ??= f;
       else if (start !== undefined) { groups.push([start, f]); start = undefined; }
     }
     if (start !== undefined) groups.push([start, indices.at(-1) + 1]);
-    const found = groups.filter(([a, b]) => a < end && b > first && (b - a) / fps > maxRun);
+    const found = groups.filter(([a, b]) => (b - a) / fps > maxRun && inRun.some((f) => f >= a && f < b && black(f)));
     if (found.length) return found.map(([from, to]) => {
       const previous = indices.findLast((f) => f < from), after = indices.find((f) => f >= to);
       const expected = transitions.find(({ start, end, kind }) => from >= start && to <= end &&
         (kind === "opening-fade" ? from === 0 && after !== undefined && !black(after)
           : kind === "closing-fade" ? to === frameCount && previous !== undefined && !black(previous)
           : previous !== undefined && after !== undefined && !black(previous) && !black(after)));
-      return { from, to, confirmed: true, ...(expected && { expected: expected.kind }) };
+      const confirmed = !indices.some((f) => f >= from && f < to && uncertain.has(f));
+      if (!confirmed && !expected) return keep;
+      return { from, to, confirmed: confirmed ? true : null, ...(expected && { expected: expected.kind }) };
     });
-    return { ...keep, confirmed: false };
+    return { ...keep, confirmed: uncertain.size ? null : false };
   }).flat();
 }
 

@@ -99,6 +99,29 @@ test("black recheck retains a 19-frame blackout at 30 fps", async () => {
   assert.deepEqual(found, [{ from: 28, to: 47, confirmed: true }]);
 });
 
+test("black recheck still verifies a planned dip with sparse overlay bounds", async () => {
+  const picture = (f) => frame(f >= 30 && f < 50 ? 0 : 120, 64 * 36);
+  const settings = { candidates: [[1, 2]], fps: 30, step: 15, frameCount: 120, luma: 10, maxRun: 0.6,
+    boxesAt: (f) => f % 15 === 0 ? [[0.8, 0, 0.95, 0.1]] : undefined,
+    read: async (_, __, pick) => Array.from({ length: 120 }, (_, i) => i).filter(pick).map(picture) };
+  const dip = await verifyBlackRuns({ ...settings, transitions: [{ start: 28, end: 52, kind: "dip" }] });
+  assert.deepEqual(dip, [{ from: 30, to: 50, confirmed: true, expected: "dip" }]);
+  const outside = await verifyBlackRuns({ ...settings, transitions: [{ start: 31, end: 52, kind: "dip" }] });
+  assert.deepEqual(outside, [{ from: 30, to: 50, confirmed: true }]);
+  const caption = [0.25, 0.4, 0.75, 0.6];
+  const covered = { ...settings,
+    boxesAt: (f) => f === 30 || f === 45 ? [caption] : f === 29 || f === 50 ? [] : undefined,
+    read: async (_, __, pick) => Array.from({ length: 120 }, (_, i) => i).filter(pick).map((f) => {
+      const pixels = picture(f);
+      if (f >= 30 && f < 50) for (let y = 16; y < 20; y++) pixels.fill(200, y * 64 + 18, y * 64 + 46);
+      return pixels;
+    }) };
+  assert.deepEqual(await verifyBlackRuns({ ...covered, transitions: [{ start: 30, end: 50, kind: "dip" }] }),
+    [{ from: 30, to: 50, confirmed: null, expected: "dip" }]);
+  assert.deepEqual(await verifyBlackRuns({ ...covered, transitions: [{ start: 30, end: 49, kind: "dip" }] }),
+    [{ from: 30, to: 60, confirmed: null }]);
+});
+
 test("only moving overlays are masked from freeze checks, with explicit missing-probe fallback", () => {
   const pictures = Array.from({ length: 24 }, (_, i) => {
     const pixels = frame(80, 64 * 36);
