@@ -62,7 +62,7 @@ test("committed catalog: every repo entry exists and matches its hash", () => {
   assert.deepEqual(res.filter((r) => r.errors?.length), []);
 });
 
-test("SFX have five distinct repo variants per category and searchable structured tags", () => {
+test("SFX have ten distinct repo variants per category and searchable structured tags", () => {
   const catalog = loadCatalog();
   const variants = new Map();
   for (const e of catalog.entries.filter((entry) => entry.kind === "sfx")) {
@@ -71,7 +71,7 @@ test("SFX have five distinct repo variants per category and searchable structure
     else assert.equal(e.provenance.redistributable, false);
     variants.set(e.category, hashes);
   }
-  for (const [category, hashes] of variants) assert.ok(hashes.size >= 5, category);
+  for (const [category, hashes] of variants) assert.ok(hashes.size >= 10, category);
   assert.ok(searchCatalog("anticipation", catalog).some((e) => e.category === "swell"));
   const e = structuredClone(catalog.entries.find((e) => e.kind === "sfx"));
   e.intensity = 0;

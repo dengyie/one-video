@@ -421,6 +421,215 @@
       }
     },
     {
+      "id": "boom-10",
+      "kind": "sfx",
+      "category": "boom",
+      "store": "repo",
+      "file": "sfx/boom/boom-10.wav",
+      "sha256": "4b175a3e8607c19586048abad03a4b67d02df08a7e3aee7f7467ad818e7e3fe0",
+      "tags": {
+        "action": [
+          "drop",
+          "quick-attack"
+        ],
+        "material": [
+          "bass",
+          "bassy"
+        ],
+        "mood": [
+          "dramatic"
+        ]
+      },
+      "intensity": 5,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "crackling sci-fi blast",
+      "provenance": {
+        "source": "kenney:sci-fi-sounds",
+        "license": "CC0",
+        "original": "explosionCrunch_004.ogg",
+        "url": "https://opengameart.org/content/sci-fi-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 1.98,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -25.4,
+        "peakDb": -1.6
+      }
+    },
+    {
+      "id": "boom-11",
+      "kind": "sfx",
+      "category": "boom",
+      "store": "repo",
+      "file": "sfx/boom/boom-11.wav",
+      "sha256": "ddda69534827a0a1d4aa6f392af8d19f2491cf449a29774187d63571c72451eb",
+      "tags": {
+        "action": [
+          "drop",
+          "explosion",
+          "quick-attack"
+        ],
+        "material": [
+          "bass",
+          "crisp"
+        ],
+        "mood": [
+          "dramatic"
+        ]
+      },
+      "intensity": 5,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "retro arcade explosion",
+      "provenance": {
+        "source": "opengameart:50-cc0-sci-fi-sfx",
+        "license": "CC0",
+        "original": "retro_explosion.ogg",
+        "url": "https://opengameart.org/content/50-cc0-sci-fi-sfx",
+        "attribution": "rubberduck",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.996,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -19.8,
+        "peakDb": -5.9
+      }
+    },
+    {
+      "id": "boom-12",
+      "kind": "sfx",
+      "category": "boom",
+      "store": "repo",
+      "file": "sfx/boom/boom-12.wav",
+      "sha256": "a8f327c51dfee9470fab703b42dd7708065ca132d462c53c20b670bb5ea4214f",
+      "tags": {
+        "action": [
+          "drop",
+          "quick-attack"
+        ],
+        "material": [
+          "bass"
+        ],
+        "mood": [
+          "dramatic"
+        ]
+      },
+      "intensity": 5,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "long 8-bit blast with a falling tail",
+      "provenance": {
+        "source": "opengameart:512-sound-effects-8-bit-style",
+        "license": "CC0",
+        "original": "sfx_exp_long5.wav",
+        "url": "https://opengameart.org/content/512-sound-effects-8-bit-style",
+        "attribution": "Juhani Junkala",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 4,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -23.7,
+        "peakDb": -3.5
+      }
+    },
+    {
+      "id": "boom-13",
+      "kind": "sfx",
+      "category": "boom",
+      "store": "repo",
+      "file": "sfx/boom/boom-13.wav",
+      "sha256": "f9e558e0ae31fc52f05253074219bfb196593c71611f4710efd3aaa3de66c403",
+      "tags": {
+        "action": [
+          "drop",
+          "quick-attack"
+        ],
+        "material": [
+          "bass"
+        ],
+        "mood": [
+          "dramatic"
+        ]
+      },
+      "intensity": 5,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "two-stage 8-bit detonation",
+      "provenance": {
+        "source": "opengameart:512-sound-effects-8-bit-style",
+        "license": "CC0",
+        "original": "sfx_exp_double3.wav",
+        "url": "https://opengameart.org/content/512-sound-effects-8-bit-style",
+        "attribution": "Juhani Junkala",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 1.369,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -23.3,
+        "peakDb": -5.5
+      }
+    },
+    {
+      "id": "boom-14",
+      "kind": "sfx",
+      "category": "boom",
+      "store": "repo",
+      "file": "sfx/boom/boom-14.wav",
+      "sha256": "d0b0674b390ed951d558e4a791781ef5418a9aab259fc67b8d116ef2ec847b28",
+      "tags": {
+        "action": [
+          "drop",
+          "quick-attack"
+        ],
+        "material": [
+          "bass",
+          "bassy"
+        ],
+        "mood": [
+          "dramatic"
+        ]
+      },
+      "intensity": 5,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "offbeat bitcrushed bass burst",
+      "provenance": {
+        "source": "opengameart:512-sound-effects-8-bit-style",
+        "license": "CC0",
+        "original": "sfx_exp_odd7.wav",
+        "url": "https://opengameart.org/content/512-sound-effects-8-bit-style",
+        "attribution": "Juhani Junkala",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.65,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -28.2,
+        "peakDb": -1.8
+      }
+    },
+    {
       "id": "cash-01",
       "kind": "sfx",
       "category": "cash",
@@ -712,6 +921,214 @@
       }
     },
     {
+      "id": "cash-08",
+      "kind": "sfx",
+      "category": "cash",
+      "store": "repo",
+      "file": "sfx/cash/cash-08.wav",
+      "sha256": "ba4326b921a12923b0c62155c116be21c8980ce141ce681b79cc6929cdfefa66",
+      "tags": {
+        "action": [
+          "purchase"
+        ],
+        "material": [
+          "metal",
+          "crisp"
+        ],
+        "mood": [
+          "playful"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "small real coin drop",
+      "provenance": {
+        "source": "opengameart:rpg-sound-pack",
+        "license": "CC0",
+        "original": "coin2.wav",
+        "url": "https://opengameart.org/content/rpg-sound-pack",
+        "attribution": "artisticdude",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.999,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -16.4,
+        "peakDb": -3.7
+      }
+    },
+    {
+      "id": "cash-09",
+      "kind": "sfx",
+      "category": "cash",
+      "store": "repo",
+      "file": "sfx/cash/cash-09.wav",
+      "sha256": "4ed7dd5f2e32cb95013d888d6494574854b75c1da49fc646f9a88cbbd5c909e7",
+      "tags": {
+        "action": [
+          "purchase",
+          "quick-attack"
+        ],
+        "material": [
+          "metal",
+          "crisp"
+        ],
+        "mood": [
+          "playful"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "light metal token landing",
+      "provenance": {
+        "source": "opengameart:rpg-sound-pack",
+        "license": "CC0",
+        "original": "metal-small1.wav",
+        "url": "https://opengameart.org/content/rpg-sound-pack",
+        "attribution": "artisticdude",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.527,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -24.9,
+        "peakDb": -1.5
+      }
+    },
+    {
+      "id": "cash-10",
+      "kind": "sfx",
+      "category": "cash",
+      "store": "repo",
+      "file": "sfx/cash/cash-10.wav",
+      "sha256": "b176a19123bf7b6eeaec8dbb9d7578699ddef2d6a17c2cae666c6c8b215303de",
+      "tags": {
+        "action": [
+          "purchase",
+          "quick-attack"
+        ],
+        "material": [
+          "metal"
+        ],
+        "mood": [
+          "playful"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "isolated arcade coin pickup",
+      "provenance": {
+        "source": "opengameart:512-sound-effects-8-bit-style",
+        "license": "CC0",
+        "original": "sfx_coin_single3.wav",
+        "url": "https://opengameart.org/content/512-sound-effects-8-bit-style",
+        "attribution": "Juhani Junkala",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.131,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -16.7,
+        "peakDb": -12
+      }
+    },
+    {
+      "id": "cash-11",
+      "kind": "sfx",
+      "category": "cash",
+      "store": "repo",
+      "file": "sfx/cash/cash-11.wav",
+      "sha256": "7574f2365f1746ea6dc63d2bb271f5744463c2bc9acb8a9ce01bb2e750c9c00e",
+      "tags": {
+        "action": [
+          "purchase",
+          "quick-attack"
+        ],
+        "material": [
+          "metal",
+          "crisp"
+        ],
+        "mood": [
+          "playful"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "two-note token pickup",
+      "provenance": {
+        "source": "opengameart:512-sound-effects-8-bit-style",
+        "license": "CC0",
+        "original": "sfx_coin_double4.wav",
+        "url": "https://opengameart.org/content/512-sound-effects-8-bit-style",
+        "attribution": "Juhani Junkala",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.263,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -16.3,
+        "peakDb": -12.6
+      }
+    },
+    {
+      "id": "cash-12",
+      "kind": "sfx",
+      "category": "cash",
+      "store": "repo",
+      "file": "sfx/cash/cash-12.wav",
+      "sha256": "af741d560701bfc95eebf387f74744db839761a44b5e7d18a634d48e0b6f9373",
+      "tags": {
+        "action": [
+          "purchase",
+          "quick-attack"
+        ],
+        "material": [
+          "metal",
+          "crisp"
+        ],
+        "mood": [
+          "playful"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "rapid coin cluster",
+      "provenance": {
+        "source": "opengameart:512-sound-effects-8-bit-style",
+        "license": "CC0",
+        "original": "sfx_coin_cluster7.wav",
+        "url": "https://opengameart.org/content/512-sound-effects-8-bit-style",
+        "attribution": "Juhani Junkala",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.541,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -14.6,
+        "peakDb": -13.7
+      }
+    },
+    {
       "id": "click-01",
       "kind": "sfx",
       "category": "click",
@@ -957,6 +1374,218 @@
         "lufs": -20,
         "sourceLufs": -15.4,
         "peakDb": -8.3
+      }
+    },
+    {
+      "id": "click-07",
+      "kind": "sfx",
+      "category": "click",
+      "store": "repo",
+      "file": "sfx/click/click-07.wav",
+      "sha256": "1561cf0132f052a0c869431836cbbf64bb5c40354e7f4b971073c89920653395",
+      "tags": {
+        "action": [
+          "select",
+          "quick-attack"
+        ],
+        "material": [
+          "plastic",
+          "crisp"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 1,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "short dry interface click",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "click_002.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.012,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -17.1,
+        "peakDb": -6.8
+      }
+    },
+    {
+      "id": "click-08",
+      "kind": "sfx",
+      "category": "click",
+      "store": "repo",
+      "file": "sfx/click/click-08.wav",
+      "sha256": "1878d79f52386c545c1c661d184c1d068d2cf761ec6a0fd759e9756e1a00c7cb",
+      "tags": {
+        "action": [
+          "select",
+          "quick-attack"
+        ],
+        "material": [
+          "plastic",
+          "crisp"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 1,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "binary toggle click",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "toggle_001.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.136,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -15.3,
+        "peakDb": -8.7
+      }
+    },
+    {
+      "id": "click-09",
+      "kind": "sfx",
+      "category": "click",
+      "store": "repo",
+      "file": "sfx/click/click-09.wav",
+      "sha256": "8577d730a6daab1129c06582f3cbf00253a012f0677567e43fc532d48f486d7b",
+      "tags": {
+        "action": [
+          "select",
+          "quick-attack"
+        ],
+        "material": [
+          "plastic",
+          "crisp"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 1,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "chunky closing button",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "close_003.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.314,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -15,
+        "peakDb": -8
+      }
+    },
+    {
+      "id": "click-10",
+      "kind": "sfx",
+      "category": "click",
+      "store": "repo",
+      "file": "sfx/click/click-10.wav",
+      "sha256": "3df0eb7fd227567a55d1cfeebd7629013021d662300964c42de74dedfa625492",
+      "tags": {
+        "action": [
+          "select",
+          "tap",
+          "quick-attack"
+        ],
+        "material": [
+          "plastic",
+          "wood",
+          "crisp"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 1,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "dry wooden button tap",
+      "provenance": {
+        "source": "opengameart:rpg-sound-pack",
+        "license": "CC0",
+        "original": "wood-small.wav",
+        "url": "https://opengameart.org/content/rpg-sound-pack",
+        "attribution": "artisticdude",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.296,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -18.3,
+        "peakDb": -2.4
+      }
+    },
+    {
+      "id": "click-11",
+      "kind": "sfx",
+      "category": "click",
+      "store": "repo",
+      "file": "sfx/click/click-11.wav",
+      "sha256": "da001f36724e8ff3afd6cc1f8ab9a3d24640e5ea6bcda3eb28fd03346f44d5fc",
+      "tags": {
+        "action": [
+          "select",
+          "quick-attack"
+        ],
+        "material": [
+          "plastic",
+          "crisp"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 1,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "retro digital button",
+      "provenance": {
+        "source": "opengameart:512-sound-effects-8-bit-style",
+        "license": "CC0",
+        "original": "sfx_sounds_button3.wav",
+        "url": "https://opengameart.org/content/512-sound-effects-8-bit-style",
+        "attribution": "Juhani Junkala",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.155,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -13.6,
+        "peakDb": -14.4
       }
     },
     {
@@ -1330,6 +1959,224 @@
       }
     },
     {
+      "id": "crowd-10",
+      "kind": "sfx",
+      "category": "crowd",
+      "store": "repo",
+      "file": "sfx/crowd/crowd-10.wav",
+      "sha256": "15a2f8b7f453205e978e3b7eac4c9d111559cb579e4389bf6c1ae6a6de80c4c2",
+      "tags": {
+        "action": [
+          "gather",
+          "cheer",
+          "late-peak"
+        ],
+        "material": [
+          "voices"
+        ],
+        "mood": [
+          "lively"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "bed",
+      "pair": null,
+      "note": "strong cheer with a rhythmic response",
+      "provenance": {
+        "source": "opengameart:free-crowd-cheering-sounds",
+        "license": "CC BY 4.0",
+        "original": "Gregor Quendel - Crowd Cheering Sounds - 02 - Strong cheering and soft rhythmic cheering.mp3",
+        "url": "https://opengameart.org/content/free-crowd-cheering-sounds",
+        "attribution": "Gregor Quendel (Free Crowd Cheering Sounds; converted, excerpted and level-adjusted)",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 8,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -12.4,
+        "peakDb": -10.5
+      }
+    },
+    {
+      "id": "crowd-11",
+      "kind": "sfx",
+      "category": "crowd",
+      "store": "repo",
+      "file": "sfx/crowd/crowd-11.wav",
+      "sha256": "f7a3d03e2c2fb9929215026f4460cf5c2b0030bfe3b2448d082e92b0521a4636",
+      "tags": {
+        "action": [
+          "gather",
+          "cheer",
+          "late-peak"
+        ],
+        "material": [
+          "voices"
+        ],
+        "mood": [
+          "lively"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "bed",
+      "pair": null,
+      "note": "restrained cheering",
+      "provenance": {
+        "source": "opengameart:free-crowd-cheering-sounds",
+        "license": "CC BY 4.0",
+        "original": "Gregor Quendel - Crowd Cheering Sounds - 05 - Soft cheering - I.mp3",
+        "url": "https://opengameart.org/content/free-crowd-cheering-sounds",
+        "attribution": "Gregor Quendel (Free Crowd Cheering Sounds; converted, excerpted and level-adjusted)",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 8,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -27.8,
+        "peakDb": -2.2
+      }
+    },
+    {
+      "id": "crowd-12",
+      "kind": "sfx",
+      "category": "crowd",
+      "store": "repo",
+      "file": "sfx/crowd/crowd-12.wav",
+      "sha256": "689c14c6adafff84b714f018ce14b43a8b059817b5cdec4715747be53dc5d832",
+      "tags": {
+        "action": [
+          "gather",
+          "cheer"
+        ],
+        "material": [
+          "voices"
+        ],
+        "mood": [
+          "lively"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "bed",
+      "pair": null,
+      "note": "audience ambience with cheers",
+      "provenance": {
+        "source": "opengameart:free-crowd-cheering-sounds",
+        "license": "CC BY 4.0",
+        "original": "Gregor Quendel - Crowd Cheering Sounds - 09 - Ambience and cheering.mp3",
+        "url": "https://opengameart.org/content/free-crowd-cheering-sounds",
+        "attribution": "Gregor Quendel (Free Crowd Cheering Sounds; converted, excerpted and level-adjusted)",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 8,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -30.2,
+        "peakDb": -3.1
+      }
+    },
+    {
+      "id": "crowd-13",
+      "kind": "sfx",
+      "category": "crowd",
+      "store": "repo",
+      "file": "sfx/crowd/crowd-13.wav",
+      "sha256": "727fd2304ac023900b9baa6f19a0a36a39bf6a9e18b7574881154909d11d4d7e",
+      "tags": {
+        "action": [
+          "gather",
+          "late-peak"
+        ],
+        "material": [
+          "voices"
+        ],
+        "mood": [
+          "lively"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "bed",
+      "pair": null,
+      "note": "steady audience room ambience",
+      "provenance": {
+        "source": "opengameart:free-crowd-cheering-sounds",
+        "license": "CC BY 4.0",
+        "original": "Gregor Quendel - Crowd Cheering Sounds - 10 - Ambience.mp3",
+        "url": "https://opengameart.org/content/free-crowd-cheering-sounds",
+        "attribution": "Gregor Quendel (Free Crowd Cheering Sounds; converted, excerpted and level-adjusted)",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 8,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -28,
+        "peakDb": -3.8
+      }
+    },
+    {
+      "id": "crowd-14",
+      "kind": "sfx",
+      "category": "crowd",
+      "store": "repo",
+      "file": "sfx/crowd/crowd-14.wav",
+      "sha256": "e893f98de62dc0b354a5919c527a183790cef55d517cffe21d279c51b2a5c9ed",
+      "tags": {
+        "action": [
+          "gather",
+          "late-peak"
+        ],
+        "material": [
+          "voices",
+          "bassy"
+        ],
+        "mood": [
+          "lively"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "bed",
+      "pair": null,
+      "note": "indoor crowd hubbub",
+      "provenance": {
+        "source": "onevideo:audioldm",
+        "license": "CC BY-NC-SA 4.0",
+        "original": "crowd-room-ai.wav",
+        "url": "https://huggingface.co/cvssp/audioldm-s-full-v2/tree/feeb3d14203495a4b6ac0893cbdedb2159b4819c",
+        "attribution": "one-video contributors; generated with AudioLDM by Haohe Liu et al. (converted and level-adjusted)",
+        "commercial_ok": false,
+        "redistributable": true,
+        "generation": {
+          "method": "ai",
+          "model": "cvssp/audioldm-s-full-v2",
+          "revision": "feeb3d14203495a4b6ac0893cbdedb2159b4819c",
+          "prompt": "Diffuse background murmur of a small indoor crowd with quiet indistinct chatter and no intelligible foreground speech, room tone, no music",
+          "seed": 923,
+          "date": "2026-12-03",
+          "steps": 18,
+          "duration": 2
+        }
+      },
+      "audio": {
+        "duration": 1.978,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -21.4,
+        "peakDb": -4.2
+      }
+    },
+    {
       "id": "ding-01",
       "kind": "sfx",
       "category": "ding",
@@ -1579,6 +2426,216 @@
         "lufs": -20,
         "sourceLufs": -20.9,
         "peakDb": -3.2
+      }
+    },
+    {
+      "id": "ding-07",
+      "kind": "sfx",
+      "category": "ding",
+      "store": "repo",
+      "file": "sfx/ding/ding-07.wav",
+      "sha256": "7af01b53a8d10b3f34d87e40b2da8ef5c3fd06849ba02c36b7cdd126bde656f9",
+      "tags": {
+        "action": [
+          "notify",
+          "quick-attack"
+        ],
+        "material": [
+          "bell",
+          "crisp"
+        ],
+        "mood": [
+          "bright"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "plucked notification tone",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "pluck_002.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.162,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -19.4,
+        "peakDb": -2
+      }
+    },
+    {
+      "id": "ding-08",
+      "kind": "sfx",
+      "category": "ding",
+      "store": "repo",
+      "file": "sfx/ding/ding-08.wav",
+      "sha256": "c56a3b735389260aaf7960f8772c3b7285b5d9748e11eeadf9d2b2582319c2d7",
+      "tags": {
+        "action": [
+          "notify"
+        ],
+        "material": [
+          "bell",
+          "metal",
+          "crisp"
+        ],
+        "mood": [
+          "bright"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "resonant metal ring",
+      "provenance": {
+        "source": "opengameart:rpg-sound-pack",
+        "license": "CC0",
+        "original": "metal-ringing.wav",
+        "url": "https://opengameart.org/content/rpg-sound-pack",
+        "attribution": "artisticdude",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.511,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -12.9,
+        "peakDb": -7.2
+      }
+    },
+    {
+      "id": "ding-09",
+      "kind": "sfx",
+      "category": "ding",
+      "store": "repo",
+      "file": "sfx/ding/ding-09.wav",
+      "sha256": "3cbe630f3e1cba3d49cd2d709ebe2b4b89c194d233607753ff78fe59d0f8a4cb",
+      "tags": {
+        "action": [
+          "notify"
+        ],
+        "material": [
+          "bell"
+        ],
+        "mood": [
+          "bright"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "retro notification bleep",
+      "provenance": {
+        "source": "opengameart:512-sound-effects-8-bit-style",
+        "license": "CC0",
+        "original": "sfx_sounds_Blip10.wav",
+        "url": "https://opengameart.org/content/512-sound-effects-8-bit-style",
+        "attribution": "Juhani Junkala",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.06,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -11.1,
+        "peakDb": -15.7
+      }
+    },
+    {
+      "id": "ding-10",
+      "kind": "sfx",
+      "category": "ding",
+      "store": "repo",
+      "file": "sfx/ding/ding-10.wav",
+      "sha256": "5540f441ecaf05337eb4f981783a6bf2709660f112815052dc194ad2ba53e350",
+      "tags": {
+        "action": [
+          "notify",
+          "quick-attack"
+        ],
+        "material": [
+          "bell",
+          "crisp"
+        ],
+        "mood": [
+          "bright",
+          "crystalline"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "light crystalline bell",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "glass_004.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.692,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -17.6,
+        "peakDb": -5.8
+      }
+    },
+    {
+      "id": "ding-11",
+      "kind": "sfx",
+      "category": "ding",
+      "store": "repo",
+      "file": "sfx/ding/ding-11.wav",
+      "sha256": "14f5d07b78811ee7c98a8332e69ca2368b2427d578840fa5819505ffab020d14",
+      "tags": {
+        "action": [
+          "notify",
+          "quick-attack"
+        ],
+        "material": [
+          "bell",
+          "metal",
+          "crisp"
+        ],
+        "mood": [
+          "bright"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "small pitched metal chime",
+      "provenance": {
+        "source": "opengameart:rpg-sound-pack",
+        "license": "CC0",
+        "original": "metal-small3.wav",
+        "url": "https://opengameart.org/content/rpg-sound-pack",
+        "attribution": "artisticdude",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.444,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -22.2,
+        "peakDb": -1.6
       }
     },
     {
@@ -1868,6 +2925,211 @@
         "lufs": -20,
         "sourceLufs": -24.7,
         "peakDb": -1.7
+      }
+    },
+    {
+      "id": "error-08",
+      "kind": "sfx",
+      "category": "error",
+      "store": "repo",
+      "file": "sfx/error/error-08.wav",
+      "sha256": "40cee97c93393a75a7ab6a543ee6bee47f7bf1615b70fde246656442d780a7f5",
+      "tags": {
+        "action": [
+          "reject",
+          "quick-attack"
+        ],
+        "material": [
+          "electronic"
+        ],
+        "mood": [
+          "urgent",
+          "soft"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "soft rejection buzz",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "error_004.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.104,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -16.2,
+        "peakDb": -5
+      }
+    },
+    {
+      "id": "error-09",
+      "kind": "sfx",
+      "category": "error",
+      "store": "repo",
+      "file": "sfx/error/error-09.wav",
+      "sha256": "47502eb7dcd07bd2eb04e215427db076cbeb6e4a457dc1409171e4d93a7b0274",
+      "tags": {
+        "action": [
+          "reject",
+          "quick-attack"
+        ],
+        "material": [
+          "electronic"
+        ],
+        "mood": [
+          "urgent"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "biting warning",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "error_007.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.192,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -17.5,
+        "peakDb": -5.7
+      }
+    },
+    {
+      "id": "error-10",
+      "kind": "sfx",
+      "category": "error",
+      "store": "repo",
+      "file": "sfx/error/error-10.wav",
+      "sha256": "8b6a60f0a83f820919749a59daf0535a1227f85e593c8e1eb08ea0ed94a60532",
+      "tags": {
+        "action": [
+          "reject",
+          "quick-attack"
+        ],
+        "material": [
+          "electronic"
+        ],
+        "mood": [
+          "urgent"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "cancel tone",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "back_003.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.09,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -22.3,
+        "peakDb": -2.3
+      }
+    },
+    {
+      "id": "error-11",
+      "kind": "sfx",
+      "category": "error",
+      "store": "repo",
+      "file": "sfx/error/error-11.wav",
+      "sha256": "3bd2fe7429514885cd4eeb3c3dbdea4ad55e04519f75c2f1e41b2254327d8e45",
+      "tags": {
+        "action": [
+          "reject"
+        ],
+        "material": [
+          "electronic"
+        ],
+        "mood": [
+          "urgent"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "retro invalid-action signal",
+      "provenance": {
+        "source": "opengameart:512-sound-effects-8-bit-style",
+        "license": "CC0",
+        "original": "sfx_sounds_error6.wav",
+        "url": "https://opengameart.org/content/512-sound-effects-8-bit-style",
+        "attribution": "Juhani Junkala",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.1,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -10.6,
+        "peakDb": -14.5
+      }
+    },
+    {
+      "id": "error-12",
+      "kind": "sfx",
+      "category": "error",
+      "store": "repo",
+      "file": "sfx/error/error-12.wav",
+      "sha256": "c6002add02e74ef4a63ac65cf2aaf4e83452c728e86fa4b41c79db7de2855f19",
+      "tags": {
+        "action": [
+          "reject",
+          "quick-attack"
+        ],
+        "material": [
+          "electronic"
+        ],
+        "mood": [
+          "urgent"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "descending bad-result tone",
+      "provenance": {
+        "source": "opengameart:512-sound-effects-8-bit-style",
+        "license": "CC0",
+        "original": "sfx_sounds_negative2.wav",
+        "url": "https://opengameart.org/content/512-sound-effects-8-bit-style",
+        "attribution": "Juhani Junkala",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.765,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -23.2,
+        "peakDb": -4.2
       }
     },
     {
@@ -2195,6 +3457,216 @@
         "lufs": -20,
         "sourceLufs": -26.9,
         "peakDb": -1.5
+      }
+    },
+    {
+      "id": "glitch-09",
+      "kind": "sfx",
+      "category": "glitch",
+      "store": "repo",
+      "file": "sfx/glitch/glitch-09.wav",
+      "sha256": "36d1e4be40e7be5b40a9a8690c2030da044aad048edb4ed0c60f51e1b135b024",
+      "tags": {
+        "action": [
+          "interrupt",
+          "late-peak"
+        ],
+        "material": [
+          "digital"
+        ],
+        "mood": [
+          "tense"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "broken computer chatter",
+      "provenance": {
+        "source": "kenney:sci-fi-sounds",
+        "license": "CC0",
+        "original": "computerNoise_001.ogg",
+        "url": "https://opengameart.org/content/sci-fi-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 3,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -11.9,
+        "peakDb": -12.1
+      }
+    },
+    {
+      "id": "glitch-10",
+      "kind": "sfx",
+      "category": "glitch",
+      "store": "repo",
+      "file": "sfx/glitch/glitch-10.wav",
+      "sha256": "14448aecbb0dc8b4fff558c861d161bcdf02f87dc7e7c0ceb90bbc55274ef150",
+      "tags": {
+        "action": [
+          "interrupt",
+          "flick",
+          "quick-attack"
+        ],
+        "material": [
+          "digital"
+        ],
+        "mood": [
+          "tense"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "flickering electrical field",
+      "provenance": {
+        "source": "kenney:sci-fi-sounds",
+        "license": "CC0",
+        "original": "forceField_004.ogg",
+        "url": "https://opengameart.org/content/sci-fi-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.954,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -14.4,
+        "peakDb": -9.6
+      }
+    },
+    {
+      "id": "glitch-11",
+      "kind": "sfx",
+      "category": "glitch",
+      "store": "repo",
+      "file": "sfx/glitch/glitch-11.wav",
+      "sha256": "072ecbd3ba47df6678373e5cdc2859ba7519a3c53281a1eb7c85b3312fe53fc7",
+      "tags": {
+        "action": [
+          "interrupt",
+          "quick-attack"
+        ],
+        "material": [
+          "digital",
+          "synth",
+          "crisp"
+        ],
+        "mood": [
+          "tense"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "unstable synthetic texture",
+      "provenance": {
+        "source": "opengameart:50-cc0-sci-fi-sfx",
+        "license": "CC0",
+        "original": "weird_02.ogg",
+        "url": "https://opengameart.org/content/50-cc0-sci-fi-sfx",
+        "attribution": "rubberduck",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 1.016,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -20,
+        "peakDb": -1.9
+      }
+    },
+    {
+      "id": "glitch-12",
+      "kind": "sfx",
+      "category": "glitch",
+      "store": "repo",
+      "file": "sfx/glitch/glitch-12.wav",
+      "sha256": "c18da5cc2a4145dc531ababf1df3d6f618eaf8308ed33e9cd3388fbed5ee302a",
+      "tags": {
+        "action": [
+          "interrupt",
+          "quick-attack"
+        ],
+        "material": [
+          "digital",
+          "crisp"
+        ],
+        "mood": [
+          "tense"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "fragmenting terminal signal",
+      "provenance": {
+        "source": "opengameart:50-cc0-sci-fi-sfx",
+        "license": "CC0",
+        "original": "terminal_06.ogg",
+        "url": "https://opengameart.org/content/50-cc0-sci-fi-sfx",
+        "attribution": "rubberduck",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.291,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -21.6,
+        "peakDb": -3.2
+      }
+    },
+    {
+      "id": "glitch-13",
+      "kind": "sfx",
+      "category": "glitch",
+      "store": "repo",
+      "file": "sfx/glitch/glitch-13.wav",
+      "sha256": "321ca981d36fe25b6f4b1f2c8d662452d9d3844996eba8257f9d659e1119be79",
+      "tags": {
+        "action": [
+          "interrupt",
+          "flick",
+          "quick-attack"
+        ],
+        "material": [
+          "digital"
+        ],
+        "mood": [
+          "tense"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "flickering terminal static",
+      "provenance": {
+        "source": "kenney:sci-fi-sounds",
+        "license": "CC0",
+        "original": "computerNoise_002.ogg",
+        "url": "https://opengameart.org/content/sci-fi-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 3,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -14.7,
+        "peakDb": -9.9
       }
     },
     {
@@ -2571,6 +4043,213 @@
       }
     },
     {
+      "id": "impact-10",
+      "kind": "sfx",
+      "category": "impact",
+      "store": "repo",
+      "file": "sfx/impact/impact-10.wav",
+      "sha256": "13a549f81634bf8e310c42f8395f60f9b1a8bbb84a2eee1a783b30f40f6bf465",
+      "tags": {
+        "action": [
+          "strike"
+        ],
+        "material": [
+          "solid",
+          "wood",
+          "crisp"
+        ],
+        "mood": [
+          "dramatic"
+        ]
+      },
+      "intensity": 4,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "wooden door clunk",
+      "provenance": {
+        "source": "opengameart:rpg-sound-pack",
+        "license": "CC0",
+        "original": "door.wav",
+        "url": "https://opengameart.org/content/rpg-sound-pack",
+        "attribution": "artisticdude",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.888,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -16.4,
+        "peakDb": -3.7
+      }
+    },
+    {
+      "id": "impact-11",
+      "kind": "sfx",
+      "category": "impact",
+      "store": "repo",
+      "file": "sfx/impact/impact-11.wav",
+      "sha256": "079d5af44ceb249f5a60a26fb300f2907ab8ef12fdeb1a18803dc3b8efbffa09",
+      "tags": {
+        "action": [
+          "strike"
+        ],
+        "material": [
+          "solid",
+          "crisp"
+        ],
+        "mood": [
+          "dramatic"
+        ]
+      },
+      "intensity": 4,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "light armor crash",
+      "provenance": {
+        "source": "opengameart:rpg-sound-pack",
+        "license": "CC0",
+        "original": "armor-light.wav",
+        "url": "https://opengameart.org/content/rpg-sound-pack",
+        "attribution": "artisticdude",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.499,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -18.2,
+        "peakDb": -2.4
+      }
+    },
+    {
+      "id": "impact-12",
+      "kind": "sfx",
+      "category": "impact",
+      "store": "repo",
+      "file": "sfx/impact/impact-12.wav",
+      "sha256": "2c9c8b9c7d02c112347f17e6a42cd42d0d52893434903d0fe960a864a20bc73a",
+      "tags": {
+        "action": [
+          "strike",
+          "quick-attack"
+        ],
+        "material": [
+          "solid",
+          "metal"
+        ],
+        "mood": [
+          "dramatic"
+        ]
+      },
+      "intensity": 4,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "hollow metal impact",
+      "provenance": {
+        "source": "kenney:sci-fi-sounds",
+        "license": "CC0",
+        "original": "impactMetal_004.ogg",
+        "url": "https://opengameart.org/content/sci-fi-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.39,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -25.6,
+        "peakDb": -1.6
+      }
+    },
+    {
+      "id": "impact-13",
+      "kind": "sfx",
+      "category": "impact",
+      "store": "repo",
+      "file": "sfx/impact/impact-13.wav",
+      "sha256": "f2dcb5aa3ffbdaa004a6a71c2091bacc24524ca6dfdf1651a23ce9c53f2163f5",
+      "tags": {
+        "action": [
+          "strike",
+          "quick-attack"
+        ],
+        "material": [
+          "solid"
+        ],
+        "mood": [
+          "dramatic"
+        ]
+      },
+      "intensity": 4,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "short arcade thump",
+      "provenance": {
+        "source": "opengameart:512-sound-effects-8-bit-style",
+        "license": "CC0",
+        "original": "sfx_sounds_impact5.wav",
+        "url": "https://opengameart.org/content/512-sound-effects-8-bit-style",
+        "attribution": "Juhani Junkala",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.139,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -15,
+        "peakDb": -11.9
+      }
+    },
+    {
+      "id": "impact-14",
+      "kind": "sfx",
+      "category": "impact",
+      "store": "repo",
+      "file": "sfx/impact/impact-14.wav",
+      "sha256": "d7923433f4c8761e2ea194171cb3cd65a124eb0bc9b86701ebc02ccef591b629",
+      "tags": {
+        "action": [
+          "strike",
+          "quick-attack"
+        ],
+        "material": [
+          "solid"
+        ],
+        "mood": [
+          "dramatic"
+        ]
+      },
+      "intensity": 4,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "sharp electronic strike",
+      "provenance": {
+        "source": "opengameart:512-sound-effects-8-bit-style",
+        "license": "CC0",
+        "original": "sfx_sounds_impact13.wav",
+        "url": "https://opengameart.org/content/512-sound-effects-8-bit-style",
+        "attribution": "Juhani Junkala",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.212,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -24.1,
+        "peakDb": -5
+      }
+    },
+    {
       "id": "keyboard-01",
       "kind": "sfx",
       "category": "keyboard",
@@ -2898,6 +4577,214 @@
         "channels": 2,
         "lufs": -20,
         "sourceLufs": -26.5,
+        "peakDb": -1.5
+      }
+    },
+    {
+      "id": "keyboard-09",
+      "kind": "sfx",
+      "category": "keyboard",
+      "store": "repo",
+      "file": "sfx/keyboard/keyboard-09.wav",
+      "sha256": "2d347ee89374b8ba6d33c6208691e340f5dc245e19cadd14539e687bdbcf496b",
+      "tags": {
+        "action": [
+          "type",
+          "clack",
+          "quick-attack"
+        ],
+        "material": [
+          "plastic"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 1,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "short plastic key clack",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "click_001.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.097,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -28.8,
+        "peakDb": -1.5
+      }
+    },
+    {
+      "id": "keyboard-10",
+      "kind": "sfx",
+      "category": "keyboard",
+      "store": "repo",
+      "file": "sfx/keyboard/keyboard-10.wav",
+      "sha256": "364143dd796cd5b36c9a7971ceabf29725375e69cc72321a230c5d0bf7dbbdee",
+      "tags": {
+        "action": [
+          "type",
+          "quick-attack"
+        ],
+        "material": [
+          "plastic"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 1,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "springy keystroke",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "switch_002.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.608,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -24.8,
+        "peakDb": -1.5
+      }
+    },
+    {
+      "id": "keyboard-11",
+      "kind": "sfx",
+      "category": "keyboard",
+      "store": "repo",
+      "file": "sfx/keyboard/keyboard-11.wav",
+      "sha256": "5919ccf67f1db23df750186f04d7100b79232faf9c74ac648a80a09b543b2bf8",
+      "tags": {
+        "action": [
+          "type",
+          "quick-attack"
+        ],
+        "material": [
+          "plastic",
+          "bassy"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 1,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "low mechanical key action",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "switch_004.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.497,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -25.2,
+        "peakDb": -1.5
+      }
+    },
+    {
+      "id": "keyboard-12",
+      "kind": "sfx",
+      "category": "keyboard",
+      "store": "repo",
+      "file": "sfx/keyboard/keyboard-12.wav",
+      "sha256": "9bbbfa2e3e05c3e1233f2476000b67c931101b1568d7cefb620dfd52000fe3fa",
+      "tags": {
+        "action": [
+          "type",
+          "quick-attack"
+        ],
+        "material": [
+          "plastic",
+          "crisp"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 1,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "quiet low-profile key",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "tick_002.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.02,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -16.9,
+        "peakDb": -5
+      }
+    },
+    {
+      "id": "keyboard-13",
+      "kind": "sfx",
+      "category": "keyboard",
+      "store": "repo",
+      "file": "sfx/keyboard/keyboard-13.wav",
+      "sha256": "be1857d5dc7dd61d657ac4a8f97148238fed2714f30528ea7ef348cecbab6b87",
+      "tags": {
+        "action": [
+          "type",
+          "clack"
+        ],
+        "material": [
+          "plastic"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 1,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "weighted key clack",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "switch_006.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.608,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -30.4,
         "peakDb": -1.5
       }
     },
@@ -4153,6 +6040,243 @@
       }
     },
     {
+      "id": "marker-07",
+      "kind": "sfx",
+      "category": "marker",
+      "store": "repo",
+      "file": "sfx/marker/marker-07.wav",
+      "sha256": "fbcb4bb9ac9c68982b8c4da568d85291d9a9cc7149c45992bb4d653803fd7848",
+      "tags": {
+        "action": [
+          "draw",
+          "quick-attack"
+        ],
+        "material": [
+          "paper",
+          "crisp"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 1,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "felt marker drawing three deliberate strokes",
+      "provenance": {
+        "source": "onevideo:audioldm",
+        "license": "CC BY-NC-SA 4.0",
+        "original": "marker-felt-ai.wav",
+        "url": "https://huggingface.co/cvssp/audioldm-s-full-v2/tree/feeb3d14203495a4b6ac0893cbdedb2159b4819c",
+        "attribution": "one-video contributors; generated with AudioLDM by Haohe Liu et al. (converted and level-adjusted)",
+        "commercial_ok": false,
+        "redistributable": true,
+        "generation": {
+          "method": "ai",
+          "model": "cvssp/audioldm-s-full-v2",
+          "revision": "feeb3d14203495a4b6ac0893cbdedb2159b4819c",
+          "prompt": "Isolated close-miked foley of a felt-tip marker drawing three quick strokes on thick paper, dry quiet studio, no voice, no music",
+          "seed": 911,
+          "date": "2026-12-03",
+          "steps": 18,
+          "duration": 2
+        }
+      },
+      "audio": {
+        "duration": 1.975,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -18.3,
+        "peakDb": -5.6
+      }
+    },
+    {
+      "id": "marker-08",
+      "kind": "sfx",
+      "category": "marker",
+      "store": "repo",
+      "file": "sfx/marker/marker-08.wav",
+      "sha256": "e054bf9f73118f1e3b95287d1670cda5630b0e21a480ede076ea383c9fa505f5",
+      "tags": {
+        "action": [
+          "draw"
+        ],
+        "material": [
+          "paper",
+          "crisp"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 1,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "squeaky whiteboard marker stroke",
+      "provenance": {
+        "source": "onevideo:audioldm",
+        "license": "CC BY-NC-SA 4.0",
+        "original": "marker-board-ai.wav",
+        "url": "https://huggingface.co/cvssp/audioldm-s-full-v2/tree/feeb3d14203495a4b6ac0893cbdedb2159b4819c",
+        "attribution": "one-video contributors; generated with AudioLDM by Haohe Liu et al. (converted and level-adjusted)",
+        "commercial_ok": false,
+        "redistributable": true,
+        "generation": {
+          "method": "ai",
+          "model": "cvssp/audioldm-s-full-v2",
+          "revision": "feeb3d14203495a4b6ac0893cbdedb2159b4819c",
+          "prompt": "Close-miked squeaky dry-erase marker drawing one continuous short line on a glossy whiteboard, no other sounds",
+          "seed": 912,
+          "date": "2026-12-03",
+          "steps": 18,
+          "duration": 2
+        }
+      },
+      "audio": {
+        "duration": 1.979,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -16.7,
+        "peakDb": -7.2
+      }
+    },
+    {
+      "id": "marker-09",
+      "kind": "sfx",
+      "category": "marker",
+      "store": "repo",
+      "file": "sfx/marker/marker-09.wav",
+      "sha256": "c17b695f18b85f1b10d819ed3907d68d26e6ea38f45aaf44ed1994229471332b",
+      "tags": {
+        "action": [
+          "draw",
+          "late-peak"
+        ],
+        "material": [
+          "paper",
+          "crisp"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 1,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "broad marker shading cardboard",
+      "provenance": {
+        "source": "onevideo:audioldm",
+        "license": "CC BY-NC-SA 4.0",
+        "original": "marker-card-ai.wav",
+        "url": "https://huggingface.co/cvssp/audioldm-s-full-v2/tree/feeb3d14203495a4b6ac0893cbdedb2159b4819c",
+        "attribution": "one-video contributors; generated with AudioLDM by Haohe Liu et al. (converted and level-adjusted)",
+        "commercial_ok": false,
+        "redistributable": true,
+        "generation": {
+          "method": "ai",
+          "model": "cvssp/audioldm-s-full-v2",
+          "revision": "feeb3d14203495a4b6ac0893cbdedb2159b4819c",
+          "prompt": "Close-up foley of a broad marker shading a small patch of cardboard, a rough dry back-and-forth scrape, no music",
+          "seed": 932,
+          "date": "2026-12-03",
+          "steps": 18,
+          "duration": 2
+        }
+      },
+      "audio": {
+        "duration": 1.986,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -19.2,
+        "peakDb": -5.1
+      }
+    },
+    {
+      "id": "marker-10",
+      "kind": "sfx",
+      "category": "marker",
+      "store": "repo",
+      "file": "sfx/marker/marker-10.wav",
+      "sha256": "7b291f27cdcebadb0c77e68ce994d438a503235d408adbef28e970cd95ac9c07",
+      "tags": {
+        "action": [
+          "draw",
+          "late-peak"
+        ],
+        "material": [
+          "paper"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 1,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "pulsed scratch movement",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "scroll_003.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 1,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -23.9,
+        "peakDb": -1.8
+      }
+    },
+    {
+      "id": "marker-11",
+      "kind": "sfx",
+      "category": "marker",
+      "store": "repo",
+      "file": "sfx/marker/marker-11.wav",
+      "sha256": "8c2e2cb0d91f26fc6d87731d13d70b2a96a5ed5e92ee2c991f73bbeb9806aa1d",
+      "tags": {
+        "action": [
+          "draw"
+        ],
+        "material": [
+          "paper",
+          "crisp"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 1,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "short rough electronic stroke",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "scroll_005.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 1,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -18.4,
+        "peakDb": -5.6
+      }
+    },
+    {
       "id": "page-flip-01",
       "kind": "sfx",
       "category": "page-flip",
@@ -4560,6 +6684,182 @@
         "channels": 2,
         "lufs": -20,
         "sourceLufs": -56.3,
+        "peakDb": -1.5
+      }
+    },
+    {
+      "id": "page-flip-10",
+      "kind": "sfx",
+      "category": "page-flip",
+      "store": "repo",
+      "file": "sfx/page-flip/page-flip-10.wav",
+      "sha256": "4d9055e7f05beff40b0c8cff670ea6dd282576ac0f81cfbaa01e584587bb2bb4",
+      "tags": {
+        "action": [
+          "turn-page"
+        ],
+        "material": [
+          "paper",
+          "crisp"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "whoosh",
+      "pair": null,
+      "note": "book page lift and turn",
+      "provenance": {
+        "source": "opengameart:10-book-page-flips",
+        "license": "CC0",
+        "original": "book_flip.1.ogg",
+        "url": "https://opengameart.org/content/10-book-page-flips",
+        "attribution": "StarNinjas",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.684,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -21.7,
+        "peakDb": -1.6
+      }
+    },
+    {
+      "id": "page-flip-11",
+      "kind": "sfx",
+      "category": "page-flip",
+      "store": "repo",
+      "file": "sfx/page-flip/page-flip-11.wav",
+      "sha256": "7f2e2db9314c466fe13da18b04d446c62376aa01e1fdbd6abfd27c79064589b0",
+      "tags": {
+        "action": [
+          "turn-page",
+          "flick"
+        ],
+        "material": [
+          "paper",
+          "crisp"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "whoosh",
+      "pair": null,
+      "note": "quick book page flick",
+      "provenance": {
+        "source": "opengameart:10-book-page-flips",
+        "license": "CC0",
+        "original": "book_flip.4.ogg",
+        "url": "https://opengameart.org/content/10-book-page-flips",
+        "attribution": "StarNinjas",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.65,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -21.2,
+        "peakDb": -2.9
+      }
+    },
+    {
+      "id": "page-flip-12",
+      "kind": "sfx",
+      "category": "page-flip",
+      "store": "repo",
+      "file": "sfx/page-flip/page-flip-12.wav",
+      "sha256": "e0f7b948749812c133b4fef5528af0f912bdbb22a6ed23ff2716b7dcd8653ce0",
+      "tags": {
+        "action": [
+          "turn-page"
+        ],
+        "material": [
+          "paper",
+          "crisp"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "whoosh",
+      "pair": null,
+      "note": "slower page rustle and settle",
+      "provenance": {
+        "source": "opengameart:10-book-page-flips",
+        "license": "CC0",
+        "original": "book_flip.9.ogg",
+        "url": "https://opengameart.org/content/10-book-page-flips",
+        "attribution": "StarNinjas",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.995,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -20,
+        "peakDb": -1.8
+      }
+    },
+    {
+      "id": "page-flip-13",
+      "kind": "sfx",
+      "category": "page-flip",
+      "store": "repo",
+      "file": "sfx/page-flip/page-flip-13.wav",
+      "sha256": "d459dbefbe1734976f42b4fcd7dfc3188946bf186154dcbf3561a1357780ca00",
+      "tags": {
+        "action": [
+          "turn-page",
+          "quick-attack"
+        ],
+        "material": [
+          "paper",
+          "crisp"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "whoosh",
+      "pair": null,
+      "note": "thin newspaper leaf turns",
+      "provenance": {
+        "source": "onevideo:audioldm",
+        "license": "CC BY-NC-SA 4.0",
+        "original": "paper-news-ai.wav",
+        "url": "https://huggingface.co/cvssp/audioldm-s-full-v2/tree/feeb3d14203495a4b6ac0893cbdedb2159b4819c",
+        "attribution": "one-video contributors; generated with AudioLDM by Haohe Liu et al. (converted and level-adjusted)",
+        "commercial_ok": false,
+        "redistributable": true,
+        "generation": {
+          "method": "ai",
+          "model": "cvssp/audioldm-s-full-v2",
+          "revision": "feeb3d14203495a4b6ac0893cbdedb2159b4819c",
+          "prompt": "Single thin newspaper sheet is lifted, turned quickly, and settles with a crisp crinkle, isolated studio foley",
+          "seed": 913,
+          "date": "2026-12-03",
+          "steps": 18,
+          "duration": 2
+        }
+      },
+      "audio": {
+        "duration": 1.081,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -49.5,
         "peakDb": -1.5
       }
     },
@@ -5016,6 +7316,215 @@
       }
     },
     {
+      "id": "riser-12",
+      "kind": "sfx",
+      "category": "riser",
+      "store": "repo",
+      "file": "sfx/riser/riser-12.wav",
+      "sha256": "943222259be6e4b932ce3815260da4fff62755f0f56eb4d309fa6a3351ad4f76",
+      "tags": {
+        "action": [
+          "build",
+          "late-peak"
+        ],
+        "material": [
+          "electronic",
+          "crisp"
+        ],
+        "mood": [
+          "anticipation"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "riser",
+      "pair": "impact-05",
+      "note": "compact ascending UI cue",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "maximize_002.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.258,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -10.1,
+        "peakDb": -13.9
+      }
+    },
+    {
+      "id": "riser-13",
+      "kind": "sfx",
+      "category": "riser",
+      "store": "repo",
+      "file": "sfx/riser/riser-13.wav",
+      "sha256": "67b13dec42d22208a5f777cf1a3da41e45f8bc77822b6c625a230939c8a5bfaf",
+      "tags": {
+        "action": [
+          "build",
+          "late-peak"
+        ],
+        "material": [
+          "electronic",
+          "synth",
+          "crisp"
+        ],
+        "mood": [
+          "anticipation"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "riser",
+      "pair": "impact-05",
+      "note": "higher synthetic build",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "maximize_005.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.512,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -17.7,
+        "peakDb": -6
+      }
+    },
+    {
+      "id": "riser-14",
+      "kind": "sfx",
+      "category": "riser",
+      "store": "repo",
+      "file": "sfx/riser/riser-14.wav",
+      "sha256": "148a9a412fb0f9c3a3e46f5220431964e02fc2b51daaa8e38d372d142f42a2af",
+      "tags": {
+        "action": [
+          "build",
+          "power-up"
+        ],
+        "material": [
+          "electronic",
+          "crisp"
+        ],
+        "mood": [
+          "anticipation"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "riser",
+      "pair": "impact-05",
+      "note": "rising arcade power-up",
+      "provenance": {
+        "source": "opengameart:512-sound-effects-8-bit-style",
+        "license": "CC0",
+        "original": "sfx_sounds_powerup4.wav",
+        "url": "https://opengameart.org/content/512-sound-effects-8-bit-style",
+        "attribution": "Juhani Junkala",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.738,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -21.2,
+        "peakDb": -7.8
+      }
+    },
+    {
+      "id": "riser-15",
+      "kind": "sfx",
+      "category": "riser",
+      "store": "repo",
+      "file": "sfx/riser/riser-15.wav",
+      "sha256": "2e2e1aa5900b32f0c73171fc2fedc244ca65669a65474089b956d54207214d9d",
+      "tags": {
+        "action": [
+          "build",
+          "quick-attack"
+        ],
+        "material": [
+          "electronic",
+          "crisp"
+        ],
+        "mood": [
+          "anticipation"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "riser",
+      "pair": "impact-05",
+      "note": "longer 8-bit ascent",
+      "provenance": {
+        "source": "opengameart:512-sound-effects-8-bit-style",
+        "license": "CC0",
+        "original": "sfx_sounds_powerup11.wav",
+        "url": "https://opengameart.org/content/512-sound-effects-8-bit-style",
+        "attribution": "Juhani Junkala",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.448,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -12.1,
+        "peakDb": -14.8
+      }
+    },
+    {
+      "id": "riser-16",
+      "kind": "sfx",
+      "category": "riser",
+      "store": "repo",
+      "file": "sfx/riser/riser-16.wav",
+      "sha256": "41497c63e27dcbccd7fbf11ca3c80d79cefe67c5cb9a747e71f5cdcccd67f74f",
+      "tags": {
+        "action": [
+          "build"
+        ],
+        "material": [
+          "electronic"
+        ],
+        "mood": [
+          "anticipation"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "riser",
+      "pair": "impact-05",
+      "note": "sci-fi teleport charge",
+      "provenance": {
+        "source": "opengameart:50-cc0-sci-fi-sfx",
+        "license": "CC0",
+        "original": "teleport_02.ogg",
+        "url": "https://opengameart.org/content/50-cc0-sci-fi-sfx",
+        "attribution": "rubberduck",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 1.676,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -19.9,
+        "peakDb": -2.4
+      }
+    },
+    {
       "id": "rocket-01",
       "kind": "sfx",
       "category": "rocket",
@@ -5303,6 +7812,211 @@
       }
     },
     {
+      "id": "rocket-08",
+      "kind": "sfx",
+      "category": "rocket",
+      "store": "repo",
+      "file": "sfx/rocket/rocket-08.wav",
+      "sha256": "9a23be7656d67597a8128851520c8b8653d5598ef7fc63531f6cc18f9d524149",
+      "tags": {
+        "action": [
+          "launch",
+          "late-peak"
+        ],
+        "material": [
+          "engine"
+        ],
+        "mood": [
+          "powerful"
+        ]
+      },
+      "intensity": 5,
+      "duration_class": "bed",
+      "pair": null,
+      "note": "large spacecraft engine pass",
+      "provenance": {
+        "source": "kenney:sci-fi-sounds",
+        "license": "CC0",
+        "original": "spaceEngineLarge_002.ogg",
+        "url": "https://opengameart.org/content/sci-fi-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 5,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -12.4,
+        "peakDb": -10.4
+      }
+    },
+    {
+      "id": "rocket-09",
+      "kind": "sfx",
+      "category": "rocket",
+      "store": "repo",
+      "file": "sfx/rocket/rocket-09.wav",
+      "sha256": "fe28c6f738c696f6c2470e162b6c4a25b696371d91fdc8015bfefa3b353a45d0",
+      "tags": {
+        "action": [
+          "launch",
+          "late-peak"
+        ],
+        "material": [
+          "engine",
+          "bassy"
+        ],
+        "mood": [
+          "powerful"
+        ]
+      },
+      "intensity": 5,
+      "duration_class": "bed",
+      "pair": null,
+      "note": "low sustained propulsion",
+      "provenance": {
+        "source": "kenney:sci-fi-sounds",
+        "license": "CC0",
+        "original": "spaceEngineLow_004.ogg",
+        "url": "https://opengameart.org/content/sci-fi-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 5,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -13.7,
+        "peakDb": -10.3
+      }
+    },
+    {
+      "id": "rocket-10",
+      "kind": "sfx",
+      "category": "rocket",
+      "store": "repo",
+      "file": "sfx/rocket/rocket-10.wav",
+      "sha256": "519041e89a7a00e82740c21df04f6094d39856261347a99a882dff05ad2e706f",
+      "tags": {
+        "action": [
+          "launch"
+        ],
+        "material": [
+          "engine"
+        ],
+        "mood": [
+          "powerful"
+        ]
+      },
+      "intensity": 5,
+      "duration_class": "bed",
+      "pair": null,
+      "note": "light spacecraft engine",
+      "provenance": {
+        "source": "kenney:sci-fi-sounds",
+        "license": "CC0",
+        "original": "spaceEngineSmall_003.ogg",
+        "url": "https://opengameart.org/content/sci-fi-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 5,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -21.7,
+        "peakDb": -2.7
+      }
+    },
+    {
+      "id": "rocket-11",
+      "kind": "sfx",
+      "category": "rocket",
+      "store": "repo",
+      "file": "sfx/rocket/rocket-11.wav",
+      "sha256": "ddddc1d5057d4febb14f5f39e1499ccab4fb1f232208086804c7233dd950bb91",
+      "tags": {
+        "action": [
+          "launch"
+        ],
+        "material": [
+          "engine",
+          "bassy"
+        ],
+        "mood": [
+          "powerful"
+        ]
+      },
+      "intensity": 5,
+      "duration_class": "bed",
+      "pair": null,
+      "note": "sci-fi rocket firing",
+      "provenance": {
+        "source": "opengameart:50-cc0-sci-fi-sfx",
+        "license": "CC0",
+        "original": "rocket_01.ogg",
+        "url": "https://opengameart.org/content/50-cc0-sci-fi-sfx",
+        "attribution": "rubberduck",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 2.039,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -24.8,
+        "peakDb": -3.7
+      }
+    },
+    {
+      "id": "rocket-12",
+      "kind": "sfx",
+      "category": "rocket",
+      "store": "repo",
+      "file": "sfx/rocket/rocket-12.wav",
+      "sha256": "c66b47a51c4a8b35b81ef39fd422ce41442360dda90d46f629037336d8928313",
+      "tags": {
+        "action": [
+          "launch"
+        ],
+        "material": [
+          "engine",
+          "bassy"
+        ],
+        "mood": [
+          "powerful"
+        ]
+      },
+      "intensity": 5,
+      "duration_class": "bed",
+      "pair": null,
+      "note": "pulsing low engine thrust",
+      "provenance": {
+        "source": "kenney:sci-fi-sounds",
+        "license": "CC0",
+        "original": "spaceEngineLow_003.ogg",
+        "url": "https://opengameart.org/content/sci-fi-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 5,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -14.7,
+        "peakDb": -9.3
+      }
+    },
+    {
       "id": "shutter-01",
       "kind": "sfx",
       "category": "shutter",
@@ -5573,6 +8287,243 @@
         "lufs": -20,
         "sourceLufs": -30,
         "peakDb": -1.6
+      }
+    },
+    {
+      "id": "shutter-07",
+      "kind": "sfx",
+      "category": "shutter",
+      "store": "repo",
+      "file": "sfx/shutter/shutter-07.wav",
+      "sha256": "356bcda8bec7c495f728f8d6c2267f2664c8a191b478e0633274c88c53a9a78a",
+      "tags": {
+        "action": [
+          "capture",
+          "quick-attack"
+        ],
+        "material": [
+          "mechanical"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "camera shutter actuation",
+      "provenance": {
+        "source": "opengameart:camerashudder",
+        "license": "CC0",
+        "original": "camera_0.ogg",
+        "url": "https://opengameart.org/content/camerashudder",
+        "attribution": "FacadeGaikan",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.534,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -17.5,
+        "peakDb": -3.3
+      }
+    },
+    {
+      "id": "shutter-08",
+      "kind": "sfx",
+      "category": "shutter",
+      "store": "repo",
+      "file": "sfx/shutter/shutter-08.wav",
+      "sha256": "3b59367aab82472beda43c4b6d6702b388560d8e8abd1d52c80723dbe21d7ba7",
+      "tags": {
+        "action": [
+          "capture",
+          "quick-attack"
+        ],
+        "material": [
+          "mechanical",
+          "crisp"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "short mechanical closing snap",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "close_004.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.323,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -17.2,
+        "peakDb": -6.2
+      }
+    },
+    {
+      "id": "shutter-09",
+      "kind": "sfx",
+      "category": "shutter",
+      "store": "repo",
+      "file": "sfx/shutter/shutter-09.wav",
+      "sha256": "e01fc28a040ebe4b6f95ee66193dc76581be6711d5510746b69cb4bb06bc5969",
+      "tags": {
+        "action": [
+          "capture"
+        ],
+        "material": [
+          "mechanical",
+          "crisp"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "film SLR mirror slap",
+      "provenance": {
+        "source": "onevideo:audioldm",
+        "license": "CC BY-NC-SA 4.0",
+        "original": "shutter-slr-ai.wav",
+        "url": "https://huggingface.co/cvssp/audioldm-s-full-v2/tree/feeb3d14203495a4b6ac0893cbdedb2159b4819c",
+        "attribution": "one-video contributors; generated with AudioLDM by Haohe Liu et al. (converted and level-adjusted)",
+        "commercial_ok": false,
+        "redistributable": true,
+        "generation": {
+          "method": "ai",
+          "model": "cvssp/audioldm-s-full-v2",
+          "revision": "feeb3d14203495a4b6ac0893cbdedb2159b4819c",
+          "prompt": "A mechanical film SLR camera fires one shot, sharp mirror slap and a short metallic release, isolated close-up foley, no music",
+          "seed": 917,
+          "date": "2026-12-03",
+          "steps": 18,
+          "duration": 2
+        }
+      },
+      "audio": {
+        "duration": 1.98,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -37,
+        "peakDb": -1.8
+      }
+    },
+    {
+      "id": "shutter-10",
+      "kind": "sfx",
+      "category": "shutter",
+      "store": "repo",
+      "file": "sfx/shutter/shutter-10.wav",
+      "sha256": "b0ab705732322ec8582c20f45e75c0d6236c4f14aa53811f8a8ac5a02d27c5f1",
+      "tags": {
+        "action": [
+          "capture",
+          "quick-attack"
+        ],
+        "material": [
+          "mechanical",
+          "crisp"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "motorized camera burst",
+      "provenance": {
+        "source": "onevideo:audioldm",
+        "license": "CC BY-NC-SA 4.0",
+        "original": "shutter-motor-ai.wav",
+        "url": "https://huggingface.co/cvssp/audioldm-s-full-v2/tree/feeb3d14203495a4b6ac0893cbdedb2159b4819c",
+        "attribution": "one-video contributors; generated with AudioLDM by Haohe Liu et al. (converted and level-adjusted)",
+        "commercial_ok": false,
+        "redistributable": true,
+        "generation": {
+          "method": "ai",
+          "model": "cvssp/audioldm-s-full-v2",
+          "revision": "feeb3d14203495a4b6ac0893cbdedb2159b4819c",
+          "prompt": "Quick three-shot motorized DSLR camera shutter burst with three sharp separate mechanical clicks, isolated studio foley",
+          "seed": 918,
+          "date": "2026-12-03",
+          "steps": 18,
+          "duration": 2
+        }
+      },
+      "audio": {
+        "duration": 1.692,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -24.5,
+        "peakDb": -2.3
+      }
+    },
+    {
+      "id": "shutter-11",
+      "kind": "sfx",
+      "category": "shutter",
+      "store": "repo",
+      "file": "sfx/shutter/shutter-11.wav",
+      "sha256": "19447780de9080ac0e3cba092b1601e208ef0638dffcb3914f19979055d21bff",
+      "tags": {
+        "action": [
+          "capture"
+        ],
+        "material": [
+          "mechanical",
+          "crisp"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "mechanical shutter and spring release",
+      "provenance": {
+        "source": "onevideo:audioldm",
+        "license": "CC BY-NC-SA 4.0",
+        "original": "shutter-leaf-ai.wav",
+        "url": "https://huggingface.co/cvssp/audioldm-s-full-v2/tree/feeb3d14203495a4b6ac0893cbdedb2159b4819c",
+        "attribution": "one-video contributors; generated with AudioLDM by Haohe Liu et al. (converted and level-adjusted)",
+        "commercial_ok": false,
+        "redistributable": true,
+        "generation": {
+          "method": "ai",
+          "model": "cvssp/audioldm-s-full-v2",
+          "revision": "feeb3d14203495a4b6ac0893cbdedb2159b4819c",
+          "prompt": "Two clear metallic mechanical camera shutter clicks and a spring release with a short tail, dry isolated close-up sound effect",
+          "seed": 930,
+          "date": "2026-12-03",
+          "steps": 18,
+          "duration": 2
+        }
+      },
+      "audio": {
+        "duration": 1.425,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -33.1,
+        "peakDb": -1.5
       }
     },
     {
@@ -5900,6 +8851,213 @@
         "lufs": -20,
         "sourceLufs": -13.3,
         "peakDb": -10.6
+      }
+    },
+    {
+      "id": "success-sting-09",
+      "kind": "sfx",
+      "category": "success-sting",
+      "store": "repo",
+      "file": "sfx/success-sting/success-sting-09.wav",
+      "sha256": "00626f8593eba373ec84c986d0d7c225fa5d8b431615d4efe927b5c58d64e684",
+      "tags": {
+        "action": [
+          "confirm",
+          "late-peak"
+        ],
+        "material": [
+          "electronic",
+          "crisp"
+        ],
+        "mood": [
+          "celebratory"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "little unlock chime",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "open_003.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.313,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -15,
+        "peakDb": -8
+      }
+    },
+    {
+      "id": "success-sting-10",
+      "kind": "sfx",
+      "category": "success-sting",
+      "store": "repo",
+      "file": "sfx/success-sting/success-sting-10.wav",
+      "sha256": "4839e1aecc235e72ab6270951ffdbf4c80207c9662f46cb9ae3af72d2a3b326c",
+      "tags": {
+        "action": [
+          "confirm",
+          "quick-attack"
+        ],
+        "material": [
+          "electronic"
+        ],
+        "mood": [
+          "celebratory"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "retro victory fanfare",
+      "provenance": {
+        "source": "opengameart:512-sound-effects-8-bit-style",
+        "license": "CC0",
+        "original": "sfx_sounds_fanfare1.wav",
+        "url": "https://opengameart.org/content/512-sound-effects-8-bit-style",
+        "attribution": "Juhani Junkala",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.516,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -18.1,
+        "peakDb": -12.7
+      }
+    },
+    {
+      "id": "success-sting-11",
+      "kind": "sfx",
+      "category": "success-sting",
+      "store": "repo",
+      "file": "sfx/success-sting/success-sting-11.wav",
+      "sha256": "e76c49dfd549f63c3c57ffa484667a45132327b54aedacf6c00b6ee851a156f3",
+      "tags": {
+        "action": [
+          "confirm",
+          "quick-attack"
+        ],
+        "material": [
+          "electronic"
+        ],
+        "mood": [
+          "celebratory"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "short arcade win melody",
+      "provenance": {
+        "source": "opengameart:512-sound-effects-8-bit-style",
+        "license": "CC0",
+        "original": "sfx_sounds_fanfare2.wav",
+        "url": "https://opengameart.org/content/512-sound-effects-8-bit-style",
+        "attribution": "Juhani Junkala",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.28,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -18.8,
+        "peakDb": -10.3
+      }
+    },
+    {
+      "id": "success-sting-12",
+      "kind": "sfx",
+      "category": "success-sting",
+      "store": "repo",
+      "file": "sfx/success-sting/success-sting-12.wav",
+      "sha256": "ff0703e11ab00df9d87484ccd80c2399b9aced79fb61677bb7cfc0825e4f96cc",
+      "tags": {
+        "action": [
+          "confirm",
+          "power-up",
+          "quick-attack"
+        ],
+        "material": [
+          "electronic"
+        ],
+        "mood": [
+          "celebratory"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "arcade power-up confirmation",
+      "provenance": {
+        "source": "opengameart:512-sound-effects-8-bit-style",
+        "license": "CC0",
+        "original": "sfx_sounds_powerup17.wav",
+        "url": "https://opengameart.org/content/512-sound-effects-8-bit-style",
+        "attribution": "Juhani Junkala",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.369,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -13,
+        "peakDb": -16
+      }
+    },
+    {
+      "id": "success-sting-13",
+      "kind": "sfx",
+      "category": "success-sting",
+      "store": "repo",
+      "file": "sfx/success-sting/success-sting-13.wav",
+      "sha256": "56bfd172bcaefe6ec2105f912599168e2d0591c286f92bc5377a1d30aa9f4cb9",
+      "tags": {
+        "action": [
+          "confirm",
+          "quick-attack"
+        ],
+        "material": [
+          "electronic"
+        ],
+        "mood": [
+          "celebratory"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "ascending retro victory cadence",
+      "provenance": {
+        "source": "opengameart:512-sound-effects-8-bit-style",
+        "license": "CC0",
+        "original": "sfx_sounds_fanfare3.wav",
+        "url": "https://opengameart.org/content/512-sound-effects-8-bit-style",
+        "attribution": "Juhani Junkala",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.286,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -16.2,
+        "peakDb": -12.8
       }
     },
     {
@@ -6410,6 +9568,222 @@
       }
     },
     {
+      "id": "swell-12",
+      "kind": "sfx",
+      "category": "swell",
+      "store": "repo",
+      "file": "sfx/swell/swell-12.wav",
+      "sha256": "747a0be0ec23416bda6bcb9ec3fa7f2c03569707a15e3e34610f709cb2faa9b8",
+      "tags": {
+        "action": [
+          "build"
+        ],
+        "material": [
+          "air"
+        ],
+        "mood": [
+          "anticipation"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "riser",
+      "pair": "boom-05",
+      "note": "bright electronic swelling transition",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "maximize_008.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.225,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -16.5,
+        "peakDb": -7.5
+      }
+    },
+    {
+      "id": "swell-13",
+      "kind": "sfx",
+      "category": "swell",
+      "store": "repo",
+      "file": "sfx/swell/swell-13.wav",
+      "sha256": "88d5b87ebc27be20513c925d82e9a1b1783ce0424c87dad878770236f564b01c",
+      "tags": {
+        "action": [
+          "build",
+          "quick-attack"
+        ],
+        "material": [
+          "air"
+        ],
+        "mood": [
+          "anticipation"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "riser",
+      "pair": "boom-05",
+      "note": "sustained electrical swell",
+      "provenance": {
+        "source": "kenney:sci-fi-sounds",
+        "license": "CC0",
+        "original": "forceField_002.ogg",
+        "url": "https://opengameart.org/content/sci-fi-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.955,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -14.3,
+        "peakDb": -9.7
+      }
+    },
+    {
+      "id": "swell-14",
+      "kind": "sfx",
+      "category": "swell",
+      "store": "repo",
+      "file": "sfx/swell/swell-14.wav",
+      "sha256": "9d4f13a58d276d5474cdfdbe7372e191cd251621bb8ef059984a840fdd014959",
+      "tags": {
+        "action": [
+          "build",
+          "quick-attack"
+        ],
+        "material": [
+          "air",
+          "crisp"
+        ],
+        "mood": [
+          "anticipation",
+          "eerie"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "riser",
+      "pair": "boom-05",
+      "note": "eerie sci-fi ambience swell",
+      "provenance": {
+        "source": "opengameart:50-cc0-sci-fi-sfx",
+        "license": "CC0",
+        "original": "loop_ambient_weird.ogg",
+        "url": "https://opengameart.org/content/50-cc0-sci-fi-sfx",
+        "attribution": "rubberduck",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 3.202,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -19.1,
+        "peakDb": -8.6
+      }
+    },
+    {
+      "id": "swell-15",
+      "kind": "sfx",
+      "category": "swell",
+      "store": "repo",
+      "file": "sfx/swell/swell-15.wav",
+      "sha256": "0e0bc74220ac70aa358ff017287cb80b8b648d4a167e3cb0695c57544754aa78",
+      "tags": {
+        "action": [
+          "build"
+        ],
+        "material": [
+          "air"
+        ],
+        "mood": [
+          "anticipation"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "riser",
+      "pair": "boom-05",
+      "note": "tonal warp swell",
+      "provenance": {
+        "source": "opengameart:50-cc0-sci-fi-sfx",
+        "license": "CC0",
+        "original": "teleport_01.ogg",
+        "url": "https://opengameart.org/content/50-cc0-sci-fi-sfx",
+        "attribution": "rubberduck",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.42,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -18.9,
+        "peakDb": -4
+      }
+    },
+    {
+      "id": "swell-16",
+      "kind": "sfx",
+      "category": "swell",
+      "store": "repo",
+      "file": "sfx/swell/swell-16.wav",
+      "sha256": "fe6730f2b27b0386a5444e606772fcf16a49519ad7ed2de87c148a9892b5db1d",
+      "tags": {
+        "action": [
+          "build",
+          "tap"
+        ],
+        "material": [
+          "air",
+          "crisp"
+        ],
+        "mood": [
+          "anticipation"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "riser",
+      "pair": "boom-05",
+      "note": "reverse tape swell",
+      "provenance": {
+        "source": "onevideo:audioldm",
+        "license": "CC BY-NC-SA 4.0",
+        "original": "swell-tape-ai.wav",
+        "url": "https://huggingface.co/cvssp/audioldm-s-full-v2/tree/feeb3d14203495a4b6ac0893cbdedb2159b4819c",
+        "attribution": "one-video contributors; generated with AudioLDM by Haohe Liu et al. (converted and level-adjusted)",
+        "commercial_ok": false,
+        "redistributable": true,
+        "generation": {
+          "method": "ai",
+          "model": "cvssp/audioldm-s-full-v2",
+          "revision": "feeb3d14203495a4b6ac0893cbdedb2159b4819c",
+          "prompt": "A short reverse tape swell building from muted hiss to a bright broad wash, isolated transition sound effect no speech",
+          "seed": 922,
+          "date": "2026-12-03",
+          "steps": 18,
+          "duration": 2
+        }
+      },
+      "audio": {
+        "duration": 1.025,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -18.6,
+        "peakDb": -5.5
+      }
+    },
+    {
       "id": "swish-01",
       "kind": "sfx",
       "category": "swish",
@@ -6711,6 +10085,210 @@
         "lufs": -20,
         "sourceLufs": -18.5,
         "peakDb": -6.4
+      }
+    },
+    {
+      "id": "swish-08",
+      "kind": "sfx",
+      "category": "swish",
+      "store": "repo",
+      "file": "sfx/swish/swish-08.wav",
+      "sha256": "e1d31d6f6e7497073659250d03e723591f97f3127a2d23b97ab36bc4702e2e0c",
+      "tags": {
+        "action": [
+          "sweep"
+        ],
+        "material": [
+          "air"
+        ],
+        "mood": [
+          "nimble"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "whoosh",
+      "pair": null,
+      "note": "short dry swish",
+      "provenance": {
+        "source": "opengameart:swishes-sound-pack",
+        "license": "CC0",
+        "original": "swish-1.wav",
+        "url": "https://opengameart.org/content/swishes-sound-pack",
+        "attribution": "artisticdude",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.109,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -15.3,
+        "peakDb": -4.8
+      }
+    },
+    {
+      "id": "swish-09",
+      "kind": "sfx",
+      "category": "swish",
+      "store": "repo",
+      "file": "sfx/swish/swish-09.wav",
+      "sha256": "d2e69d5b7460504b67b034faf3a749c67a2cea013f4ce18b99775e16a5b3cd01",
+      "tags": {
+        "action": [
+          "sweep",
+          "quick-attack"
+        ],
+        "material": [
+          "air"
+        ],
+        "mood": [
+          "nimble"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "whoosh",
+      "pair": null,
+      "note": "rounded passing swish",
+      "provenance": {
+        "source": "opengameart:swishes-sound-pack",
+        "license": "CC0",
+        "original": "swish-6.wav",
+        "url": "https://opengameart.org/content/swishes-sound-pack",
+        "attribution": "artisticdude",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.125,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -15.1,
+        "peakDb": -5
+      }
+    },
+    {
+      "id": "swish-10",
+      "kind": "sfx",
+      "category": "swish",
+      "store": "repo",
+      "file": "sfx/swish/swish-10.wav",
+      "sha256": "c8bed97c4a3ebd7dc8406addc896f2af16e4f02218cd5606439c5c65688e8f4b",
+      "tags": {
+        "action": [
+          "sweep"
+        ],
+        "material": [
+          "air"
+        ],
+        "mood": [
+          "nimble"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "whoosh",
+      "pair": null,
+      "note": "longer swish accent",
+      "provenance": {
+        "source": "opengameart:swishes-sound-pack",
+        "license": "CC0",
+        "original": "swish-8.wav",
+        "url": "https://opengameart.org/content/swishes-sound-pack",
+        "attribution": "artisticdude",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.13,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -14.4,
+        "peakDb": -5.7
+      }
+    },
+    {
+      "id": "swish-11",
+      "kind": "sfx",
+      "category": "swish",
+      "store": "repo",
+      "file": "sfx/swish/swish-11.wav",
+      "sha256": "648a6297b47c702e1958a417c76fc27f0d9dd9798eded31254c7c018178602cd",
+      "tags": {
+        "action": [
+          "sweep",
+          "flick",
+          "quick-attack"
+        ],
+        "material": [
+          "air"
+        ],
+        "mood": [
+          "nimble"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "whoosh",
+      "pair": null,
+      "note": "quick swish flick",
+      "provenance": {
+        "source": "opengameart:swishes-sound-pack",
+        "license": "CC0",
+        "original": "swish-10.wav",
+        "url": "https://opengameart.org/content/swishes-sound-pack",
+        "attribution": "artisticdude",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.121,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -16.7,
+        "peakDb": -3.5
+      }
+    },
+    {
+      "id": "swish-12",
+      "kind": "sfx",
+      "category": "swish",
+      "store": "repo",
+      "file": "sfx/swish/swish-12.wav",
+      "sha256": "3e835d6d39685dcc962068bc0eb90f4d8fc21e26f1a6ec65aeae0606c9ddb6ae",
+      "tags": {
+        "action": [
+          "sweep",
+          "quick-attack"
+        ],
+        "material": [
+          "air"
+        ],
+        "mood": [
+          "nimble"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "whoosh",
+      "pair": null,
+      "note": "swift blade swish",
+      "provenance": {
+        "source": "opengameart:rpg-sound-pack",
+        "license": "CC0",
+        "original": "swing2.wav",
+        "url": "https://opengameart.org/content/rpg-sound-pack",
+        "attribution": "artisticdude",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.138,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -18.2,
+        "peakDb": -2.5
       }
     },
     {
@@ -7059,6 +10637,172 @@
         "lufs": -20,
         "sourceLufs": -31.6,
         "peakDb": -1.9
+      }
+    },
+    {
+      "id": "tick-09",
+      "kind": "sfx",
+      "category": "tick",
+      "store": "repo",
+      "file": "sfx/tick/tick-09.wav",
+      "sha256": "e6a66058d70c3c470fb36f713b536866fa5b4b91c86e1e138d5b138312e6d33a",
+      "tags": {
+        "action": [
+          "mark-time",
+          "quick-attack"
+        ],
+        "material": [
+          "mechanical"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 1,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "light selection pulse",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "select_002.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.04,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -15.4,
+        "peakDb": -5.5
+      }
+    },
+    {
+      "id": "tick-10",
+      "kind": "sfx",
+      "category": "tick",
+      "store": "repo",
+      "file": "sfx/tick/tick-10.wav",
+      "sha256": "8151a803e35fd66b13b289399e4ca25b4ebd791bd6de59ffe0fd9cb2d1f26d6a",
+      "tags": {
+        "action": [
+          "mark-time",
+          "quick-attack"
+        ],
+        "material": [
+          "mechanical",
+          "crisp"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 1,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "retro menu pulse",
+      "provenance": {
+        "source": "opengameart:512-sound-effects-8-bit-style",
+        "license": "CC0",
+        "original": "sfx_menu_move1.wav",
+        "url": "https://opengameart.org/content/512-sound-effects-8-bit-style",
+        "attribution": "Juhani Junkala",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.039,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -19.4,
+        "peakDb": -9.6
+      }
+    },
+    {
+      "id": "tick-11",
+      "kind": "sfx",
+      "category": "tick",
+      "store": "repo",
+      "file": "sfx/tick/tick-11.wav",
+      "sha256": "4d9f52787244d64084694a63aee4454caf79076be118ffadc9e013056fdb6fe0",
+      "tags": {
+        "action": [
+          "mark-time",
+          "quick-attack"
+        ],
+        "material": [
+          "mechanical",
+          "crisp"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 1,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "small bright interface tick",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "select_003.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.372,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -18.7,
+        "peakDb": -5.1
+      }
+    },
+    {
+      "id": "tick-12",
+      "kind": "sfx",
+      "category": "tick",
+      "store": "repo",
+      "file": "sfx/tick/tick-12.wav",
+      "sha256": "bc9b4f38340de71add2dc759cbf3c9154601ed77682e4cf27340a06d7236f576",
+      "tags": {
+        "action": [
+          "mark-time"
+        ],
+        "material": [
+          "mechanical",
+          "crisp"
+        ],
+        "mood": [
+          "neutral"
+        ]
+      },
+      "intensity": 1,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "muted switch tick",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "switch_001.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.615,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -22.7,
+        "peakDb": -1.6
       }
     },
     {
@@ -7489,6 +11233,173 @@
       }
     },
     {
+      "id": "typewriter-10",
+      "kind": "sfx",
+      "category": "typewriter",
+      "store": "repo",
+      "file": "sfx/typewriter/typewriter-10.wav",
+      "sha256": "2efac721cb411ac2ca3c2941fc2429e6bd84ba3e129afc973011b0266cee471f",
+      "tags": {
+        "action": [
+          "type",
+          "quick-attack"
+        ],
+        "material": [
+          "mechanical",
+          "crisp"
+        ],
+        "mood": [
+          "retro"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "typewriter mechanism burst",
+      "provenance": {
+        "source": "opengameart:typewriter-sounds",
+        "license": "CC0",
+        "original": "typewriter1.wav",
+        "url": "https://opengameart.org/content/typewriter-sounds",
+        "attribution": "Cassie-OrbitGames",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.655,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -29.7,
+        "peakDb": -1.6
+      }
+    },
+    {
+      "id": "typewriter-11",
+      "kind": "sfx",
+      "category": "typewriter",
+      "store": "repo",
+      "file": "sfx/typewriter/typewriter-11.wav",
+      "sha256": "f4f69370b34eca27d740ef1915f6a1f39b956ff2d84ab0c6bdc35f3f653bf134",
+      "tags": {
+        "action": [
+          "type",
+          "clack",
+          "quick-attack"
+        ],
+        "material": [
+          "mechanical",
+          "crisp"
+        ],
+        "mood": [
+          "retro"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "short typewriter clack sequence",
+      "provenance": {
+        "source": "opengameart:typewriter-sounds",
+        "license": "CC0",
+        "original": "typewriter4.wav",
+        "url": "https://opengameart.org/content/typewriter-sounds",
+        "attribution": "Cassie-OrbitGames",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.507,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -25.4,
+        "peakDb": -1.6
+      }
+    },
+    {
+      "id": "typewriter-12",
+      "kind": "sfx",
+      "category": "typewriter",
+      "store": "repo",
+      "file": "sfx/typewriter/typewriter-12.wav",
+      "sha256": "bf787e25c50721d5a5cefa302a5a16fd301e64c567b020f9a099dbec6dbd83e8",
+      "tags": {
+        "action": [
+          "type"
+        ],
+        "material": [
+          "mechanical",
+          "crisp"
+        ],
+        "mood": [
+          "retro"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "compact mechanical typing",
+      "provenance": {
+        "source": "opengameart:typewriter-sounds",
+        "license": "CC0",
+        "original": "typewriter6.wav",
+        "url": "https://opengameart.org/content/typewriter-sounds",
+        "attribution": "Cassie-OrbitGames",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.28,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -24.2,
+        "peakDb": -2
+      }
+    },
+    {
+      "id": "typewriter-13",
+      "kind": "sfx",
+      "category": "typewriter",
+      "store": "repo",
+      "file": "sfx/typewriter/typewriter-13.wav",
+      "sha256": "3d820029b8aea84c66f165c3c9947e12e54de1e201c55ff92ae5f1e25b451fac",
+      "tags": {
+        "action": [
+          "type"
+        ],
+        "material": [
+          "mechanical",
+          "crisp"
+        ],
+        "mood": [
+          "retro"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "short typewriter key action",
+      "provenance": {
+        "source": "opengameart:typewriter-sounds",
+        "license": "CC0",
+        "original": "typewriter7.wav",
+        "url": "https://opengameart.org/content/typewriter-sounds",
+        "attribution": "Cassie-OrbitGames",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.277,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -25.5,
+        "peakDb": -3
+      }
+    },
+    {
       "id": "ui-pop-01",
       "kind": "sfx",
       "category": "ui-pop",
@@ -7778,6 +11689,214 @@
       }
     },
     {
+      "id": "ui-pop-08",
+      "kind": "sfx",
+      "category": "ui-pop",
+      "store": "repo",
+      "file": "sfx/ui-pop/ui-pop-08.wav",
+      "sha256": "c35fa978e945bc18f94c60b70c689c1e1a9b18cc59c718309dcdba157c8be145",
+      "tags": {
+        "action": [
+          "appear",
+          "quick-attack"
+        ],
+        "material": [
+          "electronic",
+          "crisp"
+        ],
+        "mood": [
+          "playful"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "light falling pop",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "drop_001.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.132,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -19.8,
+        "peakDb": -2.1
+      }
+    },
+    {
+      "id": "ui-pop-09",
+      "kind": "sfx",
+      "category": "ui-pop",
+      "store": "repo",
+      "file": "sfx/ui-pop/ui-pop-09.wav",
+      "sha256": "2be79733e2ebb58a2b6d4689fcba639d00bfde03d961e53cb2cbd45d0e37ac35",
+      "tags": {
+        "action": [
+          "appear",
+          "quick-attack"
+        ],
+        "material": [
+          "electronic"
+        ],
+        "mood": [
+          "playful"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "higher interface pop",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "select_006.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 1.914,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -19.2,
+        "peakDb": -4.6
+      }
+    },
+    {
+      "id": "ui-pop-10",
+      "kind": "sfx",
+      "category": "ui-pop",
+      "store": "repo",
+      "file": "sfx/ui-pop/ui-pop-10.wav",
+      "sha256": "963daaa5f753a84b49f1b7c3f1de8c6c16199774d736c487423dc8e43076fbb9",
+      "tags": {
+        "action": [
+          "appear",
+          "quick-attack"
+        ],
+        "material": [
+          "electronic"
+        ],
+        "mood": [
+          "playful"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "low rounded interface pop",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "drop_004.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.284,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -21.2,
+        "peakDb": -1.7
+      }
+    },
+    {
+      "id": "ui-pop-11",
+      "kind": "sfx",
+      "category": "ui-pop",
+      "store": "repo",
+      "file": "sfx/ui-pop/ui-pop-11.wav",
+      "sha256": "46730ebed0faa9e9c642ae746ec4e36f98c7be107929ce42eb6caf5187e8c7ef",
+      "tags": {
+        "action": [
+          "appear",
+          "late-peak"
+        ],
+        "material": [
+          "electronic",
+          "crisp"
+        ],
+        "mood": [
+          "playful"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "tick",
+      "pair": null,
+      "note": "wet bubble pop",
+      "provenance": {
+        "source": "kenney:sci-fi-sounds",
+        "license": "CC0",
+        "original": "slime_000.ogg",
+        "url": "https://opengameart.org/content/sci-fi-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.5,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -26.8,
+        "peakDb": -1.5
+      }
+    },
+    {
+      "id": "ui-pop-12",
+      "kind": "sfx",
+      "category": "ui-pop",
+      "store": "repo",
+      "file": "sfx/ui-pop/ui-pop-12.wav",
+      "sha256": "acc2c9420d1b397eb297cc6999f4d5c9ca3e828aeca4fbb76e71048b8be8b725",
+      "tags": {
+        "action": [
+          "appear",
+          "quick-attack"
+        ],
+        "material": [
+          "electronic"
+        ],
+        "mood": [
+          "playful",
+          "airy"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "hit",
+      "pair": null,
+      "note": "airy inventory bubble",
+      "provenance": {
+        "source": "opengameart:rpg-sound-pack",
+        "license": "CC0",
+        "original": "bubble3.wav",
+        "url": "https://opengameart.org/content/rpg-sound-pack",
+        "attribution": "artisticdude",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.706,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -19.3,
+        "peakDb": -2
+      }
+    },
+    {
       "id": "whip-01",
       "kind": "sfx",
       "category": "whip",
@@ -8047,6 +12166,220 @@
         "lufs": -20,
         "sourceLufs": -18.6,
         "peakDb": -8
+      }
+    },
+    {
+      "id": "whip-07",
+      "kind": "sfx",
+      "category": "whip",
+      "store": "repo",
+      "file": "sfx/whip/whip-07.wav",
+      "sha256": "b36aaf21e9a26b0d5bdaadc956928a33c52ff9ce9c0d1095ed0a0abd68533917",
+      "tags": {
+        "action": [
+          "snap"
+        ],
+        "material": [
+          "air"
+        ],
+        "mood": [
+          "urgent"
+        ]
+      },
+      "intensity": 4,
+      "duration_class": "whoosh",
+      "pair": null,
+      "note": "tight bamboo snap",
+      "provenance": {
+        "source": "opengameart:swish-bamboo-stick-weapon-swhoshes",
+        "license": "CC0",
+        "original": "swosh-10.flac",
+        "url": "https://opengameart.org/content/swish-bamboo-stick-weapon-swhoshes",
+        "attribution": "qubodup",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.298,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -23.6,
+        "peakDb": -1.5
+      }
+    },
+    {
+      "id": "whip-08",
+      "kind": "sfx",
+      "category": "whip",
+      "store": "repo",
+      "file": "sfx/whip/whip-08.wav",
+      "sha256": "c831f12f577c50eeadf7aedb124a6e8403f0d7541df43bac0ff9a8aaa7f81f7a",
+      "tags": {
+        "action": [
+          "snap"
+        ],
+        "material": [
+          "air"
+        ],
+        "mood": [
+          "urgent"
+        ]
+      },
+      "intensity": 4,
+      "duration_class": "whoosh",
+      "pair": null,
+      "note": "longer bamboo whip pass",
+      "provenance": {
+        "source": "opengameart:swish-bamboo-stick-weapon-swhoshes",
+        "license": "CC0",
+        "original": "swosh-24.flac",
+        "url": "https://opengameart.org/content/swish-bamboo-stick-weapon-swhoshes",
+        "attribution": "qubodup",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.714,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -23.8,
+        "peakDb": -2.1
+      }
+    },
+    {
+      "id": "whip-09",
+      "kind": "sfx",
+      "category": "whip",
+      "store": "repo",
+      "file": "sfx/whip/whip-09.wav",
+      "sha256": "5960072d51cfee0e4377b83b3c3d0954756f0d2aca59911a3fbb3fe00cd12b56",
+      "tags": {
+        "action": [
+          "snap"
+        ],
+        "material": [
+          "air"
+        ],
+        "mood": [
+          "urgent"
+        ]
+      },
+      "intensity": 4,
+      "duration_class": "whoosh",
+      "pair": null,
+      "note": "fast blade snap",
+      "provenance": {
+        "source": "opengameart:rpg-sound-pack",
+        "license": "CC0",
+        "original": "swing3.wav",
+        "url": "https://opengameart.org/content/rpg-sound-pack",
+        "attribution": "artisticdude",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.115,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -16.5,
+        "peakDb": -3.7
+      }
+    },
+    {
+      "id": "whip-10",
+      "kind": "sfx",
+      "category": "whip",
+      "store": "repo",
+      "file": "sfx/whip/whip-10.wav",
+      "sha256": "971ff38fb2112bd51649f21ac5a0d11516d1c3dd2e2052513eb137fe47f0e8b9",
+      "tags": {
+        "action": [
+          "snap",
+          "quick-attack"
+        ],
+        "material": [
+          "air",
+          "synth",
+          "crisp"
+        ],
+        "mood": [
+          "urgent"
+        ]
+      },
+      "intensity": 4,
+      "duration_class": "whoosh",
+      "pair": null,
+      "note": "synthetic electric whip accent",
+      "provenance": {
+        "source": "kenney:sci-fi-sounds",
+        "license": "CC0",
+        "original": "laserSmall_002.ogg",
+        "url": "https://opengameart.org/content/sci-fi-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.344,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -20.3,
+        "peakDb": -3.6
+      }
+    },
+    {
+      "id": "whip-11",
+      "kind": "sfx",
+      "category": "whip",
+      "store": "repo",
+      "file": "sfx/whip/whip-11.wav",
+      "sha256": "12ba16747b76b462b387698a962365b28db297b96f6bbce30550a3b8bbe6e493",
+      "tags": {
+        "action": [
+          "snap",
+          "late-peak"
+        ],
+        "material": [
+          "air"
+        ],
+        "mood": [
+          "urgent"
+        ]
+      },
+      "intensity": 4,
+      "duration_class": "whoosh",
+      "pair": null,
+      "note": "rope crack with air lead-in",
+      "provenance": {
+        "source": "onevideo:audioldm",
+        "license": "CC BY-NC-SA 4.0",
+        "original": "whip-rope-ai.wav",
+        "url": "https://huggingface.co/cvssp/audioldm-s-full-v2/tree/feeb3d14203495a4b6ac0893cbdedb2159b4819c",
+        "attribution": "one-video contributors; generated with AudioLDM by Haohe Liu et al. (converted and level-adjusted)",
+        "commercial_ok": false,
+        "redistributable": true,
+        "generation": {
+          "method": "ai",
+          "model": "cvssp/audioldm-s-full-v2",
+          "revision": "feeb3d14203495a4b6ac0893cbdedb2159b4819c",
+          "prompt": "A rope whip quickly slices through air and cracks sharply once; tight isolated whoosh then snap sound effect, no music",
+          "seed": 920,
+          "date": "2026-12-03",
+          "steps": 18,
+          "duration": 2
+        }
+      },
+      "audio": {
+        "duration": 1.924,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -25.8,
+        "peakDb": -1.6
       }
     },
     {
@@ -8547,6 +12880,221 @@
       }
     },
     {
+      "id": "whoosh-cinematic-12",
+      "kind": "sfx",
+      "category": "whoosh-cinematic",
+      "store": "repo",
+      "file": "sfx/whoosh-cinematic/whoosh-cinematic-12.wav",
+      "sha256": "61e245268f89199710528684c5193f8776a138e6e1b55840964933788be47fdb",
+      "tags": {
+        "action": [
+          "transition"
+        ],
+        "material": [
+          "air"
+        ],
+        "mood": [
+          "dramatic"
+        ]
+      },
+      "intensity": 4,
+      "duration_class": "whoosh",
+      "pair": "impact-05",
+      "note": "broad air transition",
+      "provenance": {
+        "source": "opengameart:air-whoosh",
+        "license": "CC0",
+        "original": "whoosh2_0.wav",
+        "url": "https://opengameart.org/content/air-whoosh",
+        "attribution": "pyranostudios",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 3,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -26.1,
+        "peakDb": -4.1
+      }
+    },
+    {
+      "id": "whoosh-cinematic-13",
+      "kind": "sfx",
+      "category": "whoosh-cinematic",
+      "store": "repo",
+      "file": "sfx/whoosh-cinematic/whoosh-cinematic-13.wav",
+      "sha256": "65ffe3a56d806735e29c8800ee5fe8a99b6ed82d5dfc01bccf5bb9a07771711e",
+      "tags": {
+        "action": [
+          "transition",
+          "quick-attack"
+        ],
+        "material": [
+          "air",
+          "bassy"
+        ],
+        "mood": [
+          "dramatic"
+        ]
+      },
+      "intensity": 4,
+      "duration_class": "whoosh",
+      "pair": "impact-05",
+      "note": "cinematic spacecraft pass-by",
+      "provenance": {
+        "source": "kenney:sci-fi-sounds",
+        "license": "CC0",
+        "original": "spaceEngine_003.ogg",
+        "url": "https://opengameart.org/content/sci-fi-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 3,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -13.5,
+        "peakDb": -7.4
+      }
+    },
+    {
+      "id": "whoosh-cinematic-14",
+      "kind": "sfx",
+      "category": "whoosh-cinematic",
+      "store": "repo",
+      "file": "sfx/whoosh-cinematic/whoosh-cinematic-14.wav",
+      "sha256": "127654414613f98f3529a42a85336c9d2dee3b58e5d4b10723a5ca928b7f6d0d",
+      "tags": {
+        "action": [
+          "transition",
+          "quick-attack"
+        ],
+        "material": [
+          "air"
+        ],
+        "mood": [
+          "dramatic"
+        ]
+      },
+      "intensity": 4,
+      "duration_class": "whoosh",
+      "pair": "impact-05",
+      "note": "bright sci-fi pass",
+      "provenance": {
+        "source": "kenney:sci-fi-sounds",
+        "license": "CC0",
+        "original": "laserLarge_003.ogg",
+        "url": "https://opengameart.org/content/sci-fi-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.716,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -22.6,
+        "peakDb": -2.1
+      }
+    },
+    {
+      "id": "whoosh-cinematic-15",
+      "kind": "sfx",
+      "category": "whoosh-cinematic",
+      "store": "repo",
+      "file": "sfx/whoosh-cinematic/whoosh-cinematic-15.wav",
+      "sha256": "6a81af1706d5cdb5868a73114c8a425d3ffe0d672c4b26c6c058ded647cdd258",
+      "tags": {
+        "action": [
+          "transition",
+          "quick-attack"
+        ],
+        "material": [
+          "air"
+        ],
+        "mood": [
+          "dramatic"
+        ]
+      },
+      "intensity": 4,
+      "duration_class": "whoosh",
+      "pair": "impact-05",
+      "note": "mechanized door opening sweep",
+      "provenance": {
+        "source": "kenney:sci-fi-sounds",
+        "license": "CC0",
+        "original": "doorOpen_002.ogg",
+        "url": "https://opengameart.org/content/sci-fi-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.533,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -15.8,
+        "peakDb": -8
+      }
+    },
+    {
+      "id": "whoosh-cinematic-16",
+      "kind": "sfx",
+      "category": "whoosh-cinematic",
+      "store": "repo",
+      "file": "sfx/whoosh-cinematic/whoosh-cinematic-16.wav",
+      "sha256": "39131ae59e269aaca7af48088de93c9c1c2777b9a3c3b233f23799d16c450671",
+      "tags": {
+        "action": [
+          "transition"
+        ],
+        "material": [
+          "air",
+          "metal"
+        ],
+        "mood": [
+          "dramatic"
+        ]
+      },
+      "intensity": 4,
+      "duration_class": "whoosh",
+      "pair": "impact-05",
+      "note": "granular metallic trailer pass-by",
+      "provenance": {
+        "source": "onevideo:audioldm",
+        "license": "CC BY-NC-SA 4.0",
+        "original": "cinematic-granular-ai.wav",
+        "url": "https://huggingface.co/cvssp/audioldm-s-full-v2/tree/feeb3d14203495a4b6ac0893cbdedb2159b4819c",
+        "attribution": "one-video contributors; generated with AudioLDM by Haohe Liu et al. (converted and level-adjusted)",
+        "commercial_ok": false,
+        "redistributable": true,
+        "generation": {
+          "method": "ai",
+          "model": "cvssp/audioldm-s-full-v2",
+          "revision": "feeb3d14203495a4b6ac0893cbdedb2159b4819c",
+          "prompt": "A short science fiction transition sound, a gritty synth jet moving past at speed with a metallic resonant tail",
+          "seed": 931,
+          "date": "2026-12-03",
+          "steps": 18,
+          "duration": 2
+        }
+      },
+      "audio": {
+        "duration": 1.618,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -19,
+        "peakDb": -5.1
+      }
+    },
+    {
       "id": "whoosh-fast-01",
       "kind": "sfx",
       "category": "whoosh-fast",
@@ -8953,6 +13501,213 @@
         "lufs": -20,
         "sourceLufs": -17.8,
         "peakDb": -6.3
+      }
+    },
+    {
+      "id": "whoosh-fast-10",
+      "kind": "sfx",
+      "category": "whoosh-fast",
+      "store": "repo",
+      "file": "sfx/whoosh-fast/whoosh-fast-10.wav",
+      "sha256": "85486984dde0556cb5b07e2ef044356e228473bcc8e968e2a4ac1c74e7aa5716",
+      "tags": {
+        "action": [
+          "transition",
+          "quick-attack"
+        ],
+        "material": [
+          "air"
+        ],
+        "mood": [
+          "nimble"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "whoosh",
+      "pair": null,
+      "note": "fast dry swish transition",
+      "provenance": {
+        "source": "opengameart:swishes-sound-pack",
+        "license": "CC0",
+        "original": "swish-3.wav",
+        "url": "https://opengameart.org/content/swishes-sound-pack",
+        "attribution": "artisticdude",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.125,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -11.4,
+        "peakDb": -8.7
+      }
+    },
+    {
+      "id": "whoosh-fast-11",
+      "kind": "sfx",
+      "category": "whoosh-fast",
+      "store": "repo",
+      "file": "sfx/whoosh-fast/whoosh-fast-11.wav",
+      "sha256": "88a01719e592a7b829ce9033791ae06b2c329ac728ec8fb44ac4f43eb9c931c7",
+      "tags": {
+        "action": [
+          "transition"
+        ],
+        "material": [
+          "air"
+        ],
+        "mood": [
+          "nimble"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "whoosh",
+      "pair": null,
+      "note": "quick passing accent",
+      "provenance": {
+        "source": "opengameart:swishes-sound-pack",
+        "license": "CC0",
+        "original": "swish-5.wav",
+        "url": "https://opengameart.org/content/swishes-sound-pack",
+        "attribution": "artisticdude",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.117,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -14.5,
+        "peakDb": -5.6
+      }
+    },
+    {
+      "id": "whoosh-fast-12",
+      "kind": "sfx",
+      "category": "whoosh-fast",
+      "store": "repo",
+      "file": "sfx/whoosh-fast/whoosh-fast-12.wav",
+      "sha256": "4700355ccc9cc78503d83773336eac6564ed72cd5a7cacc98cdba715d99dbe88",
+      "tags": {
+        "action": [
+          "transition",
+          "quick-attack"
+        ],
+        "material": [
+          "air",
+          "crisp"
+        ],
+        "mood": [
+          "nimble"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "whoosh",
+      "pair": null,
+      "note": "quick sci-fi door glide",
+      "provenance": {
+        "source": "kenney:sci-fi-sounds",
+        "license": "CC0",
+        "original": "doorOpen_001.ogg",
+        "url": "https://opengameart.org/content/sci-fi-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.529,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -15.2,
+        "peakDb": -7.9
+      }
+    },
+    {
+      "id": "whoosh-fast-13",
+      "kind": "sfx",
+      "category": "whoosh-fast",
+      "store": "repo",
+      "file": "sfx/whoosh-fast/whoosh-fast-13.wav",
+      "sha256": "3ced416a9b425f7997ba47fce10af0c9bdff6c1f66953eac9fc9a20e262a9d92",
+      "tags": {
+        "action": [
+          "transition",
+          "quick-attack"
+        ],
+        "material": [
+          "air",
+          "synth",
+          "bassy"
+        ],
+        "mood": [
+          "nimble"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "whoosh",
+      "pair": null,
+      "note": "fast synthetic pass",
+      "provenance": {
+        "source": "kenney:sci-fi-sounds",
+        "license": "CC0",
+        "original": "laserSmall_004.ogg",
+        "url": "https://opengameart.org/content/sci-fi-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.411,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -24.1,
+        "peakDb": -1.7
+      }
+    },
+    {
+      "id": "whoosh-fast-14",
+      "kind": "sfx",
+      "category": "whoosh-fast",
+      "store": "repo",
+      "file": "sfx/whoosh-fast/whoosh-fast-14.wav",
+      "sha256": "026818fa26d33c39490dd767d515d51cfc89240b3738a38537fedacf2306a89c",
+      "tags": {
+        "action": [
+          "transition",
+          "late-peak"
+        ],
+        "material": [
+          "air"
+        ],
+        "mood": [
+          "nimble"
+        ]
+      },
+      "intensity": 3,
+      "duration_class": "whoosh",
+      "pair": null,
+      "note": "fast shrinking UI sweep",
+      "provenance": {
+        "source": "kenney:interface-sounds",
+        "license": "CC0",
+        "original": "minimize_009.ogg",
+        "url": "https://opengameart.org/content/interface-sounds",
+        "attribution": "Kenney",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.208,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -12.6,
+        "peakDb": -11.3
       }
     },
     {
@@ -9372,6 +14127,212 @@
         "lufs": -20,
         "sourceLufs": -21.6,
         "peakDb": -7.6
+      }
+    },
+    {
+      "id": "whoosh-soft-10",
+      "kind": "sfx",
+      "category": "whoosh-soft",
+      "store": "repo",
+      "file": "sfx/whoosh-soft/whoosh-soft-10.wav",
+      "sha256": "a204f689ad453068c9979ce970d25484d2ede92ee01a57b5d222637e81a62ef0",
+      "tags": {
+        "action": [
+          "transition"
+        ],
+        "material": [
+          "air"
+        ],
+        "mood": [
+          "calm"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "whoosh",
+      "pair": null,
+      "note": "light short sweep",
+      "provenance": {
+        "source": "opengameart:swishes-sound-pack",
+        "license": "CC0",
+        "original": "swish-4.wav",
+        "url": "https://opengameart.org/content/swishes-sound-pack",
+        "attribution": "artisticdude",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.128,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -14.9,
+        "peakDb": -5.2
+      }
+    },
+    {
+      "id": "whoosh-soft-11",
+      "kind": "sfx",
+      "category": "whoosh-soft",
+      "store": "repo",
+      "file": "sfx/whoosh-soft/whoosh-soft-11.wav",
+      "sha256": "ff356d8b5eea0fe2824e3e6019fb82b5362deb0c5b772405e7fd2c219f699208",
+      "tags": {
+        "action": [
+          "transition"
+        ],
+        "material": [
+          "air"
+        ],
+        "mood": [
+          "calm",
+          "soft"
+        ]
+      },
+      "intensity": 1,
+      "duration_class": "whoosh",
+      "pair": null,
+      "note": "soft pass with a longer tail",
+      "provenance": {
+        "source": "opengameart:swishes-sound-pack",
+        "license": "CC0",
+        "original": "swish-7.wav",
+        "url": "https://opengameart.org/content/swishes-sound-pack",
+        "attribution": "artisticdude",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.183,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -14.1,
+        "peakDb": -6
+      }
+    },
+    {
+      "id": "whoosh-soft-12",
+      "kind": "sfx",
+      "category": "whoosh-soft",
+      "store": "repo",
+      "file": "sfx/whoosh-soft/whoosh-soft-12.wav",
+      "sha256": "76657a28e5688e3eeacde05a58ab28e559d7ce3a315db25582b08c47e0ee46a7",
+      "tags": {
+        "action": [
+          "transition",
+          "quick-attack"
+        ],
+        "material": [
+          "air"
+        ],
+        "mood": [
+          "calm",
+          "soft"
+        ]
+      },
+      "intensity": 1,
+      "duration_class": "whoosh",
+      "pair": null,
+      "note": "soft cloth movement",
+      "provenance": {
+        "source": "opengameart:rpg-sound-pack",
+        "license": "CC0",
+        "original": "cloth.wav",
+        "url": "https://opengameart.org/content/rpg-sound-pack",
+        "attribution": "artisticdude",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.449,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -19.9,
+        "peakDb": -1.8
+      }
+    },
+    {
+      "id": "whoosh-soft-13",
+      "kind": "sfx",
+      "category": "whoosh-soft",
+      "store": "repo",
+      "file": "sfx/whoosh-soft/whoosh-soft-13.wav",
+      "sha256": "a0a9a3960cc0513368758979b157caecd3488ce931581b10ffbcc39757fb345f",
+      "tags": {
+        "action": [
+          "transition",
+          "quick-attack"
+        ],
+        "material": [
+          "air"
+        ],
+        "mood": [
+          "calm"
+        ]
+      },
+      "intensity": 2,
+      "duration_class": "whoosh",
+      "pair": null,
+      "note": "muted fabric sweep",
+      "provenance": {
+        "source": "opengameart:rpg-sound-pack",
+        "license": "CC0",
+        "original": "cloth-heavy.wav",
+        "url": "https://opengameart.org/content/rpg-sound-pack",
+        "attribution": "artisticdude",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 0.397,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -19.8,
+        "peakDb": -1.9
+      }
+    },
+    {
+      "id": "whoosh-soft-14",
+      "kind": "sfx",
+      "category": "whoosh-soft",
+      "store": "repo",
+      "file": "sfx/whoosh-soft/whoosh-soft-14.wav",
+      "sha256": "39bb587ed70e151009a90c0a32f77e8efa8fbfb762eef76b772bc72292f600f1",
+      "tags": {
+        "action": [
+          "transition"
+        ],
+        "material": [
+          "air",
+          "wind"
+        ],
+        "mood": [
+          "calm",
+          "soft"
+        ]
+      },
+      "intensity": 1,
+      "duration_class": "whoosh",
+      "pair": null,
+      "note": "natural soft wind wash",
+      "provenance": {
+        "source": "opengameart:wind-whoosh-loop",
+        "license": "CC0",
+        "original": "wind-woosh-loop.ogg",
+        "url": "https://opengameart.org/content/wind-whoosh-loop",
+        "attribution": "SketchMan3",
+        "commercial_ok": true,
+        "redistributable": true
+      },
+      "audio": {
+        "duration": 3,
+        "sampleRate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "sourceLufs": -32.2,
+        "peakDb": -5.5
       }
     }
   ]

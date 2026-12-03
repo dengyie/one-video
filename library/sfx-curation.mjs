@@ -122,6 +122,88 @@ kenney("success-sting", ["confirmation_001.ogg", "bright UI confirmation"], ["co
 kenney("tick", ["select_008.ogg", "small selection tick"]);
 kenney("ui-pop", ["drop_002.ogg", "playful dropping pop"], ["select_005.ogg", "rounded selection pop"]);
 
+const oga = (category, page, author, base, ...clips) => add(category, `opengameart:${page}`, author, page, base, clips);
+const rpg = (category, folder, ...clips) => oga(category, "rpg-sound-pack", "artisticdude", `rpg/RPG Sound Pack/${folder}`, ...clips);
+const swish = (category, ...clips) => oga(category, "swishes-sound-pack", "artisticdude", "swishes/swishes", ...clips);
+const retro = (category, folder, ...clips) => oga(category, "512-sound-effects-8-bit-style", "Juhani Junkala",
+  `retro/The Essential Retro Video Game Sound Effects Collection [512 sounds] By Juhani Junkala/${folder}`, ...clips);
+
+space("boom", ["lowFrequency_explosion_000.ogg", "soft-edged low-frequency rumble"], ["explosionCrunch_004.ogg", "crackling sci-fi blast"]);
+sci("boom", ["retro_explosion.ogg", "retro arcade explosion"]);
+retro("boom", "Explosions/Long", ["sfx_exp_long5.wav", "long 8-bit blast with a falling tail"]);
+retro("boom", "Explosions/Double", ["sfx_exp_double3.wav", "two-stage 8-bit detonation"]);
+rpg("cash", "inventory", ["coin2.wav", "small real coin drop"], ["metal-small1.wav", "light metal token landing"]);
+retro("cash", "General Sounds/Coins", ["sfx_coin_single3.wav", "isolated arcade coin pickup"],
+  ["sfx_coin_double4.wav", "two-note token pickup"], ["sfx_coin_cluster7.wav", "rapid coin cluster"]);
+kenney("click", ["click_002.ogg", "short dry interface click"], ["toggle_001.ogg", "binary toggle click"], ["close_003.ogg", "chunky closing button"]);
+rpg("click", "inventory", ["wood-small.wav", "dry wooden button tap"]);
+retro("click", "General Sounds/Buttons", ["sfx_sounds_button3.wav", "retro digital button"]);
+add("crowd", "opengameart:free-crowd-cheering-sounds", "Gregor Quendel (Free Crowd Cheering Sounds; converted, excerpted and level-adjusted)", "free-crowd-cheering-sounds",
+  "cheering/Gregor Quendel - Free Crowd Cheering Sounds - MP3", [
+    ["Gregor Quendel - Crowd Cheering Sounds - 02 - Strong cheering and soft rhythmic cheering.mp3", "strong cheer with a rhythmic response"],
+    ["Gregor Quendel - Crowd Cheering Sounds - 05 - Soft cheering - I.mp3", "restrained cheering"],
+    ["Gregor Quendel - Crowd Cheering Sounds - 09 - Ambience and cheering.mp3", "audience ambience with cheers"],
+    ["Gregor Quendel - Crowd Cheering Sounds - 10 - Ambience.mp3", "steady audience room ambience"],
+  ], "CC BY 4.0");
+kenney("ding", ["glass_001.ogg", "thin bright bell"], ["bong_001.ogg", "low rounded notification bell"], ["pluck_002.ogg", "plucked notification tone"]);
+rpg("ding", "inventory", ["metal-ringing.wav", "resonant metal ring"]);
+retro("ding", "General Sounds/Simple Bleeps", ["sfx_sounds_Blip10.wav", "retro notification bleep"]);
+kenney("error", ["error_004.ogg", "soft rejection buzz"], ["error_007.ogg", "biting warning"], ["back_003.ogg", "cancel tone"]);
+retro("error", "General Sounds/Negative Sounds", ["sfx_sounds_error6.wav", "retro invalid-action signal"],
+  ["sfx_sounds_negative2.wav", "descending bad-result tone"]);
+space("glitch", ["computerNoise_001.ogg", "broken computer chatter"], ["forceField_004.ogg", "flickering electrical field"]);
+sci("glitch", ["weird_02.ogg", "unstable synthetic texture"], ["terminal_06.ogg", "fragmenting terminal signal"]);
+kenney("glitch", ["glitch_004.ogg", "short digital dropout"]);
+rpg("impact", "world", ["door.wav", "wooden door clunk"]);
+rpg("impact", "inventory", ["armor-light.wav", "light armor crash"]);
+space("impact", ["impactMetal_004.ogg", "hollow metal impact"]);
+retro("impact", "General Sounds/Impacts", ["sfx_sounds_impact5.wav", "short arcade thump"], ["sfx_sounds_impact13.wav", "sharp electronic strike"]);
+kenney("keyboard", ["click_001.ogg", "short plastic key clack"], ["switch_002.ogg", "springy keystroke"],
+  ["click_003.ogg", "lighter key press"], ["switch_004.ogg", "low mechanical key action"], ["tick_002.ogg", "quiet low-profile key"]);
+kenney("marker", ["scratch_001.ogg", "light scratch accent"], ["scratch_004.ogg", "rough short scratch"], ["scratch_005.ogg", "dry scrape stroke"]);
+oga("page-flip", "10-book-page-flips", "StarNinjas", "book-flips",
+  ["book_flip.1.ogg", "book page lift and turn"], ["book_flip.4.ogg", "quick book page flick"], ["book_flip.9.ogg", "slower page rustle and settle"]);
+kenney("riser", ["maximize_002.ogg", "compact ascending UI cue"], ["maximize_005.ogg", "higher synthetic build"]);
+retro("riser", "General Sounds/Positive Sounds", ["sfx_sounds_powerup4.wav", "rising arcade power-up"],
+  ["sfx_sounds_powerup11.wav", "longer 8-bit ascent"]);
+sci("riser", ["teleport_02.ogg", "sci-fi teleport charge"]);
+space("rocket", ["thrusterFire_000.ogg", "short thruster burst"], ["spaceEngineLarge_002.ogg", "large spacecraft engine pass"],
+  ["spaceEngineLow_004.ogg", "low sustained propulsion"], ["spaceEngineSmall_003.ogg", "light spacecraft engine"]);
+sci("rocket", ["rocket_01.ogg", "sci-fi rocket firing"]);
+oga("shutter", "camerashudder", "FacadeGaikan", "recordings", ["camera_0.ogg", "camera shutter actuation"]);
+kenney("shutter", ["close_004.ogg", "short mechanical closing snap"]);
+kenney("success-sting", ["confirmation_002.ogg", "bright confirmation cadence"], ["open_003.ogg", "little unlock chime"]);
+retro("success-sting", "General Sounds/Fanfares", ["sfx_sounds_fanfare1.wav", "retro victory fanfare"],
+  ["sfx_sounds_fanfare2.wav", "short arcade win melody"]);
+retro("success-sting", "General Sounds/Positive Sounds", ["sfx_sounds_powerup17.wav", "arcade power-up confirmation"]);
+swish("swish", ["swish-1.wav", "short dry swish"], ["swish-6.wav", "rounded passing swish"],
+  ["swish-8.wav", "longer swish accent"], ["swish-10.wav", "quick swish flick"]);
+rpg("swish", "battle", ["swing2.wav", "swift blade swish"]);
+kenney("swell", ["maximize_008.ogg", "bright electronic swelling transition"]);
+space("swell", ["forceField_002.ogg", "sustained electrical swell"]);
+sci("swell", ["loop_ambient_weird.ogg", "eerie sci-fi ambience swell"], ["teleport_01.ogg", "tonal warp swell"]);
+kenney("tick", ["tick_001.ogg", "tight mechanical tick"], ["tick_004.ogg", "small bright tick"], ["select_002.ogg", "light selection pulse"]);
+retro("tick", "General Sounds/Menu Sounds", ["sfx_menu_move1.wav", "retro menu pulse"]);
+oga("typewriter", "typewriter-sounds", "Cassie-OrbitGames", "recordings",
+  ["typewriter1.wav", "typewriter mechanism burst"], ["typewriter4.wav", "short typewriter clack sequence"],
+  ["typewriter6.wav", "compact mechanical typing"], ["typewriter7.wav", "short typewriter key action"]);
+kenney("ui-pop", ["drop_001.ogg", "light falling pop"], ["select_006.ogg", "higher interface pop"], ["drop_004.ogg", "low rounded interface pop"]);
+space("ui-pop", ["slime_000.ogg", "wet bubble pop"]);
+rpg("ui-pop", "inventory", ["bubble3.wav", "airy inventory bubble"]);
+oga("whip", "swish-bamboo-stick-weapon-swhoshes", "qubodup", "bamboo",
+  ["swosh-10.flac", "tight bamboo snap"], ["swosh-24.flac", "longer bamboo whip pass"]);
+rpg("whip", "battle", ["swing3.wav", "fast blade snap"]);
+space("whip", ["laserSmall_002.ogg", "synthetic electric whip accent"]);
+oga("whoosh-cinematic", "air-whoosh", "pyranostudios", ".", ["whoosh2_0.wav", "broad air transition"]);
+space("whoosh-cinematic", ["spaceEngine_003.ogg", "cinematic spacecraft pass-by"],
+  ["laserLarge_003.ogg", "bright sci-fi pass"], ["doorOpen_002.ogg", "mechanized door opening sweep"]);
+swish("whoosh-fast", ["swish-3.wav", "fast dry swish transition"], ["swish-5.wav", "quick passing accent"]);
+space("whoosh-fast", ["doorOpen_001.ogg", "quick sci-fi door glide"], ["laserSmall_004.ogg", "fast synthetic pass"]);
+kenney("whoosh-fast", ["minimize_009.ogg", "fast shrinking UI sweep"]);
+swish("whoosh-soft", ["swish-4.wav", "light short sweep"], ["swish-7.wav", "soft pass with a longer tail"]);
+rpg("whoosh-soft", "inventory", ["cloth.wav", "soft cloth movement"], ["cloth-heavy.wav", "muted fabric sweep"]);
+oga("whoosh-soft", "wind-whoosh-loop", "SketchMan3", "recordings", ["wind-woosh-loop.ogg", "natural soft wind wash"]);
+
 function designed(category, { duration, cutoff, rate, tone, seed }) {
   const sampleRate = 48000;
   const frames = Math.round(sampleRate * duration);
@@ -174,6 +256,17 @@ const revision = "feeb3d14203495a4b6ac0893cbdedb2159b4819c";
 for (const [category, original, note, prompt, seed] of [
   ["page-flip", "paper-ai.wav", "dry single paper turn, AI-generated", "Close up foley sound effect: a single quick dry paper page turns in a quiet studio, no speech, no music.", 821],
   ["typewriter", "type-ai.wav", "short antique mechanical typing, AI-generated", "Isolated foley: a short burst of an antique mechanical typewriter clacking with bright sharp single keystrokes in a quiet studio, no music.", 846],
+  ["marker", "marker-felt-ai.wav", "felt marker drawing three deliberate strokes", "Isolated close-miked foley of a felt-tip marker drawing three quick strokes on thick paper, dry quiet studio, no voice, no music", 911],
+  ["marker", "marker-board-ai.wav", "squeaky whiteboard marker stroke", "Close-miked squeaky dry-erase marker drawing one continuous short line on a glossy whiteboard, no other sounds", 912],
+  ["page-flip", "paper-news-ai.wav", "thin newspaper leaf turns", "Single thin newspaper sheet is lifted, turned quickly, and settles with a crisp crinkle, isolated studio foley", 913],
+  ["shutter", "shutter-slr-ai.wav", "film SLR mirror slap", "A mechanical film SLR camera fires one shot, sharp mirror slap and a short metallic release, isolated close-up foley, no music", 917],
+  ["shutter", "shutter-motor-ai.wav", "motorized camera burst", "Quick three-shot motorized DSLR camera shutter burst with three sharp separate mechanical clicks, isolated studio foley", 918],
+  ["shutter", "shutter-leaf-ai.wav", "mechanical shutter and spring release", "Two clear metallic mechanical camera shutter clicks and a spring release with a short tail, dry isolated close-up sound effect", 930],
+  ["whip", "whip-rope-ai.wav", "rope crack with air lead-in", "A rope whip quickly slices through air and cracks sharply once; tight isolated whoosh then snap sound effect, no music", 920],
+  ["whoosh-cinematic", "cinematic-granular-ai.wav", "granular metallic trailer pass-by", "A short science fiction transition sound, a gritty synth jet moving past at speed with a metallic resonant tail", 931],
+  ["swell", "swell-tape-ai.wav", "reverse tape swell", "A short reverse tape swell building from muted hiss to a bright broad wash, isolated transition sound effect no speech", 922],
+  ["crowd", "crowd-room-ai.wav", "indoor crowd hubbub", "Diffuse background murmur of a small indoor crowd with quiet indistinct chatter and no intelligible foreground speech, room tone, no music", 923],
+  ["marker", "marker-card-ai.wav", "broad marker shading cardboard", "Close-up foley of a broad marker shading a small patch of cardboard, a rough dry back-and-forth scrape, no music", 932],
 ]) records.push({
   category, original, path: join(root, original), note,
   source: "onevideo:audioldm", license: "CC BY-NC-SA 4.0", commercial_ok: false,
@@ -182,17 +275,31 @@ for (const [category, original, note, prompt, seed] of [
   generation: { method: "ai", model, revision, prompt, seed, date: "2026-12-03", steps: 18, duration: 2 },
 });
 
+retro("boom", "Explosions/Odd", ["sfx_exp_odd7.wav", "offbeat bitcrushed bass burst"]);
+kenney("ding", ["glass_004.ogg", "light crystalline bell"]);
+rpg("ding", "inventory", ["metal-small3.wav", "small pitched metal chime"]);
+space("glitch", ["computerNoise_002.ogg", "flickering terminal static"]);
+kenney("keyboard", ["switch_006.ogg", "weighted key clack"]);
+kenney("marker", ["scroll_003.ogg", "pulsed scratch movement"], ["scroll_005.ogg", "short rough electronic stroke"]);
+space("rocket", ["spaceEngineLow_003.ogg", "pulsing low engine thrust"]);
+retro("success-sting", "General Sounds/Fanfares", ["sfx_sounds_fanfare3.wav", "ascending retro victory cadence"]);
+kenney("tick", ["select_003.ogg", "small bright interface tick"], ["switch_001.ogg", "muted switch tick"]);
+
 const next = {};
 for (const entry of catalog.entries.filter((e) => e.kind === "sfx")) {
   next[entry.category] = Math.max(next[entry.category] ?? 0, Number(entry.id.split("-").at(-1)));
 }
-const added = records.filter((r) => !catalog.entries.some((e) => e.category === r.category && e.provenance?.source === r.source && e.provenance?.original.split("/").at(-1) === r.original));
+const added = records.filter((r) => !catalog.entries.some((e) => e.category === r.category && e.provenance?.source === r.source && e.provenance?.original?.split("/").at(-1) === r.original));
+const addedIds = new Set();
 for (const candidate of added) candidate.id = `${candidate.category}-${String(++next[candidate.category]).padStart(2, "0")}`;
 const result = await importCandidates(added, {
   catalog,
-  onEntry: ({ id, status, error }) => { if (status !== "added") console.error(id, status, error ?? ""); },
+  onEntry: ({ id, status, error }) => {
+    if (status === "added") addedIds.add(id);
+    else console.error(id, status, error ?? "");
+  },
 });
 if (result.skipped || result.failed) throw new Error(`could not ingest ${result.skipped + result.failed} clips`);
-catalog.entries = catalog.entries.map((e) => e.kind === "sfx" ? tag(e) : e);
+catalog.entries = catalog.entries.map((e) => e.kind === "sfx" && (addedIds.has(e.id) || Array.isArray(e.tags)) ? tag(e) : e);
 saveCatalog(catalog);
-console.log(`Ingested ${result.added} clips and tagged ${catalog.entries.filter((e) => e.kind === "sfx").length} SFX entries`);
+console.log(`Ingested ${result.added} clips; catalog has ${catalog.entries.filter((e) => e.kind === "sfx").length} SFX entries`);
