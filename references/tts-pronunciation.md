@@ -2,9 +2,18 @@
 
 ## Fish Audio S3 Pro（默认）
 
-未指定 `tts.provider` 时，旁白优先使用 `fish-s3`，模型 `s3-pro-free`，音色「御女茉莉」(`6ce7ea8ada884bf3889fa7c7fb206691`)。只从环境变量 `FISH_AUDIO_API_KEY` 读取密钥，不使用 Mango 或项目内配置的 key。用 `tts.referenceId` 自选音色；只有显式设置 `tts.model: "s3-pro"` 才会调用付费模型，不会从免费档自动升级。现有 Mango 模型名仍用于原有 Mango 回退。Fish 支持 `tts.speed`（0.5–2），不把 Mango 的 `style` / `instructions` 发给 Fish。
+未指定 `tts.provider` 时，旁白优先使用 `fish-s3`，模型 `s3-pro-free`，默认音色为「金」。通过 `tts.voice` 选择下表的 Fish 预设，或用 `tts.referenceId` 指定 32 位音色 ID（优先于预设）。只从环境变量 `FISH_AUDIO_API_KEY` 读取密钥，不使用 Mango 或项目内配置的 key。只有显式设置 `tts.model: "s3-pro"` 才会调用付费模型，不会从免费档自动升级。现有 Mango 模型名仍用于原有 Mango 回退。Fish 支持 `tts.speed`（0.5–2），不把 Mango 的 `style` / `instructions` 发给 Fish。
 
-该默认社区音色在平台标记为 **`licensed=false`**。公开可调用不等于有商用或再分发权；上线前应核对声源授权和 [Fish Audio 条款](https://fish.audio/terms/)。免费档受[公平使用限制](https://docs.fish.audio/developer-guide/models-pricing/models/s3-pro#free-tier-s3-pro-free)，不保证容量、生产服务等级或商用授权。
+| `tts.voice` | Fish 音色 |
+|---|---|
+| `female`（默认） | 金 |
+| `female-backup` | 女声方案的备选（待确认） |
+| `male` | JImmy Chang WH |
+| `male-backup` | 平静从容的讲述者 |
+
+备用预设需手动选择，不改变现有的整片回退顺序。切换音色后请运行完整的 `onevideo tts`，不要用 `--only` 混用音色。
+
+即使平台将音色标记为 `licensed=true`，上线前仍应核对声源授权和 [Fish Audio 条款](https://fish.audio/terms/)，确认是否允许商用或再分发。免费档受[公平使用限制](https://docs.fish.audio/developer-guide/models-pricing/models/s3-pro#free-tier-s3-pro-free)，不保证容量、生产服务等级或商用授权。
 
 Fish 缺 key、请求失败或返回无效音频时，先用项目原有的 Mango 配音（包括现有音色设计）；配置了 Qwen3 参考 WAV 与逐字稿时，再尝试独立本地复刻。没有可用回退时会明确报错。显式选择 `"provider": "fish-s3"` 则只尝试 Fish 和已配置的 Qwen3，不加隐式 Mango。要保留 Mango 主渠道，显式指定 `"provider": "mango"`。完整配音不会跨 provider 拼接，`--only` 不会切换 provider。Fish 缓存与记录包含模型和参考音色 ID。
 

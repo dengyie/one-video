@@ -15,8 +15,8 @@
 |---|---|---|
 | `provider` | `fish-s3` | 默认先尝试 Fish，失败再用原 Mango 配置，再尝试已配置的本地 Qwen3；详见 [TTS 配置](../references/tts-pronunciation.md) |
 | `model` | `s3-pro-free` | Fish 免费模式；仅显式选择 `s3-pro` 才会按付费模型调用 |
-| `referenceId` | `6ce7ea8ada884bf3889fa7c7fb206691` | Fish「御女茉莉」；平台标记 `licensed=false`，商用前需核实授权 |
-| `voice` | `mimo_default`（Mango） | Mango 预置音色 |
+| `referenceId` | — | 指定 Fish 音色 ID，优先于 `voice` 预设 |
+| `voice` | `female`（Fish）、`mimo_default`（Mango） | Fish 默认「金」；另可手动选 `female-backup`、`male`、`male-backup`。Mango 仍使用其自己的预置音色 |
 | `design` | — | 描述说话人（年龄、嗓音、说话方式，写明“不是播音腔”），voicedesign 模型据此生成一段参考音（按描述缓存在 `public/audio/lines/voice-*.wav`），之后每个场景由 voiceclone 模型用这个声音朗读；改描述即全片重合成 |
 | `ref` | — | 项目内一段 5–30 秒的 WAV 录音，直接克隆这个声音（与 `design` 二选一；换录音时改文件名） |
 | `style` | — | 语气指示（chat 协议的 user 轮），如“讲故事，自然口语，紧张处压低” |

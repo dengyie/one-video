@@ -187,7 +187,7 @@
           "enum": ["fish-s3", "mango", "qwen3-tts-local"]
         },
         "referenceId": {
-          "description": "Fish Audio voice ID. Defaults to 御女茉莉 (platform marks licensed=false).",
+          "description": "Explicit Fish Audio voice ID; overrides the preset selected by voice.",
           "type": "string",
           "pattern": "^[a-fA-F0-9]{32}$"
         },
@@ -224,6 +224,7 @@
           "type": "string"
         },
         "voice": {
+          "description": "Fish preset (female by default, female-backup, male, male-backup), or a Mango voice name when using Mango.",
           "type": "string"
         },
         "keyEnv": {
