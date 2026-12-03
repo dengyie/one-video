@@ -26,6 +26,8 @@ import { ttsConfig } from "../lib/voice/tts.mjs";
 import { ensureVariantTimings } from "../lib/voice/variant.mjs";
 import { overlayProbeFrames, probeIssues, saveProbe } from "../lib/review/probe.mjs";
 import { contrastIssues, contrastReport } from "../lib/review/contrast.mjs";
+import { previewSamples } from "../lib/review/preview-samples.mjs";
+import { frameLocation, qcEvidence } from "../lib/review/evidence.mjs";
 import { frameRgb } from "../lib/vision/screen.mjs";
 import * as media from "./media.mjs";
 import { assetFileExists, clipFrames, countFrames, framesDir } from "../lib/assets/index.mjs";
@@ -232,13 +234,26 @@ async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeO
   const tmp = mkdtempSync(join(tmpdir(), "onevideo-stills-"));
   try {
     const job = join(tmp, "job.json"), out = join(tmp, "probe.json");
-    const frames = [...shots.map(({ frame, file, scene }) => ({ frame, file, scene })), ...extras.map(({ frame, scene }) => ({ frame, scene, file: join(probeContrast ? dir : tmp, `overlay-${frame}.jpg`) }))];
+    const samplePlan = probeContrast && previewSamples(tl, [
+      ...shots.map((sample) => ({ ...sample, reason: "scene-fraction" })),
+      ...extras.map((sample) => ({ ...sample, reason: "sticker" })),
+    ]);
+    const frames = samplePlan
+      ? samplePlan.frames.map(({ frame, scene, file }) => ({ frame, scene, file: file ?? join(dir, `sample-${frame}.jpg`) }))
+      : [...shots.map(({ frame, file, scene }) => ({ frame, file, scene })), ...extras.map(({ frame, scene }) => ({ frame, scene, file: join(tmp, `overlay-${frame}.jpg`) }))];
     writeFileSync(job, JSON.stringify({ entry: ENTRY, composition: COMPOSITION, props: project.paths.timeline, publicDir: project.p("public"), scale: 0.5, probe: true, ...(probeContrast && { contrastDir: tmp }), frames, out }));
     await run(process.execPath, [join(TEMPLATE_DIR, "stills.mjs"), job], { cwd: TEMPLATE_DIR, stdio: "inherit" });
     const records = readJson(out);
+    if (samplePlan) {
+      if (records.length !== frames.length || records.some((record, i) => record.frame !== frames[i].frame || !Array.isArray(record.regions))) {
+        throw new UserError("preview probe returned incomplete or mismatched frame records");
+      }
+      const files = new Map(frames.map(({ frame, file }) => [frame, file]));
+      for (const shot of shots) shot.file = files.get(shot.frame);
+    }
     const probe = probeIssues(records, tl, { variant: project.aspect ?? null });
     saveProbe(project, tl.aspect, probe);
-    const contrast = probeContrast && await contrastReport(tl, records.map((r) => ({ ...r, file: relative(project.root, r.file) })), frameRgb);
+    const contrast = probeContrast && await contrastReport(tl, records.map((r) => ({ ...r, file: relative(project.root, r.file) })), frameRgb, samplePlan);
     return { shots, probe, contrast };
   } finally {
     rmSync(tmp, { recursive: true, force: true });
@@ -261,6 +276,28 @@ export async function stills(args) {
 // overlays that come in on a cue are caught), tiled into out/qc/preview-NN.jpg. The user approves
 // this (onevideo approve preview) before the full render; it goes stale when the timeline changes.
 export const PREVIEW_AT = [0.3, 0.8];
+
+async function saveContrastCrops(project, report) {
+  const failures = report.evidence?.findings.filter((f) => f.id === "contrast") ?? [];
+  if (!failures.length) return;
+  const dir = join(project.paths.out, "preview", "findings");
+  mkdirSync(dir, { recursive: true });
+  const stream = (await ffprobe(project.p(failures[0].evidence[0].file))).streams.find((x) => x.codec_type === "video");
+  const { width, height } = stream;
+  for (const [i, finding] of failures.entries()) {
+    const [{ file, box }] = finding.evidence;
+    const [x0, y0, x1, y1] = [Math.max(0, Math.floor(box[0] * width) - 6), Math.max(0, Math.floor(box[1] * height) - 6),
+      Math.min(width, Math.ceil(box[2] * width) + 6), Math.min(height, Math.ceil(box[3] * height) + 6)];
+    const crop = join(dir, `contrast-f${finding.fromFrame}-${i + 1}.png`);
+    try {
+      await ffmpeg(["-v", "error", "-i", project.p(file), "-frames:v", "1", "-vf", `crop=${x1 - x0}:${y1 - y0}:${x0}:${y0}:exact=1`, "-y", crop]);
+      finding.evidence.push({ file: relative(project.root, crop) });
+    } catch {
+      warn(`[contrast] could not save crop for frame ${finding.fromFrame}; inspect ${file}`);
+    }
+  }
+}
+
 export async function preview(args) {
   const project = loadProject();
   requireProjectRenderer(project);
@@ -279,8 +316,10 @@ export async function preview(args) {
   const { issues } = checkProject(project, { needTimings: true });
   printIssues(probe);
   const layout = [...issues.filter((i) => i.gate === "layout" || i.gate === "rhythm"), ...probe].map((i) => `${i.level}: ${i.msg}`);
+  await saveContrastCrops(project, contrast);
   writeJson(contrastPath, { timeline: productsHash(project.root, ["plan/timeline.json"]), ...contrast });
   printIssues(contrastIssues(contrast, tl.fps));
+  for (const item of (contrast.evidence?.findings ?? []).filter((f) => f.status === "warn")) warn(`[preview-coverage] ${item.scene} at frame ${item.fromFrame}: ${item.hint}`);
   for (const s of sheets) log(`✓ ${relative(project.root, s.file)}  ${s.cols}×${s.rows}, ${ats.length} cell(s) per scene, in scene order`);
   log(`contrast: ${relative(project.root, contrastPath)}`);
   if (!contrast.pass) throw new UserError("preview text contrast failed; fix the findings above and run onevideo preview again");
@@ -315,12 +354,24 @@ export async function qc(args) {
   const subject = isMain ? reviewSubject(project) : null;
   const outDir = isMain ? join(project.paths.out, "qc") : join(project.paths.out, "qc", entry ? `v${entry.v}` : basename(video, ".mp4"));
   const span = entry?.part && entry.frames ? (entry.frames[1] - entry.frames[0] + 1) / tl.fps : undefined;
+  const offsetFrame = entry?.part && entry.frames ? entry.frames[0] : Math.round(offset * tl.fps);
+  const timelineMatches = isMain || entry?.timeline === timelineHash(tl);
   const review = await runQc({ video, timeline: tl, outDir, bounds: readQcBounds(video),
-    readVoice: (file) => readWav(project.p("public", file)), thresholds: project.config.qc, offset, span });
+    readVoice: (file) => readWav(project.p("public", file)), thresholds: project.config.qc, offset: offsetFrame / tl.fps, span, trustTransitions: timelineMatches });
+  const { findings, ...sampling } = review.visual;
+  delete review.visual;
+  review.evidence = qcEvidence(findings.map(({ from, to, id, status, threshold, confirmed, files }) => ({
+    id, status, threshold, measurement: { duration: (to - from) / tl.fps, ...(confirmed !== undefined && { confirmed }) },
+    ...(timelineMatches ? frameLocation(tl, offsetFrame + from, offsetFrame + to, offsetFrame) : { fileFrame: from }),
+    evidence: files.map(({ frame, file }) => ({ fileFrame: frame, file: relative(project.root, file) })),
+    hint: id === "black-frames" ? "Inspect both sides of the dark interval for missing picture." : "Check whether the subject intentionally holds still.",
+  })), { aspect: tl.aspect, fps: tl.fps, timeline: productsHash(project.root, ["plan/timeline.json"]),
+    timelineMatches, ...(!timelineMatches && { limitation: "Render is not linked to this timeline; finding frames are file-local." }), sampling });
   const reportPath = isMain ? project.paths.review : join(outDir, "review.json");
   writeJson(reportPath, isMain ? { ...review, subject } : review);
   const icon = { pass: "✓", warn: "⚠", fail: "✗" };
   for (const c of review.checks) log(`${icon[c.status]} ${c.id.padEnd(22)} ${c.detail}`);
+  for (const finding of review.evidence.findings) log(`${icon[finding.status]} ${finding.id} · ${finding.scene ?? finding.scenes?.join(", ") ?? "file"} · frame ${finding.fromFrame ?? finding.fileFrame} → ${finding.evidence[0]?.file}`);
   const framesRel = relative(project.root, join(outDir, "frames"));
   log(`verdict: ${review.verdict.toUpperCase()} · ${review.frames.length} review frames in ${framesRel}/ → ${relative(project.root, reportPath)}`);
   if (isMain) log(`next: look at every frame in ${framesRel}/ before approving review`);

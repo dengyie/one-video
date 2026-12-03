@@ -4,17 +4,17 @@
 
 - `onevideo validate` 和时间轴编译检查 `slideshow_risk`。评分为 0–5，五项等权，均分 **≥ 4.0** 阻断：分镜类型／布局重复、装饰性视觉、缺少能推进画面的运动、缺少镜头／揭示意图、以文字代替视觉信息。连续设备镜头和继承画布／场景不重复计数。装饰性动效、静止镜头关键帧、未被画面引用的 cue 不算有效推进。原有的静态场景占比门禁仍然生效。
 - `onevideo preview` 在每个预览静帧检查字幕、标题和可测量的场景文字，并写出 `out/qc/contrast.json`：按场景列出采样数、最差字幕／文字和失败明细，带原始帧号及静帧路径。普通文字要求 **4.5:1**；大字（≥ 24 CSS px，或 ≥ 18.67 CSS px 且字重 ≥ 700）要求 **3:1**。浏览器记录文字范围和样式，另渲染一张仅隐去文字墨迹的同帧 PNG，保留底板、渐变和素材；以区域背景上对比度的第 10 百分位判定，不将抗锯齿边缘当作文字颜色。命中失败会保留预览图和报告，但不生成可审批的预览。
-- 这是静帧抽样，不是完整的 WCAG 合规结论。报告中零样本的场景没有可测量内容；淡入淡出中的低不透明度文字、图像／视频内嵌文字、不能测量的文字效果要人工看。可用 `onevideo preview --at 0.2,0.5,0.85` 检查不同时间点。
+- 这是静帧抽样，不是完整的 WCAG 合规结论。默认时间点和贴纸探针之外，每场最多补 4 帧；`evidence.coverage` 区分已测、超出预算、无稳定帧、预期有字幕但探针未检测到。淡入淡出、图像／视频内嵌文字仍要人工看。可用 `onevideo preview --at 0.2,0.5,0.85` 检查不同时间点。
 
 ## 渲染回归
 
 - `npm test` 会扫描 `template/src` 的远程 URL、常见网络 API、`Date.now()` 和无种子的 `Math.random()`。渲染使用已落盘的素材、帧时钟和有种子的随机数。静态检查不追踪动态 URL 或第三方包。
-- 有 Remotion、Chromium 和 Noto CJK 的机器可用 `ONEVIDEO_RENDER_REGRESSION=1 node --test tests/render-regression.test.mjs` 检查 Postman 示例的两张静帧：尺寸相同，RGB PSNR 每张至少 **38 dB**。默认测试不启动浏览器；数学和静态规则测试仍运行。比较时保持浏览器、字体及渲染配置一致。
+- 有 Remotion、Chromium 和 Noto CJK 的机器可用 `ONEVIDEO_RENDER_REGRESSION=1 node --test tests/render-regression.test.mjs` 检查 Postman 的两张静帧及一张竖幅夹具，并验证 Chromium 请求隔离。全图及竖幅文字区域的 RGB PSNR 至少 **38 dB**；默认测试不启动浏览器。比较时保持浏览器、字体及渲染配置一致。
 - 有意更改画面时，先核对预期差异，再用 `node template/render-regression.mjs --write` 重建 `tests/fixtures/postman-stills/`。不要仅为恢复通过而更新基线。
 
 ## 成片 QC
 
-`onevideo qc` 检查渲染出的 mp4，结果写入 `plan/review.json`，每帧审查图放在 `out/qc/frames/`。项目可在 `onevideo.json` 的 `qc` 里覆盖任意阈值（深合并）。
+`onevideo qc` 检查渲染出的 mp4，主片结果写入 `plan/review.json`，默认审查图放在 `out/qc/frames/`，黑段或冻结命中的画面证据在 `out/qc/findings/`。项目可在 `onevideo.json` 的 `qc` 里覆盖任意阈值（深合并）。
 
 | 检查 | 默认阈值 | fail / warn |
 |---|---|---|

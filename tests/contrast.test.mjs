@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { contrastIssues, contrastRatio, contrastReport, regionContrast } from "../cli/lib/review/contrast.mjs";
+import { previewSamples } from "../cli/lib/review/preview-samples.mjs";
 
 const black = [0, 0, 0], white = [255, 255, 255];
 const gray = (n) => [n, n, n];
@@ -28,4 +29,23 @@ test("contrast report keeps each scene's worst finding, including caption owners
   assert.equal(report.scenes[0].worst.caption.frame, 60);
   assert.deepEqual(report.scenes[1], { scene: "b", samples: 0, worst: {}, failures: [] });
   assert.match(contrastIssues(report, 30)[0].msg, /scene "a" caption "Example" at 2\.00s has 1\.00:1/);
+});
+
+test("preview samples a short stable caption between default frames and distinguishes missing from unmeasured", async () => {
+  const timeline = { fps: 30, aspect: "9:16", scenes: [{ id: "a", from: 0, start: 0, duration: 5, durationInFrames: 150, captions: true }],
+    captions: { enabled: true, items: [{ scene: "a", start: 2.1, end: 2.6 }, { scene: "a", start: 4.95, end: 5 }] } };
+  const base = [45, 120].map((frame) => ({ frame, scene: "a", reason: "scene-fraction" }));
+  const plan = previewSamples(timeline, base);
+  const selected = plan.coverage.find((c) => c.status === "sampled");
+  assert.ok(selected.frame > 63 && selected.frame < 78);
+  assert.equal(plan.coverage[1].status, "no_stable_frame");
+  assert.equal(previewSamples(timeline, base, { budget: 0 }).coverage[0].status, "budget");
+  const records = plan.frames.map(({ frame }) => ({ frame, scene: "a", file: `out/preview/${frame}.jpg`, regions: [], background: frame }));
+  const missing = await contrastReport(timeline, records, () => pixels, plan);
+  assert.equal(missing.evidence.coverage[0].status, "missing_caption");
+  records.find((r) => r.frame === selected.frame).regions.push({ ...region, kind: "caption", text: "短字幕" });
+  const bad = await contrastReport(timeline, records, () => pixels, plan);
+  assert.equal(bad.pass, false);
+  assert.equal(bad.evidence.findings[0].fromFrame, selected.frame);
+  assert.deepEqual(bad.evidence.findings[0].evidence[0].box, region.box);
 });

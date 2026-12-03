@@ -1,4 +1,4 @@
-import { named, sameWorld } from "../timeline/index.mjs";
+import { named, sameWorld, screenEvents } from "../timeline/index.mjs";
 import { issue, STATIC_TYPES } from "./issue.mjs";
 
 const TEXT_LAYOUTS = new Set([...STATIC_TYPES, "kinetic", "headline", "stat-cards", "compare"]);
@@ -11,22 +11,31 @@ function hasShotChange(shots = []) {
   return shots.some((shot, i) => i > 0 && pose(shot) !== pose(shots[i - 1]));
 }
 
-export function slideshowRisk(storyboard, assets) {
+const hints = {
+  repetition: "Vary repeated compositions unless the scenes intentionally share a visual world.",
+  decorative_visuals: "Anchor effects to meaningful picture content.",
+  weak_motion: "Add a purposeful shot or reveal rather than ambient motion.",
+  weak_shot_intent: "Use a shot or visual event that conveys new information.",
+  typography_overreliance: "Pair text-led scenes with a relevant visual subject.",
+};
+
+export function slideshowRisk(storyboard, assets, { details = false, timeline = null } = {}) {
   const scenes = storyboard.scenes;
   const videos = new Set((assets?.items ?? []).filter((a) => a.kind === "video").map((a) => a.id));
   const layouts = new Map();
-  const counts = { repetition: 0, decorative_visuals: 0, weak_motion: 0, weak_shot_intent: 0, typography_overreliance: 0 };
+  const contributions = Object.fromEntries(Object.keys(hints).map((key) => [key, []]));
   for (const [i, scene] of scenes.entries()) {
     const props = scene.props ?? {};
     const layout = JSON.stringify([scene.type, props.layout ?? null]);
     if (!(i && (sameWorld(scenes[i - 1], scene) || (scene.type === "device" && scenes[i - 1].type === "device")))) {
+      if (layouts.has(layout)) contributions.repetition.push(scene.id);
       layouts.set(layout, (layouts.get(layout) ?? 0) + 1);
     }
     const overlays = scene.overlays ?? [];
     const decorative = (o) => !o.on && DECORATION.has(o.type);
     const ungroundedBackdrop = Boolean(scene.backdrop || ["grid", "stars", "aurora", "particles", "waves"].includes(scene.background));
-    if (overlays.some(decorative) || ungroundedBackdrop) counts.decorative_visuals++;
-    if (TEXT_LAYOUTS.has(scene.type) && ![props.asset, props.left?.asset, props.right?.asset].some(Boolean)) counts.typography_overreliance++;
+    if (overlays.some(decorative) || ungroundedBackdrop) contributions.decorative_visuals.push(scene.id);
+    if (TEXT_LAYOUTS.has(scene.type) && ![props.asset, props.left?.asset, props.right?.asset].some(Boolean)) contributions.typography_overreliance.push(scene.id);
     const explicitShot = hasShotChange(scene.shots);
     const intrinsicMotion = ["footage", "device", "parallax", "match-cut"].includes(scene.type)
       || (scene.type === "bar-race" && props.periods?.length >= 2) || videos.has(props.asset);
@@ -34,15 +43,25 @@ export function slideshowRisk(storyboard, assets) {
     const visualReferences = named([props, overlays.filter((o) => !decorative(o))]);
     const reveal = Object.keys(cues).some((cue) => visualReferences.has(cue))
       || overlays.some((o) => !decorative(o) && o.at !== undefined && o.at !== 0);
-    if (!explicitShot && !intrinsicMotion && !reveal && scene.shots !== "auto" && !scene.shots?.auto) counts.weak_motion++;
-    if (!explicitShot && !intrinsicMotion && !reveal) counts.weak_shot_intent++;
+    if (!explicitShot && !intrinsicMotion && !reveal && scene.shots !== "auto" && !scene.shots?.auto) contributions.weak_motion.push(scene.id);
+    if (!explicitShot && !intrinsicMotion && !reveal) contributions.weak_shot_intent.push(scene.id);
   }
   const layoutCount = [...layouts.values()].reduce((sum, n) => sum + n, 0);
   const repeats = [...layouts.values()].reduce((sum, n) => sum + n - 1, 0);
+  const counts = Object.fromEntries(Object.entries(contributions).map(([key, ids]) => [key, ids.length]));
   counts.repetition = layoutCount > 1 ? repeats * scenes.length / (layoutCount - 1) : 0;
   const scores = Object.fromEntries(Object.entries(counts).map(([key, n]) => [key, (5 * n) / Math.max(1, scenes.length)]));
   const mean = Object.values(scores).reduce((sum, n) => sum + n, 0) / Object.keys(scores).length;
-  return { scores, mean, blocks: mean >= SLIDESHOW_RISK_LIMIT };
+  const result = { scores, mean, blocks: mean >= SLIDESHOW_RISK_LIMIT };
+  if (!details) return result;
+  const events = screenEvents(timeline).filter((e) => ["cue", "shot", "prop"].includes(e.what));
+  return { ...result, threshold: SLIDESHOW_RISK_LIMIT,
+    dimensions: Object.entries(contributions).map(([id, scenes]) => ({ id, scenes, measurement: scores[id], hint: hints[id] })),
+    ...(timeline && { compiled: timeline.scenes.map(({ id }) => ({
+      scene: id, storyboardWeakIntent: contributions.weak_shot_intent.includes(id),
+      events: events.filter((e) => e.scene === id).map(({ t, what, weak }) => ({ frame: Math.round(t * timeline.fps), what, weak: !!weak })),
+    })) }),
+  };
 }
 
 export function slideshowRiskGate(storyboard, assets) {

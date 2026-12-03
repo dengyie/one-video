@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
 import { ffmpeg } from "../cli/lib/core/ffmpeg.mjs";
 import { readQcBounds, writeQcBounds } from "../cli/lib/core/qc-bounds.mjs";
-import { decodeGrayPng, runs, analyzeFrames, QC_DEFAULTS, repeatedSfx, runQc, sampleGrayFrames, voiceGaps } from "../cli/lib/vision/qc.mjs";
+import { decodeGrayPng, runs, analyzeFrames, QC_DEFAULTS, repeatedSfx, runQc, sampleGrayFrames, verifyBlackRuns, voiceGaps } from "../cli/lib/vision/qc.mjs";
+import { frameLocation } from "../cli/lib/review/evidence.mjs";
 import { readWav, writeWav } from "../cli/lib/audio/wav.mjs";
 
 test("voice QC catches silent lines at the edges and confines findings to the rendered part", () => {
@@ -68,6 +69,38 @@ test("runs groups consecutive flags into second ranges", () => {
 });
 
 const frame = (v, n = 64) => Uint8Array.from({ length: n }, () => v);
+
+test("black recheck refines actual frame bounds and rejects a coarse-grid alias", async () => {
+  const settings = { fps: 24, step: 12, frameCount: 144, luma: 10, maxRun: 0.6, boxesAt: () => [] };
+  const read = (picture) => async (_, __, pick) => Array.from({ length: 144 }, (_, f) => f).filter(pick).map((f) => frame(picture(f)));
+  const actual = await verifyBlackRuns({ ...settings, candidates: [[2, 4]], read: read((f) => f >= 48 && f < 96 ? 0 : 120) });
+  assert.deepEqual(actual, [{ from: 48, to: 96, confirmed: true }]);
+  const alias = await verifyBlackRuns({ ...settings, candidates: [[2, 3]], read: read((f) => f === 48 || f === 60 ? 0 : 120) });
+  assert.equal(alias[0].confirmed, false);
+  const measured = read((f) => f >= 48 && f < 66 ? 0 : 120);
+  const dip = await verifyBlackRuns({ ...settings, candidates: [[2, 3]], read: measured,
+    transitions: [{ start: 45, end: 69, kind: "dip" }] });
+  assert.equal(dip[0].expected, "dip");
+  const outside = await verifyBlackRuns({ ...settings, candidates: [[2, 3]], read: measured,
+    transitions: [{ start: 57, end: 69, kind: "dip" }] });
+  assert.equal(outside[0].expected, undefined);
+  assert.deepEqual(frameLocation({ scenes: [{ id: "a", from: 0, durationInFrames: 64 }, { id: "b", from: 64, durationInFrames: 80 }] },
+    60, 108, 12), { scenes: ["a", "b"], fromFrame: 60, toFrameExclusive: 108, fileFrame: 48 });
+});
+
+test("only moving overlays are masked from freeze checks, with explicit missing-probe fallback", () => {
+  const pictures = Array.from({ length: 24 }, (_, i) => {
+    const pixels = frame(80, 64 * 36);
+    pixels.fill(i % 3 * 100, 0, 192);
+    return pixels;
+  });
+  const boxes = pictures.map(() => [[0, 0, 1, 3 / 36]]);
+  assert.deepEqual(analyzeFrames(pictures, 2, QC_DEFAULTS, boxes).frozen, [[1, 12]]);
+  assert.deepEqual(analyzeFrames(pictures, 2).frozen, []);
+  assert.equal(analyzeFrames(pictures, 2).pictureCoverage[0].coverage, null);
+  const moving = pictures.map((_, i) => frame(80 + i, 64 * 36));
+  assert.deepEqual(analyzeFrames(moving, 2, QC_DEFAULTS, boxes).frozen, []);
+});
 
 test("analyzeFrames finds interior black runs and long frozen segments", () => {
   const fps = 2;
@@ -177,7 +210,8 @@ test("bundled FFmpeg QC samples the same frames as the PNG pipeline", async () =
     assert.deepEqual(report.checks.find((c) => c.id === "voice-fallback"), { id: "voice-fallback", status: "warn", detail: 'used stock voice "白桦" (stock) instead of the requested clone (clone)' });
     assert.deepEqual(report.checks.find((c) => c.id === "sfx-repeat"), { id: "sfx-repeat", status: "warn", detail: "click-01 ×5 (more than 4 uses of the same effect)" });
     assert.equal(report.frames.length, 1);
-    assert.deepEqual(readdirSync(outDir), ["frames"]);
+    assert.deepEqual(readdirSync(outDir).sort(), ["findings", "frames"]);
+    assert.deepEqual(report.visual.findings[0].files.map((f) => f.frame), [8, 11, 15]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

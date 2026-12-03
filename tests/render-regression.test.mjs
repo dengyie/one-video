@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { psnr } from "../cli/lib/review/psnr.mjs";
+import { psnr, regionRgb } from "../cli/lib/review/psnr.mjs";
 import { ROOT } from "./helpers.mjs";
 
 const template = join(ROOT, "template");
@@ -34,9 +34,19 @@ test("RGB PSNR rejects invalid buffers and distinguishes identical, near, and ch
   assert.throws(() => psnr(before, Buffer.alloc(1)), /equal/);
 });
 
+test("regional PSNR catches a small defect that passes the whole-frame threshold", () => {
+  const baseline = Buffer.alloc(100 * 100 * 3, 100), changed = Buffer.from(baseline);
+  changed.fill(200, (20 * 100 + 20) * 3, (20 * 100 + 22) * 3);
+  assert.ok(psnr(changed, baseline) >= 38);
+  assert.ok(psnr(regionRgb(changed, 100, [19, 19, 23, 22]), regionRgb(baseline, 100, [19, 19, 23, 22])) < 38);
+});
+
 test("Postman keyframes match the checked-in PNG baselines", {
   skip: process.env.ONEVIDEO_RENDER_REGRESSION !== "1" && "requires Remotion, Chromium and Noto CJK; set ONEVIDEO_RENDER_REGRESSION=1",
-}, async (t) => {
+}, async () => {
   const { postmanRegression } = await import("../template/render-regression.mjs");
-  if ((await postmanRegression()).skipped) t.skip("Remotion is not installed");
+  const report = await postmanRegression({ artifacts: process.env.ONEVIDEO_REGRESSION_ARTIFACTS });
+  assert.equal(report.pass, true);
+  assert.match(report.network.blocked, /onevideo-qc\.invalid/);
+  assert.equal(report.results.find((r) => r.scene === "portrait").localAssetVisible, true);
 });

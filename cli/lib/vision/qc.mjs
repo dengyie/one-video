@@ -64,9 +64,9 @@ function hasPictureDetail(frame, level) {
   return false;
 }
 
-function isBlackPicture(frame, luma, boxes) {
-  if (frame.length !== SAMPLE_SIZE) return frame.every((v) => v < luma);
-  const mask = boxes?.length ? new Uint8Array(frame.length) : null;
+function pictureMask(boxes) {
+  if (!boxes?.length) return null;
+  const mask = new Uint8Array(SAMPLE_SIZE);
   for (const [left, top, right, bottom] of boxes ?? []) {
     const x0 = Math.max(0, Math.floor(left * SAMPLE_WIDTH) - 1);
     const y0 = Math.max(0, Math.floor(top * SAMPLE_HEIGHT) - 1);
@@ -74,6 +74,12 @@ function isBlackPicture(frame, luma, boxes) {
     const y1 = Math.min(SAMPLE_HEIGHT, Math.ceil(bottom * SAMPLE_HEIGHT) + 1);
     for (let y = y0; y < y1; y++) mask.fill(1, y * SAMPLE_WIDTH + x0, y * SAMPLE_WIDTH + x1);
   }
+  return mask;
+}
+
+function isBlackPicture(frame, luma, boxes) {
+  if (frame.length !== SAMPLE_SIZE) return frame.every((v) => v < luma);
+  const mask = pictureMask(boxes);
   // Older renders lack overlay bounds, so use the legacy center band and connected detail.
   const y0 = boxes ? 0 : 8, y1 = boxes ? SAMPLE_HEIGHT : 26;
   let sum = 0, detail = 0, highlights = 0, pixels = 0;
@@ -144,12 +150,22 @@ export function analyzeFrames(frames, fps, t = QC_DEFAULTS, overlaySamples = [])
   const step = 1 / fps;
   const means = frames.map((f) => f.reduce((s, v) => s + v, 0) / f.length);
   const lag = Math.max(1, Math.round((t.frozen.window ?? step) * fps));
+  const pictureCoverage = [];
   const diffs = frames.map((f, i) => {
     if (i < lag) return Infinity;
     const p = frames[i - lag];
-    let d = 0;
-    for (let j = 0; j < f.length; j++) d += Math.abs(f[j] - p[j]);
-    return d / f.length;
+    const current = overlaySamples[i], prior = overlaySamples[i - lag];
+    const mask = current && prior && f.length === SAMPLE_SIZE ? pictureMask([...prior, ...current]) : null;
+    let d = 0, pictureDiff = 0, pixels = 0;
+    for (let j = 0; j < f.length; j++) {
+      const delta = Math.abs(f[j] - p[j]);
+      d += delta;
+      if (!mask?.[j]) { pictureDiff += delta; pixels++; }
+    }
+    const coverage = current && prior && f.length === SAMPLE_SIZE ? pixels / f.length : null;
+    const masked = !!mask && coverage >= 0.5;
+    pictureCoverage.push({ sample: i, previous: i - lag, coverage, method: masked ? "masked" : "whole-frame" });
+    return masked ? pictureDiff / pixels : d / f.length;
   });
   const total = frames.length * step;
   const black = runs(frames.map((f, i) => isBlackPicture(f, t.black.luma, overlaySamples[i])), step)
@@ -157,7 +173,7 @@ export function analyzeFrames(frames, fps, t = QC_DEFAULTS, overlaySamples = [])
   const staticFlags = diffs.map((d) => d < t.frozen.diff);
   const frozen = runs(staticFlags, step).filter(([a, b]) => b - a > t.frozen.maxRun);
   const staticRatio = staticFlags.filter(Boolean).length / Math.max(1, frames.length);
-  return { black, frozen, staticRatio, means, diffs };
+  return { black, frozen, staticRatio, means, diffs, pictureCoverage };
 }
 
 function parseLoudnorm(stderr) {
@@ -217,7 +233,7 @@ export function voiceGaps(timeline, { readVoice, offset = 0, span = timeline.dur
   return gaps;
 }
 
-export async function sampleGrayFrames(video, step) {
+export async function sampleGrayFrames(video, step, select = (index) => index % step === 0) {
   const bytesPerFrame = SAMPLE_SIZE;
   const frames = [];
   let pending = Buffer.alloc(0), index = 0;
@@ -227,7 +243,7 @@ export async function sampleGrayFrames(video, step) {
       const bytes = pending.length ? Buffer.concat([pending, chunk]) : chunk;
       let start = 0;
       for (; start + bytesPerFrame <= bytes.length; start += bytesPerFrame) {
-        if (index++ % step === 0) frames.push(Buffer.from(bytes.subarray(start, start + bytesPerFrame)));
+        if (select(index++)) frames.push(Buffer.from(bytes.subarray(start, start + bytesPerFrame)));
       }
       pending = bytes.subarray(start);
     },
@@ -236,9 +252,68 @@ export async function sampleGrayFrames(video, step) {
   return frames;
 }
 
+export async function verifyBlackRuns({ video, candidates, fps, step, frameCount, luma, maxRun, boxesAt, transitions = [], read = sampleGrayFrames }) {
+  const stride = Math.max(1, Math.round(fps / 8));
+  const windows = candidates.map(([from, to]) => {
+    const first = Math.round(from * fps), end = Math.min(frameCount, Math.round(to * fps));
+    const left = Math.max(0, first - step), right = Math.min(frameCount - 1, end + step);
+    const indices = Array.from({ length: Math.floor((right - left) / stride) + 1 }, (_, i) => left + i * stride);
+    return { first, end, indices: [...new Set([...indices, first, end, right].filter((i) => i < frameCount))].sort((a, b) => a - b) };
+  });
+  const wanted = [...new Set(windows.flatMap((w) => w.indices))].sort((a, b) => a - b);
+  if (!wanted.length) return [];
+  const keys = new Set(wanted);
+  const frames = await read(video, stride, (index) => keys.has(index));
+  const byFrame = new Map(wanted.map((f, i) => [f, frames[i]]));
+  return windows.map(({ first, end, indices }) => {
+    const sample = (f) => byFrame.get(f);
+    const keep = { from: first, to: end, confirmed: null };
+    if (indices.some((f) => !sample(f))) return keep;
+    const inRun = indices.filter((f) => f >= first && f < end);
+    if (inRun.some((f) => boxesAt(f)?.length) && inRun.some((f) => boxesAt(f) === undefined)) return keep;
+    const black = (f) => isBlackPicture(sample(f), luma, boxesAt(f));
+    const groups = [];
+    let start;
+    for (const f of indices) {
+      if (black(f)) start ??= f;
+      else if (start !== undefined) { groups.push([start, f]); start = undefined; }
+    }
+    if (start !== undefined) groups.push([start, Math.min(frameCount, indices.at(-1) + stride)]);
+    const found = groups.filter(([a, b]) => a < end && b > first && (b - a) / fps > maxRun);
+    if (found.length) return found.map(([from, to]) => {
+      const previous = indices.findLast((f) => f < from), after = indices.find((f) => f >= to);
+      const expected = transitions.find(({ start, end, kind }) => from >= start && to <= end &&
+        (kind === "opening-fade" ? from === 0 && after !== undefined && !black(after)
+          : kind === "closing-fade" ? to === frameCount && previous !== undefined && !black(previous)
+          : previous !== undefined && after !== undefined && !black(previous) && !black(after)));
+      return { from, to, confirmed: true, ...(expected && { expected: expected.kind }) };
+    });
+    return { ...keep, confirmed: false };
+  }).flat();
+}
+
+function blackTransitionWindows(timeline, offsetFrame, frameCount) {
+  const windows = [];
+  const lastFrame = timeline.totalFrames ?? Math.round(timeline.duration * timeline.fps);
+  for (const [i, s] of timeline.scenes.entries()) {
+    const tr = s.transitionIn;
+    if (!tr?.frames) continue;
+    if (i === 0 && offsetFrame === 0 && tr.type === "fade") windows.push({ start: 0, end: tr.frames, kind: "opening-fade" });
+    if (i > 0 && tr.type === "dip") {
+      const start = s.from - tr.lead - offsetFrame;
+      windows.push({ start, end: start + tr.frames, kind: "dip" });
+    }
+  }
+  const close = timeline.scenes.at(-1)?.transitionOut;
+  if (close?.type === "fade" && close.frames && offsetFrame + frameCount >= lastFrame) {
+    windows.push({ start: lastFrame - close.frames - offsetFrame, end: lastFrame - offsetFrame, kind: "closing-fade" });
+  }
+  return windows;
+}
+
 // A part render starts `offset` seconds into the timeline and runs `span` seconds: the duration
 // check, the narration intervals and the scene samples are taken on the file's own clock.
-export async function runQc({ video, timeline, outDir, bounds, readVoice, thresholds = {}, offset = 0, span = timeline.duration - offset }) {
+export async function runQc({ video, timeline, outDir, bounds, readVoice, thresholds = {}, offset = 0, span = timeline.duration - offset, trustTransitions = true }) {
   const t = deepMerge(QC_DEFAULTS, thresholds);
   const checks = [];
   const add = (id, status, detail) => checks.push({ id, status, detail });
@@ -297,12 +372,15 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
 
   const step = qcSampleStep(timeline.fps, t);
   const frames = await sampleGrayFrames(video, step);
-  const overlaySamples = bounds ? frames.map((_, i) => {
-    const frame = i * step;
-    return frame % bounds.step === 0 ? bounds.samples[frame / bounds.step] : undefined;
-  }) : undefined;
+  const boxesAt = (frame) => bounds && frame % bounds.step === 0 ? bounds.samples[frame / bounds.step] : undefined;
+  const overlaySamples = frames.map((_, i) => boxesAt(i * step));
   const fa = analyzeFrames(frames, timeline.fps / step, t, overlaySamples);
-  add("black-frames", fa.black.length ? "fail" : "pass", fa.black.length ? fmt(fa.black) : "none");
+  const frameCount = Number(v?.nb_frames) || Math.round(duration * timeline.fps);
+  const transitions = trustTransitions ? blackTransitionWindows(timeline, Math.round(offset * timeline.fps), frameCount) : [];
+  const blackAudit = await verifyBlackRuns({ video, candidates: fa.black, fps: timeline.fps, step, frameCount,
+    luma: t.black.luma, maxRun: t.black.maxRun, boxesAt, transitions });
+  const black = blackAudit.filter((r) => r.confirmed !== false && !r.expected);
+  add("black-frames", black.length ? "fail" : "pass", black.length ? fmt(black.map(({ from, to }) => [from / timeline.fps, to / timeline.fps])) : "none");
   add("frozen-segments", fa.frozen.length ? "warn" : "pass", fa.frozen.length ? `${fmt(fa.frozen)} (> ${t.frozen.maxRun}s without motion)` : "none");
   add("static-ratio", fa.staticRatio <= t.staticRatioMax ? "pass" : "warn", `${(fa.staticRatio * 100).toFixed(0)}% of samples nearly static (max ${(t.staticRatioMax * 100).toFixed(0)}%)`);
 
@@ -314,6 +392,23 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
     .filter((x) => x.inFile);
   await pool(samples, 4, (s) => ffmpeg(["-ss", s.at.toFixed(3), "-i", video, "-frames:v", "1", "-vf", "scale=960:-2", "-c:v", "mjpeg", "-q:v", "4", "-y", s.file]));
 
+  const findingsDir = join(outDir, "findings");
+  rmSync(findingsDir, { recursive: true, force: true });
+  const visual = [
+    ...black.map((range) => ({ ...range, id: "black-frames", status: "fail", threshold: t.black })),
+    ...fa.frozen.map(([a, b]) => ({ from: Math.round(a * timeline.fps), to: Math.min(frameCount, Math.round(b * timeline.fps)),
+      id: "frozen-segments", status: "warn", threshold: t.frozen })),
+  ];
+  if (visual.length) mkdirSync(findingsDir, { recursive: true });
+  for (const [i, finding] of visual.entries()) {
+    const { from, to, id } = finding;
+    finding.files = await pool([...new Set([from, Math.floor((from + to - 1) / 2), to - 1])], 3, async (frame) => {
+      const file = join(findingsDir, `${id}-${i + 1}-f${frame}.jpg`);
+      await ffmpeg(["-ss", String(frame / timeline.fps), "-i", video, "-frames:v", "1", "-vf", "scale=960:-2", "-c:v", "mjpeg", "-q:v", "4", "-y", file]);
+      return { frame, file };
+    });
+  }
+
   const verdict = checks.some((c) => c.status === "fail") ? "fail" : checks.some((c) => c.status === "warn") ? "warn" : "pass";
   return {
     checkedAt: new Date().toISOString(),
@@ -324,6 +419,8 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
     ...(voice && { voice }),
     ...(bounds?.audio && { audio: bounds.audio }),
     checks,
+    visual: { findings: visual, blackAudit, sampleStep: step, sampleFps: timeline.fps / step,
+      auditFps: timeline.fps / Math.max(1, Math.round(timeline.fps / 8)), pictureCoverage: fa.pictureCoverage },
     frames: samples.map(({ scene, type, at, file }) => ({ scene, type, at: Math.round((at + offset) * 100) / 100, file })),
   };
 }
