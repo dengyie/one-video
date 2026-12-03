@@ -65,9 +65,9 @@ export function requireApiKey(envName, baseUrl) {
 
 const quote = (s) => `"${String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 
-function runCurl(config, timeoutSec = 180) {
+function runCurl(config, timeoutSec = 180, ignoreCurlConfig = false) {
   return new Promise((resolve, reject) => {
-    const child = execFile("curl", ["-sS", "-K", "-", "-w", "\n%{http_code}", "-m", String(timeoutSec)], { encoding: "buffer", maxBuffer: 1 << 30 }, (err, stdout, stderr) => {
+    const child = execFile("curl", [...(ignoreCurlConfig ? ["-q"] : []), "-sS", "-K", "-", "-w", "\n%{http_code}", "-m", String(timeoutSec)], { encoding: "buffer", maxBuffer: 1 << 30 }, (err, stdout, stderr) => {
       // Without --fail an HTTP error status still exits 0, so any error is a transport failure (a
       // timeout or dropped connection mid-body): partial output must not pass for a full response.
       if (err) return reject(new Error(`curl failed: ${stderr?.toString().trim() || err.message}`));
@@ -110,7 +110,7 @@ async function send(url, config, timeoutSec, retries) {
   let last;
   for (let attempt = 1; attempt <= retries + 1; attempt++) {
     try {
-      const res = await runCurl(config, timeoutSec);
+      const res = await runCurl(config, timeoutSec, retries === 0);
       if (res.status >= 200 && res.status < 300) return res;
       last = Object.assign(new Error(`HTTP ${res.status} from ${new URL(url).host}: ${res.body.subarray(0, 300).toString()}`), { status: res.status });
       if (res.status < 500 && res.status !== 429) break;

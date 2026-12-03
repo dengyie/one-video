@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { costLedgerPath, meteredRequest, projectCosts } from "../cli/lib/core/costs.mjs";
+import { request } from "../cli/lib/core/http.mjs";
 import { buildMode } from "../cli/lib/core/production.mjs";
 import { readJson, writeJson } from "../cli/lib/core/project.mjs";
 import { providerRegistry } from "../cli/lib/core/providers.mjs";
@@ -101,6 +103,29 @@ test("a paid attempt is reserved before transport; concurrent and uncertain atte
   const unconfigured = projectCosts({ root, config: {} });
   assert.ok(unconfigured);
   await assert.rejects(unconfigured.reserve("video/slow"), /restore the project cost policy/);
+});
+
+test("metered requests do not inherit retries from curl's default config", async (t) => {
+  const root = workspace(t);
+  writeFileSync(join(root, ".curlrc"), "retry = 1\nretry-delay = 1\n");
+  const previous = process.env.CURL_HOME;
+  process.env.CURL_HOME = root;
+  t.after(() => {
+    if (previous === undefined) delete process.env.CURL_HOME;
+    else process.env.CURL_HOME = previous;
+  });
+  let requests = 0;
+  const server = createServer((req, res) => {
+    requests++;
+    req.resume();
+    res.writeHead(503).end("unavailable");
+  });
+  await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
+  t.after(() => server.close());
+  const costs = projectCosts({ root, config: { cost: { budgetUsd: 1, ratesUsd: { "tts/test": 0.1 } } } });
+  const send = meteredRequest(costs, "tts", request);
+  await assert.rejects(send(`http://127.0.0.1:${server.address().port}`, { method: "POST", json: { model: "test" } }), { status: 503 });
+  assert.equal(requests, 1);
 });
 
 test("reconciled actuals release the unused portion of a reservation", async (t) => {
