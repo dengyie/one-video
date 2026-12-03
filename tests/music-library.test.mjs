@@ -118,10 +118,14 @@ test("music import checks raw hashes, normalizes, detects beats, and records the
   assert.equal(timeline.music.src, "music/catalog/fixture-pulse.wav");
   assert.match(timeline.music.credit, /loudness adjusted/);
   assert.ok(timeline.music.credit.includes(entry.source_url));
-  const atOffset = (offset) => compileTimeline({ ...fixture, config: { ...config, music: { ...config.music, offset } },
-    assets: fixture.fetchedAssets, musicCatalog: catalog });
+  const atOffset = (offset, musicCatalog = catalog) => compileTimeline({ ...fixture, config: { ...config, music: { ...config.music, offset } },
+    assets: fixture.fetchedAssets, musicCatalog });
   assert.ok(!atOffset(entry.audio.duration - 1 / config.fps).errors.some((error) => /music\.offset/.test(error)));
   assert.ok(atOffset(entry.audio.duration - 0.01).errors.some((error) => /music\.offset .* beyond the end/.test(error)));
+  const loopCatalog = { ...catalog, entries: [{ ...entry, loop_points: { start: 1, end: 3 } }] };
+  assert.equal(atOffset(3.5, loopCatalog).timeline.music.offset, 1);
+  assert.ok(!atOffset(3.5, loopCatalog).errors.some((error) => /music\.offset/.test(error)));
+  assert.ok(atOffset(entry.audio.duration - 0.01, loopCatalog).errors.some((error) => /music\.offset .* beyond the end/.test(error)));
   const manifest = await collectAudioManifest(project, timeline);
   assert.deepEqual(validateNamed("audio-manifest", manifest), []);
   const [asset] = manifest.tracks.find((track) => track.role === "music").assets;

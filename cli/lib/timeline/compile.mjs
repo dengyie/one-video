@@ -337,8 +337,9 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
   if (last) last.transitionOut = { type: normTransition(last.exit)?.type === "cut" ? "cut" : "fade", frames: normTransition(last.exit)?.type === "cut" ? 0 : Math.round(0.6 * fps), tail: 0, direction: "left", nextOpaque: false };
   const sfx = sfxPlan.resolve(scenes, { root, errors, catalog });
   const music = bgm.compile(scenes, warnings);
-  if (music && catalogMusic && Math.round(music.offset * fps) / fps >= catalogMusic.duration) {
-    errors.push(`music.offset ${music.offset}s starts at or beyond the end of "${catalogMusic.entry.id}" (${catalogMusic.duration}s)`);
+  const requestedMusicOffset = typeof config.music?.offset === "number" ? config.music.offset : music?.offset;
+  if (music && catalogMusic && Math.round(requestedMusicOffset * fps) / fps >= catalogMusic.duration) {
+    errors.push(`music.offset ${requestedMusicOffset}s starts at or beyond the end of "${catalogMusic.entry.id}" (${catalogMusic.duration}s)`);
   }
 
   const watermark = compileWatermark(config.watermark, { assetById, usedAssets, icons, errors, root });
