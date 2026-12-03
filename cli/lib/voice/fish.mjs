@@ -1,4 +1,4 @@
-import { pool, request } from "../core/http.mjs";
+import { FISH_KEY_ENV, pool, request } from "../core/http.mjs";
 import { parseWav } from "../audio/wav.mjs";
 
 export const FISH_PROVIDER = "fish-s3";
@@ -33,13 +33,13 @@ function fishWav(body) {
 }
 
 export async function synthesizeFish(texts, t, send = request) {
-  const key = process.env.FISH_AUDIO_API_KEY;
+  const key = process.env[FISH_KEY_ENV];
   if (!key?.trim()) throw new Error("Fish Audio API key missing: set FISH_AUDIO_API_KEY");
   return pool(texts, t.concurrency, async (text) => {
     let response;
     try {
       response = await send(ENDPOINT, {
-        method: "POST", key, timeoutSec: 60, retries: 1, headers: { model: t.model },
+        method: "POST", key, timeoutSec: 60, retries: 1, followRedirects: false, headers: { model: t.model },
         json: { text, reference_id: t.referenceId, format: "wav", sample_rate: t.sampleRate, latency: "normal",
           ...(t.speed !== undefined && { prosody: { speed: t.speed } }) },
       });

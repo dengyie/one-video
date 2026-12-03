@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { encodeWav } from "../cli/lib/audio/wav.mjs";
+import { resolveApiKey } from "../cli/lib/core/http.mjs";
 import { schemaGate, timingsGate } from "../cli/lib/review/gates.mjs";
 import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
 import { FISH_MODEL, FISH_PROVIDER, FISH_VOICE, synthesizeFish } from "../cli/lib/voice/fish.mjs";
@@ -64,6 +65,7 @@ test("Fish sends the dedicated header and fixes only its streaming WAV without e
   assert.deepEqual(await synthesizeFish([texts[0]], t, async (url, opts) => {
     assert.equal(url, "https://api.fish.audio/v1/tts");
     assert.equal(opts.key, "fixture-value");
+    assert.equal(opts.followRedirects, false);
     assert.deepEqual(opts.headers, { model: FISH_MODEL });
     assert.deepEqual(opts.json, {
       text: texts[0], reference_id: FISH_VOICE, format: "wav", sample_rate: 24000, latency: "normal", prosody: { speed: 1.1 },
@@ -76,6 +78,14 @@ test("Fish sends the dedicated header and fixes only its streaming WAV without e
   await assert.rejects(synthesizeFish(texts, t, async () => {
     throw Object.assign(new Error("contains fixture-value"), { status: 402 });
   }), { message: "Fish Audio TTS failed (HTTP 402)" });
+});
+
+test("Fish credentials are never selected by the generic resolver for a legacy fallback", (ctx) => {
+  envKey(ctx, "fish-fixture");
+  for (const baseUrl of ["https://api.mangoqwq.com/v1", "https://relay.example/v1"]) {
+    const { legacy } = ttsConfig({ tts: { baseUrl, keyEnv: "FISH_AUDIO_API_KEY" } });
+    assert.notEqual(resolveApiKey(legacy.keyEnv, legacy.baseUrl)?.source, "env FISH_AUDIO_API_KEY");
+  }
 });
 
 test("Fish primary provenance goes through the cache, timings gate and timeline", async (ctx) => {
