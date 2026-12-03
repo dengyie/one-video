@@ -102,8 +102,14 @@ async function renderWithBounds(project, flags, tl, file, range, manifest, { leg
     rmSync(qcBoundsPath(video), { force: true });
     await run(REMOTION_BIN, [...flags, `--props=${props}`, `--public-dir=${project.p("public")}`], { cwd: TEMPLATE_DIR, stdio: "inherit" });
     const cutId = project.aspect ? `main-${aspectTag(project.aspect)}` : "main";
-    const stems = await muxDeliveryAudio({ video, project, cutId, timeline: tl, snapshot: manifest,
-      frames: [start, end], legacy, audioIssue });
+    let stems;
+    try {
+      stems = await muxDeliveryAudio({ video, project, cutId, timeline: tl, snapshot: manifest,
+        frames: [start, end], legacy, audioIssue });
+    } catch (error) {
+      rmSync(video, { force: true });
+      throw error;
+    }
     if (stems) log(`external audio: AAC master muxed, PCM stems → ${relative(project.root, stems)}`);
     const samples = [];
     for (let frame = start; frame <= end; frame += step) samples.push(readJson(join(artifacts, `${frame}.json`), null));
