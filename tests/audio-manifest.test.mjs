@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { collectAudioManifest, recordAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
 import { writeWav } from "../cli/lib/audio/wav.mjs";
 import { readQcBounds, writeQcBounds } from "../cli/lib/core/qc-bounds.mjs";
+import { ffmpeg, ffprobe } from "../cli/lib/core/ffmpeg.mjs";
 import { writeJson } from "../cli/lib/core/project.mjs";
 import { validateNamed } from "../cli/lib/core/schema.mjs";
 
@@ -123,6 +124,22 @@ test("shadow collection does not follow escaped paths or substitute missing audi
   assert.deepEqual(silent.fallbacks, []);
   assert.equal(silent.musicSections, undefined);
   assert.deepEqual(silent.mix.ducking, { mode: "off" });
+});
+
+test("MP3 source samples exclude gapless encoder delay and padding", async (t) => {
+  const { project, timeline, wave } = fixture(t);
+  wave("music/source.wav", 123);
+  const src = "music/gapless.mp3";
+  const file = project.p("public", src);
+  await ffmpeg(["-i", project.p("public/music/source.wav"), "-ar", "44100", "-c:a", "libmp3lame", file]);
+  const { streams: [encoded] } = await ffprobe(file);
+  assert.ok(Number(encoded.duration) > 1);
+  timeline.music.src = src;
+  const manifest = await collectAudioManifest(project, timeline);
+  const [asset] = manifest.tracks.find((track) => track.role === "music").assets;
+  assert.equal(asset.sampleRate, 44100);
+  assert.equal(asset.channels, 1);
+  assert.equal(asset.samples, 44100);
 });
 
 test("the contract accepts future lossless stems, sectioned music, linear mastering, and video stream copy", async (t) => {

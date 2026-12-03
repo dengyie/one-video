@@ -39,12 +39,11 @@ async function readAsset(project, src, probe) {
       }
     } catch {
       try {
-        const { streams } = await probe(file);
-        const a = streams.find((s) => s.codec_type === "audio");
+        const { streams, frames } = await probe(file, { audioFrames: true });
+        const a = streams[0];
         const sampleRate = Number(a?.sample_rate);
         if (sampleRate > 0 && a.channels > 0) {
-          const [n, d] = (a.time_base ?? "").split("/").map(Number);
-          const samples = Number(a.duration_ts) * n * sampleRate / d;
+          const samples = frames?.length && frames.reduce((sum, frame) => sum + (frame.nb_samples ?? NaN), 0);
           Object.assign(asset, { sampleRate, channels: a.channels,
             ...(Number.isSafeInteger(samples) && samples >= 0 && { samples }) });
         }
