@@ -4,6 +4,41 @@ import { placeCaptions } from "./layout.mjs";
 const wordSegmenter = new Intl.Segmenter("zh", { granularity: "word" });
 const PAUSE_MARK = /[，,、；;：:。！？!?…]["'”’」』）】\s]*$/u;
 
+function matchPauses(runs, start, end, pauses) {
+  const linePauses = pauses.filter(([lo, hi]) => lo > start && hi < end);
+  const total = runs.reduce((sum, run) => sum + run.weight, 0);
+  const candidates = [];
+  let previousMatches = 0;
+  let best;
+  let weight = 0;
+  for (let cut = 1; cut < runs.length; cut++) {
+    weight += runs[cut - 1].weight;
+    if (!PAUSE_MARK.test(runs[cut - 1].text)) continue;
+    const estimate = start + (end - start) * weight / total;
+    for (const [lo, hi] of linePauses) {
+      if (lo - start < cut || end - hi < runs.length - cut) continue;
+      if (Math.max(lo - estimate, estimate - hi, 0) >= 450) continue;
+      const error = Math.abs((lo + hi) / 2 - estimate);
+      const match = { cut, lo, hi, count: 1, error, previous: null };
+      for (let i = 0; i < previousMatches; i++) {
+        const prior = candidates[i];
+        if (lo - prior.hi < cut - prior.cut) continue;
+        const count = prior.count + 1;
+        const cost = prior.error + error;
+        if (count > match.count || (count === match.count && cost < match.error)) {
+          Object.assign(match, { count, error: cost, previous: prior });
+        }
+      }
+      candidates.push(match);
+      if (!best || match.count > best.count || (match.count === best.count && match.error < best.error)) best = match;
+    }
+    previousMatches = candidates.length;
+  }
+  const matches = [];
+  for (let match = best; match; match = match.previous) matches.push(match);
+  return matches.reverse();
+}
+
 function estimateWords(text, startMs, endMs, pauses) {
   const runs = [];
   let prefix = "";
@@ -32,24 +67,11 @@ function estimateWords(text, startMs, endMs, pauses) {
     }
   }
 
-  const total = runs.reduce((sum, run) => sum + run.weight, 0);
-  let weight = 0;
   let first = 0;
-  for (let i = 0; i < runs.length - 1; i++) {
-    weight += runs[i].weight;
-    if (!PAUSE_MARK.test(runs[i].text)) continue;
-    const estimate = startMs + (endMs - startMs) * weight / total;
-    let nearest;
-    let distance = 450;
-    for (const [lo, hi] of pauses) {
-      if (lo - start < i - first + 1 || endMs - hi < runs.length - i - 1) continue;
-      const delta = Math.max(lo - estimate, estimate - hi, 0);
-      if (delta < distance) { nearest = [lo, hi]; distance = delta; }
-    }
-    if (!nearest) continue;
-    addGroup(first, i + 1, nearest[0]);
-    first = i + 1;
-    start = nearest[1];
+  for (const { cut, lo, hi } of matchPauses(runs, start, endMs, pauses)) {
+    addGroup(first, cut, lo);
+    first = cut;
+    start = hi;
   }
   addGroup(first, runs.length, endMs);
   return words;

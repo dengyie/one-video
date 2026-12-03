@@ -342,6 +342,18 @@ test("karaoke pauses at measured clause breaks without altering the line interva
   assert.equal(caption.words.at(-1).endMs, 3700);
 });
 
+test("karaoke reserves a later measured pause for the later clause break", () => {
+  const scene = { id: "speech", from: 0, lines: [{ text: "One two, six ten, red fox", start: 0, end: 1.8 }] };
+  const [caption] = compileCaptions([scene], {}, {
+    fps: 30,
+    place: () => {},
+    speechPauses: () => [[0.42, 0.52], [0.64, 1.45]],
+  }).items;
+  assert.deepEqual(caption.words.slice(1, 5).map(({ text, startMs, endMs }) => [text, startMs, endMs]), [
+    ["two, ", 210, 420], ["six ", 520, 580], ["ten, ", 580, 640], ["red ", 1450, 1625],
+  ]);
+});
+
 test("captions stay at the bottom over a dimmed or blurred backdrop", () => {
   assert.equal(mutedBackdrop({ dim: 0.82, blur: 6 }), true);
   assert.equal(mutedBackdrop({ dim: 0.6, blur: 0 }), false);
