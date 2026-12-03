@@ -3,7 +3,7 @@ import { captionMaxChars, captionTokenCuts } from "./lines.mjs";
 
 const OPEN_END = /[（(【\[《“‘「『]$/u;
 const PHRASE_END = /[，,、：:；;。！？!?…][”’」』）)】\]》]*$/u;
-const PAUSE_MS = 180;
+export const CARD_PAUSE_MS = 180;
 const MAX_TOKENS = 5;
 const MIN_PHRASE_MS = 320;
 
@@ -39,7 +39,7 @@ export function buildCaptionPages(text, words, config) {
     const joined = pageText + token.text;
     const naturalBreak = i - begin >= 2 && tokens.length - i >= 2
       && token.startMs - tokens[begin].startMs >= MIN_PHRASE_MS && PHRASE_END.test(pageText.trimEnd());
-    if (token.startMs - prior.endMs >= PAUSE_MS || naturalBreak || i - begin >= MAX_TOKENS
+    if (token.startMs - prior.endMs >= CARD_PAUSE_MS || naturalBreak || i - begin >= MAX_TOKENS
       || visualLength(joined.trim()) > limit + 1e-9) {
       addPage(i);
       begin = i;

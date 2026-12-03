@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildCaptionPages } from "../cli/lib/captions/pages.mjs";
+import { compileCaptions } from "../cli/lib/captions/compile.mjs";
+import { captionPageAt } from "../shared/caption-timing.mjs";
 
 const wide = { width: 1920, height: 1080 };
 const tall = { width: 1080, height: 1920 };
@@ -12,6 +14,17 @@ function pagesOf(parts, config, gapAfter = -1) {
   });
   return buildCaptionPages(parts.join(""), words, config);
 }
+
+test("word-cards break at a measured pause even without punctuation", () => {
+  const scene = { id: "s", from: 0, lines: [{ text: "one two three four", start: 0, end: 2 }] };
+  const options = { ...wide, fps: 30, place: () => {}, speechPauses: () => [[0.66, 0.94]] };
+  const [item] = compileCaptions([scene], { style: "word-cards" }, options).items;
+  assert.deepEqual(item.pages.map(({ text, startMs, endMs }) => [text, startMs, endMs]), [
+    ["one two ", 0, 660], ["three four", 940, 2000],
+  ]);
+  assert.equal(captionPageAt(item.pages, 0.8).active, -1);
+  assert.deepEqual(item.words, compileCaptions([scene], { style: "karaoke" }, options).items[0].words);
+});
 
 test("width constraints preserve wide numbers, apostrophes and opening punctuation", () => {
   const pages = pagesOf(["金额", "超过", "3,500,000,000,000", "美元", "（", "Space", "X", "’s）"], tall);
