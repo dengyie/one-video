@@ -26,11 +26,13 @@ function project() {
 
 test("handoff: facts from the project, no secrets", () => {
   const p = project();
+  p.config.music = { track: "fixture-pulse", offset: "auto" };
   const md = buildHandoff(p, { now: new Date("2026-11-07T12:00:00Z") });
   assert.match(md, /^# 交接：/);
   assert.match(md, /## 锁定（不要改）\n\n（空）/);
   assert.match(md, /◐ research awaiting-approval|● research done/);
   assert.match(md, /配音：/);
+  assert.match(md, /音乐：fixture-pulse · offset auto/);
   assert.doesNotMatch(md, /SECRET_ENV/);
   assert.match(md, /\| generated \|  \| 7\/10 保留 1.5s\+3s；手部变形 \|/);
   assert.match(md, /\| v2 \| 2026-11-0\d \d\d:00 \| draft\+part \| 12s 起 \(race\) \| bbb \| 收紧开场 \|/);

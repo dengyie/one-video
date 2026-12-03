@@ -6,9 +6,27 @@ import { UserError, log, readJson } from "../core/project.mjs";
 import { beatsFile, ensureBeats, everyFourth, gridBeats } from "./beats.mjs";
 import { writeMusic, MUSIC_PRESETS } from "./synth.mjs";
 import { STORY_BPM, storyArc, writeStory } from "./story.mjs";
+import { MUSIC_INGEST_VERSION, catalogMusicSrc, musicHash, normalizeMusicFile } from "./music-ingest.mjs";
 
 const DEFAULT_MUSIC_SRC = "music/bgm.wav";
 const r3 = (n) => Math.round(n * 1000) / 1000;
+
+function normalizedProvidedSrc(config, root) {
+  const source = join(root, "public", config.file);
+  if (!existsSync(source)) return null;
+  return `music/onevideo-normalized/v${MUSIC_INGEST_VERSION}-${musicHash(source)}.wav`;
+}
+
+export async function prepareProvidedPlayback(root, config, { force = false } = {}) {
+  if (config?.enabled === false || !config?.file || config.track) return;
+  const src = normalizedProvidedSrc(config, root);
+  if (!src) return;
+  const file = join(root, "public", src);
+  if (force || !existsSync(file)) {
+    await normalizeMusicFile(join(root, "public", config.file), file);
+    rmSync(beatsFile(file), { force: true });
+  }
+}
 
 // A track start within one bar that best aligns weighted visual hits to downbeats.
 export function bestOffset(hits, downbeats) {
@@ -26,14 +44,14 @@ export function bestOffset(hits, downbeats) {
 async function prepareProvided(project, { force }) {
   const { music } = project.config;
   const file = join(project.p("public"), music.file);
-  if (!existsSync(file) || force) {
+  if (!existsSync(file) || (force && music.url)) {
     if (!music.url) throw new UserError(`music.file public/${music.file} is missing; put the track there or set music.url`);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, await download(music.url));
     log(`music: downloaded ${music.url} → public/${music.file}`);
   }
-  if (force) rmSync(beatsFile(file), { force: true });
-  const b = await ensureBeats(project.root, { src: music.file });
+  await prepareProvidedPlayback(project.root, music, { force });
+  const b = await ensureMusicBeats(project.root, music);
   log(`using provided music file ${music.file}${music.credit ? ` (${music.credit})` : ""}${b ? `, ~${b.bpm} BPM, ${b.beats.length} beats` : ""}`);
 }
 
@@ -77,11 +95,18 @@ const MUSIC_PROVIDERS = {
 };
 
 const musicProvider = (config) => MUSIC_PROVIDERS[config?.file ? "provided" : "procedural"];
-const sourcePath = (config) => musicProvider(config).src(config);
+function sourcePath(config, root) {
+  if (config?.track) return catalogMusicSrc(config.track);
+  if (root && config?.file && existsSync(join(root, "public", "music", "onevideo-normalized"))) {
+    const normalized = normalizedProvidedSrc(config, root);
+    if (normalized && existsSync(join(root, "public", normalized))) return normalized;
+  }
+  return musicProvider(config).src(config);
+}
 
 export function preparedMusicPath(project) {
   const config = project.config.music;
-  return config?.enabled === false ? null : project.p("public", sourcePath(config));
+  return config?.enabled === false ? null : project.p("public", sourcePath(config, project.root));
 }
 
 export function preparedMusicSourceIssue(project) {
@@ -100,16 +125,16 @@ export async function prepareMusic(project, args, pre) {
 
 export function ensureMusicBeats(root, config) {
   if (config?.enabled === false) return;
-  return ensureBeats(root, { src: sourcePath(config) });
+  return ensureBeats(root, { src: sourcePath(config, root) });
 }
 
 export function loadMusicGrid(root, config) {
-  const file = root ? beatsFile(join(root, "public", sourcePath(config))) : null;
+  const file = root ? beatsFile(join(root, "public", sourcePath(config, root))) : null;
   return config?.enabled !== false && file && existsSync(file) ? readJson(file) : {};
 }
 
 function cutStory(config, { offset, grid, scenes, script, duration }) {
-  if (config?.file || offset || grid.source !== "synth:story" || !Array.isArray(grid.sections) || !duration) return null;
+  if (config?.file || config?.track || offset || grid.source !== "synth:story" || !Array.isArray(grid.sections) || !duration) return null;
   const beats = new Map(script.scenes.map((s) => [s.id, s.beat]));
   let sections;
   try {
@@ -149,11 +174,14 @@ export function prepareCutMusic(root, config, timeline, script) {
   return true;
 }
 
-export function compileMusic(config, { root, offset, grid, scenes, script, duration, warnings, score = cutStory(config, { offset, grid, scenes, script, duration }) }) {
+export function compileMusic(config, { root, offset, grid, scenes, script, duration, warnings, catalogMusic,
+  score = cutStory(config, { offset, grid, scenes, script, duration }) }) {
+  if (config?.track && !catalogMusic) return null;
   const useScore = score && root && existsSync(join(root, "public", score.src));
-  const musicSrc = useScore ? score.src : sourcePath(config);
+  const musicSrc = useScore ? score.src : sourcePath(config, root);
   const music = config?.enabled === false ? null : root && existsSync(join(root, "public", musicSrc))
-    ? { src: musicSrc, offset, volume: config?.volume ?? 0.22, duckTo: config?.duckTo ?? 0.07, fade: 1.2, credit: musicProvider(config).credit(config) }
+    ? { src: musicSrc, offset, volume: config?.volume ?? 0.22, duckTo: config?.duckTo ?? 0.07, fade: 1.2,
+      credit: catalogMusic ? `${catalogMusic.entry.attribution} · loudness adjusted` : musicProvider(config).credit(config) }
     : null;
   if (config?.enabled !== false && !music) warnings.push(`no background music (public/${musicSrc})${config?.file ? "" : "; run: onevideo music"}`);
   // The story score turns where its scenes started when it was written; a re-timed cut drifts off it.
@@ -172,8 +200,8 @@ export function compileMusic(config, { root, offset, grid, scenes, script, durat
 // Manifest-only metadata from the same compile pass, not part of the legacy timeline JSON.
 const musicMetadata = new WeakMap();
 
-export function resolveMusic(config, { root, cut, script, duration, dryHits }) {
-  const grid = loadMusicGrid(root, config);
+export function resolveMusic(config, { root, cut, script, duration, dryHits, catalogMusic }) {
+  const grid = config?.track && !catalogMusic ? {} : loadMusicGrid(root, config);
   let offset = typeof config?.offset === "number" ? config.offset : 0;
   if (config?.offset === "auto" && grid.downbeats?.length && !grid.scored) {
     offset = bestOffset(dryHits(), grid.downbeats);
@@ -185,7 +213,7 @@ export function resolveMusic(config, { root, cut, script, duration, dryHits }) {
   const downbeats = shift(beatGrid.downbeats);
   return {
     beats, downbeats,
-    compile: (scenes, warnings) => compileMusic(config, { root, offset, grid, scenes, score, warnings }),
+    compile: (scenes, warnings) => compileMusic(config, { root, offset, grid, scenes, score, warnings, catalogMusic }),
     recordMetadata(timeline) {
       if (!timeline.music) return;
       const generated = timeline.music.src === score?.src;
@@ -195,6 +223,7 @@ export function resolveMusic(config, { root, cut, script, duration, dryHits }) {
         beats: shift(sourceGrid.beats),
         downbeats: shift(sourceGrid.downbeats),
         pendingScore: Boolean(score && !generated),
+        catalogMusic,
       });
     },
   };
@@ -209,15 +238,23 @@ export async function recordMusicTrack(project, timeline, { sampleRate, sampleAt
   if (!music) return {};
   const sourceInSample = sampleAtFrame(Math.round((music.offset ?? 0) * fps));
   const placementIds = ["music:bed"];
+  const metadata = musicMetadata.get(timeline);
   await track("music", [{
     src: music.src, id: placementIds[0], start: 0, end: totalFrames, gain: music.volume,
     sourceInSample, loop: true, fadeSamples: Math.round(music.fade * sampleRate),
-  }], () => ({
-    provenance: { kind: "unknown", configuredProvider: project.config.music?.file ? "provided" : "procedural",
-      ...(project.config.music?.file == null && { configuredPreset: project.config.music?.preset ?? "ambient" }) },
-    ...(music.credit != null && { credit: music.credit }),
-  }));
-  const metadata = musicMetadata.get(timeline);
+  }], (asset) => {
+    const selected = metadata?.catalogMusic;
+    if (selected && asset.sha256 === selected.audioSha256) {
+      const entry = selected.entry;
+      return { provenance: { kind: "catalog-match", catalogId: entry.id, sourceUrl: entry.source_url,
+        sourceSha256: entry.sha256, licenseUrl: entry.license_url, commercialOk: entry.commercial_ok,
+        redistributable: entry.redistributable }, license: entry.license, credit: music.credit };
+    }
+    const config = project.config.music;
+    return { provenance: { kind: "unknown", configuredProvider: config?.file || config?.track ? "provided" : "procedural",
+      ...(!config?.file && !config?.track && { configuredPreset: config?.preset ?? "ambient" }) },
+    ...(music.credit != null && { credit: music.credit }) };
+  });
   const samples = (seconds) => Math.round(seconds * sampleRate);
   const clamp = (sample) => Math.min(totalSamples, Math.max(0, sample));
   const sections = metadata?.sections?.flatMap(({ mood, start, end }, i) => {

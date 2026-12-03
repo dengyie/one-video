@@ -82,9 +82,10 @@ function runCurl(config, timeoutSec = 180, { metered, followRedirects }) {
 }
 
 // JSON payloads travel in the config as a quoted data-binary value.
-export async function request(url, { method = "GET", headers = {}, json, key, timeoutSec, retries = 3, accept, followRedirects = true, metered = false } = {}) {
+export async function request(url, { method = "GET", headers = {}, json, key, timeoutSec, retries = 3, accept, followRedirects = true, metered = false, httpsOnly = false } = {}) {
   url = viaApiBase(url);
   const lines = [`url = ${quote(url)}`, `request = ${quote(method)}`, `user-agent = ${quote(UA)}`];
+  if (httpsOnly) lines.push('proto = "=https"', 'proto-redir = "=https"');
   if (!metered && followRedirects) lines.push("location");
   if (key) lines.push(`header = ${quote(`Authorization: Bearer ${key}`)}`);
   if (accept) lines.push(`header = ${quote(`Accept: ${accept}`)}`);

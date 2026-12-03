@@ -5,9 +5,9 @@ import { UserError } from "../core/project.mjs";
 
 export const mixFfmpeg = (args) => run("ffmpeg", ["-hide_banner", "-nostdin", ...args]);
 
-export async function measureMix(file, { startSample = 0, endSample, rate, targetLufs, pcmTruePeakDbtp }, ffmpeg = mixFfmpeg) {
+export async function measureMix(file, { startSample = 0, endSample, rate, targetLufs, pcmTruePeakDbtp }, runFfmpeg = mixFfmpeg) {
   const trim = endSample === undefined ? [] : [`atrim=start_sample=${startSample}:end_sample=${endSample}`];
-  const { stderr } = await ffmpeg(["-i", file, "-map", "0:a:0", "-af", [
+  const { stderr } = await runFfmpeg(["-i", file, "-map", "0:a:0", "-af", [
     ...(rate === undefined ? [] : [`aresample=${rate}`]), ...trim, `loudnorm=I=${targetLufs}:TP=${pcmTruePeakDbtp}:print_format=json`,
   ].join(","), "-f", "null", "-"]);
   const json = stderr.match(/\{\s*"input_i"[\s\S]*?\}/)?.[0];

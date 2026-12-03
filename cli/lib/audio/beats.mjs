@@ -80,8 +80,8 @@ export function detectBeats(mono, sr) {
 export const everyFourth = (beats, k = 0) => beats.filter((_, i) => i % 4 === k);
 
 // Beat grid for the timeline's music, cached. Returns null when there is no music file.
-export async function ensureBeats(root, music, { preset } = {}) {
-  const file = join(root, "public", music.src);
+export async function ensureBeats(root, music, { preset, publicDir = join(root, "public") } = {}) {
+  const file = join(publicDir, music.src);
   if (!existsSync(file)) return null;
   const cache = beatsFile(file);
   // Caches from before downbeat detection are re-analysed once.
