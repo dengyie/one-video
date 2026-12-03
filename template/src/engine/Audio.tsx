@@ -17,6 +17,7 @@ const AUDIO_TRACKS: Record<NonNullable<Timeline["stem"]>, AudioTrack> = {
     <Html5Audio
       src={staticFile(music.src)}
       trimBefore={music.offset ? Math.round(music.offset * fps) : undefined}
+      trimAfter={music.trimAfter === undefined ? undefined : Math.round(music.trimAfter * fps)}
       loop
       {...musicVolumeProps(fps, duration, music, narration)}
     />

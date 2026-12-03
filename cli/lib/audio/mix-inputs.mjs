@@ -76,7 +76,7 @@ export function resolveMixTracks(root, manifest) {
     if (sources.size !== assets.length) throw new UserError(`duplicate source IDs on ${role}`);
     tracks[role] = placements.flatMap((event) => {
       if (event.startSample > event.endSample || event.endSample > totalSamples || event.crossfadeSamples
-        || (role !== "music" && (event.loop || event.fadeSamples))) {
+        || (role !== "music" && (event.loop || event.fadeSamples || event.sourceOutSample !== undefined))) {
         throw new UserError(`unsupported placement: ${event.eventId}`);
       }
       if (event.startSample === event.endSample) return [];
@@ -84,7 +84,8 @@ export function resolveMixTracks(root, manifest) {
       const file = sourceFile(root, asset);
       if (!files.has(file)) files.set(file, sha256(readFileSync(file)));
       if (files.get(file) !== asset.sha256) throw new UserError(`stale audio source: ${relative(root, file)} (SHA-256 changed)`);
-      if (asset.sampleRate !== sampleRate || event.sourceInSample >= asset.samples) {
+      if (asset.sampleRate !== sampleRate || event.sourceInSample >= asset.samples ||
+        (event.sourceOutSample !== undefined && (event.sourceOutSample > asset.samples || event.sourceOutSample <= event.sourceInSample))) {
         throw new UserError(`source clock or trim out of range: ${asset.path}`);
       }
       return [{ ...event, file, samples: asset.samples, channels: asset.channels }];

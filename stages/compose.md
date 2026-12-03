@@ -101,6 +101,8 @@ onevideo lib verify --kind music
 
 `ONEVIDEO_MUSIC_CACHE` 的相对路径以 OneVideo 安装目录为准，而不是当前项目目录。
 
+节拍和小节重拍随配乐循环延伸；曲库中的 `loop_points` 若能对齐到至少一帧，就限定循环的音频区间，`offset` 仍是原音频内的时间。
+
 AI 曲目同样使用 `music.track`。生成需要单独的 Python 环境（Linux x86-64 CPU；普通 npm 安装、测试、渲染不安装模型）：
 
 ```bash

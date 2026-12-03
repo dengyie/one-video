@@ -119,6 +119,7 @@
         "startSample": { "$ref": "#/$defs/sample" },
         "endSample": { "$ref": "#/$defs/sample" },
         "sourceInSample": { "$ref": "#/$defs/sample" },
+        "sourceOutSample": { "$ref": "#/$defs/sample" },
         "gain": { "type": "number", "minimum": 0 },
         "gainDb": { "type": "number" },
         "sceneId": { "type": "string" },

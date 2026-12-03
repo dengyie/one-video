@@ -196,4 +196,25 @@ test("MusicGen verifies canonical bytes and only registers mismatches under a se
   assert.equal(asset.provenance.model, entry.generation.model);
   assert.equal(asset.provenance.weightsLicense, entry.generation.weights_license);
   assert.equal(asset.provenance.licenseUrl, undefined);
+
+  const loopCatalog = { ...catalog, entries: [{ ...entry, loop_points: { start: 0.5, end: 1.5 } }] };
+  const loopCut = compileTimeline({ root: fixture.root, config, musicCatalog: loopCatalog,
+    script: { scenes: [{ id: "open" }, { id: "late" }] },
+    storyboard: { scenes: [
+      { id: "open", type: "title", duration: 3, props: { title: "Open" } },
+      { id: "late", type: "title", duration: 2, props: { title: "Late" },
+        shots: [{ at: 0 }, { at: { beat: 1 }, zoom: 1.1 }] },
+    ] } });
+  assert.deepEqual(loopCut.errors, []);
+  assert.equal(loopCut.timeline.music.offset, 0.5);
+  assert.equal(loopCut.timeline.music.trimAfter, 1.5);
+  const firstPass = readJson(beatsFile(cached.file)).beats.filter((beat) => beat >= 0.5 && beat < 1.5);
+  assert.ok(firstPass.length > 0);
+  for (const beat of firstPass) assert.ok(loopCut.timeline.beats.includes(Math.round((3 + beat - 0.5) * 1000) / 1000));
+  const loopManifest = await collectAudioManifest(project, loopCut.timeline);
+  const [placement] = loopManifest.tracks.find((track) => track.role === "music").placements;
+  assert.equal(placement.sourceInSample, 24000);
+  assert.equal(placement.sourceOutSample, 72000);
+  assert.deepEqual(loopManifest.beatGrid.beatSamples, loopCut.timeline.beats.map((beat) => Math.round(beat * 48000)));
+  assert.deepEqual(validateNamed("audio-manifest", loopManifest), []);
 });
