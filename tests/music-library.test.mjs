@@ -1,0 +1,98 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { musicBytesHash, musicHash } from "../cli/lib/audio/music-ingest.mjs";
+import { beatsFile } from "../cli/lib/audio/beats.mjs";
+import { encodeWav } from "../cli/lib/audio/wav.mjs";
+import { readJson } from "../cli/lib/core/project.mjs";
+import { validateNamed } from "../cli/lib/core/schema.mjs";
+import { fetchMusic, importMusic, loadMusicCatalog, musicCacheStatus, prepareCatalogMusic, searchMusic, validateMusicCatalog } from "../cli/lib/library/music.mjs";
+import { collectAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
+import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
+import { example } from "./helpers.mjs";
+
+const listing = {
+  id: "fixture-pulse", title: "Fixture Pulse", artist: "Fixture Artist", source: "Fixture",
+  source_url: "https://example.invalid/pulse", download_url: "https://example.invalid/pulse.wav",
+  license: "CC-BY-NC-4.0", license_url: "https://creativecommons.org/licenses/by-nc/4.0/",
+  attribution: "Fixture Pulse · Fixture Artist · CC BY-NC 4.0",
+  commercial_ok: false, redistributable: true, key: null, mood: ["tech", "focused"],
+  energy: 3, genre: "Electronic", instrumentation: ["synth"], vocals: false,
+  sections: [{ name: "intro", start: 0, end: 0.5 }], loop_points: null,
+};
+
+test("music catalog validates the checked-in inventory, NC flags and project source exclusivity", () => {
+  const catalog = loadMusicCatalog();
+  assert.ok(catalog.entries.some((e) => e.license.startsWith("CC-BY-NC")));
+  assert.deepEqual(validateNamed("music-catalog", catalog), []);
+  const bad = structuredClone(catalog.entries.find((e) => e.license.startsWith("CC-BY-NC")));
+  bad.commercial_ok = true;
+  assert.throws(() => validateMusicCatalog({ version: 1, entries: [bad] }), /commercial_ok contradicts/);
+  const base = { name: "fixture", title: "Fixture", pipeline: "graphics", style: "vector-flow", aspect: "16:9" };
+  assert.deepEqual(validateNamed("project", { ...base, music: { track: "fixture-pulse" } }), []);
+  assert.match(validateNamed("project", { ...base, music: { file: "music/test.wav", track: "fixture-pulse" } }).join(), /music/);
+  assert.match(validateNamed("project", { ...base, music: { track: "../test" } }).join(), /music\.track/);
+});
+
+test("music import checks raw hashes, normalizes, detects beats, and records the selected catalog license", async (t) => {
+  const parent = mkdtempSync(join(tmpdir(), "ov-music-cache-"));
+  const env = process.env.ONEVIDEO_MUSIC_CACHE;
+  process.env.ONEVIDEO_MUSIC_CACHE = parent;
+  t.after(() => {
+    if (env === undefined) delete process.env.ONEVIDEO_MUSIC_CACHE;
+    else process.env.ONEVIDEO_MUSIC_CACHE = env;
+    rmSync(parent, { recursive: true, force: true });
+  });
+  const sampleRate = 8000;
+  const samples = Int16Array.from({ length: 4 * sampleRate }, (_, i) =>
+    Math.round(1000 * Math.sin(2 * Math.PI * 440 * i / sampleRate) * Math.exp(-12 * (i % (sampleRate / 2)) / sampleRate)));
+  const bytes = encodeWav({ sampleRate, samples, channels: 1 });
+  const fetchBytes = async (url, opts) => {
+    assert.equal(url, listing.download_url);
+    assert.equal(opts.httpsOnly, true);
+    return bytes;
+  };
+  const { catalog, results } = await importMusic([listing, { ...listing, id: "bad-hash", sha256: "f".repeat(64) },
+    { ...listing, id: "bad-url", download_url: "http://example.invalid/pulse.wav" }],
+    { catalog: { version: 1, entries: [] }, fetchBytes });
+  assert.match(results[1].error, /SHA-256/);
+  assert.match(results[2].error, /must be HTTPS/);
+  const [entry] = catalog.entries;
+  assert.equal(entry.sha256, musicBytesHash(bytes));
+  assert.ok(Math.abs(entry.audio.lufs + 20) < 0.5, JSON.stringify(entry.audio));
+  assert.ok(entry.audio.source_lufs < -30);
+  assert.ok(entry.audio.true_peak_dbtp <= -1.5);
+  assert.equal(musicCacheStatus(entry), "ok");
+  assert.deepEqual(searchMusic("tech synth", catalog), [entry]);
+  const noNetwork = async () => { throw Error("unexpected download"); };
+  const cached = await fetchMusic(entry, { fetchBytes: noNetwork });
+  const grid = readJson(beatsFile(cached.file));
+  assert.equal(grid.bpm, entry.bpm);
+  assert.ok(grid.beats.length > 1);
+
+  const fixture = example();
+  t.after(() => rmSync(fixture.root, { recursive: true, force: true }));
+  const p = (...parts) => join(fixture.root, ...parts);
+  const config = { ...fixture.config, music: { track: entry.id, offset: "auto" } };
+  const project = { root: fixture.root, p, config, paths: { timeline: p("plan", "timeline.json") } };
+  const compile = () => compileTimeline({ ...fixture, config, assets: fixture.fetchedAssets, musicCatalog: catalog });
+  await assert.rejects(prepareCatalogMusic({ ...project, config: { ...config, music: { track: "unknown" } } }, { catalog }), /unknown music track/);
+  assert.ok(compile().errors.some((error) => /not prepared/.test(error)));
+  await prepareCatalogMusic(project, { catalog, fetchBytes: noNetwork });
+  const { timeline } = compile();
+  assert.equal(timeline.music.src, "music/catalog/fixture-pulse.wav");
+  assert.match(timeline.music.credit, /loudness adjusted/);
+  const manifest = await collectAudioManifest(project, timeline);
+  assert.deepEqual(validateNamed("audio-manifest", manifest), []);
+  const [asset] = manifest.tracks.find((track) => track.role === "music").assets;
+  assert.equal(asset.sha256, musicHash(cached.file));
+  assert.equal(asset.license, "CC-BY-NC-4.0");
+  assert.deepEqual(asset.provenance, { kind: "catalog-match", catalogId: entry.id, sourceUrl: entry.source_url,
+    sourceSha256: entry.sha256, licenseUrl: entry.license_url, commercialOk: false, redistributable: true });
+  appendFileSync(p("public", timeline.music.src), "\n");
+  assert.ok(compile().errors.some((error) => /failed hash verification/.test(error)));
+  appendFileSync(beatsFile(cached.file), "\n");
+  assert.equal(musicCacheStatus(entry), "mismatch");
+});

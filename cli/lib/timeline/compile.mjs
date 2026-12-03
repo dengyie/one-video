@@ -7,6 +7,7 @@ import { readJson, styleDef } from "../core/project.mjs";
 import { collectIcons, resolveIcon } from "../library/icons.mjs";
 import { resolveCountry } from "../library/geo.mjs";
 import { entryPath, isMonoDark, loadCatalog, resolveEntry, tintLottie } from "../library/catalog.mjs";
+import { preparedCatalogMusic, selectedMusicEntry } from "../library/music.mjs";
 import { resolveNarration } from "../audio/narration.mjs";
 import { collectAssetRefs, compileSceneVisuals } from "../assets/compile.mjs";
 import { resolveMusic } from "../audio/music.mjs";
@@ -60,7 +61,7 @@ export function compileWatermark(wm, { assetById, usedAssets, icons, errors, roo
   return w;
 }
 
-export function compileTimeline({ config, script, storyboard, timings, assets, research, root }) {
+export function compileTimeline({ config, script, storyboard, timings, assets, research, root, musicCatalog }) {
   const errors = [];
   const warnings = [];
   const fps = config.fps ?? 30;
@@ -102,8 +103,18 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
     totalFrames += durationInFrames;
   }
   const cutDuration = r3(totalFrames / fps);
-  const bgm = resolveMusic(config.music, { root, cut, script, duration: cutDuration, dryHits: () => {
-    const dry = compileTimeline({ config: { ...config, music: { ...config.music, offset: 0 }, beats: { ...config.beats, snap: false } }, script, storyboard, timings, assets, research, root });
+  let catalogMusic;
+  try {
+    const entry = selectedMusicEntry(config.music, musicCatalog);
+    if (entry && root) {
+      catalogMusic = preparedCatalogMusic(root, entry);
+      if (!catalogMusic) errors.push(`music track "${entry.id}" is not prepared or failed hash verification; run: onevideo bgm`);
+    }
+  } catch (error) {
+    errors.push(error.message);
+  }
+  const bgm = resolveMusic(config.music, { root, cut, script, duration: cutDuration, catalogMusic, dryHits: () => {
+    const dry = compileTimeline({ config: { ...config, music: { ...config.music, offset: 0 }, beats: { ...config.beats, snap: false } }, script, storyboard, timings, assets, research, root, musicCatalog });
     return dry.timeline ? hardCuts(dry.timeline) : [];
   } });
   const { beats, downbeats } = bgm;

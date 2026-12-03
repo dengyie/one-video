@@ -48,7 +48,8 @@ async function writeDeliveryAudio({ video, project, cutId, timeline, snapshot, f
     const input = readMixManifest(project, project.p(snapshot.path), cutId, snapshot, { requireFresh: true });
     const { manifest } = input;
     if (manifest.cutHash !== sha256(JSON.stringify(timeline))) throw new UserError("audio manifest does not describe the rendered timeline");
-    if (!timeline.music && project.config.music?.enabled !== false && project.config.music?.file) {
+    const music = project.config.music;
+    if (!timeline.music && music?.enabled !== false && (music?.file || music?.track)) {
       throw new UserError("the configured background music is missing");
     }
     if (timeline.scenes.some(({ props }) => {

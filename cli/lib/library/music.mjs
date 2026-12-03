@@ -1,0 +1,152 @@
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { beatsFile, ensureBeats } from "../audio/beats.mjs";
+import { MUSIC_INGEST_VERSION, catalogMusicSrc, musicBytesHash, musicHash, normalizeMusicFile } from "../audio/music-ingest.mjs";
+import { download, pool } from "../core/http.mjs";
+import { ONEVIDEO_ROOT, UserError, readJson, writeJson } from "../core/project.mjs";
+import { validateNamed } from "../core/schema.mjs";
+
+export const MUSIC_CATALOG = join(ONEVIDEO_ROOT, "library", "music", "catalog.json");
+const cacheRoot = () => process.env.ONEVIDEO_MUSIC_CACHE || join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "onevideo", "music");
+const empty = { version: 1, entries: [] };
+export const musicReceipt = (file) => `${file}.music.json`;
+
+export function validateMusicCatalog(catalog) {
+  const [issue] = validateNamed("music-catalog", catalog);
+  if (issue) throw new UserError(`invalid music catalog: ${issue}`);
+  const ids = new Set();
+  for (const entry of catalog.entries) {
+    if (ids.has(entry.id)) throw new UserError(`duplicate music track id: ${entry.id}`);
+    ids.add(entry.id);
+    if (entry.commercial_ok !== !entry.license.includes("-NC-")) {
+      throw new UserError(`music track "${entry.id}": commercial_ok contradicts ${entry.license}`);
+    }
+    if ([...entry.sections, ...(entry.loop_points ? [entry.loop_points] : [])].some(({ start, end }) =>
+      end <= start || end > entry.audio.duration)) throw new UserError(`music track "${entry.id}": invalid section or loop bounds`);
+  }
+  return catalog;
+}
+
+export const loadMusicCatalog = () => validateMusicCatalog(readJson(MUSIC_CATALOG, empty));
+export const saveMusicCatalog = (catalog) => writeJson(MUSIC_CATALOG, validateMusicCatalog(catalog));
+
+export function searchMusic(query, catalog = loadMusicCatalog()) {
+  const terms = String(query ?? "").toLowerCase().trim().split(/\s+/).filter(Boolean);
+  return catalog.entries.filter((entry) => {
+    const searchable = [entry.id, entry.title, entry.artist, entry.source, entry.license, entry.genre, entry.description,
+      ...entry.mood, ...entry.instrumentation].join(" ").toLowerCase();
+    return terms.every((term) => searchable.includes(term));
+  });
+}
+
+const cachedPath = (sha) => join(cacheRoot(), `v${MUSIC_INGEST_VERSION}`, sha, "track.wav");
+const cacheMetadata = (file, sourceSha256) => {
+  try {
+    const receipt = readJson(musicReceipt(file), null);
+    return receipt?.sourceSha256 === sourceSha256 && receipt.version === MUSIC_INGEST_VERSION &&
+      receipt.audioSha256 === musicHash(file) && receipt.beatsSha256 === musicHash(beatsFile(file)) ? receipt : null;
+  } catch {
+    return null;
+  }
+};
+
+export function musicCacheStatus(entry) {
+  const file = cachedPath(entry.sha256);
+  return !existsSync(dirname(file)) ? "not fetched" : cacheMetadata(file, entry.sha256) ? "ok" : "mismatch";
+}
+
+async function prepareCachedMusic(bytes, sha, { force = false } = {}) {
+  const file = cachedPath(sha);
+  const previous = !force && cacheMetadata(file, sha);
+  if (previous) return { file, ...previous };
+  mkdirSync(dirname(dirname(file)), { recursive: true });
+  const staging = mkdtempSync(join(dirname(dirname(file)), "ingest-"));
+  try {
+    const input = join(staging, "source"), wav = join(staging, "track.wav");
+    writeFileSync(input, bytes);
+    const audio = await normalizeMusicFile(input, wav);
+    const { bpm } = await ensureBeats(staging, { src: "track.wav" }, { publicDir: staging });
+    const receipt = { version: MUSIC_INGEST_VERSION, sourceSha256: sha, audioSha256: musicHash(wav),
+      beatsSha256: musicHash(beatsFile(wav)), bpm, audio };
+    mkdirSync(dirname(file), { recursive: true });
+    renameSync(wav, file);
+    renameSync(beatsFile(wav), beatsFile(file));
+    writeJson(musicReceipt(file), receipt);
+    return { file, ...receipt };
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
+}
+
+async function verifiedDownload(url, expected, fetchBytes) {
+  if (!/^https:\/\/[^\s]+$/u.test(url ?? "")) throw new UserError("music download_url must be HTTPS");
+  if (expected !== undefined && !/^[a-f0-9]{64}$/u.test(expected)) throw new UserError("invalid music source SHA-256");
+  const bytes = await fetchBytes(url, { timeoutSec: 120, retries: 1, httpsOnly: true });
+  const sha = musicBytesHash(bytes);
+  if (expected !== undefined && expected !== sha) throw new UserError("music download SHA-256 does not match catalog");
+  return { bytes, sha };
+}
+
+export async function fetchMusic(entry, { force = false, fetchBytes = download } = {}) {
+  const file = cachedPath(entry.sha256);
+  const receipt = !force && cacheMetadata(file, entry.sha256);
+  if (receipt) return { file, ...receipt };
+  const { bytes, sha } = await verifiedDownload(entry.download_url, entry.sha256, fetchBytes);
+  return prepareCachedMusic(bytes, sha, { force });
+}
+
+export async function importMusic(candidates, { catalog = loadMusicCatalog(), force = false,
+  fetchBytes = download, onEntry = () => {} } = {}) {
+  if (!Array.isArray(candidates)) throw new UserError("music listing must be a JSON array");
+  const entries = new Map(catalog.entries.map((entry) => [entry.id, entry]));
+  const ids = new Set();
+  for (const entry of candidates) {
+    if (!entry?.id || ids.has(entry.id)) throw new UserError(`missing or duplicate id in music listing: ${entry?.id}`);
+    ids.add(entry.id);
+  }
+  const results = await pool(candidates, 3, async (candidate) => {
+    if (!force && entries.has(candidate.id)) return { id: candidate.id, status: "kept" };
+    try {
+      const { bytes, sha } = await verifiedDownload(candidate.download_url, candidate.sha256, fetchBytes);
+      const { bpm, audio } = await prepareCachedMusic(bytes, sha, { force });
+      const entry = { ...candidate, sha256: sha, bpm, audio };
+      validateMusicCatalog({ version: 1, entries: [entry] });
+      return { id: entry.id, status: "added", entry };
+    } catch (error) {
+      return { id: candidate.id, status: "failed", error: error.message };
+    }
+  });
+  for (const result of results) {
+    if (result.entry) entries.set(result.id, result.entry);
+    onEntry(result);
+  }
+  return { catalog: { version: 1, entries: [...entries.values()].sort((a, b) => a.id.localeCompare(b.id, "en")) }, results };
+}
+
+export function selectedMusicEntry(config, catalog) {
+  if (config?.enabled === false || !config?.track) return null;
+  if (config.file !== undefined) throw new UserError("music.track and music.file cannot be combined");
+  const entry = (catalog ?? loadMusicCatalog()).entries.find(({ id }) => id === config.track);
+  if (!entry) throw new UserError(`unknown music track "${config.track}"; run: onevideo lib list --kind music`);
+  return entry;
+}
+
+export function preparedCatalogMusic(root, entry) {
+  const src = catalogMusicSrc(entry.id);
+  const receipt = cacheMetadata(join(root, "public", src), entry.sha256);
+  return receipt ? { src, audioSha256: receipt.audioSha256, entry } : null;
+}
+
+export async function prepareCatalogMusic(project, { force = false, catalog, fetchBytes } = {}) {
+  const entry = selectedMusicEntry(project.config.music, catalog);
+  if (!entry) return null;
+  const dest = project.p("public", catalogMusicSrc(entry.id));
+  if (!force && cacheMetadata(dest, entry.sha256)) return entry;
+  const { file, ...receipt } = await fetchMusic(entry, { force, fetchBytes });
+  mkdirSync(dirname(dest), { recursive: true });
+  copyFileSync(file, dest);
+  copyFileSync(beatsFile(file), beatsFile(dest));
+  writeJson(musicReceipt(dest), receipt);
+  return entry;
+}

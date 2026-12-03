@@ -1,6 +1,7 @@
 import { hasPendingStoryScore, prepareCutMusic, prepareMusic, preparedMusicSourceIssue } from "../lib/audio/music.mjs";
 import { sceneLines } from "../lib/captions/lines.mjs";
 import { loadProject, readJson, warn } from "../lib/core/project.mjs";
+import { prepareCatalogMusic, preparedCatalogMusic, selectedMusicEntry } from "../lib/library/music.mjs";
 import { checkProject } from "../lib/review/check.mjs";
 import { timingsGate } from "../lib/review/gates-plan.mjs";
 import { recordAudioManifest } from "../lib/timeline/audio-manifest.mjs";
@@ -17,8 +18,14 @@ export async function bgm(args) {
     }
     const issue = preparedMusicSourceIssue(project);
     if (issue) return warn(`bgm: ${issue}`);
+    const entry = selectedMusicEntry(music);
+    if (entry && !preparedCatalogMusic(project.root, entry)) {
+      return warn("bgm: prepared music failed verification; run onevideo bgm without --aspect first");
+    }
   }
-  const needsSceneAnchors = args.duration && music?.enabled !== false && !music?.file &&
+  const useCatalog = music?.track && music.enabled !== false;
+  if (useCatalog && !project.aspect) await prepareCatalogMusic(project, args);
+  const needsSceneAnchors = args.duration && music?.enabled !== false && !music?.file && !music?.track &&
     (args.preset ?? music?.preset) === "story" && music?.arc?.some(({ at }) => typeof at === "string");
   let ready = false;
   let savedAnchors = false;
@@ -51,10 +58,10 @@ export async function bgm(args) {
     await recordAudioManifest(project, pre.timeline);
     return;
   }
-  if (!pre.timeline && music?.enabled !== false && !music?.file && !args.duration) {
+  if (!pre.timeline && music?.enabled !== false && !music?.file && !music?.track && !args.duration) {
     return warn("bgm: need fresh timings to size the music; run: onevideo tts (or pass --duration <sec>)");
   }
-  await prepareMusic(project, args, pre);
+  if (!useCatalog) await prepareMusic(project, args, pre);
   if (!ready || !pre.timeline) return;
   let { timeline } = checkProject(project, { plan: pre.plan });
   if (prepareCutMusic(project.root, music, timeline, pre.plan.script)) {

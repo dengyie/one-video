@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { compileCaptions, sceneCaptions } from "../cli/lib/captions/index.mjs";
@@ -64,9 +64,17 @@ test("procedural and provided music use the same track and beat-grid contract", 
   assert.equal(procedural.credit, "OneVideo 程序化合成");
 
   project.config.music = { file, credit: "Licensed track" };
+  const original = readFileSync(project.p("public", file));
   await prepareMusic(project, {}, {});
-  assert.deepEqual(await ensureMusicBeats(root, project.config.music), grid);
-  assert.deepEqual(compileMusic(project.config.music, opts), { ...procedural, credit: "Licensed track" });
+  assert.deepEqual(readFileSync(project.p("public", file)), original);
+  const providedGrid = await ensureMusicBeats(root, project.config.music);
+  assert.equal(providedGrid.source, "detected");
+  assert.deepEqual(loadMusicGrid(root, project.config.music), providedGrid);
+  const provided = compileMusic(project.config.music, { ...opts, grid: providedGrid });
+  assert.match(provided.src, /^music\/onevideo-normalized\/v1-[a-f0-9]{64}\.wav$/);
+  assert.deepEqual(provided, { ...procedural, src: provided.src, credit: "Licensed track" });
+  await prepareMusic(project, { force: true }, {});
+  assert.deepEqual(readFileSync(project.p("public", file)), original);
   assert.equal(compileMusic({ enabled: false }, opts), null);
   assert.deepEqual(loadMusicGrid(root, { enabled: false }), {});
   assert.deepEqual(opts.warnings, []);
