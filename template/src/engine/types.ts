@@ -107,9 +107,10 @@ export type Timeline = {
   watermark: Watermark | null;
   captions: {
     enabled: boolean;
-    style: "line" | "karaoke" | "kinetic" | "none";
+    style: "line" | "karaoke" | "kinetic" | "word-cards" | "none";
     items: { scene: string; text: string; start: number; end: number; top?: boolean; y?: number;
-      words?: { text: string; startMs: number; endMs: number }[] }[];
+      words?: import("../../../shared/caption-timing.mjs").CaptionWord[];
+      pages?: import("../../../shared/caption-timing.mjs").CaptionPage[] }[];
   };
   narration: [number, number][];
   // `offset`: seconds into the track the video starts at.

@@ -66,17 +66,13 @@ function push(lines, raw, pause) {
   if (text) lines.push({ text, pause });
 }
 
-function flushLong(lines, s, maxChars, pause) {
-  const text = s.replace(TRAILING, "").trim();
-  if (visualLength(text) <= maxChars) { push(lines, text, pause); return; }
-
-  const words = new Map(Array.from(segmenter.segment(text), ({ index, segment }) => [index, segment]));
+export function captionTokenCuts(text, maxChars, keepWideTokens = false) {
   const protectedCuts = new Set();
   const quantities = new Set();
   for (const m of text.matchAll(TOKEN)) {
     const qualified = visualLength(m[0]) <= maxChars + 1e-9;
     const bare = qualified ? 0 : m[1]?.length ?? 0;
-    if (visualLength(m[0].slice(bare)) > maxChars + 1e-9) continue;
+    if (!keepWideTokens && visualLength(m[0].slice(bare)) > maxChars + 1e-9) continue;
     for (let k = m.index + bare + 1; k < m.index + m[0].length; k++) protectedCuts.add(k);
     if (m[1] && qualified) quantities.add(m.index);
   }
@@ -84,6 +80,15 @@ function flushLong(lines, s, maxChars, pause) {
     protectedCuts.add(index);
     protectedCuts.add(index + 1);
   }
+  return { protectedCuts, quantities };
+}
+
+function flushLong(lines, s, maxChars, pause) {
+  const text = s.replace(TRAILING, "").trim();
+  if (visualLength(text) <= maxChars) { push(lines, text, pause); return; }
+
+  const words = new Map(Array.from(segmenter.segment(text), ({ index, segment }) => [index, segment]));
+  const { protectedCuts, quantities } = captionTokenCuts(text, maxChars);
   const edges = Array.from(graphemes.segment(text), ({ index }) => index).filter((i) => !protectedCuts.has(i));
   edges.push(text.length);
 

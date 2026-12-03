@@ -7,6 +7,19 @@ const FADE = 0.12;
 const MIN_READING = 0.6;
 const MAX_LINGER = 0.45;
 
+/** @typedef {{text: string, startMs: number, endMs: number}} CaptionWord */
+/** @typedef {CaptionWord & {words: CaptionWord[]}} CaptionPage */
+
+/** @param {CaptionPage[] | undefined} pages @param {number} t */
+export function captionPageAt(pages, t) {
+  if (!pages?.length) return undefined;
+  const ms = t * 1000 + 1e-6;
+  let page = pages[0];
+  for (let i = 1; i < pages.length && pages[i].startMs <= ms; i++) page = pages[i];
+  const active = page.words.findIndex((word) => word.startMs <= ms && ms < word.endMs);
+  return { page, active };
+}
+
 /** @typedef {{start: number, end: number, scene?: string, text?: string}} CaptionLine */
 /** @template {CaptionLine} T @param {T[]} items @param {ReadonlyMap<string, {start: number, end: number}>} [sceneBounds] */
 export function captionWindows(items, sceneBounds) {

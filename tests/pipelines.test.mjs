@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { compileCaptions, sceneCaptions } from "../cli/lib/captions/index.mjs";
+import { compileCaptions, sceneCaptions, toSrt, toVtt } from "../cli/lib/captions/index.mjs";
+import { validateNamed } from "../cli/lib/core/schema.mjs";
 import { compileMusic, ensureMusicBeats, loadMusicGrid, prepareMusic } from "../cli/lib/audio/music.mjs";
 import { encodeWav } from "../cli/lib/audio/wav.mjs";
 import { synthesize } from "../cli/lib/voice/providers.mjs";
@@ -28,6 +29,31 @@ test("caption placement can change without changing measured narration spans", (
     words: [{ text: "你好！", startMs: 123, endMs: 1283 }],
   }] });
   assert.deepEqual(lines, [{ text: "你好！", start: 0.04, end: 1.2 }]);
+});
+
+test("word-cards are opt-in, preserve the timed lines and adapt pages to the aspect", () => {
+  const text = "中华人民共和国政府研究火箭技术";
+  const scene = { id: "s", from: 30, lines: [
+    { text, start: 0, end: 2 }, { text: "……", start: 2, end: 3 },
+  ] };
+  const options = { fps: 30, width: 1920, height: 1080, place: (_scenes, items) => { items[0].y = 0.2; } };
+  assert.deepEqual(validateNamed("project", {
+    name: "cards", title: "Cards", pipeline: "data-explainer", style: "midnight-data", aspect: "16:9",
+    captions: { style: "word-cards" },
+  }), []);
+  const { items: prior } = compileCaptions([scene], { style: "karaoke" }, options);
+  const { items: wide } = compileCaptions([scene], { style: "word-cards" }, options);
+  const { items: tall } = compileCaptions([scene], { style: "word-cards" }, { ...options, width: 1080, height: 1920 });
+  assert.deepEqual(wide.map(({ pages, ...item }) => item), prior);
+  assert.deepEqual(tall.map(({ pages, ...item }) => item), prior);
+  for (const items of [wide, tall]) {
+    assert.equal(items[0].pages.map((page) => page.text).join(""), text);
+    assert.deepEqual(items[0].pages.flatMap((page) => page.words), prior[0].words);
+    assert.equal(toSrt(items), toSrt(prior));
+    assert.equal(toVtt(items), toVtt(prior));
+  }
+  assert.notEqual(tall[0].pages[0].text, wide[0].pages[0].text);
+  assert.ok(tall[0].pages.every((page) => page.text.length <= 10));
 });
 
 test("TTS protocol providers normalize distinct responses to the same WAV contract", async () => {

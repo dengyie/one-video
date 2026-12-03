@@ -4,7 +4,7 @@ import { useLayout, useTimeline } from "./context";
 import { clamp01, easeOut, easeOutBack, lerp } from "./motion";
 import type { Theme, Timeline } from "./types";
 import { captionPlateMetrics, deviceCaptionSlot } from "../../../shared/safe-layout.mjs";
-import { captionAt, captionSpokenCount, captionWindows } from "../../../shared/caption-timing.mjs";
+import { captionAt, captionPageAt, captionSpokenCount, captionWindows } from "../../../shared/caption-timing.mjs";
 
 // Split into runs; numbers (with %/$/units glued on) and Latin words are the line's key tokens.
 const KEY = /([$¥€£]?\d[\d,.]*\s*(?:%|万亿|亿|万|倍|美元|元|[kKmMbB]\b)?|[A-Za-z][A-Za-z0-9.&-]*)/;
@@ -26,6 +26,22 @@ type CaptionStyle = (input: StyleInput) => { plate?: React.CSSProperties; conten
 const spokenCount = (chars: string[], progress: number) => Math.floor(progress * chars.length + 0.5);
 const CAPTION_STYLES: Record<Exclude<Timeline["captions"]["style"], "none">, CaptionStyle> = {
   line: ({ item }) => ({ content: item.text }),
+  "word-cards": ({ item, t, u }) => {
+    const card = captionPageAt(item.pages, t);
+    if (!card) return { content: item.text };
+    return {
+      plate: { background: "rgba(0,0,0,0.86)" },
+      content: card.page.words.map((word, i) => {
+        const active = i === card.active;
+        const upcoming = t * 1000 < word.startMs;
+        return <span key={i} style={{
+          color: active ? "#16130a" : "#fff", opacity: !active && upcoming ? 0.78 : 1,
+          background: active ? "#ffdf77" : undefined, borderRadius: 4 * u,
+          boxShadow: active ? `0 0 0 ${1 * u}px #ffdf77` : undefined, textShadow: active ? "none" : undefined,
+        }}>{word.text}</span>;
+      }),
+    };
+  },
   karaoke: ({ item, t, theme: { colors } }) => {
     const chars = Array.from(item.text);
     const spoken = captionSpokenCount(item, t);

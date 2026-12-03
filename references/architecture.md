@@ -88,6 +88,8 @@ commands                     → 以上任意
 - **声音**：`voice/providers.mjs` 按 `tts.protocol` 选择适配器。新协议接收文本与 TTS 配置、返回 WAV，并在 project schema 登记；拼接、停顿对齐、变速与响度仍由 `voice/tts.mjs` 负责。`audio/music.mjs` 的音乐源提供 `prepare(project, args, pre)`、`src(config)`、`credit(config)`；新源将音频写入 `public/`，可在旁边写节拍缓存，编译和渲染无需知道来源。现有程序作曲和手动提供/下载的歌曲走同一轨道。`engine/Audio.tsx` 的 `AUDIO_TRACKS` 独立挂载旁白、音乐和音效，并保留分轨渲染。
 - **画面**：`assets/fetch.mjs` 的 `VISUAL_SOURCES` 按素材匹配和获取；新来源实现 `matches(item)` 与 `fetch(item, context)`，返回带本地 `file`、`kind` 与授权信息的条目，或返回 `null` 交给下一来源。新生成后端放在 `generate/`（复用 `genConfig` / `firstModel`）。`assets/compile.mjs` 按场景解析引用，统一写入 `timeline.assets`，所以同一剪辑可以从现有视频切到图片或 AI 生成图，不需要为生成图另造场景类型。新场景类型在 storyboard schema 与 `template/src/scenes/index.ts` 的 `SCENES` 登记；`engine/Visuals.tsx` 独立应用镜头与转场。
 
+可选 `word-cards` 样式只在字幕行内生成展示页（`pages`），不改语音切分、SRT/VTT 或布局输入；见 [字幕 V2 设计](captions.md)。
+
 ## 播放站（`web/`）
 
 `npm run web:deploy` = `web/deploy.mjs`：先跑 `web/sync.mjs` 生成目录，再对站点文件和 Worker 代码求哈希，与上次部署（`web/.wrangler/deployed.sha256`）相同就跳过，不同才 `wrangler deploy`（Worker `onevideo-web`，静态资源 `web/site/`，`/v/*`、`/w/*`、`/feed.xml`、`/sitemap.xml`、`/robots.txt` 先过 `worker.mjs`）；`--force` 强制部署。发布节点上 `onevideo-web.timer` 每 10 分钟跑一次，`onevideo publish` 之后几分钟上站，节点之间不用手工搬文件。

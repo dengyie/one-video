@@ -1,5 +1,6 @@
 import { normalizeForMatch, spokenLength } from "../core/text.mjs";
 import { placeCaptions } from "./layout.mjs";
+import { buildCaptionPages } from "./pages.mjs";
 
 const wordSegmenter = new Intl.Segmenter("zh", { granularity: "word" });
 const PAUSE_MARK = /[，,、；;：:。！？!?…]["'”’」』）】\s]*$/u;
@@ -85,6 +86,7 @@ export function sceneCaptions(scene, lines) {
 }
 
 export function compileCaptions(scenes, config, { place = placeCaptions, speechPauses, ...layout }) {
+  const pageConfig = config?.style === "word-cards" ? { width: layout.width, height: layout.height, captions: config } : undefined;
   const items = scenes.flatMap((scene) => {
     const offset = scene.from / layout.fps;
     const toMs = (t) => Math.round((offset + t) * 1000);
@@ -92,9 +94,11 @@ export function compileCaptions(scenes, config, { place = placeCaptions, speechP
     return scene.lines.map((line) => {
       const startMs = toMs(line.start), endMs = toMs(line.end);
       const words = estimateWords(line.text, startMs, endMs, pauses);
+      const pages = pageConfig && buildCaptionPages(line.text, words, pageConfig);
       return {
         scene: scene.id, text: line.text, start: startMs / 1000, end: endMs / 1000,
         ...(words && { words }),
+        ...(pages && { pages }),
       };
     });
   });
