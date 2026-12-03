@@ -35,7 +35,7 @@ import { ensureMusicBeats, prepareCutMusic, prepareProvidedPlayback } from "../l
 import { prepareCatalogMusic } from "../lib/library/music.mjs";
 import { writeImageSheets } from "../lib/vision/sheet.mjs";
 import { workerHosts } from "../lib/core/worker.mjs";
-import { buildMode, lockedRenderRuntime } from "../lib/core/production.mjs";
+import { buildPlan, lockedRenderRuntime, productionProfile } from "../lib/core/production.mjs";
 import { adoptLegacy, frameRange, localStamp, mainVersion, publishedVersion, readRenders, recordRender, resolveVideo, sameFile, timelineHash, versionFile } from "../lib/publish/renders.mjs";
 
 const ENTRY = "src/index.ts";
@@ -518,19 +518,29 @@ export function previewGate(project) {
 
 export async function build(args) {
   const project = loadProject();
-  const mode = buildMode(project.config, args);
+  const profile = productionProfile(project.config, args);
+  const { output } = profile;
+  if (args.plan) {
+    const plan = buildPlan(project, profile);
+    if (args.json) log(JSON.stringify(plan, null, 2));
+    else {
+      log(`${plan.pipeline} · ${plan.mode} · ${plan.runtime} · ${plan.spendPolicy}`);
+      for (const { id, action, reason } of plan.stages) log(`${id}: ${action} — ${reason}`);
+    }
+    return;
+  }
   requireProjectRenderer(project);
   await media.tts({ _: [], force: args.forceTts });
   await media.music({ _: [] });
   await prepareMedia(loadProject());
   await media.timeline({ _: [] });
   // Without an approved preview, build stops at it: the full render waits for the user's sign-off.
-  if (mode === "preview" || (mode === "release" && previewGate(project))) {
+  if (output === "preview" || (output === "release" && previewGate(project))) {
     await preview({ _: [] });
     return;
   }
-  await render({ _: [], draft: mode === "draft", concurrency: args.concurrency, legacyAudio: args.legacyAudio });
-  if (mode === "draft") return;
+  await render({ _: [], draft: output === "draft", concurrency: args.concurrency, legacyAudio: args.legacyAudio });
+  if (output === "draft") return;
   const review = await qc({ _: [] });
   if (review.verdict !== "fail") log("next: review out/qc/frames/, then: onevideo approve review && onevideo publish");
 }

@@ -1,9 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { linkSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { readJson, UserError, writeJson } from "./project.mjs";
+import { pipelineDef, readJson, UserError, writeJson } from "./project.mjs";
+import { stageStatus } from "./state.mjs";
 
-const MODES = ["draft", "preview", "release"];
+const PROFILES = {
+  draft: { output: "draft", spendPolicy: "free-only" },
+  preview: { output: "preview", spendPolicy: "free-only" },
+  release: { output: "release", spendPolicy: "standard" },
+};
+const MODES = Object.keys(PROFILES);
 const RUNTIMES = ["remotion"];
 
 export function buildMode(config, args = {}) {
@@ -20,6 +26,38 @@ export function renderRuntime(config) {
   const runtime = config.renderRuntime === undefined ? "remotion" : config.renderRuntime;
   if (!RUNTIMES.includes(runtime)) throw new UserError(`render runtime "${runtime}" is unavailable; supported: ${RUNTIMES.join(", ")}`);
   return runtime;
+}
+
+export function productionProfile(config, args = {}) {
+  const mode = buildMode(config, args);
+  return { mode, ...PROFILES[mode] };
+}
+
+export function buildPlan(project, profile) {
+  const { config, root, paths } = project;
+  const { mode, output, spendPolicy } = profile;
+  const pipeline = pipelineDef(config.pipeline);
+  const runtime = renderRuntime(config);
+  const lock = readJson(join(root, "plan", "render-runtime.json"), null);
+  const rows = stageStatus(project, pipeline);
+  const approved = rows.find((s) => s.id === "preview")?.status === "approved";
+  const stage = (id, action, reason) => ({ id, action, reason });
+  const blocked = lock && lock.runtime !== runtime;
+  const stages = [
+    stage("runtime", blocked ? "blocked" : lock ? "reuse" : "run", blocked ? `locked to ${lock.runtime}` : lock ? "runtime already locked" : "lock runtime on execution"),
+    stage("voice", "run", "validate narration inputs and reuse matching clips"),
+    stage("music", "run", "prepare soundtrack using domain caches"),
+    stage("assets", "conditional", "prepare missing media when an asset manifest exists"),
+    stage("timeline", "run", "compile and validate project inputs"),
+    stage("preview", output === "draft" ? "skip" : output === "preview" ? "run" : "conditional",
+      output === "release" ? (approved ? "reuse current approval if still valid after preparation" : "stop at preview unless approval is valid after preparation") : `${mode} output policy`),
+    stage("render", output === "preview" ? "skip" : output === "draft" ? "run" : "conditional",
+      output === "release" ? "full output requires valid preview approval after preparation" : `${mode} output policy`),
+    stage("qc", output === "release" ? "conditional" : "skip", "only for a release render"),
+    stage("publish", "skip", "separate command and approval"),
+  ];
+  if (!readJson(paths.script, null)) stages[1] = stage("voice", "blocked", "missing plan/script.json");
+  return { version: 1, pipeline: config.pipeline, mode, runtime, spendPolicy, stages };
 }
 
 export function lockedRenderRuntime(root, config) {

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import { tmpdir } from "node:os";
@@ -33,6 +33,25 @@ test("build mode overrides are explicit and keep the legacy draft flag", () => {
   assert.equal(buildMode({ productionMode: "preview" }, { draft: true }), "draft");
   assert.throws(() => buildMode({}, { draft: true, mode: "release" }), /cannot be combined/);
   assert.throws(() => buildMode({}, { mode: "offline" }), /production mode/);
+});
+
+test("build plans all content pipelines without writing or dispatching", (t) => {
+  const root = workspace(t);
+  const config = join(root, "onevideo.json");
+  const marker = join(root, "ssh-called");
+  writeFileSync(join(root, "ssh"), '#!/bin/sh\ntouch "$OV_SSH_MARKER"\nexit 1\n', { mode: 0o700 });
+  const env = { ...process.env, PATH: `${root}:${process.env.PATH}`, ONEVIDEO_ON_WORKER: "", ONEVIDEO_WORKERS: "example", OV_SSH_MARKER: marker };
+  for (const pipeline of ["data-explainer", "documentary", "graphics", "promo", "shorts"]) {
+    writeJson(config, { pipeline, productionMode: "draft" });
+    const result = spawnSync(process.execPath, [join(ROOT, "cli", "onevideo.mjs"), "build", "--plan", "--json"], { cwd: root, encoding: "utf8", env });
+    assert.equal(result.status, 0, result.stderr);
+    const plan = JSON.parse(result.stdout);
+    assert.deepEqual([plan.version, plan.pipeline, plan.mode, plan.runtime, plan.spendPolicy], [1, pipeline, "draft", "remotion", "free-only"]);
+    assert.equal(plan.stages.find((s) => s.id === "voice").action, "blocked");
+    assert.equal(plan.stages.find((s) => s.id === "render").action, "run");
+    assert.deepEqual(readdirSync(root).sort(), ["onevideo.json", "ssh"]);
+  }
+  assert.equal(ov(root, "build", "--plan", "--mode", "release").stdout.includes("preview: conditional"), true);
 });
 
 test("init records mode and runtime; build/render check the lock before touching inputs", (t) => {
