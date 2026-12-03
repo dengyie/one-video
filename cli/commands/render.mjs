@@ -345,7 +345,8 @@ export async function studio(args) {
 export async function qc(args) {
   const project = loadProject();
   const main = videoPath(project);
-  const { file: video, offset, entry } = args.video ? resolveVideo(project, args.video) : { file: main, offset: 0, entry: null };
+  const { file: video, offset, entry } = args.video ? resolveVideo(project, args.video)
+    : { file: main, offset: 0, entry: resolveVideo(project, main).entry };
   if (!existsSync(video)) throw new UserError(`no video at ${video}; run: onevideo render`);
   const tl = readJson(project.paths.timeline);
   // Only the main cut's report is the review stage's product (and records which render it was);
@@ -355,7 +356,7 @@ export async function qc(args) {
   const outDir = isMain ? join(project.paths.out, "qc") : join(project.paths.out, "qc", entry ? `v${entry.v}` : basename(video, ".mp4"));
   const span = entry?.part && entry.frames ? (entry.frames[1] - entry.frames[0] + 1) / tl.fps : undefined;
   const offsetFrame = entry?.part && entry.frames ? entry.frames[0] : Math.round(offset * tl.fps);
-  const timelineMatches = isMain || entry?.timeline === timelineHash(tl);
+  const timelineMatches = entry?.timeline === timelineHash(tl);
   const review = await runQc({ video, timeline: tl, outDir, bounds: readQcBounds(video),
     readVoice: (file) => readWav(project.p("public", file)), thresholds: project.config.qc, offset: offsetFrame / tl.fps, span, trustTransitions: timelineMatches });
   const { findings, ...sampling } = review.visual;

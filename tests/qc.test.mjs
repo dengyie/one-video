@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +9,7 @@ import { ffmpeg } from "../cli/lib/core/ffmpeg.mjs";
 import { readQcBounds, writeQcBounds } from "../cli/lib/core/qc-bounds.mjs";
 import { decodeGrayPng, runs, analyzeFrames, QC_DEFAULTS, repeatedSfx, runQc, sampleGrayFrames, verifyBlackRuns, voiceGaps } from "../cli/lib/vision/qc.mjs";
 import { frameLocation } from "../cli/lib/review/evidence.mjs";
+import { recordRender, timelineHash } from "../cli/lib/publish/renders.mjs";
 import { readWav, writeWav } from "../cli/lib/audio/wav.mjs";
 
 test("voice QC catches silent lines at the edges and confines findings to the rendered part", () => {
@@ -222,6 +224,52 @@ test("bundled FFmpeg QC samples the same frames as the PNG pipeline", async () =
     assert.deepEqual(readdirSync(outDir).sort(), ["findings", "frames"]);
     assert.deepEqual(report.visual.findings[0].files.map((f) => f.frame), [8, 11, 15]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+async function withLoggedQcRender({ fps, frames, timeline, blackout, partial }, check) {
+  const root = mkdtempSync(join(tmpdir(), "ov-command-qc-"));
+  try {
+    const out = join(root, "out"), file = join(out, "versions", "v1.mp4");
+    mkdirSync(join(out, "versions"), { recursive: true });
+    mkdirSync(join(root, "plan"));
+    writeFileSync(join(root, "onevideo.json"), '{"name":"demo"}');
+    for (let i = 0; i < frames; i++) {
+      const luma = blackout && i >= blackout[0] && i < blackout[1] ? 0 : 120;
+      writeFileSync(join(root, `in${String(i).padStart(3, "0")}.png`), grayPng(64, 36, frame(luma, 64 * 36)));
+    }
+    await ffmpeg(["-framerate", String(fps), "-i", join(root, "in%03d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", file]);
+    recordRender({ root, paths: { out }, config: {} }, {
+      v: 1, file, timeline: timelineHash(timeline), part: Boolean(partial), offset: partial ? partial[0] / fps : 0,
+      frames: partial ?? [0, frames - 1],
+    }, { alias: join(out, partial ? "demo.part.mp4" : "demo.mp4") });
+    const cli = new URL("../cli/onevideo.mjs", import.meta.url).pathname;
+    await check((tl, { explicit = partial ? "v1" : undefined } = {}) => {
+      writeFileSync(join(root, "plan", "timeline.json"), JSON.stringify(tl));
+      const run = spawnSync(process.execPath, [cli, "qc", ...(explicit ? ["--video", explicit] : [])], { cwd: root, encoding: "utf8" });
+      assert.equal(run.status, 1, run.stderr);
+      const report = partial ? join(out, "qc", "v1", "review.json") : join(root, "plan", "review.json");
+      return JSON.parse(readFileSync(report, "utf8"));
+    });
+  } finally { rmSync(root, { recursive: true, force: true }); }
+}
+
+test("a recompiled main cut cannot borrow a dip exemption from the new timeline", async () => {
+  const timeline = { width: 64, height: 36, fps: 10, duration: 4, totalFrames: 40, scenes: [
+    { id: "a", type: "test", from: 0, start: 0, duration: 2, durationInFrames: 20 },
+    { id: "b", type: "test", from: 20, start: 2, duration: 2, durationInFrames: 20, transitionIn: { type: "dip", frames: 12, lead: 6 } },
+  ] };
+  await withLoggedQcRender({ fps: 10, frames: 40, timeline, blackout: [15, 25] }, (qc) => {
+    const linked = qc(timeline);
+    assert.equal(linked.evidence.timelineMatches, true);
+    assert.equal(linked.checks.find((c) => c.id === "black-frames").status, "pass");
+    const recompiled = structuredClone(timeline);
+    recompiled.scenes[1].transitionIn.frames++;
+    const stale = qc(recompiled);
+    assert.equal(stale.checks.find((c) => c.id === "black-frames").status, "fail");
+    assert.equal(stale.evidence.timelineMatches, false);
+    assert.equal(stale.evidence.findings[0].fileFrame, 15);
+    assert.equal(stale.evidence.findings[0].scene, undefined);
+  });
 });
 
 test("QC reuses exact frame bounds when it samples at a different cadence", async () => {
