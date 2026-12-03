@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -117,6 +117,20 @@ test("alternate-aspect SFX can warm assets without synthesizing when timings can
   script.scenes[0].narration += "新旁白。";
   save();
   run("sfx", "--aspect", "9:16");
+  assert.ok(existsSync(path("public", "sfx", "synth-tick.wav")));
+  assert.ok(!existsSync(path("plan", "timings.9x16.json")));
+  assert.ok(!existsSync(path("plan", "audio", "main-9x16.json")));
+});
+
+test("first alternate-aspect SFX warms assets when the voice reference is missing", async (t) => {
+  const { root, path, config, storyboard, save, time } = projectWithTimings(t);
+  storyboard.scenes[0].sfx = [{ sound: "synth:tick", at: 0 }];
+  await time();
+  config.tts = { provider: "qwen3-tts-local", ref: "missing.wav", refText: "Reference transcript." };
+  save();
+  const { status, stderr } = spawnSync(process.execPath, [join(ROOT, "cli/onevideo.mjs"), "sfx", "--aspect", "9:16"], { cwd: root, encoding: "utf8" });
+  assert.equal(status, 0, stderr);
+  assert.match(stderr, /⚠ .*tts\.ref: no file missing\.wav/);
   assert.ok(existsSync(path("public", "sfx", "synth-tick.wav")));
   assert.ok(!existsSync(path("plan", "timings.9x16.json")));
   assert.ok(!existsSync(path("plan", "audio", "main-9x16.json")));
