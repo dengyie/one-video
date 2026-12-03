@@ -108,6 +108,7 @@ async function renderWithBounds(project, flags, tl, file, range, manifest, { leg
     for (let frame = start; frame <= end; frame += step) samples.push(readJson(join(artifacts, `${frame}.json`), null));
     if (samples.some((boxes) => boxes === null)) warn("some QC overlay bounds are missing; those samples will use legacy detection");
     writeQcBounds(video, { step, samples, voice: tl.voice, voiceFallback: tl.voiceFallback,
+      audioDelivery: stems ? "external" : "remotion",
       audio: manifest && { ...manifest, frames: [start, end] } });
   } finally {
     rmSync(artifacts, { recursive: true, force: true });
@@ -409,9 +410,11 @@ export async function stems(args = {}) {
   const version = !project.aspect && (existsSync(main) ? mainVersion(project, main)
     : readRenders(project).findLast((r) => !r.draft && !r.part && !r.pruned && existsSync(project.p(r.file)))?.file);
   const video = args.video ? resolveVideo(project, args.video, main).file : version ? project.p(version) : main;
-  if (existsSync(video)) {
+  const hasVideo = existsSync(video);
+  const bounds = hasVideo && readQcBounds(video);
+  if (hasVideo && bounds?.audioDelivery !== "remotion") {
     let bundle = await readDeliveryStems(video);
-    const snapshot = !bundle && readQcBounds(video)?.audio;
+    const snapshot = !bundle && bounds?.audio;
     if (snapshot) {
       const timeline = readJson(project.paths.timeline, null);
       if (!timeline) throw new UserError("cannot regenerate stems without the compiled timeline; render the requested cut again");
@@ -433,13 +436,15 @@ export async function stems(args = {}) {
       return;
     }
   }
-  if (!args.publish || project.aspect) throw new UserError("no matching stems or verified render manifest; render the requested cut again");
+  if (bounds?.audioDelivery !== "remotion" && (!args.publish || project.aspect || bounds?.audioDelivery === "external")) {
+    throw new UserError("no matching stems or verified render manifest; render the requested cut again");
+  }
   requireProjectRenderer(project);
   if (!existsSync(project.paths.timeline)) throw new UserError("no timeline yet; run: onevideo timeline");
   const tl = readJson(project.paths.timeline);
   const groups = stemGroups(tl).filter((g) => !args.only || String(args.only).split(",").includes(g));
   if (!groups.length) throw new UserError("the timeline plays no sound to split");
-  const dir = join(project.paths.out, "publish", "stems");
+  const dir = project.aspect ? project.p("out", `stems.${aspectTag(project.aspect)}`) : project.p("out", "publish", "stems");
   mkdirSync(dir, { recursive: true });
   if (existsSync(join(dir, "stems.json"))) {
     rmSync(join(dir, "stems.json"));

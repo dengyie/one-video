@@ -65,7 +65,7 @@ onevideo render       # 正式渲染 h264 + aac（需要 preview 已审批且没
 
 成功时在实际 MP4（默认主版为 `out/versions/vN.mp4`）旁写入 `<文件名>.mp4.stems/`，内含 `voice.wav`、`music.wav`、`sfx.wav`、`master.wav` 和 `stems.json`。分轨采用与母带相同的线性增益，可相加；JSON 记录源清单 SHA-256、帧范围、采样时钟、各 WAV 哈希、响度和封装记录。`onevideo stems [--aspect 9:16 | --video vN]` 查看对应成片的分轨。归档默认不上传分轨；可用 `publish --stems` 或 `archive --stems` 显式上传。若网关拒绝过大的 WAV，则告警并保留本地文件。
 
-恢复归档时仅保留与本地 MP4 哈希相符的已归档分轨。分轨缺失或不匹配时，`stems` 仅在源清单仍有效且重新混出的 AAC 与成片一致时重建分轨，不会改写 MP4。旧版视频被清理时，其本地分轨也会删除。
+恢复归档时仅保留与本地 MP4 哈希相符的已归档分轨。外部分轨缺失或不匹配时，`stems` 仅在源清单仍有效且重新混出的 AAC 与成片一致时重建分轨，不会改写 MP4。若成片保留了 Remotion 原声，`stems` 和 `publish --stems` 则继续使用 Remotion 分轨导出。旧版视频被清理时，其本地分轨也会删除。
 
 ## 渲染前必须
 
