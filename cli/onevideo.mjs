@@ -44,7 +44,7 @@ const COMMANDS = {
   stems: [render.stems, "stems [--video v3|file] [--aspect 9:16] [--only voice,music,sfx,master]  locate the render's PCM stems"],
   build: [render.build, "build [--mode draft|preview|release | --draft] [--concurrency N]   prepare inputs, then draft render, preview, or approved release render → qc"],
   lib: [library.lib, "lib list [--kind sfx|lottie] [--category c] | search <words> | import <candidates.json> | merge <catalog.json> | verify | recipe [<name> --id x --set k=v]"],
-  archive: [archive.archive, "archive [--dry] [--prune [--keep 2]] [--settle s] [--takeover] | archive --all [--in dir]   renders, publish kit, plan, voice, source media → MangoDrive (sha256 read-back) + plan/archive.json; --prune drops older renders here; --all: every project under dir (skips files written in the last 600s); a project archived from another machine is skipped unless --takeover"],
+  archive: [archive.archive, "archive [--dry] [--stems] [--prune [--keep 2]] [--settle s] [--takeover] | archive --all [--in dir]   renders, publish kit, plan, voice, source media → MangoDrive (sha256 read-back) + plan/archive.json; --prune drops older renders here; --all: every project under dir (skips files written in the last 600s); a project archived from another machine is skipped unless --takeover"],
   restore: [archive.restore, "restore [paths…] [--force] | restore <project> [--into dir]   bring archived files back from MangoDrive"],
   handoff: [director.handoff, "handoff [--lock …] [--next …]   where the project stands → plan/handoff.md (read it when taking over)"],
   doctor: [render.doctor, "doctor                       environment check"],

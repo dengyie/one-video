@@ -6,7 +6,7 @@ import { archiveProject, driveConfig, restoreProject } from "../lib/archive/inde
 
 export async function archive(args = {}) {
   if (!driveConfig()) throw new UserError("no archive configured: set ONEVIDEO_DRIVE_URL, ONEVIDEO_DRIVE_USER and ONEVIDEO_DRIVE_PASS (VM: /etc/onevideo/env)");
-  const opts = { dry: Boolean(args.dry), prune: Boolean(args.prune), keep: Number(args.keep ?? 2), takeover: Boolean(args.takeover), log, warn };
+  const opts = { dry: Boolean(args.dry), prune: Boolean(args.prune), keep: Number(args.keep ?? 2), takeover: Boolean(args.takeover), stems: Boolean(args.stems), log, warn };
   if (!args.all) return report(await archiveProject(loadProject(), { ...opts, settle: Number(args.settle ?? 0) }), opts);
   // --all: every project directly under --in (default: here); one failing does not stop the rest.
   const base = resolve(args.in ?? ".");

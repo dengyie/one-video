@@ -63,7 +63,7 @@ onevideo render       # 正式渲染 h264 + aac（需要 preview 已审批且没
 
 `render` 默认在 Remotion 渲染后将外部母带编码为 48 kHz、192 kb/s AAC，保留画面码流和 faststart。分段成片只取该帧范围的 PCM，沿用整片归一增益。若系统 FFmpeg 不可用、输入缺失或过期、或封装校验失败，会告警并保留 Remotion 原声；可用 `render --legacy-audio` 直接关闭替换。
 
-成功时在实际 MP4（默认主版为 `out/versions/vN.mp4`）旁写入 `<文件名>.mp4.stems/`，内含 `voice.wav`、`music.wav`、`sfx.wav`、`master.wav` 和 `stems.json`。分轨采用与母带相同的线性增益，可相加；JSON 记录源清单 SHA-256、帧范围、采样时钟、各 WAV 哈希、响度和封装记录。`onevideo stems [--aspect 9:16 | --video vN]` 查看对应成片的分轨。
+成功时在实际 MP4（默认主版为 `out/versions/vN.mp4`）旁写入 `<文件名>.mp4.stems/`，内含 `voice.wav`、`music.wav`、`sfx.wav`、`master.wav` 和 `stems.json`。分轨采用与母带相同的线性增益，可相加；JSON 记录源清单 SHA-256、帧范围、采样时钟、各 WAV 哈希、响度和封装记录。`onevideo stems [--aspect 9:16 | --video vN]` 查看对应成片的分轨。归档默认不上传分轨；可用 `publish --stems` 或 `archive --stems` 显式上传。若网关拒绝过大的 WAV，则告警并保留本地文件。
 
 ## 渲染前必须
 

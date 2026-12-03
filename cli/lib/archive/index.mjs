@@ -2,11 +2,11 @@
 // its sha256 before it counts; plan/archive.json records what is up there. Old renders can then be
 // dropped here (--prune) and brought back with restore.
 import { closeSync, constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, createWriteStream } from "node:fs";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from "node:path";
 import { hostname } from "node:os";
 import { costLedgerPath } from "../core/costs.mjs";
 import { UserError, readJson, writeJson } from "../core/project.mjs";
-import { removeDeliveryStems } from "../core/render-stems.mjs";
+import { deliveryStemsPath, removeDeliveryStems } from "../core/render-stems.mjs";
 import { Drive, driveConfig, joinRemote, sha256File } from "./drive.mjs";
 
 export { Drive, driveConfig, joinRemote, sha256File };
@@ -18,6 +18,12 @@ export const ARCHIVE = "plan/archive.json";
 // synthesized), except the exact generated story scores referenced by compiled cuts.
 const DIRS = ["out/versions", "out/publish", "plan", "public/assets", "public/audio"];
 const FILES = ["onevideo.json", "state.json", "out/renders.json"];
+
+const isStemDir = (dir) => dir === join("out", "publish", "stems") || (dir.startsWith(`out${sep}`) && dir.endsWith(".mp4.stems"));
+const stemBundle = (path) => {
+  const dir = dirname(normalize(path));
+  return isStemDir(dir) ? dir : null;
+};
 
 const within = (path) => path && path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path);
 const transient = (name) => name.startsWith(".") || name.endsWith(".frames") || name.endsWith(".part");
@@ -45,7 +51,7 @@ function voiceReferences(root, project, lib) {
   });
 }
 
-export function archiveFiles(root, { name, library = process.env.ONEVIDEO_LIBRARY_EXT || "/srv/onevideo/library" } = {}) {
+export function archiveFiles(root, { name, stems = false, library = process.env.ONEVIDEO_LIBRARY_EXT || "/srv/onevideo/library" } = {}) {
   const lib = existsSync(library) ? realpathSync(library) + sep : null;
   const project = existsSync(root) ? realpathSync(root) : root;
   const out = [];
@@ -62,6 +68,7 @@ export function archiveFiles(root, { name, library = process.env.ONEVIDEO_LIBRAR
     for (const e of readdirSync(join(root, rel), { withFileTypes: true })) {
       if (transient(e.name)) continue;
       const r = join(rel, e.name);
+      if (!stems && e.isDirectory() && isStemDir(r)) continue;
       if (e.isDirectory()) walk(r);
       else if (e.isFile() || e.isSymbolicLink()) add(r);
     }
@@ -85,6 +92,8 @@ export function archiveFiles(root, { name, library = process.env.ONEVIDEO_LIBRAR
     add(join("out", f));
     const bounds = join("out", `${f}.qc-bounds.json`);
     if (existsSync(join(root, bounds))) add(bounds);
+    const bundle = deliveryStemsPath(join("out", f));
+    if (stems && existsSync(join(root, bundle, "stems.json"))) walk(bundle);
   }
   return out.sort();
 }
@@ -118,7 +127,7 @@ export function prunable(files, keep = 2) {
 // One machine owns a project's folder on the drive (`host` in the remote record): a copy of the
 // project elsewhere (synced for publishing, restored to look at) is not uploaded over it, since its
 // record would replace the owner's. `takeover` moves ownership to this machine.
-export async function archiveProject(project, { dry = false, prune = false, keep = 2, settle = 0, takeover = false, host = hostname(), drive, log = () => {}, warn = () => {} } = {}) {
+export async function archiveProject(project, { dry = false, prune = false, keep = 2, settle = 0, takeover = false, stems = false, host = hostname(), drive, log = () => {}, warn = () => {} } = {}) {
   const cfg = drive?.cfg ?? driveConfig();
   if (!cfg) throw new Error("no archive configured: set ONEVIDEO_DRIVE_URL, ONEVIDEO_DRIVE_USER, ONEVIDEO_DRIVE_PASS (in /etc/onevideo/env)");
   const d = drive ?? new Drive(cfg);
@@ -133,7 +142,7 @@ export async function archiveProject(project, { dry = false, prune = false, keep
   }
   record.remote = remote;
   record.host = host;
-  const files = archiveFiles(root, { name: project.config.name });
+  const files = archiveFiles(root, { name: project.config.name, stems });
   const fresh = settle > 0 ? files.filter((f) => Date.now() - statSync(join(root, f)).mtimeMs < settle * 1000) : [];
   if (fresh.length) warn(`${fresh.length} file(s) written in the last ${settle}s left for the next run (${fresh.slice(0, 3).join(", ")}${fresh.length > 3 ? ", …" : ""})`);
   const todo = changedFiles(root, files, record).filter((f) => !fresh.includes(f));
@@ -145,11 +154,21 @@ export async function archiveProject(project, { dry = false, prune = false, keep
     return { uploaded: [], pruned: [], todo };
   }
   const uploaded = [];
-  for (const rel of todo) {
+  const stemManifest = (rel) => stemBundle(rel) && rel.endsWith("/stems.json");
+  const incomplete = new Set(fresh.map(stemBundle).filter(Boolean));
+  for (const rel of [...todo.filter((f) => !stemManifest(f)), ...todo.filter(stemManifest)]) {
+    const bundle = stemBundle(rel);
+    if (stemManifest(rel) && incomplete.has(bundle)) continue;
     const abs = join(root, rel);
     const st = statSync(abs);
     const local = await sha256File(abs);
-    await d.put(joinRemote(remote, rel), abs);
+    try { await d.put(joinRemote(remote, rel), abs); }
+    catch (e) {
+      if (!bundle || !rel.endsWith(".wav") || e.code !== 413) throw e;
+      incomplete.add(bundle);
+      warn(`archive: ${e.message}; kept stem locally`);
+      continue;
+    }
     const back = await d.download(joinRemote(remote, rel));
     if (back.sha256 !== local.sha256) throw new Error(`${rel}: read-back sha256 does not match (${back.size} vs ${local.size} bytes); not recorded, run archive again`);
     record.files[rel] = { sha256: local.sha256, size: local.size, mtimeMs: Math.round(st.mtimeMs), at: new Date().toISOString() };
@@ -163,6 +182,7 @@ export async function archiveProject(project, { dry = false, prune = false, keep
     for (const rel of prunable(files, keep)) {
       const r = record.files[rel];
       if (!r || changedFiles(root, [rel], record).length) { warn(`${rel}: not archived as it is now; kept`); continue; }
+      if (incomplete.has(deliveryStemsPath(normalize(rel)))) { warn(`${rel}: stem bundle not fully archived; kept`); continue; }
       rmSync(join(root, rel));
       removeDeliveryStems(join(root, rel));
       record.files[rel] = { ...r, pruned: true };

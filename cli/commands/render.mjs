@@ -353,7 +353,7 @@ export async function publish(args = {}) {
   if (args.stems) await stems({ _: [], publish: true });
   // The published cut and everything behind it go to the archive when one is configured.
   if (driveConfig() && !args.noArchive) {
-    try { await archiveProject(project, { log, warn }); }
+    try { await archiveProject(project, { stems: Boolean(args.stems), log, warn }); }
     catch (e) { warn(`archive: ${e.message}; run onevideo archive again`); }
   }
 }

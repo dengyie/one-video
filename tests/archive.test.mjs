@@ -158,6 +158,36 @@ test("archive pruning removes the bundle only for the pruned render", async (t) 
   assert.equal(existsSync(join(p.root, "out/versions/v2.mp4.stems")), true);
 });
 
+test("archive stems are opt-in and a stem rejected by the gateway does not stop the archive", async (t) => {
+  const p = project();
+  t.after(() => rmSync(p.root, { recursive: true, force: true }));
+  const version = "out/versions/v1.mp4.stems";
+  const variant = "out/demo.9x16.mp4.stems";
+  const publish = "out/publish/stems";
+  for (const bundle of [version, variant, publish]) {
+    p.w(`${bundle}/voice.wav`, "voice");
+    p.w(`${bundle}/stems.json`, "{}");
+  }
+  const d = fakeDrive();
+  const put = d.put;
+  d.put = async (remote, file) => {
+    if (remote.endsWith(`${version}/voice.wav`)) throw Object.assign(new Error("request size cap"), { code: 413 });
+    return put(remote, file);
+  };
+  const warnings = [];
+  const normal = await archiveProject(p, { drive: d });
+  assert.ok(normal.uploaded.includes("out/publish/captions.srt"));
+  assert.ok(!normal.uploaded.some((f) => f.includes("stems")));
+  p.w("plan/script.json", '{"changed":true}');
+  const selected = await archiveProject(p, { drive: d, stems: true, prune: true, warn: (msg) => warnings.push(msg) });
+  assert.deepEqual(selected.uploaded, [`${variant}/voice.wav`, `${publish}/voice.wav`, "plan/script.json",
+    `${variant}/stems.json`, `${publish}/stems.json`]);
+  assert.match(warnings.join("\n"), /request size cap; kept stem locally/);
+  assert.equal(existsSync(join(p.root, `${version}/voice.wav`)), true);
+  assert.equal(existsSync(join(p.root, "out/versions/v1.mp4")), true);
+  assert.equal(loadArchive(p.root).files[`${version}/stems.json`], undefined);
+});
+
 test("forced restore keeps a newer local cost ledger", async (t) => {
   const p = project();
   t.after(() => rmSync(p.root, { recursive: true, force: true }));
