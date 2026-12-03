@@ -26,6 +26,10 @@ jobs:
           node-version: ${{ matrix.node }}
       - name: Install template dependencies
         run: npm run setup
+      - name: Install FFmpeg for shadow audio tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
       - name: Run tests
         run: npm test
       - name: Typecheck

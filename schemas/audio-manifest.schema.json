@@ -9,6 +9,11 @@
     "profile": { "const": "legacy-shadow" },
     "cutId": { "type": "string", "pattern": "^main(-[0-9]+x[0-9]+)?$" },
     "cutHash": { "$ref": "#/$defs/sha256" },
+    "inputHashes": {
+      "type": "object",
+      "additionalProperties": { "anyOf": [{ "$ref": "#/$defs/sha256" }, { "type": "null" }] }
+    },
+    "shadowNormalization": { "$ref": "#/$defs/normalization" },
     "fps": { "type": "number", "minimum": 1 },
     "totalFrames": { "type": "integer", "minimum": 1 },
     "sampleRate": { "const": 48000 },

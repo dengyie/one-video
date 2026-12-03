@@ -79,10 +79,14 @@ const MUSIC_PROVIDERS = {
 const musicProvider = (config) => MUSIC_PROVIDERS[config?.file ? "provided" : "procedural"];
 const sourcePath = (config) => musicProvider(config).src(config);
 
-export function preparedMusicSourceIssue(project) {
+export function preparedMusicPath(project) {
   const config = project.config.music;
-  if (config?.enabled === false) return null;
-  const file = project.p("public", sourcePath(config));
+  return config?.enabled === false ? null : project.p("public", sourcePath(config));
+}
+
+export function preparedMusicSourceIssue(project) {
+  const file = preparedMusicPath(project);
+  if (!file) return null;
   if (!existsSync(file)) return "no prepared music to reuse; run onevideo bgm without --aspect first";
   if (!existsSync(beatsFile(file))) return "the prepared track has no beat cache; run onevideo bgm without --aspect first";
   return null;
