@@ -1,15 +1,17 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, isAbsolute, posix, relative, sep } from "node:path";
+import { LEGACY_DUCK_RAMP_SECONDS } from "../../../shared/music-envelope.mjs";
+import { shadowNormalization } from "../core/audio-settings.mjs";
 import { ffmpeg, ffprobe } from "../core/ffmpeg.mjs";
 import { warn, writeJson } from "../core/project.mjs";
 import { loadCatalog } from "../library/catalog.mjs";
 import { recordMusicTrack } from "../audio/music.mjs";
+import { mixInputHashes } from "../audio/mix-inputs.mjs";
 import { recordSfxTrack } from "./sfx.mjs";
 import { recordNarrationTrack } from "../audio/narration.mjs";
 
 const SAMPLE_RATE = 48000;
-const LEGACY_DUCK_RAMP_SECONDS = 0.35;
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const jsonHash = (value) => hash(JSON.stringify(value));
 const within = (path) => path && path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path);
@@ -93,6 +95,7 @@ export async function collectAudioManifest(project, timeline, { catalog = loadCa
   await recordSfxTrack(timeline, catalog, fallbacks, track);
 
   return { version: 1, profile: "legacy-shadow", cutId, cutHash: jsonHash(timeline), fps, totalFrames, sampleRate: SAMPLE_RATE,
+    ...(project.paths.config && { inputHashes: mixInputHashes(project), shadowNormalization: shadowNormalization(project.config) }),
     totalSamples, speechWindows: (narration ?? []).map(([start, end]) => ({ startSample: sampleAtTime(start), endSample: sampleAtTime(end) })),
     tracks, fallbacks,
     mix: { engine: "remotion", dspPresetId: "legacy-v1",

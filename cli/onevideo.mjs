@@ -5,6 +5,7 @@ import { UserError } from "./lib/core/project.mjs";
 import * as plan from "./commands/plan.mjs";
 import * as media from "./commands/media.mjs";
 import { bgm } from "./commands/bgm.mjs";
+import { mix } from "./commands/mix.mjs";
 import { narration } from "./commands/narration.mjs";
 import { sfx } from "./commands/sfx.mjs";
 import * as render from "./commands/render.mjs";
@@ -21,6 +22,7 @@ const COMMANDS = {
   approve: [plan.approve, "approve <stage> [--note …]   human sign-off (hash-locked)"],
   tts: [media.tts, "tts [--sample] [--audition \"描述1|描述2\"] [--dry] [--force] [--only s1,s2]   sentence-level narration → plan/timings.json; --audition: several designed voices read the opening line → out/audition/"],
   narration: [narration, "narration [--aspect 9:16]   record an existing measured narration take without synthesizing"],
+  mix: [mix, "mix [--aspect 9:16] [--compare [MP4]]   render shadow PCM stems and master; optionally compare with rendered AAC"],
   music: [media.music, "music [--preset ambient|pulse|documentary|bright] [--sfx name,…] [--force]   BGM + legacy SFX preparation"],
   bgm: [bgm, "bgm [--preset ambient|pulse|documentary|bright|story] [--duration SEC] [--aspect 9:16] [--force]   prepare background music without preparing sound effects"],
   sfx: [sfx, "sfx [name,…] [--aspect 9:16] [--force]   prepare sound effects without preparing BGM"],

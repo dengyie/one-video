@@ -45,11 +45,19 @@ onevideo render       # 正式渲染 h264 + aac（需要 preview 已审批且没
 
 `onevideo narration [--aspect 9:16]` 从现有实测旁白刷新该画幅的音轨清单：记录实际使用的场景 WAV、合成请求指纹（不含字幕切分和后处理标签）、已知音色及整片回退。它不调用合成、不改写 WAV 或实测时间；其他画幅可以在内存中将主画幅的实测时间投影到新字幕行。时间过期、不完整或缺少旁白 WAV 时保留上次清单。需要生成或更新旁白时仍用 `onevideo tts`。
 
-编排时间使用 48 kHz 整数时钟：画面 cue 先沿用现有帧定位，再换算样本；旁白说话窗直接投影现有实测时间。区间为半开区间，旁白与音效的摆放时长指播放器的挂载窗口（不是有效发声时长）。源文件的样本数按 FFmpeg 解码后的 48 kHz PCM 计数，不使用码率估算时长；PCM 仅用于计数，不会保存。BGM 仍沿用现有 offset、循环、淡入淡出与 ducking。这不是混音输入，不生成分轨或母带；Remotion 渲染和 `stems` 的声音不变。
+编排时间使用 48 kHz 整数时钟：画面 cue 先沿用现有帧定位，再换算样本；旁白说话窗直接投影现有实测时间。区间为半开区间，旁白与音效的摆放时长指播放器的挂载窗口（不是有效发声时长）。源文件的样本数按 FFmpeg 解码后的 48 kHz PCM 计数，不使用码率估算时长；记录清单时不保存解码的 PCM。BGM 仍沿用现有 offset、循环、淡入淡出与 ducking。Remotion 渲染和 `stems` 的声音不变。
 
-清单将旧 BGM 记录为一个整片段落，并在 `mix` 和 `mux` 中标为 `legacy-v1`、Remotion 内置混音、无母带归一化。契约也定义后续可用的字段：各轨 dry / mix-ready PCM、分段配乐（铺乐或静音）、有版本的 DSP 预设、旁白触发的 ducking、两遍线性响度归一及 PCM/AAC 的真峰值上限、外部音轨 mux 的 `videoStream: "copy"`。后续才实现 FFmpeg 混音、母带和无重编码换音；当前不调用它们。
+清单将旧 BGM 记录为一个整片段落，并在 `mix` 和 `mux` 中标为 `legacy-v1`、Remotion 内置混音、无母带归一化。影子混音独立记录目标，不改变成片的声明；外部音轨 mux 留到后续步骤。
 
 渲染时保存不可变快照 `plan/audio/snapshots/<sha256>.json`，在渲染日志与成片的 `.qc-bounds.json` 中记录其路径、SHA-256 及本次输出的闭区间帧范围（自定义输出也有 sidecar）。QC 只从与成片身份匹配的 sidecar 报告该引用，不拿当前清单替代历史成片的记录。归档保留清单和已归档画幅的 sidecar；记录本身不改变音源文件的授权或归档范围。
+
+### 影子混音（不替换成片声音）
+
+`onevideo mix [--aspect 9:16] [--compare [MP4]]` 需要 PATH 中可用的完整 FFmpeg。它只用清单里的音轨、时钟及 DSP 参数来制作双声道 48 kHz PCM，输出到 `out/mix/<cut-id>/`。缺少音源、SHA-256 不匹配或当前清单过期时告警，不替换上次输出。未使用的音轨输出静音；不会用静音替代缺失的音源。旧版当前清单没有输入哈希，先用 `timeline`、`narration` 或 `render` 刷新。
+
+`voice.wav`、`music.wav`、`sfx.wav` 相加得到 `legacy.wav`；`master.wav` 及 `master-*.wav` 使用同一固定增益，综合响度达不到目标时优先遵守 PCM 真峰值上限。第一遍用 FFmpeg loudnorm 测量，第二遍用固定增益，绝不回落到动态归一。使用现有 QC 响度目标，PCM 最多 −1.5 dBTP（项目上限更低时从严）。
+
+`--compare` 使用默认 MP4 或指定文件关联的清单快照和帧范围（历史成片不借用当前清单）；`report.json` 写出 AAC、legacy 与 master 的 LUFS / dBTP / LRA、legacy 的相关系数、对齐偏移和残差。分段比较只测其录制范围，归一增益仍按整片计算。分轨相关系数以混合 AAC 为参照，不是隔离分轨的对比。正的偏移表示影子混音比 AAC 晚。命令不修改渲染、播放器、音源或时间轴。
 
 ## 渲染前必须
 

@@ -4,10 +4,11 @@ import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { inflateSync } from "node:zlib";
 import { ffmpeg, ffprobe } from "../core/ffmpeg.mjs";
+import { LOUDNESS_DEFAULTS } from "../core/audio-settings.mjs";
 import { pool } from "../core/http.mjs";
 
 export const QC_DEFAULTS = {
-  loudness: { target: -16, tolerance: 2, maxTruePeak: -1 },
+  loudness: LOUDNESS_DEFAULTS,
   durationTolerance: 0.5,
   silence: { noiseDb: -45, maxGap: 1.2 },
   black: { luma: 10, maxRun: 0.6 },

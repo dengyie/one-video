@@ -1,0 +1,100 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { comparePcm, mixFfmpeg, readFloatPcm } from "../cli/lib/audio/mix-compare.mjs";
+import { writeWav } from "../cli/lib/audio/wav.mjs";
+import { readJson, writeJson, loadProject } from "../cli/lib/core/project.mjs";
+import { writeQcBounds } from "../cli/lib/core/qc-bounds.mjs";
+import { withAspect } from "../cli/lib/timeline/aspect.mjs";
+import { recordAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
+import { ROOT } from "./helpers.mjs";
+
+const rate = 48000;
+
+test("mix aligns impulses, loops and ducks music, applies common master gain, and rejects stale inputs", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "onevideo-mix-test-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const path = (...parts) => join(root, ...parts);
+  writeJson(path("onevideo.json"), { name: "mix-test", qc: { loudness: { target: -20, maxTruePeak: -2 } } });
+  const voice = "audio/take.wav", music = "music/bed.wav", sfx = "sfx/impact.wav";
+  const impulse = new Int16Array(rate).fill(0);
+  impulse[0] = 20000;
+  const put = (src, samples) => writeWav(path("public", src), { samples, channels: 1, sampleRate: rate });
+  put(voice, impulse);
+  put(sfx, impulse);
+  const bed = new Int16Array(rate * 3 / 2).fill(8000);
+  bed.fill(16000, 0, rate / 2);
+  put(music, bed);
+  const timeline = {
+    fps: 30, totalFrames: 120, duration: 4, narration: [[1.5, 2.5]],
+    scenes: [{ id: "voice", audio: voice, from: 30, durationInFrames: 45 }],
+    music: { src: music, offset: 0.5, volume: 0.5, duckTo: 0.1, fade: 0.5 },
+    sfx: [{ src: sfx, sound: "impact", at: 1, volume: 0.5 }],
+  };
+  const project = loadProject(root);
+  const ref = await recordAudioManifest(project, timeline, { snapshot: true });
+  assert.ok(ref);
+  const command = (...args) => {
+    const run = spawnSync(process.execPath, [join(ROOT, "cli", "onevideo.mjs"), "mix", ...args], { cwd: root, encoding: "utf8" });
+    assert.equal(run.status, 0, run.stderr);
+    return run.stderr;
+  };
+  const out = (name, cut = "main") => path("out", "mix", cut, name);
+  assert.equal(command(), "");
+  const pcm = (name) => readFloatPcm(out(`${name}.wav`));
+  const [narration, score, effects, legacy] = ["voice", "music", "sfx", "legacy"].map(pcm);
+  for (const samples of [narration, score, effects, legacy]) assert.equal(samples.length, 2 * rate * 4);
+  for (const stem of [narration, effects]) {
+    assert.equal(stem[2 * rate - 2], 0);
+    assert.ok(stem[2 * rate] > 0.15);
+    assert.equal(stem[2 * rate + 2], 0);
+  }
+  assert.equal(score[0], 0);
+  assert.ok(Math.abs(score[2 * rate] - score[2 * rate * 3]) < 0.002);
+  assert.ok(score[2 * rate * 2] < score[2 * rate] / 3);
+  assert.ok(score[2 * rate] > 0.08 && score[2 * rate] < 0.09);
+  const master = pcm("master");
+  const mastered = ["master-voice", "master-music", "master-sfx"].map(pcm);
+  for (let i = 0; i < legacy.length; i++) {
+    assert.ok(Math.abs(legacy[i] - (narration[i] + score[i] + effects[i])) < 1e-7);
+    assert.ok(Math.abs(master[i] - (mastered[0][i] + mastered[1][i] + mastered[2][i])) < 1e-7);
+  }
+  const video = path("excerpt.mp4");
+  await mixFfmpeg(["-v", "error", "-i", out("legacy.wav"), "-ss", "1", "-t", "2", "-c:a", "aac", video]);
+  writeQcBounds(video, { step: 1, samples: [], audio: { ...ref, frames: [30, 89] } });
+  assert.equal(command("--compare", video), "");
+  const report = readJson(out("report.json"));
+  assert.equal(report.master.targetLufs, -20);
+  assert.equal(report.master.pcmTruePeakDbtp, -2);
+  assert.equal(report.comparison.startSample, rate);
+  assert.equal(report.comparison.endSample, rate * 3);
+  assert.ok(Math.abs(report.comparison.alignment.offsetSamples) <= 48);
+  assert.ok(report.comparison.alignment.correlation > 0.9);
+  const before = readFileSync(out("report.json"));
+  await recordAudioManifest(withAspect(project, "9:16"), timeline);
+  assert.equal(command("--aspect", "9:16"), "");
+  assert.ok(existsSync(out("report.json", "main-9x16")));
+  writeJson(path("plan", "storyboard.json"), { scenes: [] });
+  assert.match(command(), /manifest is stale/);
+  put(voice, new Int16Array(impulse.length).fill(77));
+  assert.match(command("--compare", video), /SHA-256 changed/);
+  rmSync(path("public", voice));
+  assert.match(command("--compare", video), /missing or inaccessible source/);
+  assert.deepEqual(readFileSync(out("report.json")), before);
+});
+
+test("PCM comparison finds a sample-accurate delay and a zero aligned null", () => {
+  const reference = new Float32Array(8000), candidate = new Float32Array(8000);
+  for (const [i, amp] of [[400, 0.71], [632, -0.1], [1920, 0.11]]) {
+    reference[i * 2] = amp;
+    candidate[(i + 37) * 2] = amp;
+  }
+  const result = comparePcm(reference, candidate, rate);
+  assert.equal(result.offsetSamples, 37);
+  assert.equal(result.correlation, 1);
+  assert.equal(result.residualRmsDbfs, null);
+  assert.ok(Number.isFinite(result.unalignedResidualRmsDbfs));
+});
