@@ -34,8 +34,8 @@ async function measureAudio(file) {
   const audio = streams.find((stream) => stream.codec_type === "audio");
   if (!(audio?.channels > 0)) return;
   const filters = [`aformat=sample_fmts=s16:sample_rates=${SAMPLE_RATE}`];
-  if (audio.codec_name === "aac" && format?.format_name?.split(",").includes("mov")) {
-    // MOV defines a track endpoint, but FFmpeg's AAC decoder can emit the rest of the last packet.
+  if (format?.format_name?.split(",").includes("mov")) {
+    // MOV defines a track endpoint, but FFmpeg can decode the rest of the last packet.
     const [num, den] = (audio.time_base ?? "").split("/").map(Number);
     const end = Math.round(audio.duration_ts * num * SAMPLE_RATE / den);
     if (Number.isSafeInteger(end) && end > 0) filters.push(`atrim=end_sample=${end}`);

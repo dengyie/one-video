@@ -177,6 +177,23 @@ test("AAC source samples stop at the declared end inside the last decoded frame"
   assert.equal(manifest.tracks.find((track) => track.role === "music").assets[0].samples, 48000);
 });
 
+test("MP3 in MP4 stops at the declared track end rather than the padded packet end", async (t) => {
+  const { project, timeline, wave } = fixture(t);
+  wave("music/source.wav", 123);
+  const src = "music/mp3-in-mp4.m4a";
+  const file = project.p("public", src);
+  await ffmpeg(["-i", project.p("public/music/source.wav"), "-ar", "44100", "-c:a", "libmp3lame", "-f", "mp4", file]);
+  const { streams: [stream] } = await ffprobe(file);
+  assert.equal(stream.codec_name, "mp3");
+  assert.equal(stream.duration_ts, 44100);
+  const pcm = project.p("decoded.wav");
+  await ffmpeg(["-i", file, "-ar", "48000", "-c:a", "pcm_s16le", pcm]);
+  assert.ok(readWav(pcm).samples.length > 48000);
+  timeline.music.src = src;
+  const manifest = await collectAudioManifest(project, timeline);
+  assert.equal(manifest.tracks.find((track) => track.role === "music").assets[0].samples, 48000);
+});
+
 test("request fingerprints ignore caption reflow and post-processing, but keep the ordered synthesis units", async (t) => {
   const { project, timeline } = fixture(t);
   const fingerprint = async (hashes, unit) => {
