@@ -209,7 +209,14 @@ export function prepareSfx(project, { names: extra, force, reserve = false, allo
       continue;
     }
     const synthName = name.startsWith("synth:") ? name.slice(6) : null;
-    const exact = locked?.kind === "catalog" ? byId.get(locked.id) : !locked && byId.get(name);
+    const existingHash = !locked && !force && existsSync(file) ? sha256(file) : null;
+    const isCatalogMatch = ({ id, category, sha256 }) => (id === name || category === name) && sha256 === existingHash;
+    const existingEntry = existingHash && !synthName && sounds.find(isCatalogMatch);
+    const exact = locked?.kind === "catalog" ? byId.get(locked.id) : !locked && (existingEntry || byId.get(name));
+    if (existingHash && !existingEntry && (exact || (!synthName && categories(catalog).includes(name)))) {
+      pin("local", name, existingHash);
+      continue;
+    }
     if (locked?.kind === "catalog" || exact) {
       const id = locked?.id ?? exact.id;
       if (!exact) throw new UserError(`locked SFX "${id}" is not in the library`);
@@ -238,9 +245,13 @@ export function prepareSfx(project, { names: extra, force, reserve = false, allo
       }
       throw new UserError(`unknown sfx "${name}": not in the library (${categories(catalog).join(", ") || "empty; run: onevideo lib import"}) nor procedural (${Object.keys(SFX).join(", ")})`);
     }
-    if (near && !locked) warn(`sfx "${name}": no library file on this host; using procedural ${near}`);
     const wav = encodeWav(synthSfx(proc));
     const sha = createHash("sha256").update(wav).digest("hex");
+    if (existingHash && existingHash !== sha) {
+      pin("local", name, existingHash);
+      continue;
+    }
+    if (near && !locked) warn(`sfx "${name}": no library file on this host; using procedural ${near}`);
     pin("synth", `synth:${proc}`, sha);
     if (force || !existsSync(file) || sha256(file) !== sha) {
       mkdirSync(dirname(file), { recursive: true });

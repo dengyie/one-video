@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readJson, writeJson } from "../cli/lib/core/project.mjs";
 import { loadCatalog } from "../cli/lib/library/catalog.mjs";
@@ -125,6 +125,24 @@ test("prepared cues lock id and hash, restore copies, and reject a missing locke
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /click-05.*external file.*missing/);
   assert.equal(createHash("sha256").update(readFileSync(wav)).digest("hex"), repo.sha256);
+});
+
+test("unlocked local WAVs with catalog and procedural names are not overwritten", async (t) => {
+  const { path, run, storyboard, save, time } = projectWithTimings(t);
+  const names = ["click", "click-05", "synth:tick"];
+  storyboard.scenes[0].sfx = names.map((sound) => ({ sound, at: 0 }));
+  save();
+  await time();
+  mkdirSync(path("public", "sfx"), { recursive: true });
+  const catalog = loadCatalog();
+  const custom = catalog.entries.find((e) => e.id === "ding-01");
+  const bytes = readFileSync(join(ROOT, "library", custom.file));
+  const files = names.map((name) => path("public", "sfx", `${name.replace(":", "-")}.wav`));
+  for (const file of files) writeFileSync(file, bytes);
+  run("sfx");
+  const { sounds } = readJson(path("plan", "sfx-lock.json"));
+  assert.deepEqual(sounds, Object.fromEntries(names.map((id) => [id, { kind: "local", id, sha256: custom.sha256 }])));
+  for (const file of files) assert.deepEqual(readFileSync(file), bytes);
 });
 
 test("auto motion keeps the locked rotation on a host without any catalog variants", (t) => {
