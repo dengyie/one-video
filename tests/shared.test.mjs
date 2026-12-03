@@ -74,6 +74,13 @@ test("music envelope extends across loops, ducks under later speech and fades at
   assert.equal(volume(12 * 30), 0);
 });
 
+test("music ducking never boosts a quiet or muted bed", () => {
+  for (const level of [0, 0.04]) {
+    const { volume } = musicVolumeProps(30, 12, { volume: level, duckTo: 0.07, fade: 1 }, [[7, 8]]);
+    for (const frame of [150, 204, 225]) assert.equal(volume(frame), level);
+  }
+});
+
 test("boxes: meets is strict, overlap is the shared area", () => {
   assert.equal(meets([0, 0, 1, 1], [1, 0, 2, 1]), false);
   assert.equal(meets([0, 0, 1, 1], [0.5, 0.5, 2, 2]), true);

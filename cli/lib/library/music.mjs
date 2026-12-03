@@ -148,7 +148,7 @@ export function selectedMusicEntry(config, catalog, env = process.env) {
 export function preparedCatalogMusic(root, entry) {
   const src = catalogMusicSrc(entry.id);
   const receipt = cacheMetadata(join(root, "public", src), entry.sha256);
-  return receipt ? { src, audioSha256: receipt.audioSha256, entry } : null;
+  return receipt ? { src, audioSha256: receipt.audioSha256, duration: receipt.audio.duration, entry } : null;
 }
 
 export async function prepareCatalogMusic(project, { force = false, catalog, fetchBytes } = {}) {

@@ -38,4 +38,4 @@
 
 ## 署名去向
 
-所有素材的 `credit`（标题 · 作者 · 授权）会同时进入：片尾 sources 场景、`out/publish/description.txt` 的“素材来源”。
+图片和视频的 `credit`（标题 · 作者 · 授权）会进入自动生成的片尾 sources 场景和 `out/publish/description.txt`。背景音乐和用到的 CC BY 系列音效会分别列在发布文案的“背景音乐”和“音效来源”里；不会自动加进片尾。
