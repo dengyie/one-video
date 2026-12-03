@@ -137,11 +137,11 @@ test("one Fish scene failure discards the partial take and tries the old voice, 
   writeFileSync(join(p.root, "voice.wav"), clip(1));
   const calls = [];
   let mangoFails = false;
-  ctx.mock.method(VOICE_PROVIDERS, FISH_PROVIDER, (lines, t) => synthesizeFish(lines, t, async (_url, { json }) => {
+  ctx.mock.method(VOICE_PROVIDERS, FISH_PROVIDER, (lines, t, _reference, _costs, onClip) => synthesizeFish(lines, t, async (_url, { json }) => {
     calls.push(["fish", json.text]);
     if (json.text === texts[1]) throw Object.assign(new Error(), { status: 400 });
     return { body: clip(2) };
-  }));
+  }, onClip));
   ctx.mock.method(VOICE_PROVIDERS, "mango", async (lines, t) => {
     calls.push(["mango", ...lines]);
     assert.equal(t.design, p.config.tts.design);
@@ -161,8 +161,10 @@ test("one Fish scene failure discards the partial take and tries the old voice, 
   assert.equal(mango.voice.design, p.config.tts.design);
   assert.equal(mango.voice.fallbackFor.referenceId, FISH_VOICE);
   assert.equal(mango.scenes.a.duration, mango.scenes.b.duration);
-  assert.equal(readdirSync(p.paths.linesDir).length, 2, "partial Fish output was not cached");
+  assert.equal(readdirSync(p.paths.linesDir).length, 3, "partial Fish output was not cached");
   assert.deepEqual(timingsGate(script, mango, p.config, p.root), []);
+  await runTts(p, script);
+  assert.deepEqual(calls.splice(0), [["fish", texts[1]]], "a successful Fish clip is not bought again");
   mangoFails = true;
   const qwen = await runTts(p, script, { force: true });
   assert.deepEqual(calls, [["fish", texts[0]], ["fish", texts[1]], ["mango", ...texts], ["qwen", ...texts]]);

@@ -12,7 +12,7 @@ export const QWEN3_REVISION = "5d83992436eae1d760afd27aff78a71d676296fc";
 const runner = fileURLToPath(new URL("./qwen3-runner.py", import.meta.url));
 const exec = promisify(execFile);
 
-export async function synthesizeQwen3(texts, t) {
+export async function synthesizeQwen3(texts, t, onClip) {
   const python = process.env.ONEVIDEO_QWEN3_PYTHON || "python3";
   const dir = mkdtempSync(join(tmpdir(), "onevideo-qwen3-"));
   try {
@@ -28,7 +28,9 @@ export async function synthesizeQwen3(texts, t) {
       }
       throw new UserError(`Qwen3 TTS failed${detail ? `: ${detail}` : ` (runner exit ${error.code ?? error.signal})`}`);
     }
-    return texts.map((_, i) => readFileSync(join(dir, `${i}.wav`)));
+    const clips = texts.map((_, i) => readFileSync(join(dir, `${i}.wav`)));
+    for (const [i, clip] of clips.entries()) await onClip?.(clip, i);
+    return clips;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

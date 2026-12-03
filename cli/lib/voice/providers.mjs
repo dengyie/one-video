@@ -58,14 +58,18 @@ function validatedWav(wav) {
 }
 
 export const VOICE_PROVIDERS = {
-  [FISH_PROVIDER]: (texts, t, _reference, costs) => synthesizeFish(texts, t, meteredRequest(t.model === FISH_MODEL ? null : costs, "tts", request)),
-  mango: async (texts, t, reference, costs) => {
+  [FISH_PROVIDER]: (texts, t, _reference, costs, onClip) => synthesizeFish(texts, t, meteredRequest(t.model === FISH_MODEL ? null : costs, "tts", request), onClip),
+  mango: async (texts, t, reference, costs, onClip) => {
     const key = requireApiKey(t.keyEnv, t.baseUrl);
     const refData = t.voiceTag ? await reference(key) : undefined;
     const send = meteredRequest(costs, "tts", request);
-    return pool(texts, t.concurrency, (text) => synthesize(text, { ...t, refData }, key, send));
+    return pool(texts, t.concurrency, async (text, index) => {
+      const clip = await synthesize(text, { ...t, refData }, key, send);
+      await onClip?.(clip, index);
+      return clip;
+    });
   },
-  [QWEN3_PROVIDER]: async (texts, t) => (await synthesizeQwen3(texts, t)).map(validatedWav),
+  [QWEN3_PROVIDER]: async (texts, t, _reference, _costs, onClip) => (await synthesizeQwen3(texts, t, onClip)).map(validatedWav),
 };
 
 export const voiceProviders = providerRegistry([
