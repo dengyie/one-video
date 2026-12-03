@@ -116,18 +116,18 @@ function captionRecoveryMasks(timeline, offsetFrame) {
     if (!caption?.opacity) return undefined;
     const { item } = caption;
     if (!masks.has(item)) {
+      const [left, , right, plateHeight] = authoredCaptionBox(item.text, 0, width, height, portrait);
       let top, bottom;
       if (visible.get(item.scene).device) {
         top = slot.top / height;
         bottom = 1 - slot.bottom / height;
       } else {
-        const plateHeight = authoredCaptionBox(item.text, 0, width, height, portrait)[3];
         const bottomAligned = item.y === undefined && !item.top;
         top = item.y ?? (bottomAligned ? 1 - (portrait ? 300 : 46) * u / height - plateHeight : (portrait ? 220 : 46) * u / height);
         bottom = top + plateHeight;
       }
-      const motion = captions.style === "kinetic" ? 18 * u / height : 0;
-      masks.set(item, pictureMask([[0, top - motion, 1, bottom + motion]]));
+      const motion = captions.style === "kinetic" ? 18 * u : 0;
+      masks.set(item, pictureMask([[left - motion / width, top - motion / height, right + motion / width, bottom + motion / height]]));
     }
     return masks.get(item);
   };

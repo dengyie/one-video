@@ -128,8 +128,10 @@ test("dense black recheck separates missing overlay evidence from actual picture
       timeline: captionTimeline, expected: clear },
     { name: "scattered highlights under an active caption do not clear an unprobed blackout", dark: [28, 48], scattered: [28, 48],
       boxesAt: () => undefined, timeline: longCaptionTimeline, expected: [unresolved(28, 48)] },
+    { name: "picture beside a short caption still splits the blackout", dark: [28, 48], plate: [36, 40], sideDetail: [36, 40],
+      timeline: captionTimeline, expected: clear },
   ];
-  for (const { name, dark, recovery, text, scattered, detail, plate, lowerDetail, boxesAt = sparse, transitions, timeline, expected } of cases) await t.test(name, async () => {
+  for (const { name, dark, recovery, text, scattered, detail, plate, lowerDetail, sideDetail, boxesAt = sparse, transitions, timeline, expected } of cases) await t.test(name, async () => {
     const within = (f, interval) => interval && f >= interval[0] && f < interval[1];
     const picture = (f) => {
       const pixels = frame(within(f, dark) && !within(f, recovery) ? 0 : 120, 64 * 36);
@@ -138,8 +140,9 @@ test("dense black recheck separates missing overlay evidence from actual picture
         for (const y of [2, 4, 30, 32]) for (let x = 18; x < 50; x += 2) pixels[y * 64 + x] = 160;
       }
       if (within(f, detail)) for (let y = 12; y < 24; y++) pixels.fill(90, y * 64 + 24, y * 64 + 40);
-      if (within(f, plate)) for (let y = 13; y < 16; y++) pixels.fill(180, y * 64 + 16, y * 64 + 48);
+      if (within(f, plate)) for (let y = 13; y < 16; y++) pixels.fill(180, y * 64 + 21, y * 64 + 43);
       if (within(f, lowerDetail)) for (let y = 20; y < 25; y++) pixels.fill(90, y * 64 + 24, y * 64 + 40);
+      if (within(f, sideDetail)) for (let y = 13; y < 17; y++) pixels.fill(90, y * 64 + 5, y * 64 + 16);
       return pixels;
     };
     const coarse = Array.from({ length: frameCount / step }, (_, i) => i * step);
