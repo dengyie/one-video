@@ -145,6 +145,29 @@ test("forced restore keeps a newer local cost ledger", async (t) => {
   const restored = await restoreProject({ root: p.root, name: "demo", drive: d, force: true });
   assert.ok(!restored.restored.includes("plan/costs.json"));
   assert.deepEqual(JSON.parse(readFileSync(join(p.root, "plan/costs.json"), "utf8")).operations.newer.status, "uncertain");
+  rmSync(join(p.root, "plan/costs.json"));
+  const missing = await restoreProject({ root: p.root, name: "demo", drive: d, only: ["plan/costs.json"] });
+  assert.deepEqual(missing.restored, ["plan/costs.json"]);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(p.root, "plan/costs.json"), "utf8")).operations), ["old"]);
+});
+
+test("forced restore does not replace a ledger created during its download", async (t) => {
+  const p = project();
+  t.after(() => rmSync(p.root, { recursive: true, force: true }));
+  const ledger = "plan/costs.json";
+  p.w(ledger, '{"version":1,"currency":"USD","operations":{}}');
+  const d = fakeDrive();
+  await archiveProject(p, { drive: d });
+  rmSync(join(p.root, ledger));
+  const live = '{"version":1,"currency":"USD","operations":{"new":{"status":"reserved","estimateUsd":0.8}}}';
+  const download = d.download;
+  d.download = async (remote, sink) => {
+    if (remote.endsWith(ledger)) p.w(ledger, live);
+    return download(remote, sink);
+  };
+  const restored = await restoreProject({ root: p.root, name: "demo", drive: d, force: true, only: [ledger] });
+  assert.deepEqual(restored.restored, []);
+  assert.equal(readFileSync(join(p.root, ledger), "utf8"), live);
 });
 
 test("restore brings back the exact generated scores referenced by the main and aspect timelines", async () => {
