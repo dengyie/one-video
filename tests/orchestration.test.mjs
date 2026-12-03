@@ -68,6 +68,25 @@ test("free-only asset preparation blocks unknown URLs and generated requests wit
   await assert.rejects(fetchAsset({ id: "still", generate: { prompt: "a house" } }, opts), /still generate: paid cost is blocked/);
 });
 
+test("allow-paid parses explicit boolean values without treating false as opt-in", (t) => {
+  const root = workspace(t);
+  writeJson(join(root, "onevideo.json"), { pipeline: "graphics" });
+  for (const [flags, policy] of [
+    [["--allow-paid=false"], "free-only"],
+    [["--allow-paid", "0"], "free-only"],
+    [["--allow-paid=true"], "standard"],
+    [["--allow-paid", "1"], "standard"],
+  ]) {
+    const result = ov(root, "build", "--plan", "--json", "--mode", "preview", ...flags);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).spendPolicy, policy);
+  }
+  assert.equal(ov(root, "build", "--plan", "--allow-paid=false").status, 0);
+  const invalid = ov(root, "build", "--plan", "--mode", "draft", "--allow-paid=maybe");
+  assert.equal(invalid.status, 1);
+  assert.match(invalid.stderr, /--allow-paid expects true, false, 1, or 0/);
+});
+
 test("build fixture: draft and preview stop, release requires current approval and runs QC", { skip: !existsSync(REMOTION_BIN) && "needs template dependencies" }, async (t) => {
   const root = workspace(t);
   const project = (...p) => join(root, ...p);

@@ -30,8 +30,13 @@ export function renderRuntime(config) {
 
 export function productionProfile(config, args = {}) {
   const mode = buildMode(config, args);
-  if (args.allowPaid && mode === "release") throw new UserError("--allow-paid is only for draft or preview builds");
-  return { mode, ...PROFILES[mode], ...(args.allowPaid && { spendPolicy: "standard" }) };
+  const value = args.allowPaid ?? false;
+  const allowPaid = [true, "true", "1"].includes(value);
+  if (!allowPaid && ![false, "false", "0"].includes(value)) {
+    throw new UserError("--allow-paid expects true, false, 1, or 0");
+  }
+  if (allowPaid && mode === "release") throw new UserError("--allow-paid is only for draft or preview builds");
+  return { mode, ...PROFILES[mode], ...(allowPaid && { spendPolicy: "standard" }) };
 }
 
 export function requireFreeRoute(context, cost, subject) {
