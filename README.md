@@ -60,7 +60,8 @@ cd one-video
 
 npm run setup            # Install Remotion engine dependencies in template/
 npm link                 # Register global onevideo CLI
-export MANGO_API_KEY=…   # OpenAI-compatible relay key for TTS (and optional image/video generation, look review)
+export FISH_AUDIO_API_KEY=… # Default narration (s3-pro-free); keep this key out of project files
+export MANGO_API_KEY=…      # Legacy narration fallback; optional image/video generation and look review
 onevideo doctor          # Inspect dependencies and environment health
 ```
 

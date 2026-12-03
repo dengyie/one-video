@@ -1,5 +1,6 @@
 import { pool, request, requireApiKey } from "../core/http.mjs";
 import { parseWav } from "../audio/wav.mjs";
+import { FISH_PROVIDER, synthesizeFish } from "./fish.mjs";
 import { QWEN3_PROVIDER, synthesizeQwen3 } from "./qwen3.mjs";
 
 export class TtsUnavailable extends Error {
@@ -55,6 +56,7 @@ function validatedWav(wav) {
 }
 
 export const VOICE_PROVIDERS = {
+  [FISH_PROVIDER]: (texts, t) => synthesizeFish(texts, t),
   mango: async (texts, t, reference) => {
     const key = requireApiKey(t.keyEnv, t.baseUrl);
     const refData = t.voiceTag ? await reference(key) : undefined;

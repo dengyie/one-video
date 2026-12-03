@@ -30,8 +30,8 @@ test("caption placement can change without changing measured narration spans", (
 test("TTS protocol providers normalize distinct responses to the same WAV contract", async () => {
   const wav = encodeWav({ samples: new Int16Array(80), sampleRate: 8000, channels: 1 });
   const baseUrl = "https://voice.example/v1/";
-  const chat = ttsConfig({ tts: { baseUrl, protocol: "chat" } });
-  const speech = ttsConfig({ tts: { baseUrl, protocol: "speech", instructions: "plain", speed: 1.1 } });
+  const chat = ttsConfig({ tts: { provider: "mango", baseUrl, protocol: "chat" } });
+  const speech = ttsConfig({ tts: { provider: "mango", baseUrl, protocol: "speech", instructions: "plain", speed: 1.1 } });
   assert.deepEqual(await synthesize("Line", chat, null, async (url, opts) => {
     assert.equal(url, "https://voice.example/v1/chat/completions");
     assert.deepEqual(opts.json.messages, [{ role: "assistant", content: "Line" }]);

@@ -22,6 +22,7 @@ export const viaApiBase = (url) => (typeof url === "string" && url.startsWith(PU
 // its own key variable via keyEnv, so a project file cannot redirect the shared key elsewhere.
 export const defaultKeyHosts = () => [new URL(apiBase()).hostname.toLowerCase()];
 const SHARED_KEY_ENVS = ["ONEVIDEO_API_KEY", "MANGO_API_KEY"];
+export const FISH_KEY_ENV = "FISH_AUDIO_API_KEY";
 
 export function trustedKeyHost(baseUrl) {
   const extra = (process.env.ONEVIDEO_KEY_HOSTS ?? "").split(",").map((h) => h.trim().toLowerCase()).filter(Boolean);
@@ -37,6 +38,7 @@ export function resolveApiKey(envName, baseUrl) {
   const trusted = trustedKeyHost(baseUrl);
   const names = trusted ? [envName, ...SHARED_KEY_ENVS] : [envName].filter((n) => n && !SHARED_KEY_ENVS.includes(n));
   for (const name of names.filter(Boolean)) {
+    if (name === FISH_KEY_ENV) continue;
     if (process.env[name]) return { key: process.env[name], source: `env ${name}` };
   }
   if (!trusted) return null;
@@ -77,9 +79,10 @@ function runCurl(config, timeoutSec = 180) {
 }
 
 // JSON payloads travel in the config as a quoted data-binary value.
-export async function request(url, { method = "GET", headers = {}, json, key, timeoutSec, retries = 3, accept } = {}) {
+export async function request(url, { method = "GET", headers = {}, json, key, timeoutSec, retries = 3, accept, followRedirects = true } = {}) {
   url = viaApiBase(url);
-  const lines = [`url = ${quote(url)}`, `request = ${quote(method)}`, `user-agent = ${quote(UA)}`, "location"];
+  const lines = [`url = ${quote(url)}`, `request = ${quote(method)}`, `user-agent = ${quote(UA)}`];
+  if (followRedirects) lines.push("location");
   if (key) lines.push(`header = ${quote(`Authorization: Bearer ${key}`)}`);
   if (accept) lines.push(`header = ${quote(`Accept: ${accept}`)}`);
   for (const [k, v] of Object.entries(headers)) lines.push(`header = ${quote(`${k}: ${v}`)}`);

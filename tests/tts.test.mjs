@@ -55,7 +55,7 @@ test("a clone outage retries, then uses the opted-in stock voice for the entire 
   const keyEnv = "OV_TEST_VOICE_FALLBACK_KEY";
   process.env[keyEnv] = "test";
   ctx.after(() => delete process.env[keyEnv]);
-  const config = { tts: { baseUrl: `http://127.0.0.1:${server.address().port}`, keyEnv, ref: reference, fallbackVoice: "白桦", loudness: false } };
+  const config = { tts: { provider: "mango", baseUrl: `http://127.0.0.1:${server.address().port}`, keyEnv, ref: reference, fallbackVoice: "白桦", loudness: false } };
   const script = { scenes: [{ id: "a", narration: "甲乙。" }, { id: "b", narration: "丙丁。" }] };
   const t = ttsConfig(config);
   const cloneCache = join(paths.linesDir, `${lineHash(sceneSpeech(script.scenes[0], config, {}).speak, t)}.wav`);
@@ -248,7 +248,7 @@ test("scene unit gives every line the scene audio hash; line unit hashes each li
   assert.equal(scened[0].split(".")[0], scened[1].split(".")[0]);
   const lined = timingHashes(scene, { aspect: "16:9", tts: { unit: "line" } }, {});
   assert.notEqual(lined[0], lined[1]);
-  assert.equal(ttsConfig({}).protocol, "chat");
+  assert.equal(ttsConfig({}).legacy.protocol, "chat");
 });
 
 test("designed voice: clone model, voice named by the description, reference clip as a data URL", async () => {
@@ -256,7 +256,7 @@ test("designed voice: clone model, voice named by the description, reference cli
   const { mkdtempSync, writeFileSync: write } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join: pjoin } = await import("node:path");
-  const base = { aspect: "16:9", tts: { style: "讲故事" } };
+  const base = { aspect: "16:9", tts: { provider: "mango", style: "讲故事" } };
   const a = ttsConfig({ ...base, tts: { ...base.tts, design: "六十多岁的老渔夫，嗓音低沉" } });
   const b = ttsConfig({ ...base, tts: { ...base.tts, design: "四十岁的女性，声音柔和" } });
   assert.equal(a.model, "mimo-v2.5-tts-voiceclone");
@@ -275,16 +275,16 @@ test("designed voice: clone model, voice named by the description, reference cli
   const clone = chatRequest("一句话。", { ...a, refData: "data:audio/wav;base64,UklGRg==" });
   assert.equal(clone.audio.voice, "data:audio/wav;base64,UklGRg==");
   assert.deepEqual(clone.messages.map((m) => m.role), ["user", "assistant"]);
-  assert.equal(chatRequest("x", ttsConfig({})).audio.voice, "mimo_default");
+  assert.equal(chatRequest("x", ttsConfig({}).legacy).audio.voice, "mimo_default");
   // A cached design clip (or a ref recording) is read without any request.
   const dir = mkdtempSync(pjoin(tmpdir(), "ov-voice-"));
   write(designFile(a, dir), Buffer.from("RIFF0000WAVE"));
   assert.equal(await voiceRef(a, { root: dir, linesDir: dir }, null), `data:audio/wav;base64,${Buffer.from("RIFF0000WAVE").toString("base64")}`);
   write(pjoin(dir, "me.wav"), Buffer.from("RIFFxxxxWAVE"));
-  const r = ttsConfig({ tts: { ref: "me.wav" } });
+  const r = ttsConfig({ tts: { ref: "me.wav" } }).legacy;
   assert.equal(r.voice, "ref:me.wav");
   assert.match(await voiceRef(r, { root: dir, linesDir: dir }, null), /^data:audio\/wav;base64,/);
-  await assert.rejects(voiceRef(ttsConfig({ tts: { ref: "none.wav" } }), { root: dir, linesDir: dir }, null), /no file/);
+  await assert.rejects(voiceRef(ttsConfig({ tts: { ref: "none.wav" } }).legacy, { root: dir, linesDir: dir }, null), /no file/);
 });
 
 test("tts --audition takes: a |-list wins over tts.auditions, objects keep their style, bounded", async () => {

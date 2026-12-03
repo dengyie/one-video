@@ -107,8 +107,13 @@
       "additionalProperties": false,
       "properties": {
         "provider": {
-          "description": "Mango API (default) or the independent local Qwen3 clone runner.",
-          "enum": ["mango", "qwen3-tts-local"]
+          "description": "Fish Audio S3 (default, with legacy Mango settings as fallback), explicit Mango, or local Qwen3.",
+          "enum": ["fish-s3", "mango", "qwen3-tts-local"]
+        },
+        "referenceId": {
+          "description": "Fish Audio voice ID. Defaults to 御女茉莉 (platform marks licensed=false).",
+          "type": "string",
+          "pattern": "^[a-fA-F0-9]{32}$"
         },
         "refText": {
           "description": "Exact transcript of the reference WAV for Qwen3.",
@@ -139,6 +144,7 @@
           "type": "string"
         },
         "model": {
+          "description": "Fish uses s3-pro-free by default; set s3-pro explicitly to use paid credit. Historical Mango model names without an explicit provider configure the legacy fallback.",
           "type": "string"
         },
         "voice": {

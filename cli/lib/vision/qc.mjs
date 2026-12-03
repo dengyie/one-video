@@ -231,7 +231,8 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
   const add = (id, status, detail) => checks.push({ id, status, detail });
   const voice = bounds?.voice;
   const fallback = voice?.fallbackFor ? voice : bounds?.voiceFallback;
-  if (fallback?.fallbackFor) add("voice-fallback", "warn", fallback.provider && fallback.provider !== "mango"
+  if (fallback?.fallbackFor) add("voice-fallback", "warn", fallback.provider &&
+      (fallback.provider !== "mango" || (fallback.fallbackFor.provider && fallback.fallbackFor.provider !== "mango"))
     ? `used ${fallback.provider} (${fallback.model}) for all narration instead of ${fallback.fallbackFor.provider} (${fallback.fallbackFor.model})`
     : `used stock voice "${fallback.voice}" (${fallback.model}) instead of the requested clone (${fallback.fallbackFor.model})`);
 
