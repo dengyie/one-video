@@ -11,7 +11,46 @@ function betterMatch(a, b) {
   return a.count > b.count || (a.count === b.count && a.error < b.error);
 }
 
-function matchPauses(runs, start, end, pauses, cardCuts) {
+function speechClock(start, end, pauses) {
+  const spans = [];
+  let from = start, length = 0;
+  function add(to) {
+    if (to <= from) return;
+    spans.push({ from, to, offset: length });
+    length += to - from;
+  }
+  for (const [lo, hi] of pauses) {
+    if (hi <= from) continue;
+    if (lo >= end) break;
+    add(lo);
+    from = Math.min(end, hi);
+  }
+  add(end);
+  return {
+    length,
+    before: (time) => spans.reduce((total, { from, to }) => total + Math.max(0, Math.min(time, to) - from), 0),
+    wallAt(offset, isEnd) {
+      const span = spans.find(({ from, to, offset: first }) => (
+        isEnd ? offset <= first + to - from : offset < first + to - from
+      ));
+      return span.from + offset - span.offset;
+    },
+  };
+}
+
+function clipPauses(pauses, start, end) {
+  const clipped = [];
+  for (const [lo, hi] of [...pauses].sort((a, b) => a[0] - b[0])) {
+    const from = Math.max(start, lo), to = Math.min(end, hi);
+    if (from >= to) continue;
+    const last = clipped.at(-1);
+    if (last && last[1] >= from) last[1] = Math.max(last[1], to);
+    else clipped.push([from, to]);
+  }
+  return clipped;
+}
+
+function matchPauses(runs, start, end, pauses, cardCuts, voicedBetween) {
   const linePauses = pauses.filter(([lo, hi]) => lo > start && hi < end);
   const total = runs.reduce((sum, run) => sum + run.weight, 0);
   const candidates = [];
@@ -24,7 +63,7 @@ function matchPauses(runs, start, end, pauses, cardCuts) {
     if (cardCuts ? !cardCuts.has(cut) : !marked) continue;
     const estimate = start + (end - start) * weight / total;
     for (const [lo, hi] of linePauses) {
-      if (lo - start < cut || end - hi < runs.length - cut) continue;
+      if (voicedBetween(start, lo) < cut || voicedBetween(hi, end) < runs.length - cut) continue;
       const distance = Math.max(lo - estimate, estimate - hi, 0);
       if (marked ? distance >= 450 : hi - lo < CARD_PAUSE_MS || distance > CARD_PAUSE_MS) continue;
       const error = Math.abs((lo + hi) / 2 - estimate);
@@ -32,7 +71,7 @@ function matchPauses(runs, start, end, pauses, cardCuts) {
       let match = { cut, lo, hi, count: 1, error, marked, markedError, previous: null };
       for (let i = 0; i < previousMatches; i++) {
         const prior = candidates[i];
-        if (lo - prior.hi < cut - prior.cut) continue;
+        if (voicedBetween(prior.hi, lo) < cut - prior.cut) continue;
         const combined = { cut, lo, hi, count: prior.count + 1, error: prior.error + error,
           marked: prior.marked + marked, markedError: prior.markedError + markedError, previous: prior };
         if (betterMatch(combined, match)) match = combined;
@@ -58,26 +97,31 @@ function estimateWords(text, startMs, endMs, pauses, pageConfig) {
     else prefix += segment;
   }
   if (!runs.length || endMs - startMs < runs.length) return undefined;
-  let start = pauses.find(([lo, hi]) => lo <= startMs && hi > startMs && hi - startMs <= 150
+  let start = pageConfig ? startMs : pauses.find(([lo, hi]) => lo <= startMs && hi > startMs && hi - startMs <= 150
     && endMs - hi >= runs.length)?.[1] ?? startMs;
+  const exclusions = pageConfig ? pauses : [];
+  const clock = speechClock(start, endMs, exclusions);
+  if (clock.length < runs.length) return undefined;
+  const voicedBetween = pageConfig ? (lo, hi) => clock.before(hi) - clock.before(lo) : (lo, hi) => hi - lo;
   const words = [];
   function addGroup(first, last, end) {
+    const group = speechClock(start, end, exclusions);
     const count = last - first;
     const total = runs.slice(first, last).reduce((sum, run) => sum + run.weight, 0);
     let elapsed = 0;
-    let boundary = start;
+    let boundary = 0;
     for (let i = first; i < last; i++) {
       const { text, weight } = runs[i];
-      const startMs = boundary;
+      const startMs = group.wallAt(boundary, false);
       elapsed += weight;
-      boundary = start + i - first + 1 + Math.round(elapsed / total * (end - start - count));
-      words.push({ text, startMs, endMs: boundary });
+      boundary = i - first + 1 + Math.round(elapsed / total * (group.length - count));
+      words.push({ text, startMs, endMs: group.wallAt(boundary, true) });
     }
   }
 
   let first = 0;
   const cardCuts = pageConfig && captionCardWords(text, runs, pageConfig).cuts;
-  for (const { cut, lo, hi } of matchPauses(runs, start, endMs, pauses, cardCuts)) {
+  for (const { cut, lo, hi } of matchPauses(runs, start, endMs, pauses, cardCuts, voicedBetween)) {
     addGroup(first, cut, lo);
     first = cut;
     start = hi;
@@ -102,18 +146,14 @@ export function compileCaptions(scenes, config, { place = placeCaptions, speechP
     return scene.lines.map((line) => {
       const startMs = toMs(line.start), endMs = toMs(line.end);
       const words = estimateWords(line.text, startMs, endMs, pauses);
-      const cardWords = pageConfig && pauses.some(([lo, hi]) => lo > startMs && hi < endMs && hi - lo >= CARD_PAUSE_MS)
-        ? estimateWords(line.text, startMs, endMs, pauses, pageConfig) : words;
+      const cardSilences = pageConfig ? clipPauses(pauses, startMs, endMs) : [];
+      const cardWords = cardSilences.length ? estimateWords(line.text, startMs, endMs, cardSilences, pageConfig) : words;
       const pages = pageConfig && buildCaptionPages(line.text, cardWords, pageConfig);
-      const cardSilences = pages ? pauses.flatMap(([lo, hi]) => {
-        const start = Math.max(startMs, lo), end = Math.min(endMs, hi);
-        return start < end ? [[start, end]] : [];
-      }) : [];
       return {
         scene: scene.id, text: line.text, start: startMs / 1000, end: endMs / 1000,
         ...(words && { words }),
         ...(pages && { pages }),
-        ...(cardSilences.length && { cardSilences }),
+        ...(pages && cardSilences.length && { cardSilences }),
       };
     });
   });

@@ -42,7 +42,21 @@ test("measured silence clears the highlight even when a parenthetical cannot bre
   const [item] = compileCaptions([scene], { style: "word-cards" }, options).items;
   assert.deepEqual(item.pages.map((p) => p.text), ["go (home)"]);
   const pick = (t) => captionPageAt(item.pages, t, item.cardSilences).active;
-  assert.deepEqual([1.25, 1.26, 1.48, 1.49, 1.59, 1.6, 1.7].map(pick), [0, -1, -1, 1, 1, -1, 1]);
+  assert.deepEqual([1.2, 1.26, 1.48, 1.49, 1.59, 1.6, 1.7].map(pick), [0, -1, -1, 1, 1, -1, 1]);
+});
+
+test("word cards give each word voiced time even when a short pause covers its old estimate", () => {
+  const scene = { id: "s", from: 0, lines: [{ text: "hello I world", start: 0, end: 0.7 }] };
+  const options = { ...wide, fps: 30, place: () => {}, speechPauses: () => [[0.28, 0.42]] };
+  const [item] = compileCaptions([scene], { style: "word-cards" }, options).items;
+  assert.deepEqual([item.words[1].startMs, item.words[1].endMs], [300, 400]);
+  const active = (frame) => {
+    const { page, active } = captionPageAt(item.pages, frame / 30, item.cardSilences);
+    return page.words[active]?.text.trim();
+  };
+  const frames = Array.from({ length: 21 }, (_, frame) => active(frame));
+  assert.ok(frames.includes("I"), JSON.stringify(frames));
+  assert.deepEqual(frames.slice(9, 13), [undefined, undefined, undefined, undefined]);
 });
 
 test("width constraints preserve wide numbers, apostrophes and opening punctuation", () => {
