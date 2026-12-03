@@ -12,6 +12,7 @@ import { openingGate, rhythmGate, schemaGate } from "../cli/lib/review/gates.mjs
 import { coverPoint, dodgeX, hexLuminance, nearCentroid, rampTime, scrimFor, subjectFocus } from "../cli/lib/vision/subject.mjs";
 import { example } from "./helpers.mjs";
 import { dipOpacity, whipBlur, zoomScale } from "../shared/transition.mjs";
+import { musicVolumeProps } from "../shared/music-envelope.mjs";
 
 test("dip phases do not bleed across the scene boundary at even or odd durations", () => {
   for (const frames of [2, 15, 16, 21]) {
@@ -276,6 +277,18 @@ test("music offset: hits land on downbeats; auto compiles the track start and sh
   assert.equal(timeline.beats[0], Math.round(((Math.ceil(off / 0.5 - 1e-9) * 0.5) - off) * 1000) / 1000);
   assert.deepEqual(schemaGate("project", { ...ex.config, music: { ...ex.config.music, offset: "auto" } }), []);
   assert.ok(schemaGate("project", { ...ex.config, music: { ...ex.config.music, offset: "late" } }).length);
+});
+
+test("new timelines never boost a quiet or muted music bed when ducking", (t) => {
+  const ex = example();
+  t.after(() => rmSync(ex.root, { recursive: true, force: true }));
+  for (const level of [0, 0.04]) {
+    const config = { ...ex.config, music: { volume: level, duckTo: 0.07 } };
+    const { timeline } = compileTimeline({ ...ex, config, assets: ex.fetchedAssets });
+    assert.equal(timeline.music.duckTo, level);
+    const { volume } = musicVolumeProps(30, 12, timeline.music, [[7, 8]]);
+    for (const frame of [150, 204, 225]) assert.equal(volume(frame), level);
+  }
 });
 
 test("automatic music offset scores hard cuts against the loop for each candidate offset", () => {

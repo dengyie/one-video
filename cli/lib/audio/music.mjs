@@ -187,8 +187,9 @@ export function compileMusic(config, { root, offset, trimAfter, grid, scenes, sc
   if (config?.track && !catalogMusic) return null;
   const useScore = score && root && existsSync(join(root, "public", score.src));
   const musicSrc = useScore ? score.src : sourcePath(config, root);
+  const volume = config?.volume ?? 0.22;
   const music = config?.enabled === false ? null : root && existsSync(join(root, "public", musicSrc))
-    ? { src: musicSrc, offset, ...(trimAfter !== undefined && { trimAfter }), volume: config?.volume ?? 0.22, duckTo: config?.duckTo ?? 0.07, fade: 1.2,
+    ? { src: musicSrc, offset, ...(trimAfter !== undefined && { trimAfter }), volume, duckTo: Math.min(volume, config?.duckTo ?? 0.07), fade: 1.2,
       credit: catalogMusic ? `${catalogMusic.entry.attribution} · ${catalogMusic.entry.source_url} · loudness adjusted` : musicProvider(config).credit(config) }
     : null;
   if (config?.enabled !== false && !music) warnings.push(`no background music (public/${musicSrc})${config?.file ? "" : "; run: onevideo music"}`);
