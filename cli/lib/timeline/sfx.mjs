@@ -99,7 +99,7 @@ const matchesSfxName = (entry, name) => (entry.kind ?? "sfx") === "sfx" && (entr
 
 function attributionText(entry) {
   const { attribution, license, url } = entry.provenance;
-  const cc = /^(CC[- ]BY(?:[- ]NC)?(?:[- ]SA)?)\s+([\d.]+)$/i.exec(license);
+  const cc = /^(CC[- ]BY(?:[- ]NC)?(?:[- ]SA)?)(?:\s+|-)(\d+(?:\.\d+)*)$/i.exec(license);
   if (!cc || !attribution) return null;
   const licenseUrl = `https://creativecommons.org/licenses/${cc[1].slice(3).replaceAll(" ", "-").toLowerCase()}/${cc[2]}/`;
   return [entry.id, attribution, url, `${license} ${licenseUrl}`].filter(Boolean).join(" · ");

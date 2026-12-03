@@ -59,6 +59,9 @@ test("publish credits the audible CC BY effect by actual file hash, once per eff
   assert.match(description, /opengameart\.org\/content\/free-crowd-cheering-sounds.*creativecommons\.org\/licenses\/by\/4\.0\//);
   assert.equal(description.match(/crowd-07/g).length, 1);
   assert.doesNotMatch(description, /crowd-08|page-flip-09/);
+  quendel.provenance.license = "CC-BY-4.0";
+  const spdx = creditsText({ sfx: plan.resolve([], { root, catalog, errors: [] }) }, null);
+  assert.match(spdx, /crowd-07 · Gregor Quendel.*CC-BY-4\.0 https:\/\/creativecommons\.org\/licenses\/by\/4\.0\//);
 });
 
 test("AI-generated assets stay out of the description; the kit notes the platform tag instead", () => {
