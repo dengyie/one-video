@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { compileTimeline, phraseTime, resolveAt, mergeTheme, researchSources, sourceList, credit, CUE_LEAD, boundaryTransition, transitionSfx } from "../cli/lib/timeline/index.mjs";
 import { example, ROOT } from "./helpers.mjs";
+import { compileCaptions } from "../cli/lib/captions/compile.mjs";
 import { mutedBackdrop, placeCaptions } from "../cli/lib/captions/layout.mjs";
 import { linePointTimes, lineProgress, lineSegmentStart } from "../shared/line-reveal.mjs";
 import { prepareCutMusic, loadMusicGrid, compileMusic } from "../cli/lib/audio/music.mjs";
@@ -308,6 +309,21 @@ test("watermark: a string becomes the default badge; objects take a logo asset, 
   const bad = run({ text: "x", logo: "nope", position: "middle" });
   assert.ok(bad.errors.some((e) => /unknown asset "nope"/.test(e)));
   assert.ok(bad.errors.some((e) => /position "middle"/.test(e)));
+});
+
+test("compiled word timings preserve the line text and fit its measured speech interval", () => {
+  const text = "「SpaceX 上市，涨了 19%。」";
+  const lines = [{ text, start: 0.25, end: 2.1 }, { text: "…", start: 2.1, end: 2.2 }];
+  const scene = { id: "s", from: 99, lines };
+  const [caption, punctuation] = compileCaptions([scene], {}, { fps: 30, place: () => {} }).items;
+  assert.deepEqual([caption.start, caption.end], [3.55, 5.4]);
+  assert.equal(caption.words.map(({ text }) => text).join(""), text);
+  assert.equal(caption.words[0].startMs, 3550);
+  assert.equal(caption.words.at(-1).endMs, 5400);
+  assert.ok(caption.words.every(({ startMs, endMs }, i, words) =>
+    Number.isInteger(startMs) && endMs > startMs && (i === 0 || startMs === words[i - 1].endMs)));
+  assert.ok(caption.words[0].endMs - caption.words[0].startMs > caption.words[1].endMs - caption.words[1].startMs);
+  assert.equal(punctuation.words, undefined);
 });
 
 test("captions stay at the bottom over a dimmed or blurred backdrop", () => {

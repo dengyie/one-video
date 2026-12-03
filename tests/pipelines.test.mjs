@@ -23,7 +23,10 @@ test("caption placement can change without changing measured narration spans", (
       items[0].top = true;
     },
   });
-  assert.deepEqual(result, { enabled: true, style: "karaoke", items: [{ scene: "q", text: "你好！", start: 0.123, end: 1.283, top: true }] });
+  assert.deepEqual(result, { enabled: true, style: "karaoke", items: [{
+    scene: "q", text: "你好！", start: 0.123, end: 1.283, top: true,
+    words: [{ text: "你好！", startMs: 123, endMs: 1283 }],
+  }] });
   assert.deepEqual(lines, [{ text: "你好！", start: 0.04, end: 1.2 }]);
 });
 

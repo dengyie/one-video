@@ -82,7 +82,7 @@ commands                     → 以上任意
 
 三层通过 v1 时间线合成，不需要彼此调用渲染器。分镜与时间线格式没有改变。
 
-- **字幕**：`captions/compile.mjs` 用场景的实测行时间生成全片字幕。编译位置策略接收 `(scenes, items, layout)`，只标注字幕项目（默认 `layout.mjs` 的主体避让）；`engine/Captions.tsx` 的 `captionPosition` 把位置转为样式，`CAPTION_STYLES` 的每项接收字幕行、朗读进度、淡入进度和主题，返回内容和可选底板样式。加新风格时同时登记 project schema 和播放器类型；加新位置时也需同步碰撞门禁使用的 `captionBand`。
+- **字幕**：`captions/lines.mjs` 在宽度门限内优先按词组边界切分，显式编写的字幕行不变。`captions/compile.mjs` 用场景的实测行时间生成全片字幕（`start/end` 为秒）；项目可包含 `words: [{text, startMs, endMs}]`，使用全片毫秒时间、按朗读长度在该行的实测时间内估算，不是语音识别的实测词时间。各词的文本拼接为原行（保留标点与空格）。卡拉 OK 样式按词开始时间高亮；旧项目没有 `words` 时仍按行内字符推进。仅内嵌字幕的显示窗口有提前、短间隔衔接与限幅延长，且不跨场景；SRT/VTT 仍使用实测行时间。编译位置策略接收 `(scenes, items, layout)`，只标注字幕项目（默认 `layout.mjs` 的主体避让）；`engine/Captions.tsx` 的 `captionPosition` 把位置转为样式，`CAPTION_STYLES` 的每项接收字幕行、播放时间、朗读进度、淡入进度和主题，返回内容和可选底板样式。加新风格时同时登记 project schema 和播放器类型；加新位置时也需同步碰撞门禁使用的 `captionBand`。
 - **声音**：`voice/providers.mjs` 按 `tts.protocol` 选择适配器。新协议接收文本与 TTS 配置、返回 WAV，并在 project schema 登记；拼接、停顿对齐、变速与响度仍由 `voice/tts.mjs` 负责。`audio/music.mjs` 的音乐源提供 `prepare(project, args, pre)`、`src(config)`、`credit(config)`；新源将音频写入 `public/`，可在旁边写节拍缓存，编译和渲染无需知道来源。现有程序作曲和手动提供/下载的歌曲走同一轨道。`engine/Audio.tsx` 的 `AUDIO_TRACKS` 独立挂载旁白、音乐和音效，并保留分轨渲染。
 - **画面**：`assets/fetch.mjs` 的 `VISUAL_SOURCES` 按素材匹配和获取；新来源实现 `matches(item)` 与 `fetch(item, context)`，返回带本地 `file`、`kind` 与授权信息的条目，或返回 `null` 交给下一来源。新生成后端放在 `generate/`（复用 `genConfig` / `firstModel`）。`assets/compile.mjs` 按场景解析引用，统一写入 `timeline.assets`，所以同一剪辑可以从现有视频切到图片或 AI 生成图，不需要为生成图另造场景类型。新场景类型在 storyboard schema 与 `template/src/scenes/index.ts` 的 `SCENES` 登记；`engine/Visuals.tsx` 独立应用镜头与转场。
 

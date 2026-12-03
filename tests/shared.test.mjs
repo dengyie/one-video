@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { captionAt, captionWindows } from "../shared/caption-timing.mjs";
+import { captionAt, captionSpokenCount, captionWindows } from "../shared/caption-timing.mjs";
 import { closingFade } from "../shared/transition.mjs";
 import { musicVolumeProps } from "../shared/music-envelope.mjs";
 import { rightShotInset } from "../shared/camera.mjs";
@@ -31,6 +31,31 @@ test("caption timing: isolated lines fade in and out; expired lines do not reapp
   assert.equal(captionAt(windows, 3), undefined);
   near(captionAt(windows, 5.01).opacity, 0.5);
   near(captionAt(windows, 6.19).opacity, 0.5);
+});
+
+test("caption timing grants fast lines a bounded reading hold and clips display at scene cuts", () => {
+  const fast = { scene: "a", text: "这是很难快速看完的一句字幕", start: 0.05, end: 0.2 };
+  const end = { scene: "a", text: "最后一句", start: 1.8, end: 1.98 };
+  const next = { scene: "b", text: "下一幕", start: 2, end: 3.6 };
+  const bounds = new Map([["a", { start: 0, end: 2 }], ["b", { start: 2, end: 4 }]]);
+  const [first, second, third] = captionWindows([fast, end, next], bounds);
+  near(first.end, 0.65);
+  assert.equal(second.end, 2);
+  assert.equal(third.start, 2);
+  assert.equal(third.joinedIn, false);
+  assert.equal(captionAt([first, second, third], 1.99).item, end);
+  assert.equal(captionAt([first, second, third], 2.1).item, next);
+  assert.equal(captionAt([first, second, third], 3.5).item, next);
+});
+
+test("karaoke advances whole timed words and supports timelines without word timestamps", () => {
+  const cue = { text: "SpaceX 上市", start: 3, end: 4 };
+  const timed = { ...cue, words: [
+    { text: "SpaceX ", startMs: 3000, endMs: 3650 },
+    { text: "上市", startMs: 3650, endMs: 4000 },
+  ] };
+  assert.deepEqual([2.99, 3, 3.649, 3.65, 4].map((t) => captionSpokenCount(timed, t)), [0, 7, 7, 9, 9]);
+  assert.equal(captionSpokenCount(cue, 3.5), 5);
 });
 
 test("closing fade covers the visual on the last encoded frame", () => {
