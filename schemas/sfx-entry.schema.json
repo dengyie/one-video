@@ -1,0 +1,42 @@
+{
+  "type": "object",
+  "required": ["id", "category", "store", "file", "sha256", "tags", "intensity", "duration_class", "pair", "provenance"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+    "category": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+    "store": { "enum": ["repo", "ext"] },
+    "file": { "type": "string", "pattern": "^sfx/[a-z0-9-]+/[a-z0-9-]+\\.wav$" },
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "tags": {
+      "type": "object",
+      "required": ["action", "material", "mood"],
+      "additionalProperties": false,
+      "properties": {
+        "action": { "$ref": "#/$defs/tags" },
+        "material": { "$ref": "#/$defs/tags" },
+        "mood": { "$ref": "#/$defs/tags" }
+      }
+    },
+    "intensity": { "type": "integer", "minimum": 1, "maximum": 5 },
+    "duration_class": { "enum": ["tick", "hit", "whoosh", "riser", "bed"] },
+    "pair": { "type": ["string", "null"], "pattern": "^[a-z0-9-]+$" },
+    "provenance": {
+      "type": "object",
+      "required": ["source", "license", "attribution", "commercial_ok", "redistributable"],
+      "properties": {
+        "source": { "type": "string", "minLength": 1 },
+        "license": { "type": "string", "minLength": 1 },
+        "attribution": { "type": ["string", "null"], "minLength": 1 },
+        "commercial_ok": { "type": "boolean" },
+        "redistributable": { "type": "boolean" }
+      }
+    }
+  },
+  "$defs": {
+    "tags": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" }
+    }
+  }
+}

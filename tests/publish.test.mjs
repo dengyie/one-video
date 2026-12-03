@@ -1,13 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chapterTime, chapterList, creditsText, buildPublishKit, posterTime } from "../cli/lib/publish/kit.mjs";
-import { mkdtempSync, mkdirSync, writeFileSync, linkSync, copyFileSync, readFileSync, statSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, linkSync, copyFileSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mainVersion, publishedVersion } from "../cli/lib/publish/renders.mjs";
 import { readQcBounds, writeQcBounds } from "../cli/lib/core/qc-bounds.mjs";
 import { srtTime, toSrt, toVtt } from "../cli/lib/captions/index.mjs";
 import { compileTimeline } from "../cli/lib/timeline/index.mjs";
+import { loadCatalog, entryPath } from "../cli/lib/library/catalog.mjs";
+import { createSfxCuePlan } from "../cli/lib/timeline/sfx.mjs";
 import { example } from "./helpers.mjs";
 
 test("srtTime / chapterTime formatting", () => {
@@ -33,6 +35,33 @@ test("creditsText lists sources without URLs and the music credit", () => {
   const text = creditsText({ assets: {}, music: { credit: "OneVideo 程序化合成" } }, { facts: [{ source: { publisher: "Reuters", title: "定价", date: "2026-06-11" } }] });
   assert.equal(text, "数据来源：\n- Reuters · 定价 · 2026-06-11\n背景音乐：OneVideo 程序化合成");
   assert.equal(creditsText({ assets: {}, music: { credit: null } }, null), "");
+});
+
+test("publish credits the audible CC BY effect by actual file hash, once per effect", (t) => {
+  const { root } = example({ media: [] });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const catalog = loadCatalog();
+  const byId = (id) => catalog.entries.find((entry) => entry.id === id);
+  const quendel = byId("crowd-07");
+  assert.equal(quendel.provenance.license, "CC BY 4.0");
+  mkdirSync(join(root, "public/sfx"));
+  copyFileSync(entryPath(quendel), join(root, "public/sfx/crowd.wav"));
+  copyFileSync(entryPath(byId("ding-01")), join(root, "public/sfx/crowd-08.wav"));
+  copyFileSync(entryPath(byId("page-flip-09")), join(root, "public/sfx/page-flip-09.wav"));
+  const plan = createSfxCuePlan({}, 30);
+  plan.scene({ sfx: [
+    { sound: "crowd" }, { sound: "crowd", at: 1 }, { sound: "crowd-08" }, { sound: "page-flip-09", volume: 0 },
+  ] }, [], 2, 0, []);
+  const sfx = plan.resolve([], { root, catalog, errors: [] });
+  const kit = buildPublishKit({ timeline: { sfx, captions: { items: [] } }, config: {}, script: {} });
+  const description = kit.files["description.txt"];
+  assert.match(description, /音效来源：\n- crowd-07 · Gregor Quendel/);
+  assert.match(description, /opengameart\.org\/content\/free-crowd-cheering-sounds.*creativecommons\.org\/licenses\/by\/4\.0\//);
+  assert.equal(description.match(/crowd-07/g).length, 1);
+  assert.doesNotMatch(description, /crowd-08|page-flip-09/);
+  quendel.provenance.license = "CC-BY-4.0";
+  const spdx = creditsText({ sfx: plan.resolve([], { root, catalog, errors: [] }) }, null);
+  assert.match(spdx, /crowd-07 · Gregor Quendel.*CC-BY-4\.0 https:\/\/creativecommons\.org\/licenses\/by\/4\.0\//);
 });
 
 test("AI-generated assets stay out of the description; the kit notes the platform tag instead", () => {

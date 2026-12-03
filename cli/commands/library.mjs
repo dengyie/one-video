@@ -1,8 +1,9 @@
-// lib list | search | import | merge | verify | recipe — the shared asset library (cli/lib/library.mjs).
+// Shared asset library commands.
 import { readFileSync } from "node:fs";
 import { UserError, log, warn } from "../lib/core/project.mjs";
 import { download } from "../lib/core/http.mjs";
 import { CATALOG, extRoot, fillRecipe, importCandidates, loadCatalog, loadRecipes, mergeCatalogs, recipeSlots, saveCatalog, searchCatalog, verifyCatalog, entryAvailable } from "../lib/library/catalog.mjs";
+import { auditionSfx } from "../lib/library/audition.mjs";
 import { fetchMusic, importMusic, loadMusicCatalog, musicCacheStatus, saveMusicCatalog, searchMusic } from "../lib/library/music.mjs";
 
 const row = (e) => `${e.id.padEnd(24)} ${(e.store === "ext" ? "ext " : "repo")} ${entryAvailable(e) ? "✓" : "·"} ${String(e.audio?.duration ?? e.lottie?.duration ?? "").padStart(6)}s  ${e.provenance?.source ?? ""}${e.note ? ` — ${e.note}` : ""}`;
@@ -69,6 +70,13 @@ export async function lib(args) {
     for (const e of hits) console.log(row(e));
     return log(`${hits.length} matches`);
   }
+  if (sub === "audition") {
+    if (args.out === true) throw new UserError("lib audition --out needs a WAV filename");
+    const result = auditionSfx(rest.join(" "), { output: args.out, catalog });
+    for (const [i, entry] of result.entries.entries()) log(`${i + 1}. ${row(entry)}`);
+    if (result.unavailable.length) warn(`not on this host: ${result.unavailable.join(", ")}`);
+    return log(`${result.entries.length} numbered clips → ${result.output}`);
+  }
   if (sub === "import") {
     if (!rest[0]) throw new UserError("usage: onevideo lib import <candidates.json> [--force]");
     const candidates = JSON.parse(readFileSync(rest[0], "utf8"));
@@ -88,10 +96,10 @@ export async function lib(args) {
   }
   if (sub === "verify") {
     const res = verifyCatalog(catalog);
-    const bad = res.filter((r) => r.status === "missing" || r.status === "mismatch");
-    for (const r of bad) warn(`${r.id}: ${r.status}`);
+    const bad = res.filter((r) => r.status === "missing" || r.status === "mismatch" || r.errors?.length);
+    for (const r of bad) warn(`${r.id}: ${r.errors?.join("; ") ?? r.status}`);
     const n = (s) => res.filter((r) => r.status === s).length;
-    log(`verify: ${n("ok")} ok, ${n("unavailable")} ext not on this host, ${n("missing")} missing, ${n("mismatch")} mismatch`);
+    log(`verify: ${n("ok")} ok, ${n("unavailable")} ext not on this host, ${n("missing")} missing, ${n("mismatch")} mismatch, ${res.filter((r) => r.errors?.length).length} invalid metadata`);
     if (bad.length) process.exitCode = 1;
     return;
   }
@@ -110,5 +118,5 @@ export async function lib(args) {
     if (missing.length) warn(`unfilled slots: ${missing.join(", ")} — replace the {{…}} strings before validate`);
     return;
   }
-  throw new UserError(`unknown lib subcommand "${sub}" (list, search, import, merge, verify, recipe)`);
+  throw new UserError(`unknown lib subcommand "${sub}" (list, search, audition, import, merge, verify, recipe)`);
 }

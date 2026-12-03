@@ -21,6 +21,18 @@ export const QC_DEFAULTS = {
 
 export const qcSampleStep = (fps, thresholds) => Math.max(1, Math.round(fps / (thresholds?.sampleFps ?? QC_DEFAULTS.sampleFps)));
 
+const SFX_REPEAT_MAX = 4;
+
+export function repeatedSfx(timeline, offset, span) {
+  const counts = new Map();
+  for (const cue of timeline.sfx ?? []) {
+    if (cue.volume === 0 || cue.at >= offset + span || cue.at + (cue.duration ?? 3) <= offset) continue;
+    const id = cue.resolvedSound ?? cue.sound ?? cue.src;
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return [...counts].filter(([, count]) => count > SFX_REPEAT_MAX).map(([id, count]) => `${id} ×${count}`);
+}
+
 const SAMPLE_WIDTH = 64, SAMPLE_HEIGHT = 36;
 const SAMPLE_SIZE = SAMPLE_WIDTH * SAMPLE_HEIGHT;
 
@@ -236,6 +248,9 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
       (fallback.provider !== "mango" || (fallback.fallbackFor.provider && fallback.fallbackFor.provider !== "mango"))
     ? `used ${fallback.provider} (${fallback.model}) for all narration instead of ${fallback.fallbackFor.provider} (${fallback.fallbackFor.model})`
     : `used stock voice "${fallback.voice}" (${fallback.model}) instead of the requested clone (${fallback.fallbackFor.model})`);
+
+  const repeats = bounds?.sfxRepeats;
+  if (repeats?.length) add("sfx-repeat", "warn", `${repeats.join(", ")} (more than ${SFX_REPEAT_MAX} uses of the same effect)`);
 
   const probe = await ffprobe(video);
   const v = probe.streams.find((s) => s.codec_type === "video");
