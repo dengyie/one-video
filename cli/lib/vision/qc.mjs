@@ -306,6 +306,7 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
     probe: { duration, width: v?.width, height: v?.height, videoCodec: v?.codec_name, audioCodec: a?.codec_name, sizeBytes: Number(probe.format.size) },
     loudness: loud,
     ...(voice && { voice }),
+    ...(bounds?.audio && { audio: bounds.audio }),
     checks,
     frames: samples.map(({ scene, type, at, file }) => ({ scene, type, at: Math.round((at + offset) * 100) / 100, file })),
   };

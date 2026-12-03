@@ -80,7 +80,11 @@ export function archiveFiles(root, { name, library = process.env.ONEVIDEO_LIBRAR
     if (lstatSync(join(root, score), { throwIfNoEntry: false })?.isFile()) add(score);
   }
   // Other frame sizes of the cut (out/<name>.9x16.mp4); the main out/<name>.mp4 is a link to its version.
-  if (name && existsSync(join(root, "out"))) for (const f of readdirSync(join(root, "out"))) if (f.startsWith(`${name}.`) && /\.\d+x\d+\.mp4$/.test(f)) add(join("out", f));
+  if (name && existsSync(join(root, "out"))) for (const f of readdirSync(join(root, "out"))) if (f.startsWith(`${name}.`) && /\.\d+x\d+\.mp4$/.test(f)) {
+    add(join("out", f));
+    const bounds = join("out", `${f}.qc-bounds.json`);
+    if (existsSync(join(root, bounds))) add(bounds);
+  }
   return out.sort();
 }
 

@@ -47,6 +47,21 @@ function project() {
   return { root, config: { name: "demo" }, w };
 }
 
+test("archive keeps the audio manifest and a variant's bound sidecar without including local sound", (t) => {
+  const p = project();
+  t.after(() => rmSync(p.root, { recursive: true, force: true }));
+  p.w("plan/audio/main-9x16.json", "{}");
+  p.w("plan/audio/snapshots/hash.json", "{}");
+  p.w("out/demo.9x16.mp4.qc-bounds.json", "{}");
+  p.w("out/demo.4x5.mp4.qc-bounds.json", "{}");
+  const files = archiveFiles(p.root, { name: "demo" });
+  assert.ok(files.includes("plan/audio/main-9x16.json"));
+  assert.ok(files.includes("plan/audio/snapshots/hash.json"));
+  assert.ok(files.includes("out/demo.9x16.mp4.qc-bounds.json"));
+  assert.ok(!files.includes("out/demo.4x5.mp4.qc-bounds.json"));
+  assert.ok(!files.some((f) => /^public\/(sfx|music)\//.test(f)));
+});
+
 test("archiveFiles: lasting files only — no frames, QC, library sound, or the main link", () => {
   const p = project();
   const lib = mkdtempSync(join(tmpdir(), "ov-lib-"));
