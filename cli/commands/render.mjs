@@ -350,7 +350,7 @@ export async function publish(args = {}) {
   writeJson(project.paths.publish, kit.publish);
   for (const w of kit.publish.warnings) warn(w);
   log(`publish kit → ${dir} (${[...Object.keys(kit.files), ...(kit.publish.poster ? ["poster.jpg"] : [])].join(", ")})${kit.publish.video ? ` · cut ${kit.publish.video}` : ""}`);
-  if (args.stems) await stems({ _: [], publish: true });
+  if (args.stems) await stems({ _: [], publish: true, video: kit.publish.video ? cut : undefined });
   // The published cut and everything behind it go to the archive when one is configured.
   if (driveConfig() && !args.noArchive) {
     try { await archiveProject(project, { stems: Boolean(args.stems), log, warn }); }
@@ -424,7 +424,7 @@ export async function stems(args = {}) {
       return;
     }
   }
-  if (args.video || project.aspect) throw new UserError("this MP4 has no external PCM stems; render it with external audio first");
+  if ((args.video && !args.publish) || project.aspect) throw new UserError("this MP4 has no external PCM stems; render it with external audio first");
   requireProjectRenderer(project);
   if (!existsSync(project.paths.timeline)) throw new UserError("no timeline yet; run: onevideo timeline");
   const tl = readJson(project.paths.timeline);

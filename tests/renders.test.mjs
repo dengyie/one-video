@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { adoptLegacy, frameRange, readRenders, recordRender, resolveVideo, versionFile } from "../cli/lib/publish/renders.mjs";
+import { adoptLegacy, frameRange, publishedVersion, readRenders, recordRender, resolveVideo, versionFile } from "../cli/lib/publish/renders.mjs";
 import { qcBoundsPath, readQcBounds, writeQcBounds } from "../cli/lib/core/qc-bounds.mjs";
 import { deliveryStemsPath } from "../cli/lib/core/render-stems.mjs";
 
@@ -103,6 +105,30 @@ test("resolveVideo: newest, prev, vN, N, a path or an alias", () => {
   mkdirSync(join(p.root, "plan"), { recursive: true });
   writeFileSync(join(p.root, "plan", "archive.json"), JSON.stringify({ files: { "out/versions/v1.mp4": { pruned: true } } }));
   assert.throws(() => resolveVideo(p, "v1"), /on the drive only: onevideo restore out\/versions\/v1\.mp4/);
+});
+
+test("publishing an unversioned main MP4 exports its delivered stems from the adopted version", () => {
+  const p = project();
+  const main = join(p.paths.out, "demo.mp4");
+  writeFileSync(join(p.root, "onevideo.json"), '{"name":"demo"}');
+  writeFileSync(main, "custom delivered MP4");
+  const bundle = deliveryStemsPath(main);
+  mkdirSync(bundle);
+  const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
+  const stems = { videoSha256: hash(readFileSync(main)), tracks: [{ role: "master", file: "master.wav" }] };
+  writeFileSync(join(bundle, "stems.json"), JSON.stringify(stems));
+  writeFileSync(join(bundle, "master.wav"), "delivered PCM");
+
+  const version = publishedVersion(p, main);
+  assert.equal(version, "out/versions/v1.mp4");
+  assert.equal(existsSync(bundle), false);
+  assert.equal(hash(readFileSync(join(p.root, version))), stems.videoSha256);
+  const module = new URL("../cli/commands/render.mjs", import.meta.url);
+  execFileSync(process.execPath, ["--input-type=module", "-e",
+    `import { stems } from ${JSON.stringify(module.href)}; await stems({ publish: true, video: process.argv[1] });`, version], { cwd: p.root });
+  const dir = join(p.paths.out, "publish", "stems");
+  assert.equal(readFileSync(join(dir, "master.wav"), "utf8"), "delivered PCM");
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, "stems.json"), "utf8")), stems);
 });
 
 test("adoptLegacy: an unversioned render becomes v1 instead of being overwritten", () => {
