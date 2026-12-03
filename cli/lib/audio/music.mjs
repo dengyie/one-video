@@ -30,15 +30,17 @@ export async function prepareProvidedPlayback(root, config, { force = false } = 
   }
 }
 
-// A track start within one bar that best aligns weighted visual hits to downbeats.
+// A track start that best aligns weighted visual hits without shrinking the loop to a short tail.
 export function bestOffset(hits, downbeats, { start = 0, end, duration, fps } = {}) {
   const looping = end > start && duration > 0;
   if (!hits.length || downbeats.length < (looping ? 1 : 2)) return 0;
   const bar = downbeats.length === 1 ? end - start : downbeats[1] - downbeats[0];
+  const loopFrames = looping ? Math.floor((end - playbackStart(start, fps)) * fps + 1e-9) : 0;
+  const maxShiftFrames = looping ? Math.max(0, Math.min(Math.floor(loopFrames / 2), loopFrames - 2)) : Infinity;
   const distance = (grid, time) => grid.reduce((m, beat) => Math.min(m, Math.abs(beat - time)), Infinity);
   let best = { off: 0, score: Infinity };
   const step = looping ? 1 / fps : 0.01;
-  for (let i = 0; i * step < bar; i++) {
+  for (let i = 0; i * step < bar && i <= maxShiftFrames; i++) {
     const off = looping ? i / fps : r3(i * step);
     const candidateStart = looping ? playbackStart(start + off, fps) : 0;
     if (looping && candidateStart >= end) break;
