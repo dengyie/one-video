@@ -32,7 +32,7 @@ const COMMANDS = {
   screen: [media.screen, "screen <asset> [--at s] [--threshold 40]   corners of a dark device screen in footage → footage.props.screen"],
   depth: [media.depth, "depth [asset ids] [--step N] [--force]   depth maps for parallax / text-behind-subject (VM python + ONNX)"],
   decide: [media.decide, "decide <category> <subject> --selected X [--options a,b] [--reason …]"],
-  render: [render.render, "render [--draft] [--scenes a,b | --from s --to s | --frames 0-90] [--aspect 9:16] [--note …] [--concurrency N] [--force]   → out/versions/vN (--aspect: out/<name>.9x16.mp4)"],
+  render: [render.render, "render [--legacy-audio] [--draft] [--scenes a,b | --from s --to s | --frames 0-90] [--aspect 9:16] [--note …] [--concurrency N] [--force]   → out/versions/vN (--aspect: out/<name>.9x16.mp4)"],
   versions: [render.versions, "versions [--json]            render log (out/renders.json): v, kind, range, timeline hash, note"],
   stills: [render.stills, "stills [--scene id,id] [--at 0.7|0.3,0.9] [--aspect 9:16]   JPEG per scene (and fraction) → out/stills/"],
   preview: [render.preview, "preview [--at 0.3,0.8] [--force]   stills of every scene → out/qc/preview-NN.jpg + plan/preview.json; the user approves it before the full render"],
@@ -41,7 +41,7 @@ const COMMANDS = {
   studio: [render.studio, "studio [--port 3000]         Remotion Studio on this project"],
   qc: [render.qc, "qc [--video v3|prev|file]    post-render review → plan/review.json"],
   publish: [render.publish, "publish [--force] [--stems] [--formats 9:16,1:1] [--no-web | --web-only] [--no-archive]  SRT/VTT, chapters, description, web renditions 1080p/720p/480p for the player site (+ stems, + other sizes with their captions) → out/publish/ (needs approved review); then archive when ONEVIDEO_DRIVE_URL is set; --web-only only encodes the renditions of the cut already published (no review needed)"],
-  stems: [render.stems, "stems [--only voice,music,sfx]  each sound group alone as WAV → out/publish/stems/"],
+  stems: [render.stems, "stems [--video v3|file] [--aspect 9:16] [--only voice,music,sfx,master]  locate the render's PCM stems"],
   build: [render.build, "build [--mode draft|preview|release | --draft] [--concurrency N]   prepare inputs, then draft render, preview, or approved release render → qc"],
   lib: [library.lib, "lib list [--kind sfx|lottie] [--category c] | search <words> | import <candidates.json> | merge <catalog.json> | verify | recipe [<name> --id x --set k=v]"],
   archive: [archive.archive, "archive [--dry] [--prune [--keep 2]] [--settle s] [--takeover] | archive --all [--in dir]   renders, publish kit, plan, voice, source media → MangoDrive (sha256 read-back) + plan/archive.json; --prune drops older renders here; --all: every project under dir (skips files written in the last 600s); a project archived from another machine is skipped unless --takeover"],
@@ -68,7 +68,7 @@ else if (!COMMANDS[cmd]) {
 } else {
   try {
     // render / build / depth / stills / preview / publish --formats go to a worker when ONEVIDEO_WORKERS is set (--local: run here).
-    if (!(await dispatch(cmd, rest))) await COMMANDS[cmd][0](parseArgs(rest, { booleans: ["force", "dry", "sample", "draft", "strict", "json", "stems", "full", "dark", "local", "write", "noLlm", "prune", "noArchive", "noWeb", "webOnly", "all", "noGenerate"] }));
+    if (!(await dispatch(cmd, rest))) await COMMANDS[cmd][0](parseArgs(rest, { booleans: ["force", "dry", "sample", "draft", "strict", "json", "stems", "full", "dark", "local", "write", "noLlm", "prune", "noArchive", "noWeb", "webOnly", "all", "noGenerate", "legacyAudio"] }));
   } catch (e) {
     console.error(`✗ ${e instanceof UserError ? e.message : e.stack ?? e.message}`);
     process.exitCode = 1;

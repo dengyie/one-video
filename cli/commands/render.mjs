@@ -1,5 +1,5 @@
 // render / stills / studio / qc / publish / build / doctor
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, relative, resolve } from "node:path";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { execFileSync } from "node:child_process";
@@ -11,6 +11,7 @@ import { checkProject, printIssues } from "../lib/review/check.mjs";
 import { REMOTION_BIN, TEMPLATE_DIR, requireRemotion, run, ffmpeg, ffprobe } from "../lib/core/ffmpeg.mjs";
 import { qcSampleStep, runQc } from "../lib/vision/qc.mjs";
 import { qcBoundsPath, readQcBounds, writeQcBounds } from "../lib/core/qc-bounds.mjs";
+import { DELIVERY_AUDIO_BITRATE, muxDeliveryAudio, readDeliveryStems } from "../lib/audio/mux.mjs";
 import { readWav } from "../lib/audio/wav.mjs";
 import { aspectTag, DIMENSIONS, withAspect } from "../lib/timeline/index.mjs";
 import { recordAudioManifest } from "../lib/timeline/audio-manifest.mjs";
@@ -32,7 +33,7 @@ import { ensureMusicBeats, prepareCutMusic } from "../lib/audio/music.mjs";
 import { writeImageSheets } from "../lib/vision/sheet.mjs";
 import { workerHosts } from "../lib/core/worker.mjs";
 import { buildMode, lockedRenderRuntime } from "../lib/core/production.mjs";
-import { adoptLegacy, frameRange, localStamp, publishedVersion, readRenders, recordRender, resolveVideo, sameFile, timelineHash, versionFile } from "../lib/publish/renders.mjs";
+import { adoptLegacy, frameRange, localStamp, mainVersion, publishedVersion, readRenders, recordRender, resolveVideo, sameFile, timelineHash, versionFile } from "../lib/publish/renders.mjs";
 
 const ENTRY = "src/index.ts";
 const COMPOSITION = "OneVideo";
@@ -68,13 +69,14 @@ async function prepareRenderBeats(project) {
 }
 
 // Compile + gate the timeline; renders never start from a stale or failing plan.
-function freshTimeline(project, { force = false } = {}) {
+function freshTimeline(project, { force = false, onCheck } = {}) {
   let res = checkProject(project, { needTimings: true });
   if ((!res.errors.length || force) && prepareCutMusic(project.root, project.config.music, res.timeline, res.plan.script)) {
     res = checkProject(project, { needTimings: true, plan: res.plan });
   }
   printIssues(res.issues);
   if (res.errors.length && !force) throw new UserError(`${res.errors.length} pre-compose error(s); fix them before rendering (or --force)`);
+  onCheck?.(res);
   writeJson(project.paths.timeline, res.timeline);
   return res.timeline;
 }
@@ -85,7 +87,7 @@ function commonFlags(project) {
 
 export const h264OutputPath = (file) => basename(file).includes(".") ? file : `${file}.mp4`;
 
-async function renderWithBounds(project, flags, tl, file, range, manifest) {
+async function renderWithBounds(project, flags, tl, file, range, manifest, { legacy, audioIssue }) {
   const id = `qc-${randomUUID()}`;
   const start = range?.[0] ?? 0;
   const end = range?.[1] ?? tl.totalFrames - 1;
@@ -98,6 +100,10 @@ async function renderWithBounds(project, flags, tl, file, range, manifest) {
     writeFileSync(props, JSON.stringify({ ...tl, qcBounds: { id, start, step } }));
     rmSync(qcBoundsPath(video), { force: true });
     await run(REMOTION_BIN, [...flags, `--props=${props}`, `--public-dir=${project.p("public")}`], { cwd: TEMPLATE_DIR, stdio: "inherit" });
+    const cutId = project.aspect ? `main-${aspectTag(project.aspect)}` : "main";
+    const stems = await muxDeliveryAudio({ video, project, cutId, timeline: tl, snapshot: manifest,
+      frames: [start, end], legacy, audioIssue });
+    if (stems) log(`external audio: AAC master muxed, PCM stems → ${relative(project.root, stems)}`);
     const samples = [];
     for (let frame = start; frame <= end; frame += step) samples.push(readJson(join(artifacts, `${frame}.json`), null));
     if (samples.some((boxes) => boxes === null)) warn("some QC overlay bounds are missing; those samples will use legacy detection");
@@ -115,7 +121,10 @@ export async function render(args) {
   await ensureClipFrames(project);
   await prepareRenderBeats(project);
   await ensureVariantTimings(project);
-  const tl = freshTimeline(project, { force: Boolean(args.force) });
+  let audioIssue;
+  const tl = freshTimeline(project, { force: Boolean(args.force), onCheck({ errors }) {
+    audioIssue = errors.find(({ gate }) => gate === "timings" || gate === "timeline")?.msg;
+  } });
   mkdirSync(join(project.paths.out, "versions"), { recursive: true });
   const draft = Boolean(args.draft);
   // A part (--scenes / --from / --to / --frames) is the 15-second sample: iterate on one stretch
@@ -137,7 +146,7 @@ export async function render(args) {
   const { v, file } = args.out || variant ? { v: null, file: h264OutputPath(args.out ?? variant) } : versionFile(project, { draft, part });
   const flags = [
     "render", ENTRY, COMPOSITION, file,
-    "--codec=h264", "--audio-codec=aac", "--audio-bitrate=192k",
+    "--codec=h264", "--audio-codec=aac", `--audio-bitrate=${DELIVERY_AUDIO_BITRATE}`,
     `--concurrency=${args.concurrency ?? project.config.render?.concurrency ?? autoConcurrency()}`,
     `--crf=${draft ? 30 : project.config.render?.crf ?? 18}`,
     "--image-format=jpeg", `--jpeg-quality=${draft ? 70 : 90}`,
@@ -154,7 +163,7 @@ export async function render(args) {
   log(`rendering ${span}${tl.duration.toFixed(1)}s ${tl.width}x${tl.height}${draft ? " (draft, half scale)" : ""}${v ? ` as v${v}` : ""} → ${file}`);
   const t0 = Date.now();
   const manifest = await recordAudioManifest(project, tl, { snapshot: true });
-  await renderWithBounds(project, flags, tl, file, range, manifest);
+  await renderWithBounds(project, flags, tl, file, range, manifest, { legacy: Boolean(args.legacyAudio), audioIssue });
   const secs = Math.round((Date.now() - t0) / 1000);
   if (!v) { log(`rendered in ${secs}s → ${file}`); return file; }
   const prev = readRenders(project).at(-1);
@@ -341,7 +350,7 @@ export async function publish(args = {}) {
   writeJson(project.paths.publish, kit.publish);
   for (const w of kit.publish.warnings) warn(w);
   log(`publish kit → ${dir} (${[...Object.keys(kit.files), ...(kit.publish.poster ? ["poster.jpg"] : [])].join(", ")})${kit.publish.video ? ` · cut ${kit.publish.video}` : ""}`);
-  if (args.stems) await stems({ _: [] });
+  if (args.stems) await stems({ _: [], publish: true });
   // The published cut and everything behind it go to the archive when one is configured.
   if (driveConfig() && !args.noArchive) {
     try { await archiveProject(project, { log, warn }); }
@@ -395,7 +404,27 @@ async function publishFormats(project, dir, spec) {
 // Voice, music and sound effects as separate WAVs at the mix's own levels (ducking included),
 // so the cut can be remixed or re-voiced elsewhere; summed they give the published mix.
 export async function stems(args = {}) {
-  const project = loadProject();
+  const project = withAspect(loadProject(), args.aspect);
+  const main = project.aspect ? project.p("out", `${project.config.name}.${aspectTag(project.aspect)}.mp4`) : videoPath(project);
+  const version = !project.aspect && mainVersion(project, main);
+  const video = args.video ? resolveVideo(project, args.video, main).file : version ? project.p(version) : main;
+  if (existsSync(video)) {
+    const bundle = await readDeliveryStems(video);
+    if (bundle) {
+      const groups = args.only ? String(args.only).split(",") : null;
+      const dir = args.publish ? project.p("out", "publish", "stems") : bundle.dir;
+      if (args.publish) mkdirSync(dir, { recursive: true });
+      for (const { role, file } of bundle.report.tracks) {
+        if (groups && !groups.includes(role)) continue;
+        if (args.publish) copyFileSync(join(bundle.dir, file), join(dir, file));
+        log(`✓ ${relative(project.root, join(dir, file))}`);
+      }
+      if (args.publish) copyFileSync(join(bundle.dir, "stems.json"), join(dir, "stems.json"));
+      log(`stems → ${relative(project.root, dir)}/stems.json`);
+      return;
+    }
+  }
+  if (args.video || project.aspect) throw new UserError("this MP4 has no external PCM stems; render it with external audio first");
   requireProjectRenderer(project);
   if (!existsSync(project.paths.timeline)) throw new UserError("no timeline yet; run: onevideo timeline");
   const tl = readJson(project.paths.timeline);
@@ -403,6 +432,10 @@ export async function stems(args = {}) {
   if (!groups.length) throw new UserError("the timeline plays no sound to split");
   const dir = join(project.paths.out, "publish", "stems");
   mkdirSync(dir, { recursive: true });
+  if (existsSync(join(dir, "stems.json"))) {
+    rmSync(join(dir, "stems.json"));
+    rmSync(join(dir, "master.wav"), { force: true });
+  }
   const tmp = mkdtempSync(join(tmpdir(), "ov-stem-"));
   try {
     for (const g of groups) {
@@ -453,7 +486,7 @@ export async function build(args) {
     await preview({ _: [] });
     return;
   }
-  await render({ _: [], draft: mode === "draft", concurrency: args.concurrency });
+  await render({ _: [], draft: mode === "draft", concurrency: args.concurrency, legacyAudio: args.legacyAudio });
   if (mode === "draft") return;
   const review = await qc({ _: [] });
   if (review.verdict !== "fail") log("next: review out/qc/frames/, then: onevideo approve review && onevideo publish");

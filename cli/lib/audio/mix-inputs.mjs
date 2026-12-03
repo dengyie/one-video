@@ -27,7 +27,7 @@ export function mixInputHashes(project) {
   }).map(([key, file]) => [key, file && existsSync(file) ? sha256(readFileSync(file)) : null]));
 }
 
-export function readMixManifest(project, file, cutId, snapshot) {
+export function readMixManifest(project, file, cutId, snapshot, { requireFresh = !snapshot } = {}) {
   const bytes = readFileSync(file);
   const digest = sha256(bytes);
   if (snapshot && snapshot.sha256 !== digest) throw new UserError("render's audio manifest hash does not match");
@@ -35,7 +35,7 @@ export function readMixManifest(project, file, cutId, snapshot) {
   const [issue] = validateNamed("audio-manifest", manifest);
   if (issue) throw new UserError(`invalid audio manifest: ${issue}`);
   if (manifest.cutId !== cutId) throw new UserError(`manifest belongs to ${manifest.cutId}, not ${cutId}`);
-  if (!snapshot) {
+  if (requireFresh) {
     const expected = mixInputHashes(project);
     if (Object.entries(expected).some(([key, hash]) => manifest.inputHashes?.[key] !== hash)) {
       throw new UserError("audio manifest is stale or predates input hashes; refresh it with onevideo timeline, narration, or render");
