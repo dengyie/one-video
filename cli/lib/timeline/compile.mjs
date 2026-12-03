@@ -7,7 +7,7 @@ import { readJson, styleDef } from "../core/project.mjs";
 import { collectIcons, resolveIcon } from "../library/icons.mjs";
 import { resolveCountry } from "../library/geo.mjs";
 import { entryPath, isMonoDark, loadCatalog, resolveEntry, tintLottie } from "../library/catalog.mjs";
-import { parseWav } from "../audio/wav.mjs";
+import { findPauses, parseWav, readWav, toMono } from "../audio/wav.mjs";
 import { collectAssetRefs, compileSceneVisuals } from "../assets/compile.mjs";
 import { compileMusic, cutStory, loadMusicGrid, storyBeatGrid } from "../audio/music.mjs";
 import { boxMean, depthAt, dodgeX, hexLuminance, lumaAt, scrimFor, subjectFocus, wordBox } from "../vision/subject.mjs";
@@ -336,7 +336,16 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
   }
   const aspect = config.aspect ?? "16:9";
   const captionY = new Map(storyboard.scenes.map((sc) => [sc.id, sc.captionY?.[aspect]]));
-  const captions = compileCaptions(scenes, config.captions, { root, usedAssets, fps, width, height, captionY });
+  const speechPauses = (scene) => {
+    if (!root || !scene.audio) return [];
+    try {
+      const audio = readWav(join(root, "public", scene.audio));
+      return findPauses(toMono(audio, audio.sampleRate), audio.sampleRate);
+    } catch {
+      return [];
+    }
+  };
+  const captions = compileCaptions(scenes, config.captions, { root, usedAssets, fps, width, height, captionY, speechPauses });
   const last = scenes[scenes.length - 1];
   if (last) last.transitionOut = { type: normTransition(last.exit)?.type === "cut" ? "cut" : "fade", frames: normTransition(last.exit)?.type === "cut" ? 0 : Math.round(0.6 * fps), tail: 0, direction: "left", nextOpaque: false };
   if (sfxCfg.motion === "auto") {

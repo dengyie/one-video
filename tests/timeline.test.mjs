@@ -326,6 +326,22 @@ test("compiled word timings preserve the line text and fit its measured speech i
   assert.equal(punctuation.words, undefined);
 });
 
+test("karaoke pauses at measured clause breaks without altering the line interval", () => {
+  const lines = [{ text: "One two, three four", start: 0.15, end: 2.7 }];
+  const scene = { id: "speech", from: 30, lines };
+  const [caption] = compileCaptions([scene], {}, {
+    fps: 30,
+    place: () => {},
+    speechPauses: () => [[0, 0.2], [0.7, 0.8], [1.48, 1.74], [2.7, 3.1]],
+  }).items;
+  assert.deepEqual([caption.start, caption.end], [1.15, 3.7]);
+  assert.equal(caption.words[0].startMs, 1200);
+  assert.equal(caption.words[1].text, "two, ");
+  assert.equal(caption.words[1].endMs, 2480);
+  assert.equal(caption.words[2].startMs, 2740);
+  assert.equal(caption.words.at(-1).endMs, 3700);
+});
+
 test("captions stay at the bottom over a dimmed or blurred backdrop", () => {
   assert.equal(mutedBackdrop({ dim: 0.82, blur: 6 }), true);
   assert.equal(mutedBackdrop({ dim: 0.6, blur: 0 }), false);
