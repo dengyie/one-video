@@ -32,11 +32,11 @@ export async function prepareProvidedPlayback(root, config, { force = false } = 
 
 // A track start within one bar that best aligns weighted visual hits to downbeats.
 export function bestOffset(hits, downbeats, { start = 0, end, duration, fps } = {}) {
-  if (!hits.length || downbeats.length < 2) return 0;
-  const bar = downbeats[1] - downbeats[0];
+  const looping = end > start && duration > 0;
+  if (!hits.length || downbeats.length < (looping ? 1 : 2)) return 0;
+  const bar = downbeats.length === 1 ? end - start : downbeats[1] - downbeats[0];
   const distance = (grid, time) => grid.reduce((m, beat) => Math.min(m, Math.abs(beat - time)), Infinity);
   let best = { off: 0, score: Infinity };
-  const looping = end > start && duration > 0;
   const step = looping ? 1 / fps : 0.01;
   for (let i = 0; i * step < bar; i++) {
     const off = looping ? i / fps : r3(i * step);

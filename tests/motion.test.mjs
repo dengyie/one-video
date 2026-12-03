@@ -321,6 +321,19 @@ test("auto offset keeps the downbeat on the first playback frame of a nonzero lo
   assert.deepEqual(loop.downbeats, [0, 2, 4, 5, 7]);
 });
 
+test("automatic offset aligns cuts when only one downbeat is inside the catalog loop", (t) => {
+  const media = "music/catalog/fixture.wav";
+  const { root } = example({ media: [media] });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const downbeats = [0, 3, 6];
+  writeFileSync(beatsFile(join(root, "public", media)), JSON.stringify({ beats: downbeats, downbeats }));
+  const catalogMusic = { entry: { loop_points: { start: 1, end: 5 } }, duration: 7 };
+  const loop = resolveMusic({ track: "fixture", offset: "auto" }, { root, duration: 8, fps: 30,
+    dryHits: () => [{ at: 1, w: 1 }, { at: 4, w: 1 }], catalogMusic });
+  assert.equal(loop.compile([], []).offset, 2);
+  assert.deepEqual(loop.downbeats, [1, 4, 7]);
+});
+
 test("a grid beat rounded down to milliseconds still lands on the loop's first frame", (t) => {
   const media = "music/catalog/fixture.wav";
   const { root } = example({ media: [media] });
