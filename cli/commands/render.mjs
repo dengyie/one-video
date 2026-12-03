@@ -21,6 +21,8 @@ import { FISH_PROVIDER } from "../lib/voice/fish.mjs";
 import { ttsConfig } from "../lib/voice/tts.mjs";
 import { ensureVariantTimings } from "../lib/voice/variant.mjs";
 import { overlayProbeFrames, probeIssues, saveProbe } from "../lib/review/probe.mjs";
+import { contrastIssues, contrastReport } from "../lib/review/contrast.mjs";
+import { frameRgb } from "../lib/vision/screen.mjs";
 import * as media from "./media.mjs";
 import { assetFileExists, clipFrames, countFrames, framesDir } from "../lib/assets/index.mjs";
 import { IMAGE_DEFAULTS, VIDEO_DEFAULTS } from "../lib/generate/index.mjs";
@@ -172,7 +174,7 @@ export async function versions(args) {
 }
 
 // One JPEG per scene and fraction of it (--at 0.7 or a list 0.3,0.6,0.9; a list adds the fraction to the name).
-async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeOverlays = false }) {
+async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeOverlays = false, probeContrast = false }) {
   if (ats.some((a) => !Number.isFinite(a) || a < 0 || a > 1)) throw new UserError(`--at takes fractions 0–1, got "${ats.join(",")}"`);
   mkdirSync(dir, { recursive: true });
   const shots = [], extras = [];
@@ -183,19 +185,21 @@ async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeO
       const file = join(dir, `${String(i + 1).padStart(2, "0")}-${s.id}${ats.length > 1 ? `@${at}` : ""}.jpg`);
       shots.push({ scene: s.id, at, t: +(frame / tl.fps).toFixed(2), file, frame });
     }
-    if (probeOverlays) extras.push(...overlayProbeFrames(s, tl.fps, shots.filter((shot) => shot.scene === s.id).map((shot) => shot.frame)));
+    if (probeOverlays) extras.push(...overlayProbeFrames(s, tl.fps, shots.filter((shot) => shot.scene === s.id).map((shot) => shot.frame)).map((frame) => ({ frame, scene: s.id })));
   }
-  if (!shots.length) return { shots, probe: [] };
+  if (!shots.length) return { shots, probe: [], contrast: probeContrast && await contrastReport(tl, [], frameRgb) };
   // One bundle for the batch; each frame also reports where its stickers and text landed.
   const tmp = mkdtempSync(join(tmpdir(), "onevideo-stills-"));
   try {
     const job = join(tmp, "job.json"), out = join(tmp, "probe.json");
-    const frames = [...shots.map(({ frame, file }) => ({ frame, file })), ...extras.map((frame) => ({ frame, file: join(tmp, `overlay-${frame}.jpg`) }))];
-    writeFileSync(job, JSON.stringify({ entry: ENTRY, composition: COMPOSITION, props: project.paths.timeline, publicDir: project.p("public"), scale: 0.5, probe: true, frames, out }));
+    const frames = [...shots.map(({ frame, file, scene }) => ({ frame, file, scene })), ...extras.map(({ frame, scene }) => ({ frame, scene, file: join(probeContrast ? dir : tmp, `overlay-${frame}.jpg`) }))];
+    writeFileSync(job, JSON.stringify({ entry: ENTRY, composition: COMPOSITION, props: project.paths.timeline, publicDir: project.p("public"), scale: 0.5, probe: true, ...(probeContrast && { contrastDir: tmp }), frames, out }));
     await run(process.execPath, [join(TEMPLATE_DIR, "stills.mjs"), job], { cwd: TEMPLATE_DIR, stdio: "inherit" });
-    const probe = probeIssues(readJson(out), tl, { variant: project.aspect ?? null });
+    const records = readJson(out);
+    const probe = probeIssues(records, tl, { variant: project.aspect ?? null });
     saveProbe(project, tl.aspect, probe);
-    return { shots, probe };
+    const contrast = probeContrast && await contrastReport(tl, records.map((r) => ({ ...r, file: relative(project.root, r.file) })), frameRgb);
+    return { shots, probe, contrast };
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -225,20 +229,28 @@ export async function preview(args) {
   const tl = freshTimeline(project, { force: Boolean(args.force) });
   const dir = join(project.paths.out, "preview");
   rmSync(dir, { recursive: true, force: true });
+  const manifest = project.p("plan", "preview.json");
+  const contrastPath = join(project.paths.out, "qc", "contrast.json");
+  rmSync(manifest, { force: true });
+  rmSync(contrastPath, { force: true });
   const ats = args.at !== undefined ? String(args.at).split(",").map(Number) : PREVIEW_AT;
-  const { shots, probe } = await renderStills(project, tl, { dir, ats, probeOverlays: true });
+  const { shots, probe, contrast } = await renderStills(project, tl, { dir, ats, probeOverlays: true, probeContrast: true });
   const sheets = await writeImageSheets(shots, join(project.paths.out, "qc"), { prefix: "preview", cols: ats.length * 2 });
   const { issues } = checkProject(project, { needTimings: true });
   printIssues(probe);
   const layout = [...issues.filter((i) => i.gate === "layout" || i.gate === "rhythm"), ...probe].map((i) => `${i.level}: ${i.msg}`);
-  writeJson(project.p("plan", "preview.json"), {
+  writeJson(contrastPath, { timeline: productsHash(project.root, ["plan/timeline.json"]), ...contrast });
+  printIssues(contrastIssues(contrast, tl.fps));
+  for (const s of sheets) log(`✓ ${relative(project.root, s.file)}  ${s.cols}×${s.rows}, ${ats.length} cell(s) per scene, in scene order`);
+  log(`contrast: ${relative(project.root, contrastPath)}`);
+  if (!contrast.pass) throw new UserError("preview text contrast failed; fix the findings above and run onevideo preview again");
+  writeJson(manifest, {
     timeline: productsHash(project.root, ["plan/timeline.json"]),
     at: new Date().toISOString(),
     sheets: sheets.map((s) => relative(project.root, s.file)),
     scenes: tl.scenes.map((s) => ({ id: s.id, type: s.type, start: s.start, stills: shots.filter((x) => x.scene === s.id).map((x) => relative(project.root, x.file)) })),
     layout,
   });
-  for (const s of sheets) log(`✓ ${relative(project.root, s.file)}  ${s.cols}×${s.rows}, ${ats.length} cell(s) per scene, in scene order`);
   log(`next: show the preview sheet(s) to the user; once they sign off: onevideo approve preview, then onevideo render`);
 }
 

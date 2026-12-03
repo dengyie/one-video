@@ -5,8 +5,26 @@ import { revealGate, rhythmGate, screenEvents, footageUpscaleGate } from "../cli
 import { checkNotes, checkTone, matchGates, meanLuma, mergePasses, median, noteKind, storyboardSpot, toneOf } from "../cli/lib/review/look-check.mjs";
 import { compileTimeline } from "../cli/lib/timeline/index.mjs";
 import { example } from "./helpers.mjs";
+import { slideshowRisk, slideshowRiskGate } from "../cli/lib/review/gates-slideshow.mjs";
 
 const msgs = (issues, gate) => issues.filter((i) => !gate || i.gate === gate).map((i) => i.msg);
+
+test("slideshow risk blocks at the inclusive mean of 4, not on an isolated risky dimension", () => {
+  const scenes = Array.from({ length: 4 }, (_, i) => ({ id: `s${i}`, type: "bullets", props: { items: ["text only"] }, cues: { unused: 2 }, shots: [{ zoom: 1 }, { at: 2, zoom: 1 }] }));
+  assert.deepEqual(slideshowRisk({ scenes }), { scores: { repetition: 5, decorative_visuals: 0, weak_motion: 5, weak_shot_intent: 5, typography_overreliance: 5 }, mean: 4, blocks: true });
+  assert.match(msgs(slideshowRiskGate({ scenes }), "slideshow_risk")[0], /4\.00\/5/);
+  scenes[1] = { id: "s1", type: "tableau", props: { elements: [{ cue: "reveal" }] }, cues: { reveal: 2 } };
+  assert.equal(slideshowRisk({ scenes }).blocks, false);
+  assert.equal(slideshowRisk({ scenes: [] }).mean, 0);
+});
+
+test("slideshow risk separates decorative animation from shots and detects meaningful layout changes", () => {
+  const scenes = [
+    { type: "split", props: { layout: "stack" }, overlays: [{ type: "confetti", at: 2 }] },
+    { type: "split", props: { layout: "side" }, shots: [{ zoom: 1 }, { at: 2, zoom: 1.4 }] },
+  ];
+  assert.deepEqual(slideshowRisk({ scenes }).scores, { repetition: 0, decorative_visuals: 2.5, weak_motion: 2.5, weak_shot_intent: 2.5, typography_overreliance: 0 });
+});
 
 test("footage upscale warnings account for the cover crop and the shot at rendered frames", () => {
   const scene = { id: "hook", type: "footage", props: { asset: "clip" }, start: 0, durationInFrames: 60,

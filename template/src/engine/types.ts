@@ -121,5 +121,6 @@ export type Timeline = {
   stem?: "voice" | "music" | "sfx";
   // Set only for onevideo stills / preview: each frame logs its overlay and text boxes (see Overlay.tsx).
   probe?: boolean;
+  contrastProbe?: "measure" | "background";
   qcBounds?: { id: string; start: number; step: number };
 };
