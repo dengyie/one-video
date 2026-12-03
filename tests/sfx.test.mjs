@@ -5,7 +5,24 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { readJson, writeJson } from "../cli/lib/core/project.mjs";
-import { example, ROOT } from "./helpers.mjs";
+import { estimatedTimings, example, ROOT } from "./helpers.mjs";
+
+function projectWithTimings(t) {
+  const ex = example({ media: [] });
+  t.after(() => rmSync(ex.root, { recursive: true, force: true }));
+  const path = (...parts) => join(ex.root, ...parts);
+  const run = (...args) => execFileSync(process.execPath, [join(ROOT, "cli/onevideo.mjs"), ...args], { cwd: ex.root, encoding: "utf8" });
+  const config = { ...ex.config, music: { enabled: false }, sfx: {}, tts: { provider: "fish-s3", unit: "scene" } };
+  for (const sb of ex.storyboard.scenes) delete sb.sfx;
+  const save = () => {
+    writeJson(path("onevideo.json"), config);
+    writeJson(path("plan", "script.json"), ex.script);
+    writeJson(path("plan", "storyboard.json"), ex.storyboard);
+    writeJson(path("plan", "assets.json"), ex.fetchedAssets);
+  };
+  const time = async () => writeJson(path("plan", "timings.json"), await estimatedTimings(ex.script, config));
+  return { ...ex, path, run, config, save, time };
+}
 
 test("sfx prepares the resolved cues and records their placements without preparing music", (t) => {
   const ex = example({ media: [] });
@@ -53,4 +70,24 @@ test("sfx prepares the resolved cues and records their placements without prepar
   writeJson(path("onevideo.json"), { ...config, music: { enabled: false } });
   assert.match(run("music", "--sfx", "synth:riser"), /music disabled/);
   assert.ok(existsSync(path("public", "sfx", "synth-riser.wav")));
+});
+
+test("edited narration warms unresolved SFX without overwriting the last manifest", async (t) => {
+  const { path, run, script, storyboard, save, time } = projectWithTimings(t);
+  save();
+  await time();
+  run("sfx");
+  const manifest = path("plan", "audio", "main.json");
+  const original = readFileSync(manifest, "utf8");
+  const phrase = "新旁白提示";
+  script.scenes[0].narration += phrase + "。";
+  storyboard.scenes[0].sfx = [{ sound: "synth:tick", at: phrase }];
+  save();
+  run("sfx");
+  assert.ok(existsSync(path("public", "sfx", "synth-tick.wav")), "asset for the unresolved phrase was not prepared");
+  assert.equal(readFileSync(manifest, "utf8"), original);
+  await time();
+  const timeline = run("timeline", "--force");
+  assert.doesNotMatch(timeline, /sfx "synth:tick" missing/);
+  assert.equal(readJson(manifest).tracks.find((track) => track.role === "sfx").placements.length, 1);
 });

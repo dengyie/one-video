@@ -7,8 +7,10 @@ import { prepareSfx } from "../lib/timeline/sfx.mjs";
 export async function sfx(args) {
   const project = withAspect(loadProject(), args.aspect);
   const pre = checkProject(project);
-  prepareSfx(project, { names: args._.join(","), force: args.force }, pre);
-  if (!pre.timeline) return;
+  const timelineReady = pre.timeline && !pre.errors.some(({ gate }) => gate === "timings");
+  prepareSfx(project, { names: args._.join(","), force: args.force },
+    { plan: pre.plan, timeline: timelineReady ? pre.timeline : null });
+  if (!timelineReady) return;
   const { timeline } = checkProject(project, { plan: pre.plan });
   if (timeline) await recordAudioManifest(project, timeline);
 }
