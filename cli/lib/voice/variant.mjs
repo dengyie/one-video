@@ -84,7 +84,7 @@ export function timingsFresh(script, timings, config, root) {
 // A variant project's (timeline/aspect.mjs withAspect) caption timings, kept fresh: placed on the
 // cached scene audio's own pauses when it is on disk, else derived from the main timings, and only
 // when neither works synthesized (which needs the key).
-export async function ensureVariantTimings(project) {
+export async function ensureVariantTimings(project, { reuseOnly = false } = {}) {
   if (!project.aspect || !existsSync(project.paths.script)) return null;
   const script = readJson(project.paths.script);
   const have = existsSync(project.paths.timings) ? readJson(project.paths.timings) : null;
@@ -118,6 +118,7 @@ export async function ensureVariantTimings(project) {
     warn(`keeping existing Mango narration for ${project.aspect}: no reusable Fish audio for this variant`);
     return have;
   }
+  if (reuseOnly) return null;
   log(`caption timings for ${project.aspect} → ${to}`);
   const made = await runTts(project, script);
   writeJson(project.paths.timings, made);

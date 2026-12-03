@@ -91,3 +91,33 @@ test("edited narration warms unresolved SFX without overwriting the last manifes
   assert.doesNotMatch(timeline, /sfx "synth:tick" missing/);
   assert.equal(readJson(manifest).tracks.find((track) => track.role === "sfx").placements.length, 1);
 });
+
+test("first alternate-aspect SFX prepares a manifest from reusable main narration", async (t) => {
+  const { path, run, storyboard, save, time } = projectWithTimings(t);
+  storyboard.scenes[0].sfx = [{ sound: "synth:tick", at: 0 }];
+  save();
+  await time();
+  const main = readFileSync(path("plan", "timings.json"), "utf8");
+  run("sfx", "--aspect", "9:16");
+  const variant = readJson(path("plan", "timings.9x16.json"));
+  assert.equal(variant.derivedFrom, "plan/timings.json");
+  assert.equal(variant.scenes.hook.file, JSON.parse(main).scenes.hook.file);
+  assert.equal(readFileSync(path("plan", "timings.json"), "utf8"), main);
+  const manifest = readJson(path("plan", "audio", "main-9x16.json"));
+  assert.equal(manifest.cutId, "main-9x16");
+  assert.equal(manifest.tracks.find((track) => track.role === "sfx").placements.length, 1);
+  assert.ok(!existsSync(path("plan", "audio", "main.json")));
+});
+
+test("alternate-aspect SFX can warm assets without synthesizing when timings cannot be reused", async (t) => {
+  const { path, run, script, storyboard, save, time } = projectWithTimings(t);
+  storyboard.scenes[0].sfx = [{ sound: "synth:tick", at: 0 }];
+  save();
+  await time();
+  script.scenes[0].narration += "新旁白。";
+  save();
+  run("sfx", "--aspect", "9:16");
+  assert.ok(existsSync(path("public", "sfx", "synth-tick.wav")));
+  assert.ok(!existsSync(path("plan", "timings.9x16.json")));
+  assert.ok(!existsSync(path("plan", "audio", "main-9x16.json")));
+});
