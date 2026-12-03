@@ -8,7 +8,7 @@ const TRAILING = /[。！？!?；;…，,、：:\s]+$/u;
 const QUANTITY_PREFIX = /(?:约|近|超(?:过)?|逾|不到|不足|至少|至多)\s*(?=\d)/u;
 const TOKEN = new RegExp(
   String.raw`(?:\p{Script=Latin}|\d+\p{Script=Latin})[\p{Script=Latin}\p{M}\d]*(?:[.'’-][\p{Script=Latin}\p{M}\d]+)*`
-  + String.raw`|(?:${QUANTITY_PREFIX.source})?\d+(?:[.,]\d+)*(?:%|(?:万亿|亿|万)?(?:美元|元)|万亿|亿|万)?`, "gu",
+  + String.raw`|(${QUANTITY_PREFIX.source})?\d+(?:[.,]\d+)*(?:%|(?:万亿|亿|万)?(?:美元|元)|万亿|亿|万)?`, "gu",
 );
 const segmenter = new Intl.Segmenter("zh", { granularity: "word" });
 const graphemes = new Intl.Segmenter("zh", { granularity: "grapheme" });
@@ -74,10 +74,15 @@ function flushLong(lines, s, maxChars, pause) {
   const protectedCuts = new Set();
   const quantities = new Set();
   for (const m of text.matchAll(TOKEN)) {
-    if (visualLength(m[0]) <= maxChars) {
-      for (let k = m.index + 1; k < m.index + m[0].length; k++) protectedCuts.add(k);
-      if (QUANTITY_PREFIX.test(m[0])) quantities.add(m.index);
-    }
+    const qualified = visualLength(m[0]) <= maxChars + 1e-9;
+    const bare = qualified ? 0 : m[1]?.length ?? 0;
+    if (visualLength(m[0].slice(bare)) > maxChars + 1e-9) continue;
+    for (let k = m.index + bare + 1; k < m.index + m[0].length; k++) protectedCuts.add(k);
+    if (m[1] && qualified) quantities.add(m.index);
+  }
+  for (const { index } of text.matchAll(/(?<=\d),(?=\d)/g)) {
+    protectedCuts.add(index);
+    protectedCuts.add(index + 1);
   }
   const edges = Array.from(graphemes.segment(text), ({ index }) => index).filter((i) => !protectedCuts.has(i));
   edges.push(text.length);

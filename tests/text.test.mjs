@@ -55,6 +55,18 @@ test("semantic caption wrapping balances two lines without clipping a word", () 
   ]);
 });
 
+test("a fitting grouped currency amount stays intact even when its qualifier does not fit", () => {
+  const amount = "3,500,000,000,000美元";
+  const text = `超过${amount}`;
+  const lines = splitLines(text, 13);
+  assert.ok(lines.every((line) => visualLength(line.text) <= 13));
+  assert.ok(lines.some((line) => line.text.includes(amount)));
+  assert.equal(lines.map((line) => line.text).join(""), text);
+  const narrow = splitLines(text, 8);
+  assert.ok(narrow.every((line) => visualLength(line.text) <= 8));
+  assert.equal(narrow.map((line) => line.text).join(""), text);
+});
+
 test("speakable applies lexicon (longest first) and built-in rules", () => {
   assert.equal(speakable("SPCX涨了19%", { SPCX: "S P C X", SP: "错" }), "S P C X涨了百分之19");
   assert.equal(speakable("3~5年"), "3到5年");
