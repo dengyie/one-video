@@ -1,4 +1,4 @@
-import { prepareCutMusic, prepareMusic, preparedMusicSourceIssue } from "../lib/audio/music.mjs";
+import { hasPendingStoryScore, prepareCutMusic, prepareMusic, preparedMusicSourceIssue } from "../lib/audio/music.mjs";
 import { sceneLines } from "../lib/captions/lines.mjs";
 import { loadProject, readJson, warn } from "../lib/core/project.mjs";
 import { checkProject } from "../lib/review/check.mjs";
@@ -44,7 +44,11 @@ export async function bgm(args) {
   }
   const pre = ready || savedAnchors ? checkProject(project) : { plan: { script: null }, timeline: null };
   if (project.aspect) {
-    if (ready && pre.timeline) await recordAudioManifest(project, pre.timeline, { requirePreparedMusic: true });
+    if (!ready || !pre.timeline) return;
+    if (hasPendingStoryScore(pre.timeline)) {
+      return warn("bgm: the story score for this cut has not been rendered yet; render this aspect first");
+    }
+    await recordAudioManifest(project, pre.timeline);
     return;
   }
   if (!pre.timeline && music?.enabled !== false && !music?.file && !args.duration) {

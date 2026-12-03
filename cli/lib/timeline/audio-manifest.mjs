@@ -4,7 +4,7 @@ import { basename, isAbsolute, posix, relative, sep } from "node:path";
 import { ffmpeg, ffprobe } from "../core/ffmpeg.mjs";
 import { readJson, warn, writeJson } from "../core/project.mjs";
 import { loadCatalog } from "../library/catalog.mjs";
-import { preparedMusicIssue, recordMusicTrack } from "../audio/music.mjs";
+import { recordMusicTrack } from "../audio/music.mjs";
 import { recordSfxTrack } from "./sfx.mjs";
 
 const SAMPLE_RATE = 48000;
@@ -135,13 +135,9 @@ export async function collectAudioManifest(project, timeline, { catalog = loadCa
     ...bgm };
 }
 
-export async function recordAudioManifest(project, timeline, { snapshot = false, requirePreparedMusic = false } = {}) {
+export async function recordAudioManifest(project, timeline, { snapshot = false } = {}) {
   try {
     const manifest = await collectAudioManifest(project, timeline);
-    if (requirePreparedMusic) {
-      const issue = preparedMusicIssue(project.config.music, timeline, manifest);
-      if (issue) { warn(`bgm: ${issue}; not placing music cues`); return null; }
-    }
     const bytes = JSON.stringify(manifest, null, 2) + "\n";
     const digest = hash(bytes);
     const current = posix.join("plan", "audio", `${manifest.cutId}.json`);

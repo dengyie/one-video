@@ -4,6 +4,9 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { gridBeats } from "../cli/lib/audio/beats.mjs";
+import { readWav, writeWav } from "../cli/lib/audio/wav.mjs";
+import { ffmpeg } from "../cli/lib/core/ffmpeg.mjs";
 import { readJson, writeJson } from "../cli/lib/core/project.mjs";
 import { estimatedTimings, example, ROOT } from "./helpers.mjs";
 
@@ -143,22 +146,54 @@ test("alternate BGM does not place music when a timed scene has no measured dura
   assert.equal(readFileSync(manifest, "utf8"), before);
 });
 
-test("alternate BGM does not publish music without beat metadata or cut coverage", async (t) => {
+test("alternate BGM uses the existing grid for a looping track and does not publish without a cache", async (t) => {
   const { path, config, save, time, run } = fixture(t);
+  config.music = { file: "music/short.wav", credit: "Test tone" };
   save();
   await time();
   const manifest = path("plan", "audio", "main-9x16.json");
-  const grid = path("public", "music", "bgm.wav.beats.json");
-  run("bgm", "--duration", "1");
-  assert.match(run("bgm", "--aspect", "9:16").stderr, /track and beat cache do not cover this cut/);
-  assert.ok(!existsSync(manifest));
+  const grid = path("public", "music", "short.wav.beats.json");
+  writeWav(path("public", "music", "short.wav"), { samples: new Int16Array(16000), sampleRate: 8000, channels: 1 });
+  writeJson(grid, { bpm: 120, beats: [0, 0.5, 1, 1.5], downbeats: [0], source: "detected" });
+  run("bgm", "--aspect", "9:16");
+  const before = readFileSync(manifest, "utf8");
+  const cut = JSON.parse(before);
+  const music = cut.tracks.find(({ role }) => role === "music");
+  assert.ok(music.assets[0].samples < cut.totalSamples);
+  assert.equal(music.placements[0].loop, true);
+  assert.deepEqual(cut.beatGrid, { beatSamples: [0, 24000, 48000, 72000], downbeatSamples: [0] });
   rmSync(grid);
   assert.match(run("bgm", "--aspect", "9:16").stderr, /prepared track has no beat cache/);
-  assert.ok(!existsSync(manifest));
+  assert.equal(readFileSync(manifest, "utf8"), before);
   assert.ok(!existsSync(grid));
-  config.music.preset = "story";
+  config.music = { preset: "story" };
   save();
   run("music", "--duration", "1");
   assert.match(run("bgm", "--aspect", "9:16").stderr, /story score for this cut has not been rendered yet/);
-  assert.ok(!existsSync(manifest));
+  assert.equal(readFileSync(manifest, "utf8"), before);
+});
+
+test("alternate BGM accepts an AAC beat cache that reaches into decoded padding", async (t) => {
+  const { path, config, save, time, run } = fixture(t);
+  config.music = { file: "music/padded.m4a", credit: "Test tone" };
+  save();
+  await time();
+  const source = path("public", "music", "source.wav");
+  const file = path("public", "music", "padded.m4a");
+  const decoded = path("decoded.wav");
+  const duration = 120.01;
+  writeWav(source, { samples: new Int16Array(Math.round(duration * 8000)), sampleRate: 8000, channels: 1 });
+  await ffmpeg(["-i", source, "-ar", "44100", "-c:a", "aac", "-f", "mp4", file]);
+  await ffmpeg(["-i", file, "-ar", "48000", "-c:a", "pcm_s16le", decoded]);
+  const paddedEnd = readWav(decoded).samples.length / 48000;
+  const lastBeat = (duration + paddedEnd) / 2;
+  assert.ok(lastBeat > duration + 0.001);
+  const beats = [...gridBeats(120, duration), lastBeat];
+  writeJson(`${file}.beats.json`, { bpm: 120, beats, downbeats: [0], source: "detected" });
+  run("bgm", "--aspect", "9:16");
+  const cut = readJson(path("plan", "audio", "main-9x16.json"));
+  const { samples } = cut.tracks.find(({ role }) => role === "music").assets[0];
+  assert.ok(samples > cut.totalSamples);
+  assert.ok(lastBeat * 48000 > samples + 48);
+  assert.ok(cut.beatGrid.beatSamples.includes(48000));
 });
