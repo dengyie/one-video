@@ -5,7 +5,8 @@
 ## 步骤
 
 ```bash
-onevideo music        # 程序化 BGM（按时间轴长度）+ 用到的音效
+onevideo music        # 准备 BGM（仍兼容旧流程，同时准备音效）
+onevideo sfx          # 只准备音效，无需重新准备 BGM
 onevideo timeline     # 编译时间轴：场景时长、字幕、cue、旁白区间
 onevideo stills       # 每场景一帧（默认 70% 处）→ out/stills/，逐张看
 onevideo preview      # 全部场景静帧（默认 30%/70%）铺成 out/qc/preview-*.jpg + plan/preview.json
@@ -36,6 +37,7 @@ onevideo render       # 正式渲染 h264 + aac（需要 preview 已审批且没
 - 字幕是绝对时间，来自每句的实测起止。
 - 音乐在旁白区间自动压低到 `duckTo`，0.35s 渐变。
 - 转场音效（`sfx.transition`）放在每个场景开头。
+- `onevideo sfx [name,…] [--aspect 9:16] [--force]` 可另外准备指定音效；`music --sfx name,…` 和 `build` 保留原行为。已有可编译的实测时间时，`sfx` 刷新对应画幅的音轨清单；只记录实际放置的 cue，不把预准备的素材算作已播放。
 
 ### 音轨溯源（只记录，不参与混音）
 

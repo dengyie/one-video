@@ -1,21 +1,19 @@
 // tts / music / timeline / assets / decide
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { pool } from "../lib/core/http.mjs";
 import { UserError, loadProject, readJson, writeJson, log, warn, ONEVIDEO_ROOT } from "../lib/core/project.mjs";
 import { runTts, ttsConfig } from "../lib/voice/tts.mjs";
 import { sceneLines } from "../lib/captions/index.mjs";
-import { synthSfx, SFX } from "../lib/audio/synth.mjs";
 import { prepareMusic } from "../lib/audio/music.mjs";
-import { writeWav } from "../lib/audio/wav.mjs";
 import { checkProject, printIssues } from "../lib/review/check.mjs";
 import { search, fetchAsset, scoreCandidate, sceneQueries, sceneCandidates, candidateItems, generatedItem, assetFileExists, depthPath, depthStep, lumaPath, framesDir, countFrames } from "../lib/assets/index.mjs";
 import { run } from "../lib/core/ffmpeg.mjs";
 import { ask } from "../lib/llm/client.mjs";
 import { projectCosts } from "../lib/core/costs.mjs";
-import { AUTO_TRANSITION_SFX, DIMENSIONS, MOTION_SFX, overlaySound, sfxFile, sfxVariants } from "../lib/timeline/index.mjs";
+import { DIMENSIONS } from "../lib/timeline/index.mjs";
+import { prepareSfx } from "../lib/timeline/sfx.mjs";
 import { recordAudioManifest } from "../lib/timeline/audio-manifest.mjs";
-import { categories, entryPath, loadCatalog, resolveSfx } from "../lib/library/catalog.mjs";
 import { spokenLength } from "../lib/core/text.mjs";
 import { captureUi, parseRects } from "../lib/vision/capture.mjs";
 import { findScreen, frameRgb } from "../lib/vision/screen.mjs";
@@ -102,46 +100,10 @@ async function audition(project, script, args) {
   log("then run: onevideo tts");
 }
 
-const SYNTH_NEAREST = [[/whoosh|swish|whip|page/, "whoosh"], [/impact|boom|rocket|glitch|error/, "impact"], [/riser|swell/, "riser"], [/pop|click|shutter|marker|cash/, "pop"], [/ding|sting|success|crowd/, "chime"], [/tick|type|keyboard/, "tick"]];
-
 export async function music(args) {
   const project = loadProject();
-  const { config } = project;
   const pre = checkProject(project);
-  const sfxNames = new Set(list(args.sfx));
-  const tr = config.sfx?.transition;
-  const trNames = tr === "auto" ? Object.values(AUTO_TRANSITION_SFX) : typeof tr === "string" ? [tr] : Object.values(tr ?? {});
-  for (const name of trNames) if (name) sfxNames.add(name);
-  for (const sb of pre.plan.storyboard?.scenes ?? []) {
-    for (const fx of sb.sfx ?? []) sfxNames.add(fx.sound);
-    for (const t of [sb.enter, sb.exit]) if (t?.sfx) sfxNames.add(t.sfx);
-    for (const ov of sb.overlays ?? []) { const s = overlaySound(ov, config.sfx); if (s?.sound) sfxNames.add(s.sound); }
-  }
-  // Library entries first (recorded, normalized), then procedural sounds; synth:<name> forces procedural.
-  const catalog = loadCatalog();
-  // Motion sounds rotate through every variant of their categories (see timeline motionCues).
-  if (config.sfx?.motion === "auto") for (const cat of new Set(Object.values(MOTION_SFX))) for (const id of sfxVariants(cat, catalog)) sfxNames.add(id);
-  const used = [];
-  for (const name of sfxNames) {
-    const file = join(project.p("public"), sfxFile(name));
-    const synthName = name.startsWith("synth:") ? name.slice(6) : null;
-    const lib = synthName ? null : resolveSfx(name, catalog);
-    if (lib) {
-      if (lib.fallback) warn(`sfx "${name}": default ${catalog.defaults[name]} is not on this host; using ${lib.entry.id} (renders elsewhere may differ)`);
-      if (!existsSync(file) || args.force) { mkdirSync(dirname(file), { recursive: true }); copyFileSync(entryPath(lib.entry), file); }
-      used.push(`${name}→${lib.entry.id}`);
-      continue;
-    }
-    // A library category whose files all live on another host falls back to the nearest synth.
-    const near = !synthName && !SFX[name] && categories(catalog).includes(name) ? SYNTH_NEAREST.find(([re]) => re.test(name))?.[1] : null;
-    if (near) warn(`sfx "${name}": no library file on this host; using procedural ${near} (render on the VM for the recorded sound)`);
-    const proc = synthName ?? near ?? name;
-    if (!SFX[proc]) throw new UserError(`unknown sfx "${name}": not in the library (${categories(catalog).join(", ") || "empty; run: onevideo lib import"}) nor procedural (${Object.keys(SFX).join(", ")})`);
-    if (!existsSync(file) || args.force) writeWav(file, synthSfx(proc));
-    used.push(`${name}→synth`);
-  }
-  if (used.length) log(`sfx: ${used.join(", ")} → public/sfx/`);
-
+  prepareSfx(project, { names: args.sfx, force: args.force, reserve: true }, pre);
   await prepareMusic(project, args, pre);
 }
 

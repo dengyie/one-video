@@ -1,6 +1,12 @@
 // Sound design: transition, overlay and motion sounds, and their library variants.
-import { entryAvailable } from "../library/catalog.mjs";
-import { r3 } from "./util.mjs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { SFX, synthSfx } from "../audio/synth.mjs";
+import { parseWav, writeWav } from "../audio/wav.mjs";
+import { log, UserError, warn } from "../core/project.mjs";
+import { categories, entryAvailable, entryPath, loadCatalog, resolveSfx } from "../library/catalog.mjs";
+import { resolveAt } from "./cues.mjs";
+import { clampT, r3 } from "./util.mjs";
 
 // config.sfx.transition: one sound for every boundary, or a map by transition type ("*" = rest).
 // sfx.transition: "auto" maps each transition type to a library category that fits its motion.
@@ -68,4 +74,130 @@ export function motionCues(sc) {
 export function sfxVariants(cat, catalog) {
   const ids = catalog.entries.filter((e) => (e.kind ?? "sfx") === "sfx" && e.category === cat && entryAvailable(e)).map((e) => e.id).sort();
   return ids.length ? ids : [cat];
+}
+
+const sceneSounds = (scene) => scene.sfx ?? [];
+
+export function createSfxCuePlan(config, fps) {
+  const cfg = { transition: null, volume: 0.5, ...config };
+  const cues = [];
+  const add = (sound, at, volume, extra) => cues.push({ sound, src: sfxFile(sound), at, volume, ...extra });
+  return {
+    scene(sb, lines, duration, start, errors) {
+      for (const fx of sceneSounds(sb)) {
+        const res = resolveAt(fx.at ?? 0, lines, duration);
+        if (res.error) { errors.push(`scene "${sb.id}" sfx "${fx.sound}": ${res.error}`); continue; }
+        add(fx.sound, r3(start + clampT(res.t, duration)), fx.volume ?? cfg.volume);
+      }
+    },
+    overlay(ov, start, t) {
+      if (cfg.motion === "auto" && slamWord(ov) && ov.sfx === undefined) return;
+      const snd = overlaySound(ov, cfg);
+      if (snd?.sound) add(snd.sound, r3(start + t), snd.volume ?? cfg.volume);
+    },
+    boundary(b, from) {
+      const sound = b.sfx !== undefined ? b.sfx : transitionSfx(cfg.transition, b.type);
+      if (sound) add(sound, r3(Math.max(0, (from - b.lead) / fps - 0.06)), cfg.volume * 0.7);
+    },
+    resolve(scenes, { root, errors, catalog }) {
+      if (cfg.motion === "auto") {
+        catalog ??= loadCatalog();
+        const turn = {}, variants = {};
+        let last = -Infinity;
+        for (const c of scenes.flatMap(motionCues)) {
+          if (c.at - last < 0.25 || cues.some((s) => Math.abs(s.at - c.at) < 0.2)) continue;
+          const cat = MOTION_SFX[c.role];
+          const v = (variants[cat] ??= sfxVariants(cat, catalog));
+          const sound = v[(turn[cat] = (turn[cat] ?? -1) + 1) % v.length];
+          add(sound, c.at, r3(cfg.volume * MOTION_GAIN[c.role]), { motion: c.role });
+          last = c.at;
+        }
+      }
+      cues.sort((a, b) => a.at - b.at);
+      const lengths = new Map();
+      const missing = new Set();
+      if (root) for (const cue of cues) {
+        if (!lengths.has(cue.src)) {
+          const file = join(root, "public", cue.src);
+          let duration = null;
+          if (!existsSync(file)) missing.add(cue.src);
+          else try { duration = r3(parseWav(readFileSync(file)).duration); } catch { /* Unknown length keeps the player default. */ }
+          lengths.set(cue.src, duration);
+        }
+        if (lengths.get(cue.src)) cue.duration = lengths.get(cue.src);
+      }
+      const names = new Set();
+      for (const cue of cues) if (missing.has(cue.src) && !names.has(cue.sound)) {
+        names.add(cue.sound);
+        errors.push(`sfx "${cue.sound}" missing: public/${cue.src}; run: onevideo sfx`);
+      }
+      return cues;
+    },
+  };
+}
+
+const SYNTH_NEAREST = [[/whoosh|swish|whip|page/, "whoosh"], [/impact|boom|rocket|glitch|error/, "impact"], [/riser|swell/, "riser"], [/pop|click|shutter|marker|cash/, "pop"], [/ding|sting|success|crowd/, "chime"], [/tick|type|keyboard/, "tick"]];
+
+function* sfxInventory(cfg, storyboard, catalog) {
+  const tr = cfg?.transition;
+  const transitions = tr === "auto" ? Object.values(AUTO_TRANSITION_SFX) : typeof tr === "string" ? [tr] : Object.values(tr ?? {});
+  for (const name of transitions) if (name) yield name;
+  for (const sb of storyboard?.scenes ?? []) {
+    for (const fx of sceneSounds(sb)) yield fx.sound;
+    for (const t of [sb.enter, sb.exit]) if (t?.sfx) yield t.sfx;
+    for (const ov of sb.overlays ?? []) {
+      const snd = overlaySound(ov, cfg);
+      if (snd?.sound) yield snd.sound;
+    }
+  }
+  if (cfg?.motion === "auto") for (const cat of new Set(Object.values(MOTION_SFX))) {
+    yield* sfxVariants(cat, catalog);
+  }
+}
+
+export function prepareSfx(project, { names: extra, force, reserve = false }, { plan, timeline }) {
+  const names = new Set(typeof extra === "string" ? extra.split(",").map((s) => s.trim()).filter(Boolean) : []);
+  const catalog = loadCatalog();
+  // Legacy callers warm variants for later cuts; early calls can prepare before any timings exist.
+  if (reserve || !timeline) for (const name of sfxInventory(project.config.sfx, plan.storyboard, catalog)) names.add(name);
+  for (const cue of timeline?.sfx ?? []) names.add(cue.sound);
+  const used = [];
+  for (const name of names) {
+    const file = project.p("public", sfxFile(name));
+    const synthName = name.startsWith("synth:") ? name.slice(6) : null;
+    const lib = synthName ? null : resolveSfx(name, catalog);
+    if (lib) {
+      if (lib.fallback) warn(`sfx "${name}": default ${catalog.defaults[name]} is not on this host; using ${lib.entry.id} (renders elsewhere may differ)`);
+      if (!existsSync(file) || force) { mkdirSync(dirname(file), { recursive: true }); copyFileSync(entryPath(lib.entry), file); }
+      used.push(`${name}→${lib.entry.id}`);
+      continue;
+    }
+    const near = !synthName && !SFX[name] && categories(catalog).includes(name) ? SYNTH_NEAREST.find(([re]) => re.test(name))?.[1] : null;
+    if (near) warn(`sfx "${name}": no library file on this host; using procedural ${near} (render on the VM for the recorded sound)`);
+    const proc = synthName ?? near ?? name;
+    if (!SFX[proc]) throw new UserError(`unknown sfx "${name}": not in the library (${categories(catalog).join(", ") || "empty; run: onevideo lib import"}) nor procedural (${Object.keys(SFX).join(", ")})`);
+    if (!existsSync(file) || force) writeWav(file, synthSfx(proc));
+    used.push(`${name}→synth`);
+  }
+  if (used.length) log(`sfx: ${used.join(", ")} → public/sfx/`);
+}
+
+export function recordSfxTrack(timeline, catalog, fallbacks, track) {
+  const { fps } = timeline;
+  return track("sfx", (timeline.sfx ?? []).map((cue, i) => {
+    const start = Math.max(0, Math.round(cue.at * fps));
+    return { src: cue.src, id: `sfx:${i + 1}`, requestedSound: cue.sound, start,
+      end: start + Math.round((cue.duration ?? 3) * fps) + 2, gain: cue.volume, ...(cue.motion && { cue: cue.motion }) };
+  }), (asset, { requestedSound }) => {
+    const entry = asset.sha256 && catalog.entries.find((e) => (e.kind ?? "sfx") === "sfx" &&
+      e.sha256 === asset.sha256 && (e.id === requestedSound || e.category === requestedSound));
+    if (!entry) return { provenance: { kind: "unknown" } };
+    const expected = catalog.defaults[requestedSound];
+    if (expected && expected !== entry.id && requestedSound !== entry.id) {
+      fallbacks.push({ role: "sfx", requested: expected, actual: entry.id, reason: "non-default-catalog-match", scope: "asset" });
+    }
+    const { license, author } = entry.provenance ?? {};
+    return { provenance: { kind: "catalog-match", catalogId: entry.id },
+      ...(license && { license }), ...(author && { credit: author }) };
+  });
 }

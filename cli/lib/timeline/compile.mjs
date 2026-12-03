@@ -1,20 +1,20 @@
 // Timeline compiler: script + storyboard + measured timings → plan/timeline.json.
 // The Remotion template reads only this file, so every timing decision lives here. The passes it
 // runs live in the timeline, caption, audio, and asset domains.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { readJson, styleDef } from "../core/project.mjs";
 import { collectIcons, resolveIcon } from "../library/icons.mjs";
 import { resolveCountry } from "../library/geo.mjs";
 import { entryPath, isMonoDark, loadCatalog, resolveEntry, tintLottie } from "../library/catalog.mjs";
-import { findPauses, parseWav, readWav, toMono } from "../audio/wav.mjs";
+import { findPauses, readWav, toMono } from "../audio/wav.mjs";
 import { collectAssetRefs, compileSceneVisuals } from "../assets/compile.mjs";
 import { compileMusic, cutStory, loadMusicGrid, storyBeatGrid } from "../audio/music.mjs";
 import { boxMean, depthAt, dodgeX, hexLuminance, lumaAt, scrimFor, subjectFocus, wordBox } from "../vision/subject.mjs";
 import { compileCaptions, sceneCaptions } from "../captions/compile.mjs";
 import { resolveAt } from "./cues.mjs";
 import { CAMERA_DEFAULT, boundaryTransition, normTransition } from "./transitions.mjs";
-import { MOTION_GAIN, MOTION_SFX, motionCues, overlaySound, sfxFile, sfxVariants, slamWord, transitionSfx } from "./sfx.mjs";
+import { createSfxCuePlan, slamWord } from "./sfx.mjs";
 import { bestOffset, compileShots, hardCuts, laidOut, rampShots, stillShots } from "./shots.mjs";
 import { MAX_STILL, OVERLAY_EFFECTS, screenEvents } from "./events.mjs";
 import { anchorNames } from "./anchors.mjs";
@@ -74,12 +74,11 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
   let catalog = null;
   const scenes = [];
   const narration = [];
-  const sfx = [];
   const chapters = [];
   const boundaries = [];
   let consecutiveFades = 0;
 
-  const sfxCfg = { transition: null, volume: 0.5, ...(config.sfx ?? {}) };
+  const sfxPlan = createSfxCuePlan(config.sfx, fps);
   const grid = loadMusicGrid(root, config.music);
   // music.offset starts the track that many seconds in; "auto" picks the start that lands the
   // hard cuts on downbeats (a dry compile without snapping says where they fall).
@@ -133,11 +132,7 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
       if (res.error) { errors.push(`scene "${sb.id}" cue "${name}": ${res.error}`); continue; }
       cues[name] = r3(clampT(res.t, duration));
     }
-    for (const fx of sb.sfx ?? []) {
-      const res = resolveAt(fx.at ?? 0, lines, duration);
-      if (res.error) { errors.push(`scene "${sb.id}" sfx "${fx.sound}": ${res.error}`); continue; }
-      sfx.push({ sound: fx.sound, src: sfxFile(fx.sound), at: r3(start + clampT(res.t, duration)), volume: fx.volume ?? sfxCfg.volume });
-    }
+    sfxPlan.scene(sb, lines, duration, start, errors);
 
     const overlays = [];
     for (const [k, ov] of (sb.overlays ?? []).entries()) {
@@ -175,9 +170,7 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
           delete o.tint;
         }
       }
-      // With motion sounds on, a slammed word lands on an impact from the motion pass instead.
-      const snd = sfxCfg.motion === "auto" && slamWord(ov) && ov.sfx === undefined ? null : overlaySound(ov, sfxCfg);
-      if (snd?.sound) sfx.push({ sound: snd.sound, src: sfxFile(snd.sound), at: r3(start + t), volume: snd.volume ?? sfxCfg.volume });
+      sfxPlan.overlay(ov, start, t);
       overlays.push(o);
     }
 
@@ -291,8 +284,7 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
       const focus = b.focus ? { x: b.focus[0], y: b.focus[1], layer: "screen" } : subjectFocus(root, prev, usedAssets, fps, width, height);
       if (focus) sc.transitionIn.focus = prev.transitionOut.focus = focus;
     }
-    const sound = b.sfx !== undefined ? b.sfx : transitionSfx(sfxCfg.transition, b.type);
-    if (sound) sfx.push({ sound, src: sfxFile(sound), at: r3(Math.max(0, (sc.from - b.lead) / fps - 0.06)), volume: sfxCfg.volume * 0.7 });
+    sfxPlan.boundary(b, sc.from);
   });
   // Text over media: a word without an authored x steps aside from the depth subject, and gets a
   // scrim when the background under it leaves less than 4.5:1.
@@ -348,31 +340,8 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
   const captions = compileCaptions(scenes, config.captions, { root, usedAssets, fps, width, height, captionY, speechPauses });
   const last = scenes[scenes.length - 1];
   if (last) last.transitionOut = { type: normTransition(last.exit)?.type === "cut" ? "cut" : "fade", frames: normTransition(last.exit)?.type === "cut" ? 0 : Math.round(0.6 * fps), tail: 0, direction: "left", nextOpaque: false };
-  if (sfxCfg.motion === "auto") {
-    // Motion sounds yield to every authored / transition / overlay sound within 0.2 s, and to each other within 0.25 s.
-    catalog ??= loadCatalog();
-    const turn = {}, variants = {};
-    let last = -Infinity;
-    for (const c of scenes.flatMap(motionCues)) {
-      if (c.at - last < 0.25 || sfx.some((s) => Math.abs(s.at - c.at) < 0.2)) continue;
-      const cat = MOTION_SFX[c.role];
-      const v = (variants[cat] ??= sfxVariants(cat, catalog));
-      const sound = v[(turn[cat] = (turn[cat] ?? -1) + 1) % v.length];
-      sfx.push({ sound, src: sfxFile(sound), at: c.at, volume: r3(sfxCfg.volume * MOTION_GAIN[c.role]), motion: c.role });
-      last = c.at;
-    }
-  }
-  sfx.sort((a, b) => a.at - b.at);
+  const sfx = sfxPlan.resolve(scenes, { root, errors, catalog });
   const music = compileMusic(config.music, { root, offset, grid, scenes, score, warnings });
-  const usedSfx = [...new Set(sfx.map((s) => s.sound))];
-  if (root) for (const name of usedSfx) if (!existsSync(join(root, "public", sfxFile(name)))) errors.push(`sfx "${name}" missing: public/${sfxFile(name)}; run: onevideo music`);
-  // Library sounds run up to 8 s; the player keeps each one mounted for its real length.
-  const sfxLen = {};
-  if (root) for (const s of sfx) {
-    const f = join(root, "public", s.src);
-    if (sfxLen[s.src] === undefined && existsSync(f)) { try { sfxLen[s.src] = r3(parseWav(readFileSync(f)).duration); } catch { sfxLen[s.src] = null; } }
-    if (sfxLen[s.src]) s.duration = sfxLen[s.src];
-  }
 
   const watermark = compileWatermark(config.watermark, { assetById, usedAssets, icons, errors, root });
 
