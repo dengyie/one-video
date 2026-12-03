@@ -6,6 +6,7 @@ import { createServer as createHttpsServer } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fetchAsset } from "../cli/lib/assets/fetch.mjs";
 import { costLedgerPath, meteredRequest, projectCosts } from "../cli/lib/core/costs.mjs";
 import { request } from "../cli/lib/core/http.mjs";
 import { buildMode } from "../cli/lib/core/production.mjs";
@@ -40,6 +41,7 @@ test("build plans all content pipelines without writing or dispatching", (t) => 
   const config = join(root, "onevideo.json");
   const marker = join(root, "ssh-called");
   writeFileSync(join(root, "ssh"), '#!/bin/sh\ntouch "$OV_SSH_MARKER"\nexit 1\n', { mode: 0o700 });
+  writeFileSync(join(root, "curl"), '#!/bin/sh\ntouch "$OV_SSH_MARKER"\nexit 1\n', { mode: 0o700 });
   const env = { ...process.env, PATH: `${root}:${process.env.PATH}`, ONEVIDEO_ON_WORKER: "", ONEVIDEO_WORKERS: "example", OV_SSH_MARKER: marker };
   for (const pipeline of ["data-explainer", "documentary", "graphics", "promo", "shorts"]) {
     writeJson(config, { pipeline, productionMode: "draft" });
@@ -49,9 +51,18 @@ test("build plans all content pipelines without writing or dispatching", (t) => 
     assert.deepEqual([plan.version, plan.pipeline, plan.mode, plan.runtime, plan.spendPolicy], [1, pipeline, "draft", "remotion", "free-only"]);
     assert.equal(plan.stages.find((s) => s.id === "voice").action, "blocked");
     assert.equal(plan.stages.find((s) => s.id === "render").action, "run");
-    assert.deepEqual(readdirSync(root).sort(), ["onevideo.json", "ssh"]);
+    assert.deepEqual(readdirSync(root).sort(), ["curl", "onevideo.json", "ssh"]);
   }
   assert.equal(ov(root, "build", "--plan", "--mode", "release").stdout.includes("preview: conditional"), true);
+  assert.equal(JSON.parse(ov(root, "build", "--plan", "--json", "--allow-paid").stdout).spendPolicy, "standard");
+  assert.match(ov(root, "build", "--plan", "--mode", "release", "--allow-paid").stderr, /only for draft or preview/);
+});
+
+test("free-only asset preparation blocks unknown URLs and generated requests without transport", async (t) => {
+  const publicDir = workspace(t);
+  const opts = { publicDir, context: { mode: "preview", spendPolicy: "free-only" } };
+  await assert.rejects(fetchAsset({ id: "clip", url: "http://127.0.0.1:1/clip.mp4" }, opts), /clip URL: unknown cost is blocked/);
+  await assert.rejects(fetchAsset({ id: "still", generate: { prompt: "a house" } }, opts), /still generate: paid cost is blocked/);
 });
 
 test("init records mode and runtime; build/render check the lock before touching inputs", (t) => {

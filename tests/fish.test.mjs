@@ -96,6 +96,28 @@ test("a budget-blocked paid Fish request can fall back to configured local Qwen3
   assert.equal(result.voice.fallbackFor.model, "s3-pro");
 });
 
+test("production narration blocks paid routes, honors budget with opt-in, and reuses a cached fallback", async (ctx) => {
+  envKey(ctx, "fixture-value");
+  const p = project(ctx, { provider: FISH_PROVIDER, model: "s3-pro", ref: "voice.wav", refText: "参考音。", loudness: false });
+  const context = { mode: "draft", spendPolicy: "free-only" };
+  p.config.cost = { budgetUsd: 0, ratesUsd: { "tts/s3-pro": 0.1 } };
+  writeFileSync(join(p.root, "voice.wav"), clip(1));
+  const fish = VOICE_PROVIDERS[FISH_PROVIDER];
+  const paid = ctx.mock.method(VOICE_PROVIDERS, FISH_PROVIDER, (...args) => fish(...args));
+  const local = ctx.mock.method(VOICE_PROVIDERS, QWEN3_PROVIDER, async (lines) => lines.map(() => clip(1)));
+  const draft = await runTts(p, script, { context });
+  assert.equal(draft.voice.provider, QWEN3_PROVIDER);
+  assert.equal(paid.mock.callCount(), 0);
+  const release = await runTts(p, script, { context: { mode: "release", spendPolicy: "standard" } });
+  assert.deepEqual(release, draft);
+  assert.equal(paid.mock.callCount(), 0);
+  assert.equal(local.mock.callCount(), 1);
+  const onlyPaid = { ...p, config: { ...p.config, tts: { provider: FISH_PROVIDER, model: "s3-pro" } } };
+  await assert.rejects(runTts(onlyPaid, script, { context }), /paid cost is blocked/);
+  await assert.rejects(runTts(onlyPaid, script, { context: { ...context, spendPolicy: "standard" } }), /remaining project budget/);
+  assert.equal(paid.mock.callCount(), 1);
+});
+
 test("Fish sends the dedicated header and fixes only its streaming WAV without exposing errors", async (ctx) => {
   envKey(ctx, "fixture-value");
   const wav = clip(1);

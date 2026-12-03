@@ -66,8 +66,8 @@ async function ensureClipFrames(project) {
 }
 
 // Beat grid for shot snapping; synthesized music writes its own, a provided track is analysed once.
-async function prepareRenderBeats(project) {
-  if (await prepareCatalogMusic(project)) return;
+async function prepareRenderBeats(project, context) {
+  if (await prepareCatalogMusic(project, { context })) return;
   await prepareProvidedPlayback(project.root, project.config.music);
   const b = await ensureMusicBeats(project.root, project.config.music);
   if (b) log(`beats: ~${b.bpm} BPM (${b.source})`);
@@ -140,7 +140,7 @@ export async function render(args) {
   const project = withAspect(loadProject(), args.aspect);
   requireProjectRenderer(project);
   await ensureClipFrames(project);
-  await prepareRenderBeats(project);
+  await prepareRenderBeats(project, args.context);
   await ensureVariantTimings(project);
   let audioIssue;
   const tl = prepareCutTimeline(project, { force: Boolean(args.force), onCheck({ errors }) {
@@ -265,7 +265,7 @@ export async function preview(args) {
   const project = loadProject();
   requireProjectRenderer(project);
   await ensureClipFrames(project);
-  await prepareRenderBeats(project);
+  await prepareRenderBeats(project, args.context);
   const tl = prepareCutTimeline(project, { force: Boolean(args.force) });
   const dir = join(project.paths.out, "preview");
   rmSync(dir, { recursive: true, force: true });
@@ -495,10 +495,10 @@ export async function stems(args = {}) {
 
 // Missing licensed files are fetched, clips get their frame sequences, and depth / luma maps are
 // made when the depth tools exist: subject-aware dives, word dodging and scrims all read them.
-async function prepareMedia(project) {
+async function prepareMedia(project, context) {
   if (!existsSync(project.paths.assets)) return;
   const items = readJson(project.paths.assets).items ?? [];
-  if (items.some((a) => !assetFileExists(project.p("public"), a))) await media.assets({ _: ["fetch"] });
+  if (items.some((a) => !assetFileExists(project.p("public"), a))) await media.assets({ _: ["fetch"], context });
   await ensureClipFrames(project);
   const { missing } = media.depthTools();
   if (missing) warn(`depth skipped: ${missing}; text dodging, scrims and subject dives fall back to defaults`);
@@ -530,16 +530,16 @@ export async function build(args) {
     return;
   }
   requireProjectRenderer(project);
-  await media.tts({ _: [], force: args.forceTts });
-  await media.music({ _: [] });
-  await prepareMedia(loadProject());
+  await media.tts({ _: [], force: args.forceTts, context: profile });
+  await media.music({ _: [], context: profile });
+  await prepareMedia(loadProject(), profile);
   await media.timeline({ _: [] });
   // Without an approved preview, build stops at it: the full render waits for the user's sign-off.
   if (output === "preview" || (output === "release" && previewGate(project))) {
-    await preview({ _: [] });
+    await preview({ _: [], context: profile });
     return;
   }
-  await render({ _: [], draft: output === "draft", concurrency: args.concurrency, legacyAudio: args.legacyAudio });
+  await render({ _: [], draft: output === "draft", concurrency: args.concurrency, legacyAudio: args.legacyAudio, context: profile });
   if (output === "draft") return;
   const review = await qc({ _: [] });
   if (review.verdict !== "fail") log("next: review out/qc/frames/, then: onevideo approve review && onevideo publish");

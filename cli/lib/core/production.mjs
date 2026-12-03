@@ -30,7 +30,14 @@ export function renderRuntime(config) {
 
 export function productionProfile(config, args = {}) {
   const mode = buildMode(config, args);
-  return { mode, ...PROFILES[mode] };
+  if (args.allowPaid && mode === "release") throw new UserError("--allow-paid is only for draft or preview builds");
+  return { mode, ...PROFILES[mode], ...(args.allowPaid && { spendPolicy: "standard" }) };
+}
+
+export function requireFreeRoute(context, cost, subject) {
+  if (context?.spendPolicy === "free-only" && cost !== "free") {
+    throw new UserError(`${subject}: ${cost} cost is blocked in ${context.mode}; prepare it separately or rerun build with --allow-paid`);
+  }
 }
 
 export function buildPlan(project, profile) {
