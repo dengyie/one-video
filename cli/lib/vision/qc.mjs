@@ -322,8 +322,10 @@ export async function verifyBlackRuns({ video, candidates, fps, step, frameCount
     const findings = [];
     for (const [a, b] of runs(states.map((state) => state !== "picture"), 1)) {
       const from = left + a, to = left + b;
-      if ((to - from) / fps <= maxRun ||
-          !states.slice(Math.max(a, first - left), Math.min(b, end - left)).includes("dark")) continue;
+      if ((to - from) / fps <= maxRun) continue;
+      const darkInCandidate = states.slice(Math.max(a, first - left), Math.min(b, end - left)).includes("dark");
+      const coarseAnchor = first + Math.max(0, Math.ceil((from - first) / step)) * step;
+      if (!darkInCandidate && (hasOverlayProbes || coarseAnchor >= Math.min(to, end))) continue;
       const confirmed = states.slice(a, b).includes("unknown") ? null : true;
       const pictureBefore = states[a - 1] === "picture", pictureAfter = states[b] === "picture";
       const expected = transitions.find(({ start, end, kind }) => from >= start && to <= end &&

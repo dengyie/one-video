@@ -101,6 +101,8 @@ test("dense black recheck separates missing overlay evidence from actual picture
   const captionTimeline = { fps, width: 1920, height: 1080,
     scenes: [{ id: "a", type: "title", from: 0, durationInFrames: frameCount, captions: true }],
     captions: { enabled: true, style: "line", items: [{ scene: "a", start: 1.22, end: 1.28, y: 0.36, text: "A centered caption plate" }] } };
+  const longCaptionTimeline = { ...captionTimeline, captions: { ...captionTimeline.captions,
+    items: [{ ...captionTimeline.captions.items[0], start: 0.8, end: 1.6 }] } };
   const cases = [
     { name: "full-screen recovery splits two short dark runs", dark: [28, 48], recovery: [36, 40], expected: clear },
     { name: "19 dark frames exceed 0.6 seconds", dark: [28, 47], expected: [{ from: 28, to: 47, confirmed: true }] },
@@ -124,6 +126,8 @@ test("dense black recheck separates missing overlay evidence from actual picture
       timeline: captionTimeline, expected: [unresolved(28, 48)] },
     { name: "detail outside an active caption band can still split a blackout", dark: [28, 48], plate: [36, 40], lowerDetail: [36, 40],
       timeline: captionTimeline, expected: clear },
+    { name: "scattered highlights under an active caption do not clear an unprobed blackout", dark: [28, 48], scattered: [28, 48],
+      boxesAt: () => undefined, timeline: longCaptionTimeline, expected: [unresolved(28, 48)] },
   ];
   for (const { name, dark, recovery, text, scattered, detail, plate, lowerDetail, boxesAt = sparse, transitions, timeline, expected } of cases) await t.test(name, async () => {
     const within = (f, interval) => interval && f >= interval[0] && f < interval[1];
