@@ -11,6 +11,7 @@ import { checkProject, printIssues } from "../lib/review/check.mjs";
 import { REMOTION_BIN, TEMPLATE_DIR, requireRemotion, run, ffmpeg, ffprobe } from "../lib/core/ffmpeg.mjs";
 import { qcSampleStep, runQc } from "../lib/vision/qc.mjs";
 import { qcBoundsPath, readQcBounds, writeQcBounds } from "../lib/core/qc-bounds.mjs";
+import { legacyAspectStemsPath } from "../lib/core/render-stems.mjs";
 import { DELIVERY_AUDIO_BITRATE, muxDeliveryAudio, readDeliveryStems, regenerateDeliveryStems } from "../lib/audio/mux.mjs";
 import { readWav } from "../lib/audio/wav.mjs";
 import { aspectTag, DIMENSIONS, withAspect } from "../lib/timeline/index.mjs";
@@ -444,7 +445,10 @@ export async function stems(args = {}) {
   const tl = readJson(project.paths.timeline);
   const groups = stemGroups(tl).filter((g) => !args.only || String(args.only).split(",").includes(g));
   if (!groups.length) throw new UserError("the timeline plays no sound to split");
-  const dir = project.aspect ? project.p("out", `stems.${aspectTag(project.aspect)}`) : project.p("out", "publish", "stems");
+  const publishDir = project.p("out", "publish", "stems");
+  const dir = project.aspect ? legacyAspectStemsPath(project.paths.out, aspectTag(project.aspect))
+    : !args.publish && (args.video || existsSync(join(publishDir, "stems.json")))
+      ? project.p("out", "stems", basename(video)) : publishDir;
   mkdirSync(dir, { recursive: true });
   if (existsSync(join(dir, "stems.json"))) {
     rmSync(join(dir, "stems.json"));

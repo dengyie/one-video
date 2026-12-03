@@ -213,6 +213,19 @@ test("restore only installs variants' stems when the recorded SHA-256 matches th
   assert.equal(readFileSync(join(root, `${other}.stems/voice.wav`), "utf8"), "voice");
 });
 
+test("a legacy alternate export is selected only by an explicit stem archive", async (t) => {
+  const p = project();
+  t.after(() => rmSync(p.root, { recursive: true, force: true }));
+  const stem = "out/stems.9x16/voice.wav";
+  p.w(stem, "legacy portrait voice");
+  const drive = fakeDrive();
+  assert.ok(!(await archiveProject(p, { drive })).uploaded.includes(stem));
+  assert.deepEqual((await archiveProject(p, { drive, stems: true })).uploaded, [stem]);
+  rmSync(join(p.root, stem));
+  assert.deepEqual((await restoreProject({ root: p.root, name: p.config.name, only: [stem], drive })).restored, [stem]);
+  assert.equal(readFileSync(join(p.root, stem), "utf8"), "legacy portrait voice");
+});
+
 test("forced restore keeps a newer local cost ledger", async (t) => {
   const p = project();
   t.after(() => rmSync(p.root, { recursive: true, force: true }));

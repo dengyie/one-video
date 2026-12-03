@@ -6,7 +6,7 @@ import { dirname, isAbsolute, join, normalize, relative, resolve, sep } from "no
 import { hostname } from "node:os";
 import { costLedgerPath } from "../core/costs.mjs";
 import { UserError, readJson, writeJson } from "../core/project.mjs";
-import { deliveryStemsPath, removeDeliveryStems } from "../core/render-stems.mjs";
+import { deliveryStemsPath, legacyAspectStemsPath, removeDeliveryStems } from "../core/render-stems.mjs";
 import { Drive, driveConfig, joinRemote, sha256File } from "./drive.mjs";
 
 export { Drive, driveConfig, joinRemote, sha256File };
@@ -88,12 +88,16 @@ export function archiveFiles(root, { name, stems = false, library = process.env.
     if (lstatSync(join(root, score), { throwIfNoEntry: false })?.isFile()) add(score);
   }
   // Other frame sizes of the cut (out/<name>.9x16.mp4); the main out/<name>.mp4 is a link to its version.
-  if (name && existsSync(join(root, "out"))) for (const f of readdirSync(join(root, "out"))) if (f.startsWith(`${name}.`) && /\.\d+x\d+\.mp4$/.test(f)) {
+  if (name && existsSync(join(root, "out"))) for (const f of readdirSync(join(root, "out"))) {
+    const aspect = /\.(\d+x\d+)\.mp4$/.exec(f)?.[1];
+    if (!f.startsWith(`${name}.`) || !aspect) continue;
     add(join("out", f));
     const bounds = join("out", `${f}.qc-bounds.json`);
     if (existsSync(join(root, bounds))) add(bounds);
     const bundle = deliveryStemsPath(join("out", f));
     if (stems && existsSync(join(root, bundle, "stems.json"))) walk(bundle);
+    const legacy = legacyAspectStemsPath("out", aspect);
+    if (stems && existsSync(join(root, legacy))) walk(legacy);
   }
   return out.sort();
 }
@@ -164,8 +168,8 @@ export async function archiveProject(project, { dry = false, prune = false, keep
     const local = await sha256File(abs);
     try { await d.put(joinRemote(remote, rel), abs); }
     catch (e) {
-      if (!bundle || !rel.endsWith(".wav") || e.code !== 413) throw e;
-      incomplete.add(bundle);
+      if (!(bundle || /^out\/stems\.\d+x\d+\//.test(rel)) || !rel.endsWith(".wav") || e.code !== 413) throw e;
+      if (bundle) incomplete.add(bundle);
       warn(`archive: ${e.message}; kept stem locally`);
       continue;
     }
