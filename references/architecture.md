@@ -31,6 +31,8 @@ engine/Video                               只做合成，由 Root 引用
 
 `engine/QcBounds` 是独立的成片采样层。它只在合成根的 `data-probe="frame"` 内测量由渲染层公开标记为 `data-qc-overlay` 的叠层（字幕和水印），不读取字幕、音频或画面层的实现。
 
+项目的制作档位、运行时锁、provider 选择和成本账本属于 CLI 控制层，不进入模板或时间轴。见[制作编排](production-orchestration.md)。
+
 ## 领域模块（`cli/lib/`）
 
 | 目录 | 管什么 | 主要入口 |

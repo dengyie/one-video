@@ -1,0 +1,115 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { costLedgerPath, meteredRequest, projectCosts } from "../cli/lib/core/costs.mjs";
+import { buildMode } from "../cli/lib/core/production.mjs";
+import { readJson, writeJson } from "../cli/lib/core/project.mjs";
+import { providerRegistry } from "../cli/lib/core/providers.mjs";
+import { hasLocalCostPolicy } from "../cli/lib/core/worker.mjs";
+import { ROOT } from "./helpers.mjs";
+
+function workspace(t) {
+  const root = mkdtempSync(join(tmpdir(), "ov-orchestration-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  return root;
+}
+
+function ov(cwd, ...args) {
+  return spawnSync(process.execPath, [join(ROOT, "cli", "onevideo.mjs"), ...args], {
+    cwd, encoding: "utf8", env: { ...process.env, ONEVIDEO_WORKERS: "" },
+  });
+}
+
+test("build mode overrides are explicit and keep the legacy draft flag", () => {
+  assert.equal(buildMode({}), "release");
+  assert.equal(buildMode({ productionMode: "preview" }), "preview");
+  assert.equal(buildMode({ productionMode: "preview" }, { mode: "release" }), "release");
+  assert.equal(buildMode({ productionMode: "preview" }, { draft: true }), "draft");
+  assert.throws(() => buildMode({}, { draft: true, mode: "release" }), /cannot be combined/);
+  assert.throws(() => buildMode({}, { mode: "offline" }), /production mode/);
+});
+
+test("init records mode and runtime; build/render check the lock before touching inputs", (t) => {
+  const base = workspace(t);
+  const root = join(base, "video");
+  const cfg = join(root, "onevideo.json");
+  const lock = join(root, "plan", "render-runtime.json");
+  const init = ov(base, "init", root, "--mode", "preview", "--runtime", "remotion");
+  assert.equal(init.status, 0, init.stderr);
+  assert.equal(readJson(cfg).productionMode, "preview");
+  assert.equal(readJson(cfg).renderRuntime, "remotion");
+  assert.deepEqual(readJson(lock), { runtime: "remotion" });
+  assert.match(ov(root, "status").stdout, /production mode preview · render runtime remotion/);
+  assert.match(ov(root, "build", "--mode", "unsupported").stderr, /production mode/);
+  const config = readJson(cfg);
+  writeJson(cfg, { ...config, renderRuntime: "ffmpeg" });
+  const render = ov(root, "render", "--force");
+  assert.equal(render.status, 1);
+  assert.match(render.stderr, /render runtime "ffmpeg" is unavailable/);
+  writeJson(cfg, config);
+  writeJson(lock, { runtime: "ffmpeg" });
+  const build = ov(root, "build");
+  assert.equal(build.status, 1);
+  assert.match(build.stderr, /locked to "ffmpeg".*refusing "remotion"/);
+  const invalid = join(base, "invalid");
+  assert.equal(ov(base, "init", invalid, "--runtime", "ffmpeg").status, 1);
+  assert.equal(existsSync(invalid), false);
+});
+
+test("capability dispatch prefers supported named providers before a fallback", () => {
+  const registry = providerRegistry([
+    { id: "local", capability: "tts", supports: (req) => req.hasReference },
+    { id: "remote", capability: "tts", supports: (req) => !req.offline },
+    { id: "visual", capability: "video", supports: () => true },
+  ]);
+  const order = { preferred: ["visual", "remote"], fallback: ["local"] };
+  assert.deepEqual(registry.candidates("tts", { hasReference: true }, order).map((p) => p.id), ["remote", "local"]);
+  assert.deepEqual(registry.candidates("tts", { offline: true, hasReference: true }, order).map((p) => p.id), ["local"]);
+  assert.deepEqual(registry.candidates("tts", { offline: true }, order), []);
+});
+
+test("a paid attempt is reserved before transport; concurrent and uncertain attempts count against the project cap", async (t) => {
+  const root = workspace(t);
+  const rate = { "video/slow": 0.6 };
+  const config = { cost: { budgetUsd: 1, ratesUsd: rate } };
+  writeJson(join(root, "onevideo.json"), config);
+  assert.equal(hasLocalCostPolicy(root), true);
+  const operations = () => Object.values(readJson(costLedgerPath(root)).operations);
+  const costs = projectCosts({ root, config });
+  await assert.rejects(costs.reserve("video/slow"), /exceeds the approval threshold/);
+  await assert.rejects(costs.reserve("video/unknown"), /no cost estimate/);
+  assert.equal(existsSync(costLedgerPath(root)), false);
+  config.cost.approvalsUsd = rate;
+  let calls = 0;
+  const send = meteredRequest(costs, "video", async (_url, options) => {
+    calls++;
+    assert.equal(operations()[0].status, "reserved");
+    assert.equal(options.retries, 0);
+    assert.equal(options.followRedirects, false);
+    await assert.rejects(projectCosts({ root, config }).reserve("video/slow"), /remaining project budget/);
+    throw new Error("timed out");
+  });
+  await assert.rejects(send("https://test.invalid", { json: { model: "slow" } }), /timed out/);
+  assert.equal(calls, 1);
+  assert.deepEqual(operations().map(({ status, chargedUsd }) => [status, chargedUsd]), [["uncertain", 0.6]]);
+  await assert.rejects(projectCosts({ root, config }).reserve("video/slow"), /remaining project budget/);
+  writeJson(join(root, "onevideo.json"), {});
+  assert.equal(hasLocalCostPolicy(root), true);
+  assert.throws(() => projectCosts({ root, config: {} }), /restore the project cost policy/);
+});
+
+test("reconciled actuals release the unused portion of a reservation", async (t) => {
+  const root = workspace(t);
+  const costs = projectCosts({ root, config: { cost: { budgetUsd: 0.3, ratesUsd: { "tts/test": 0.2 } } } });
+  const first = await costs.reserve("tts/test");
+  await costs.reconcile(first, { actualUsd: 0.1 });
+  const second = await costs.reserve("tts/test");
+  await costs.reconcile(second);
+  const entries = readJson(costLedgerPath(root)).operations;
+  assert.equal(entries[first].basis, "actual");
+  assert.equal(entries[second].basis, "estimate");
+  await assert.rejects(costs.reserve("tts/test"), /remaining project budget \(\$0\)/);
+});

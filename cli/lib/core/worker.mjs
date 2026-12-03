@@ -5,11 +5,13 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
-import { ONEVIDEO_ROOT, UserError, findProjectRoot, log, warn } from "./project.mjs";
+import { ONEVIDEO_ROOT, UserError, findProjectRoot, readJson, CONFIG_FILE, log, warn } from "./project.mjs";
+import { costLedgerPath } from "./costs.mjs";
 
 export const HEAVY = new Set(["render", "build", "depth", "stills", "preview"]);
 const SSH = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ControlMaster=auto", "-o", "ControlPath=/tmp/ov-ssh-%C", "-o", "ControlPersist=120"];
 const JOBS = "/tmp/onevideo-jobs";
+const LOCAL_COST_FILES = ["--exclude=/plan/costs.json", "--exclude=/plan/.costs.lock"];
 
 export const workerHosts = (env = process.env) => (env.ONEVIDEO_WORKERS ?? "").split(/[\s,]+/).filter(Boolean);
 export const shq = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
@@ -20,6 +22,10 @@ const heavy = (cmd, argv) => HEAVY.has(cmd) || (cmd === "publish" && argv.some((
 // Run where we are: not a heavy command, already on a worker, --local, or no workers configured.
 export function wantsWorker(cmd, argv, env = process.env) {
   return heavy(cmd, argv) && !env.ONEVIDEO_ON_WORKER && !argv.includes("--local") && workerHosts(env).length > 0;
+}
+
+export function hasLocalCostPolicy(root) {
+  return existsSync(costLedgerPath(root)) || readJson(join(root, CONFIG_FILE)).cost !== undefined;
 }
 
 const ssh = (host, script, opts = {}) => spawnSync("ssh", [...SSH, host, script], { encoding: "utf8", maxBuffer: 1 << 26, ...opts });
@@ -110,6 +116,10 @@ export async function dispatch(cmd, argv) {
   if (!wantsWorker(cmd, argv)) return false;
   let project;
   try { project = findProjectRoot(); } catch { return false; }
+  if (hasLocalCostPolicy(project)) {
+    log("project cost ledger is local; running here");
+    return false;
+  }
   const host = pickWorker(workerHosts());
   if (!host) { warn("no worker reachable; running here"); return false; }
   const root = process.env.ONEVIDEO_WORKER_ROOT || "/opt/onevideo";
@@ -120,16 +130,16 @@ export async function dispatch(cmd, argv) {
   if (jobs.running.length) throw new UserError(`worker ${host}: a job for this project is still running (log ${jobs.running[0]}.log); wait for it to end, then run again`);
   if (jobs.unsynced.length) {
     log(`worker ${host}: bringing back the results of ${jobs.unsynced.length} earlier job(s)`);
-    rsync(["--update", `${host}:${project}/`, `${project}/`]);
+    rsync(["--update", ...LOCAL_COST_FILES, `${host}:${project}/`, `${project}/`]);
     ssh(host, `touch ${jobs.unsynced.map((j) => shq(`${j}.synced`)).join(" ")}`);
   }
-  rsync(["--delete", `${project}/`, `${host}:${project}/`]);
+  rsync(["--delete", ...LOCAL_COST_FILES, `${project}/`, `${host}:${project}/`]);
   // Licensed sound files live outside the repo; the raw import area stays here.
   const ext = process.env.ONEVIDEO_LIBRARY_EXT || "/srv/onevideo/library";
   if (existsSync(ext)) rsync(["--exclude", "_raw", `${ext}/`, `${host}:${ext}/`]);
   const { code, id } = await runJob(host, project, cmd, argv, root);
   // --update: a file edited here while the job ran is newer than the worker's copy and is kept.
-  rsync(["--update", `${host}:${project}/`, `${project}/`]);
+  rsync(["--update", ...LOCAL_COST_FILES, `${host}:${project}/`, `${project}/`]);
   ssh(host, `touch ${JOBS}/${id}.synced`);
   log(`worker ${host}: ${cmd} exited ${code}; results synced back`);
   process.exitCode = code;

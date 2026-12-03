@@ -11,8 +11,10 @@ import { readWav, toMono, trimSilence, shortenPauses, concatWithGaps, findPauses
 import { speakable, spokenLength } from "../core/text.mjs";
 import { sceneLines } from "../captions/lines.mjs";
 import { log, readJson, warn, UserError } from "../core/project.mjs";
+import { meteredRequest, projectCosts } from "../core/costs.mjs";
+import { request } from "../core/http.mjs";
 import { integratedLoudness, normalizeLoudness } from "../audio/loudness.mjs";
-import { synthesize, TtsUnavailable, VOICE_PROVIDERS } from "./providers.mjs";
+import { synthesize, TtsUnavailable, voiceProviders } from "./providers.mjs";
 import { FISH_MODEL, FISH_MODELS, FISH_PROVIDER, FISH_VOICE } from "./fish.mjs";
 import { QWEN3_MODEL, QWEN3_PROVIDER, QWEN3_REVISION } from "./qwen3.mjs";
 
@@ -70,7 +72,7 @@ export function ttsConfig(config) {
   const raw = config.tts ?? {};
   const t = { ...TTS_DEFAULTS, ...raw };
   t.provider ??= FISH_PROVIDER;
-  if (!Object.hasOwn(VOICE_PROVIDERS, t.provider)) throw new UserError(`tts.provider: unknown provider "${t.provider}"`);
+  if (!voiceProviders.get(t.provider, "tts")) throw new UserError(`tts.provider: unknown provider "${t.provider}"`);
   t.pause = { ...TTS_DEFAULTS.pause, ...(config.tts?.pause ?? {}) };
   if (t.fallbacks !== undefined && (!Array.isArray(t.fallbacks) || t.fallbacks.some((f) => f?.provider !== QWEN3_PROVIDER))) {
     throw new UserError(`tts.fallbacks: expected an array of ${QWEN3_PROVIDER} configurations`);
@@ -213,7 +215,7 @@ export function timingLinesMatch(have, hashes, lines) {
 export const designFile = (t, linesDir) => join(linesDir, `voice-${t.voiceTag.replace(/^design:/, "")}.wav`);
 
 // The reference clip as the clone model takes it (a data URL), making it first for a design.
-export async function voiceRef(t, { root, linesDir }, key) {
+export async function voiceRef(t, { root, linesDir }, key, costs) {
   let file;
   if (t.ref) {
     file = join(root, t.ref);
@@ -222,7 +224,7 @@ export async function voiceRef(t, { root, linesDir }, key) {
     file = designFile(t, linesDir);
     if (!existsSync(file)) {
       log(`  designing the voice: ${t.design}`);
-      const wav = await synthesize(t.designText, { ...t, model: t.designModel, style: t.design, instructions: undefined, refData: undefined, design: true }, key);
+      const wav = await synthesize(t.designText, { ...t, model: t.designModel, style: t.design, instructions: undefined, refData: undefined, design: true }, key, meteredRequest(costs, "tts", request));
       mkdirSync(linesDir, { recursive: true });
       writeFileSync(file, wav);
     }
@@ -381,8 +383,11 @@ async function synthesizeNarration(project, script, t, { force = false, only = [
     mkdirSync(paths.linesDir, { recursive: true });
     let clips;
     try {
-      clips = await VOICE_PROVIDERS[t.provider](jobs.map((job) => job.speak), t,
-        (key) => voiceRef(t, { root: project.root, linesDir: paths.linesDir }, key));
+      const [provider] = voiceProviders.candidates("tts", t, { preferred: [t.provider] });
+      if (!provider) throw new UserError(`no ${t.provider} adapter supports this narration request`);
+      const costs = projectCosts(project);
+      clips = await provider.run(jobs.map((job) => job.speak), t,
+        (key) => voiceRef(t, { root: project.root, linesDir: paths.linesDir }, key, costs), costs);
     } catch (cause) {
       throw new ProviderFailure("voice provider failed", { cause });
     }

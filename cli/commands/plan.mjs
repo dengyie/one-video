@@ -7,6 +7,7 @@ import { checkProject, loadPlan, printIssues } from "../lib/review/check.mjs";
 import { describeFix, fixPlan } from "../lib/review/fixes.mjs";
 import { storedProbes } from "../lib/review/probe.mjs";
 import { DIMENSIONS } from "../lib/timeline/index.mjs";
+import { buildMode, lockedRenderRuntime, renderRuntime } from "../lib/core/production.mjs";
 
 export async function init(args) {
   const dir = resolve(args._[0] ?? ".");
@@ -28,17 +29,20 @@ export async function init(args) {
     ...(args.style ? { style: args.style } : {}),
     ...(args.aspect ? { aspect: args.aspect } : {}),
   };
+  config.productionMode = buildMode(config, { mode: args.mode });
+  config.renderRuntime = renderRuntime({ ...config, ...(args.runtime !== undefined && { renderRuntime: args.runtime }) });
   styleDef(config.style);
   mkdirSync(join(dir, "plan"), { recursive: true });
   for (const d of ["audio/lines", "music", "sfx", "assets"]) mkdirSync(join(dir, "public", d), { recursive: true });
   mkdirSync(join(dir, "out"), { recursive: true });
   if (exampleDir && existsSync(join(exampleDir, "plan"))) cpSync(join(exampleDir, "plan"), join(dir, "plan"), { recursive: true });
   if (exampleDir && existsSync(join(exampleDir, "public"))) cpSync(join(exampleDir, "public"), join(dir, "public"), { recursive: true });
+  lockedRenderRuntime(dir, config);
   writeJson(join(dir, CONFIG_FILE), config);
   writeJson(join(dir, "state.json"), { stages: {} });
   writeFileSync(join(dir, ".gitignore"), "out/\npublic/audio/lines/\n*.tmp-*\n");
   log(`initialized ${dir}`);
-  log(`  pipeline ${config.pipeline} · style ${config.style} · ${config.aspect}`);
+  log(`  pipeline ${config.pipeline} · style ${config.style} · ${config.aspect} · ${config.productionMode} · ${config.renderRuntime}`);
   log(`next: cd ${dir} && onevideo status`);
 }
 
@@ -48,6 +52,7 @@ export async function status() {
   const rows = stageStatus(project, pipeline);
   const icon = { done: "●", approved: "✔", "awaiting-approval": "◐", stale: "↻", pending: "○", optional: "◌" };
   log(`${project.config.title} — pipeline ${pipeline.name}`);
+  log(`  production mode ${buildMode(project.config)} · render runtime ${renderRuntime(project.config)}`);
   for (const r of rows) log(`  ${icon[r.status]} ${r.id.padEnd(11)} ${r.status.padEnd(18)} ${(r.produces ?? []).join(", ")}`);
   const handoff = join(project.root, "plan", "handoff.md");
   const arch = join(project.root, "plan", "archive.json");

@@ -1,6 +1,8 @@
 import { pool, request, requireApiKey } from "../core/http.mjs";
+import { meteredRequest } from "../core/costs.mjs";
+import { providerRegistry } from "../core/providers.mjs";
 import { parseWav } from "../audio/wav.mjs";
-import { FISH_PROVIDER, synthesizeFish } from "./fish.mjs";
+import { FISH_MODEL, FISH_MODELS, FISH_PROVIDER, synthesizeFish } from "./fish.mjs";
 import { QWEN3_PROVIDER, synthesizeQwen3 } from "./qwen3.mjs";
 
 export class TtsUnavailable extends Error {
@@ -56,11 +58,22 @@ function validatedWav(wav) {
 }
 
 export const VOICE_PROVIDERS = {
-  [FISH_PROVIDER]: (texts, t) => synthesizeFish(texts, t),
-  mango: async (texts, t, reference) => {
+  [FISH_PROVIDER]: (texts, t, _reference, costs) => synthesizeFish(texts, t, meteredRequest(t.model === FISH_MODEL ? null : costs, "tts", request)),
+  mango: async (texts, t, reference, costs) => {
     const key = requireApiKey(t.keyEnv, t.baseUrl);
     const refData = t.voiceTag ? await reference(key) : undefined;
-    return pool(texts, t.concurrency, (text) => synthesize(text, { ...t, refData }, key));
+    const send = meteredRequest(costs, "tts", request);
+    return pool(texts, t.concurrency, (text) => synthesize(text, { ...t, refData }, key, send));
   },
   [QWEN3_PROVIDER]: async (texts, t) => (await synthesizeQwen3(texts, t)).map(validatedWav),
 };
+
+export const voiceProviders = providerRegistry([
+  { id: FISH_PROVIDER, supports: (t) => FISH_MODELS.includes(t.model) },
+  { id: "mango", supports: () => true },
+  { id: QWEN3_PROVIDER, supports: (t) => Boolean(t.referenceWav) },
+].map((provider) => ({
+  ...provider,
+  capability: "tts",
+  run: (...args) => VOICE_PROVIDERS[provider.id](...args),
+})));

@@ -1,4 +1,5 @@
 import { FISH_KEY_ENV, pool, request } from "../core/http.mjs";
+import { UserError } from "../core/project.mjs";
 import { parseWav } from "../audio/wav.mjs";
 
 export const FISH_PROVIDER = "fish-s3";
@@ -44,6 +45,7 @@ export async function synthesizeFish(texts, t, send = request) {
           ...(t.speed !== undefined && { prosody: { speed: t.speed } }) },
       });
     } catch (error) {
+      if (error instanceof UserError) throw error;
       throw new Error(error.status ? `Fish Audio TTS failed (HTTP ${error.status})` : "Fish Audio TTS request failed");
     }
     return fishWav(response.body);

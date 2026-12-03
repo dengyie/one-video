@@ -2,6 +2,7 @@
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { request, requireApiKey } from "../core/http.mjs";
+import { meteredRequest } from "../core/costs.mjs";
 import { clipFrames, cutClip, framesDir } from "../assets/media.mjs";
 import { VIDEO_ASPECT, VIDEO_DEFAULTS, firstModel, genConfig, jpegPart, sleep } from "./common.mjs";
 import { inspectClip } from "./inspect.mjs";
@@ -9,9 +10,10 @@ import { inspectClip } from "./inspect.mjs";
 // Text- or image-to-video through the relay's /videos task API: submit, poll, download, then the
 // same cut + frame sequence as any fetched clip. `from: <asset id>` animates that (already
 // fetched) image as the first frame.
-export async function generateVideo(item, { publicDir, defaults = {}, aspect = "16:9", lookup = () => null, llm = {}, onWarn = () => {} }) {
+export async function generateVideo(item, { publicDir, defaults = {}, aspect = "16:9", lookup = () => null, llm = {}, costs, onWarn = () => {} }) {
   const cfg = genConfig(item, VIDEO_DEFAULTS, defaults);
   const key = requireApiKey(cfg.keyEnv, cfg.baseUrl);
+  const submit = meteredRequest(costs, "video", request);
   const base = cfg.baseUrl.replace(/\/$/, "");
   let image;
   if (cfg.from) {
@@ -21,7 +23,7 @@ export async function generateVideo(item, { publicDir, defaults = {}, aspect = "
   }
   const t = await firstModel(cfg, `video "${item.id}"`, async (model) => {
     const json = { model, prompt: cfg.prompt, duration: Math.round(cfg.duration), aspect_ratio: VIDEO_ASPECT[aspect] ?? aspect, resolution: cfg.resolution, ...(image ? { image } : {}) };
-    const sub = JSON.parse((await request(`${base}/videos`, { method: "POST", key, json, timeoutSec: 120, retries: 1 })).body.toString());
+    const sub = JSON.parse((await submit(`${base}/videos`, { method: "POST", key, json, timeoutSec: 120, retries: 1 })).body.toString());
     if (!sub.id) throw new Error(`no task id: ${JSON.stringify(sub).slice(0, 200)}`);
     const deadline = Date.now() + cfg.timeoutSec * 1000;
     for (;;) {
@@ -41,7 +43,7 @@ export async function generateVideo(item, { publicDir, defaults = {}, aspect = "
   try {
     if (!item.clip && cfg.inspect !== false) {
       try {
-        inspect = await inspectClip(raw, { prompt: cfg.prompt, brief: cfg.brief, keep: cfg.keep, llm });
+        inspect = await inspectClip(raw, { prompt: cfg.prompt, brief: cfg.brief, keep: cfg.keep, llm, costs });
         if (inspect.score !== null && inspect.score <= 4) onWarn(`${item.id}: generated take scored ${inspect.score}/10 (${inspect.issues.map((x) => `${x.t}s ${x.issue}`).join("; ") || "no detail"}); consider regenerating (assets fetch --only ${item.id} --force)`);
         if (!inspect.clip) onWarn(`${item.id}: inspection found no clean stretch; keeping the whole take`);
       } catch (e) {

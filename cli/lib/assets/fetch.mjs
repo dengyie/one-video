@@ -3,6 +3,7 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { download } from "../core/http.mjs";
+import { providerRegistry } from "../core/providers.mjs";
 import { generateImage, generateVideo } from "../generate/index.mjs";
 import { DEFAULT_PROVIDER_ORDER, DEFAULT_VIDEO_PROVIDERS, fullUrl, scoreCandidate, search } from "./sources.mjs";
 import { clipFrames, cutClip, framesDir, pickClipWindow } from "./media.mjs";
@@ -19,9 +20,12 @@ async function nextReadable(hits) {
 }
 
 async function fetchGenerated(item, { dir, publicDir, gen }) {
-  const opts = { dir, publicDir, aspect: gen.aspect, llm: gen.llm, lookup: gen.lookup, onWarn: gen.onWarn ?? (() => {}) };
+  const opts = { dir, publicDir, aspect: gen.aspect, llm: gen.llm, costs: gen.costs, lookup: gen.lookup, onWarn: gen.onWarn ?? (() => {}) };
+  const capability = item.kind === "video" ? "video" : "image";
+  const [provider] = GENERATORS.candidates(capability, item);
   try {
-    return item.kind === "video" ? await generateVideo(item, { ...opts, defaults: gen.video ?? {} }) : await generateImage(item, { ...opts, defaults: gen.image ?? {} });
+    if (!provider) throw new Error(`no available ${capability} generator for "${item.id}"`);
+    return await provider.run(item, { ...opts, defaults: gen[capability] });
   } catch (e) {
     const still = item.kind === "video" && stillFallback(item, { publicDir, lookup: gen.lookup, reason: e.message });
     if (still) {
@@ -34,16 +38,20 @@ async function fetchGenerated(item, { dir, publicDir, gen }) {
   }
 }
 
-const VISUAL_SOURCES = [
-  { matches: (item) => Boolean(item.capture?.url), fetch: async (item, { publicDir }) => (await import("../../commands/media.mjs")).captureItem(item, publicDir) },
-  { matches: (item) => Boolean(item.generate), fetch: fetchGenerated },
-  { matches: () => true, fetch: fetchExisting },
-];
+const GENERATORS = providerRegistry([
+  { id: "relay-image", capability: "image", supports: (item) => Boolean(item.generate), run: generateImage },
+  { id: "relay-video", capability: "video", supports: () => true, run: generateVideo },
+]);
+
+const VISUAL_SOURCES = providerRegistry([
+  { id: "capture", capability: "asset", supports: (item) => Boolean(item.capture?.url), run: async (item, { publicDir }) => (await import("../../commands/media.mjs")).captureItem(item, publicDir) },
+  { id: "generate", capability: "asset", supports: (item) => Boolean(item.generate), run: fetchGenerated },
+  { id: "existing", capability: "asset", supports: () => true, run: fetchExisting },
+]);
 
 // Resolve one manifest item to a local file; returns the updated item.
-// `gen` carries generation settings: { aspect: "16:9", image, video, llm, ask, lookup, onWarn } (`ask`,
-// the LLM client's, also picks where a long film is cut). A failed
-// generation falls back to the stock search when the item also has a query.
+// `gen` carries generation settings and the project cost ledger (`ask` also picks where a long
+// film is cut). Failed generation can fall back to stock search when the item also has a query.
 export async function fetchAsset(item, { publicDir, aspect = 16 / 9, gen = {} }) {
   const dir = join(publicDir, "assets");
   mkdirSync(dir, { recursive: true });
@@ -51,9 +59,8 @@ export async function fetchAsset(item, { publicDir, aspect = 16 / 9, gen = {} })
   // A still standing in for a failed clip goes back to being the clip it was meant to be.
   if (item.fallback) { const { fallback: _f, file: _file, ...rest } = item; item = { ...rest, kind: "video" }; }
 
-  for (const source of VISUAL_SOURCES) {
-    if (!source.matches(item)) continue;
-    const resolved = await source.fetch(item, { dir, publicDir, aspect, gen });
+  for (const source of VISUAL_SOURCES.candidates("asset", item, { preferred: ["capture", "generate"], fallback: ["existing"] })) {
+    const resolved = await source.run(item, { dir, publicDir, aspect, gen });
     if (resolved) return resolved;
   }
 }

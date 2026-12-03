@@ -28,10 +28,16 @@ import { llmConfig } from "../lib/llm/client.mjs";
 import { ensureMusicBeats, prepareCutMusic } from "../lib/audio/music.mjs";
 import { writeImageSheets } from "../lib/vision/sheet.mjs";
 import { workerHosts } from "../lib/core/worker.mjs";
+import { buildMode, lockedRenderRuntime } from "../lib/core/production.mjs";
 import { adoptLegacy, frameRange, localStamp, publishedVersion, readRenders, recordRender, resolveVideo, sameFile, timelineHash, versionFile } from "../lib/publish/renders.mjs";
 
 const ENTRY = "src/index.ts";
 const COMPOSITION = "OneVideo";
+
+function requireProjectRenderer(project) {
+  lockedRenderRuntime(project.root, project.config);
+  requireRemotion();
+}
 
 // Render tabs when nothing is set: one per core, at most 4, and one per ~1.5 GB of RAM so a
 // 2 GB node does not run out of memory.
@@ -100,8 +106,8 @@ async function renderWithBounds(project, flags, tl, file, range) {
 }
 
 export async function render(args) {
-  requireRemotion();
   const project = withAspect(loadProject(), args.aspect);
+  requireProjectRenderer(project);
   await ensureClipFrames(project);
   await prepareRenderBeats(project);
   await ensureVariantTimings(project);
@@ -202,8 +208,8 @@ async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeO
 }
 
 export async function stills(args) {
-  requireRemotion();
   const project = withAspect(loadProject(), args.aspect);
+  requireProjectRenderer(project);
   await ensureClipFrames(project);
   await prepareRenderBeats(project);
   await ensureVariantTimings(project);
@@ -218,8 +224,8 @@ export async function stills(args) {
 // this (onevideo approve preview) before the full render; it goes stale when the timeline changes.
 export const PREVIEW_AT = [0.3, 0.8];
 export async function preview(args) {
-  requireRemotion();
   const project = loadProject();
+  requireProjectRenderer(project);
   await ensureClipFrames(project);
   await prepareRenderBeats(project);
   const tl = freshTimeline(project, { force: Boolean(args.force) });
@@ -243,8 +249,8 @@ export async function preview(args) {
 }
 
 export async function studio(args) {
-  requireRemotion();
   const project = loadProject();
+  requireProjectRenderer(project);
   await ensureClipFrames(project);
   await prepareRenderBeats(project);
   freshTimeline(project, { force: true });
@@ -373,8 +379,8 @@ async function publishFormats(project, dir, spec) {
 // Voice, music and sound effects as separate WAVs at the mix's own levels (ducking included),
 // so the cut can be remixed or re-voiced elsewhere; summed they give the published mix.
 export async function stems(args = {}) {
-  requireRemotion();
   const project = loadProject();
+  requireProjectRenderer(project);
   if (!existsSync(project.paths.timeline)) throw new UserError("no timeline yet; run: onevideo timeline");
   const tl = readJson(project.paths.timeline);
   const groups = stemGroups(tl).filter((g) => !args.only || String(args.only).split(",").includes(g));
@@ -419,17 +425,20 @@ export function previewGate(project) {
 }
 
 export async function build(args) {
+  const project = loadProject();
+  const mode = buildMode(project.config, args);
+  requireProjectRenderer(project);
   await media.tts({ _: [], force: args.forceTts });
   await media.music({ _: [] });
   await prepareMedia(loadProject());
   await media.timeline({ _: [] });
   // Without an approved preview, build stops at it: the full render waits for the user's sign-off.
-  if (!args.draft && previewGate(loadProject())) {
+  if (mode === "preview" || (mode === "release" && previewGate(project))) {
     await preview({ _: [] });
     return;
   }
-  await render({ _: [], draft: args.draft, concurrency: args.concurrency });
-  if (args.draft) return;
+  await render({ _: [], draft: mode === "draft", concurrency: args.concurrency });
+  if (mode === "draft") return;
   const review = await qc({ _: [] });
   if (review.verdict !== "fail") log("next: review out/qc/frames/, then: onevideo approve review && onevideo publish");
 }

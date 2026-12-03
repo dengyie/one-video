@@ -57,6 +57,18 @@ test("Fish is the default, paid mode is explicit, and defaults do not change a l
   assert.notEqual(lineHash(texts[0], fish), lineHash(texts[1], fish));
 });
 
+test("a budget-blocked paid Fish request can fall back to configured local Qwen3", async (ctx) => {
+  envKey(ctx, "fixture-value");
+  const p = project(ctx, { provider: FISH_PROVIDER, model: "s3-pro", ref: "voice.wav", refText: "参考音。", loudness: false });
+  p.config.cost = { budgetUsd: 0, ratesUsd: { "tts/s3-pro": 0.1 } };
+  writeFileSync(join(p.root, "voice.wav"), clip(1));
+  const local = ctx.mock.method(VOICE_PROVIDERS, QWEN3_PROVIDER, async (lines) => lines.map(() => clip(1)));
+  const result = await runTts(p, script);
+  assert.equal(local.mock.callCount(), 1);
+  assert.equal(result.voice.provider, QWEN3_PROVIDER);
+  assert.equal(result.voice.fallbackFor.model, "s3-pro");
+});
+
 test("Fish sends the dedicated header and fixes only its streaming WAV without exposing errors", async (ctx) => {
   envKey(ctx, "fixture-value");
   const wav = clip(1);

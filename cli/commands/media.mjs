@@ -12,6 +12,7 @@ import { checkProject, printIssues } from "../lib/review/check.mjs";
 import { search, fetchAsset, scoreCandidate, sceneQueries, sceneCandidates, candidateItems, generatedItem, assetFileExists, depthPath, depthStep, lumaPath, framesDir, countFrames } from "../lib/assets/index.mjs";
 import { run } from "../lib/core/ffmpeg.mjs";
 import { ask } from "../lib/llm/client.mjs";
+import { projectCosts } from "../lib/core/costs.mjs";
 import { AUTO_TRANSITION_SFX, DIMENSIONS, MOTION_SFX, overlaySound, sfxFile, sfxVariants } from "../lib/timeline/index.mjs";
 import { categories, entryPath, loadCatalog, resolveSfx } from "../lib/library/catalog.mjs";
 import { spokenLength } from "../lib/core/text.mjs";
@@ -174,7 +175,9 @@ export async function assets(args) {
     const manifest = readJson(paths.assets, { items: [] });
     const only = list(args.only);
     let changed = 0, failed = 0;
-    const gen = { aspect: config.aspect ?? "16:9", image: config.image, video: config.video, llm: config.llm, ask, onWarn: warn, lookup: (id) => manifest.items.find((x) => x.id === id) };
+    const costs = projectCosts(project);
+    const gen = { aspect: config.aspect ?? "16:9", image: config.image, video: config.video, llm: config.llm, costs,
+      ask: (opts) => ask({ ...opts, costs }), onWarn: warn, lookup: (id) => manifest.items.find((x) => x.id === id) };
     // Several at once (an AI still takes minutes on the relay; --jobs, default 3); clips animated from
     // a generated still come in a second round, after the stills.
     const todo = manifest.items.map((_, i) => i).filter((i) => {
@@ -209,7 +212,8 @@ export async function assets(args) {
     if (!scenes.length) throw new UserError(`no scene ${only.join(", ")} in plan/script.json`);
     const per = Number(args.per ?? 3);
     const research = readJson(paths.research, null);
-    const askFn = args.noLlm ? null : (o) => ask({ ...o, config });
+    const costs = args.noLlm ? null : projectCosts(project);
+    const askFn = args.noLlm ? null : (o) => ask({ ...o, config, costs });
     const queries = await sceneQueries(scenes, { research, title: config.title, per, askFn });
     if (queries._error) warn(`query model: ${queries._error}; using names from the script`);
     const manifest = readJson(paths.assets, { items: [] });
