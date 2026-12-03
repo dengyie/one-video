@@ -35,7 +35,7 @@ import { ensureMusicBeats, prepareCutMusic, prepareProvidedPlayback } from "../l
 import { prepareCatalogMusic } from "../lib/library/music.mjs";
 import { writeImageSheets } from "../lib/vision/sheet.mjs";
 import { workerHosts } from "../lib/core/worker.mjs";
-import { buildPlan, lockedRenderRuntime, productionProfile } from "../lib/core/production.mjs";
+import { buildPlan, lockedRenderRuntime, productionProfile, reusablePreview } from "../lib/core/production.mjs";
 import { adoptLegacy, frameRange, localStamp, mainVersion, publishedVersion, readRenders, recordRender, resolveVideo, sameFile, timelineHash, versionFile } from "../lib/publish/renders.mjs";
 
 const ENTRY = "src/index.ts";
@@ -140,12 +140,16 @@ export async function render(args) {
   const project = withAspect(loadProject(), args.aspect);
   requireProjectRenderer(project);
   await ensureClipFrames(project);
-  await prepareRenderBeats(project, args.context);
+  await prepareRenderBeats(project);
   await ensureVariantTimings(project);
   let audioIssue;
   const tl = prepareCutTimeline(project, { force: Boolean(args.force), onCheck({ errors }) {
     audioIssue = errors.find(({ gate }) => gate === "timings" || gate === "timeline")?.msg;
   } });
+  return renderCut(project, tl, args, audioIssue);
+}
+
+async function renderCut(project, tl, args, audioIssue) {
   mkdirSync(join(project.paths.out, "versions"), { recursive: true });
   const draft = Boolean(args.draft);
   // A part (--scenes / --from / --to / --frames) is the 15-second sample: iterate on one stretch
@@ -265,8 +269,12 @@ export async function preview(args) {
   const project = loadProject();
   requireProjectRenderer(project);
   await ensureClipFrames(project);
-  await prepareRenderBeats(project, args.context);
+  await prepareRenderBeats(project);
   const tl = prepareCutTimeline(project, { force: Boolean(args.force) });
+  await writePreview(project, tl, args);
+}
+
+async function writePreview(project, tl, args = {}) {
   const dir = join(project.paths.out, "preview");
   rmSync(dir, { recursive: true, force: true });
   const manifest = project.p("plan", "preview.json");
@@ -505,8 +513,6 @@ async function prepareMedia(project, context) {
   else await media.depth({ _: [] });
 }
 
-// Full non-creative pass: voice → music → timeline → render → qc. Publishing waits for the
-// human review sign-off, so build stops at the QC report.
 // Why the full render must wait for the preview, or null when it is approved for this timeline.
 export function previewGate(project) {
   const row = stageStatus(project, pipelineDef(project.config.pipeline)).find((s) => s.id === "preview");
@@ -533,13 +539,16 @@ export async function build(args) {
   await media.tts({ _: [], force: args.forceTts, context: profile });
   await media.music({ _: [], context: profile });
   await prepareMedia(loadProject(), profile);
-  await media.timeline({ _: [] });
-  // Without an approved preview, build stops at it: the full render waits for the user's sign-off.
-  if (output === "preview" || (output === "release" && previewGate(project))) {
-    await preview({ _: [], context: profile });
+  await prepareRenderBeats(project, profile);
+  const tl = prepareCutTimeline(project);
+  const previewCurrent = output !== "draft" && reusablePreview(project);
+  if (output === "preview" || (output === "release" && (!previewCurrent || previewGate(project)))) {
+    await recordAudioManifest(project, tl);
+    if (!previewCurrent) await writePreview(project, tl);
+    else log(`reusing current preview: ${previewGate(project) ?? "already approved"}`);
     return;
   }
-  await render({ _: [], draft: output === "draft", concurrency: args.concurrency, legacyAudio: args.legacyAudio, context: profile });
+  await renderCut(project, tl, { draft: output === "draft", concurrency: args.concurrency, legacyAudio: args.legacyAudio });
   if (output === "draft") return;
   const review = await qc({ _: [] });
   if (review.verdict !== "fail") log("next: review out/qc/frames/, then: onevideo approve review && onevideo publish");

@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { linkSync, rmSync } from "node:fs";
+import { existsSync, linkSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pipelineDef, readJson, UserError, writeJson } from "./project.mjs";
-import { stageStatus } from "./state.mjs";
+import { previewOutdated, stageStatus } from "./state.mjs";
 
 const PROFILES = {
   draft: { output: "draft", spendPolicy: "free-only" },
@@ -40,6 +40,14 @@ export function requireFreeRoute(context, cost, subject) {
   }
 }
 
+export function reusablePreview(project) {
+  const manifest = readJson(project.p("plan", "preview.json"), null);
+  if (!manifest || previewOutdated(project)) return false;
+  const files = [...(manifest?.sheets ?? []), ...(manifest?.scenes ?? []).flatMap((s) => s.stills ?? [])];
+  return Boolean(manifest?.sheets?.length && manifest?.scenes?.length && manifest.scenes.every((s) => s.stills?.length) &&
+    files.every((file) => existsSync(project.p(file))));
+}
+
 export function buildPlan(project, profile) {
   const { config, root, paths } = project;
   const { mode, output, spendPolicy } = profile;
@@ -47,7 +55,8 @@ export function buildPlan(project, profile) {
   const runtime = renderRuntime(config);
   const lock = readJson(join(root, "plan", "render-runtime.json"), null);
   const rows = stageStatus(project, pipeline);
-  const approved = rows.find((s) => s.id === "preview")?.status === "approved";
+  const current = reusablePreview(project);
+  const approved = rows.find((s) => s.id === "preview")?.status === "approved" && current;
   const stage = (id, action, reason) => ({ id, action, reason });
   const blocked = lock && lock.runtime !== runtime;
   const stages = [
@@ -56,8 +65,9 @@ export function buildPlan(project, profile) {
     stage("music", "run", "prepare soundtrack using domain caches"),
     stage("assets", "conditional", "prepare missing media when an asset manifest exists"),
     stage("timeline", "run", "compile and validate project inputs"),
-    stage("preview", output === "draft" ? "skip" : output === "preview" ? "run" : "conditional",
-      output === "release" ? (approved ? "reuse current approval if still valid after preparation" : "stop at preview unless approval is valid after preparation") : `${mode} output policy`),
+    stage("preview", output === "draft" ? "skip" : output === "preview" && !current ? "run" : "conditional",
+      output === "release" ? (approved ? "reuse current approval if still valid after preparation" : "stop at preview unless approval is valid after preparation") :
+        output === "preview" && current ? "reuse current stills and sheets if the compiled timeline is unchanged" : `${mode} output policy`),
     stage("render", output === "preview" ? "skip" : output === "draft" ? "run" : "conditional",
       output === "release" ? "full output requires valid preview approval after preparation" : `${mode} output policy`),
     stage("qc", output === "release" ? "conditional" : "skip", "only for a release render"),
