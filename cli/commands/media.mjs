@@ -90,8 +90,14 @@ async function audition(project, script, args) {
     log(`  out/audition/voice-${k}.wav (${s.duration.toFixed(2)}s, ${rate.toFixed(1)} syllables/s${res.voice.tempo ? ` at ×${res.voice.tempo}` : ""}${pace})`);
   }
   writeJson(join(dir, "auditions.json"), { line, takes: report });
-  log(`listen to out/audition/voice-*.wav, set tts.provider to "mango", put the winner's description in tts.design, then run: onevideo tts`);
+  log(`listen to out/audition/voice-*.wav, set tts.provider to "mango" and tts.protocol to "chat", and put the winner's description in tts.design`);
   if (voice.legacy && config.tts?.model === voice.model) log("remove the Fish tts.model override when switching to Mango");
+  if (config.tts?.ref) {
+    log(config.tts.refText
+      ? "remove tts.ref and tts.refText (a Mango design cannot use a reference), or move them to a qwen3-tts-local fallbacks entry"
+      : "remove tts.ref (a Mango design cannot use a reference)");
+  }
+  log("then run: onevideo tts");
 }
 
 const SYNTH_NEAREST = [[/whoosh|swish|whip|page/, "whoosh"], [/impact|boom|rocket|glitch|error/, "impact"], [/riser|swell/, "riser"], [/pop|click|shutter|marker|cash/, "pop"], [/ding|sting|success|crowd/, "chime"], [/tick|type|keyboard/, "tick"]];

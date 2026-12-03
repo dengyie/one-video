@@ -222,8 +222,8 @@ test("a partial edit of a recorded Mango take uses only the Mango voice", async 
   assert.deepEqual(out.scenes.b.lines, recorded.scenes.b.lines);
 });
 
-test("a Mango audition tells default Fish projects how to select the winner", async (ctx) => {
-  const p = project(ctx, { model: "s3-pro-free" });
+test("a Mango audition tells default Fish projects how to select the winner without a conflicting ref", async (ctx) => {
+  const p = project(ctx, { model: "s3-pro-free", ref: "voice.wav", refText: "这是参考音。" });
   writeFileSync(join(p.root, "onevideo.json"), JSON.stringify(p.config));
   mkdirSync(join(p.root, "plan"));
   writeFileSync(join(p.root, "plan", "script.json"), JSON.stringify(script));
@@ -236,6 +236,14 @@ test("a Mango audition tells default Fish projects how to select the winner", as
   const messages = output.mock.calls.map((call) => call.arguments.join(" ")).join("\n");
   assert.match(messages, /set tts\.provider to "mango".*tts\.design/);
   assert.match(messages, /remove the Fish tts\.model override/);
+  const chosen = { ...p.config.tts, provider: "mango", design: "沉稳的讲述者" };
+  delete chosen.model;
+  assert.throws(() => ttsConfig({ tts: chosen }), /either design .* or ref/);
+  assert.match(messages, /remove tts\.ref and tts\.refText.*or move them to a qwen3-tts-local fallbacks entry/);
+  const { ref, refText, ...design } = chosen;
+  const switched = ttsConfig({ tts: { ...design, fallbacks: [{ provider: QWEN3_PROVIDER, ref, refText }] } });
+  assert.equal(switched.design, chosen.design);
+  assert.equal(switched.fallbacks[0].ref, ref);
 });
 
 test("a missing Fish key does not use another key and an unusable chain fails clearly", async (ctx) => {
