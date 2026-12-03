@@ -3,14 +3,27 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { UserError } from "../core/project.mjs";
 import { validateNamed } from "../core/schema.mjs";
+import { preparedMusicPath } from "./music.mjs";
 
 export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
+function publicFile(root, path) {
+  const publicDir = realpathSync(join(root, "public"));
+  const file = realpathSync(resolve(root, path));
+  if (!file.startsWith(publicDir + sep) || !statSync(file).isFile()) throw new Error();
+  return file;
+}
+
 export function mixInputHashes(project) {
   const { paths } = project;
+  let music;
+  const prepared = preparedMusicPath(project);
+  try {
+    if (prepared) music = publicFile(project.root, prepared);
+  } catch { /* No readable prepared soundtrack. */ }
   return Object.fromEntries(Object.entries({
     config: paths.config, script: paths.script, storyboard: paths.storyboard, assets: paths.assets,
-    research: paths.research, timings: paths.timings, mainTimings: project.main?.timings,
+    research: paths.research, timings: paths.timings, mainTimings: project.main?.timings, music,
   }).map(([key, file]) => [key, file && existsSync(file) ? sha256(readFileSync(file)) : null]));
 }
 
@@ -38,10 +51,7 @@ function sourceFile(root, asset) {
     throw new UserError(`missing or unmeasured source: ${path ?? "(no asset)"}`);
   }
   try {
-    const publicDir = realpathSync(join(root, "public"));
-    const file = realpathSync(resolve(root, path));
-    if (!file.startsWith(publicDir + sep) || !statSync(file).isFile()) throw new Error();
-    return file;
+    return publicFile(root, path);
   } catch {
     throw new UserError(`missing or inaccessible source: ${path}`);
   }

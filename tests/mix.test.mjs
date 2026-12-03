@@ -86,6 +86,26 @@ test("mix aligns impulses, loops and ducks music, applies common master gain, an
   assert.deepEqual(readFileSync(out("report.json")), before);
 });
 
+test("mix rejects a manifest recorded before music prepared a soundtrack", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "onevideo-mix-new-music-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeJson(join(root, "onevideo.json"), { name: "mix-new-music" });
+  const project = loadProject(root);
+  assert.ok(await recordAudioManifest(project, { fps: 30, totalFrames: 60, scenes: [] }));
+  const run = (...args) => {
+    const result = spawnSync(process.execPath, [join(ROOT, "cli", "onevideo.mjs"), ...args], { cwd: root, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stderr;
+  };
+  assert.equal(run("mix"), "");
+  const report = join(root, "out", "mix", "main", "report.json");
+  const before = readFileSync(report);
+  assert.equal(run("music", "--duration", "2"), "");
+  assert.ok(existsSync(join(root, "public", "music", "bgm.wav")));
+  assert.match(run("mix"), /manifest is stale/);
+  assert.deepEqual(readFileSync(report), before);
+});
+
 test("PCM comparison finds a sample-accurate delay and a zero aligned null", () => {
   const reference = new Float32Array(8000), candidate = new Float32Array(8000);
   for (const [i, amp] of [[400, 0.71], [632, -0.1], [1920, 0.11]]) {
