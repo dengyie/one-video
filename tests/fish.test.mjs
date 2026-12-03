@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { tts } from "../cli/commands/media.mjs";
 import { encodeWav } from "../cli/lib/audio/wav.mjs";
 import { resolveApiKey } from "../cli/lib/core/http.mjs";
 import { schemaGate, timingsGate } from "../cli/lib/review/gates.mjs";
@@ -178,6 +179,22 @@ test("a fresh main Fish take replaces still-valid legacy Mango variant timings",
   writeFileSync(p.paths.timings, JSON.stringify(current));
   assert.deepEqual((await ensureVariantTimings(variant)).voice, current.voice);
   assert.equal(fish.mock.callCount(), 1, "reuse the main Fish cache");
+});
+
+test("a Mango audition tells default Fish projects how to select the winner", async (ctx) => {
+  const p = project(ctx, { model: "s3-pro-free" });
+  writeFileSync(join(p.root, "onevideo.json"), JSON.stringify(p.config));
+  mkdirSync(join(p.root, "plan"));
+  writeFileSync(join(p.root, "plan", "script.json"), JSON.stringify(script));
+  const cwd = process.cwd();
+  ctx.after(() => process.chdir(cwd));
+  process.chdir(p.root);
+  ctx.mock.method(VOICE_PROVIDERS, "mango", async (lines) => lines.map(() => clip(1)));
+  const output = ctx.mock.method(console, "log", () => {});
+  await tts({ audition: "沉稳的讲述者" });
+  const messages = output.mock.calls.map((call) => call.arguments.join(" ")).join("\n");
+  assert.match(messages, /set tts\.provider to "mango".*tts\.design/);
+  assert.match(messages, /remove the Fish tts\.model override/);
 });
 
 test("a missing Fish key does not use another key and an unusable chain fails clearly", async (ctx) => {

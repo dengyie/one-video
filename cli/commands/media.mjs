@@ -58,8 +58,8 @@ export async function tts(args) {
   log(`timings: ${Object.keys(res.scenes).length} scenes, ${n} lines, narration ${res.totalNarration.toFixed(1)}s → plan/timings.json`);
 }
 
-// Several designed voices read the same opening line, side by side: pick by ear, then write the
-// winner into tts.design. Each take is designed and cloned like the real run (cached by its
+// Several designed voices read the same opening line, side by side: pick by ear, then select
+// Mango and write the winner into tts.design. Each take is designed and cloned (cached by its
 // description), so the chosen voice costs nothing more when the batch runs.
 async function audition(project, script, args) {
   const { config, paths } = project;
@@ -90,7 +90,8 @@ async function audition(project, script, args) {
     log(`  out/audition/voice-${k}.wav (${s.duration.toFixed(2)}s, ${rate.toFixed(1)} syllables/s${res.voice.tempo ? ` at ×${res.voice.tempo}` : ""}${pace})`);
   }
   writeJson(join(dir, "auditions.json"), { line, takes: report });
-  log(`listen to out/audition/voice-*.wav, put the winner's description in tts.design, then run: onevideo tts`);
+  log(`listen to out/audition/voice-*.wav, set tts.provider to "mango", put the winner's description in tts.design, then run: onevideo tts`);
+  if (voice.legacy && config.tts?.model === voice.model) log("remove the Fish tts.model override when switching to Mango");
 }
 
 const SYNTH_NEAREST = [[/whoosh|swish|whip|page/, "whoosh"], [/impact|boom|rocket|glitch|error/, "impact"], [/riser|swell/, "riser"], [/pop|click|shutter|marker|cash/, "pop"], [/ding|sting|success|crowd/, "chime"], [/tick|type|keyboard/, "tick"]];

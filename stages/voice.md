@@ -7,7 +7,7 @@
 1. `onevideo tts --dry`：打印每行的切分、停顿类型和实际读法（lexicon 替换后）。检查英文缩写、数字读法。
 2. `onevideo tts --sample`：只合成第一句，给用户试听，确认音色和语速。声音只有用户能判断：拿不准时用几个 `design` 描述各出一段，让用户挑。
 3. `onevideo tts`：逐句合成。按内容哈希缓存，只改一句就只重合成那一句。
-4. `onevideo validate`：rate 门检查每场景语速（3.5–6.2 音节/秒）。偏慢先设 `tts.tempo: "auto"`，仍慢再换说话人（`tts --audition`，报告里有每个候选的实测语速）。
+4. `onevideo validate`：rate 门检查每场景语速（3.5–6.2 音节/秒）。偏慢先设 `tts.tempo: "auto"`。Fish 可通过 `tts.referenceId` 换音色。若使用 `tts --audition` 试听 Mango 音色设计，选中后设 `tts.provider: "mango"`、把描述写入 `tts.design`，并移除 Fish 专用的模型配置。
 
 ## 配置（`onevideo.json` → `tts`）
 
