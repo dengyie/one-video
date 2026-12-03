@@ -1,0 +1,171 @@
+{
+  "scenes": [
+    {
+      "id": "intro",
+      "type": "title",
+      "duration": 3.5,
+      "props": {
+        "kicker": "海气观测 / COASTAL FIELD NOTES",
+        "title": "跟踪一阵风",
+        "subtitle": "从外港的峰值，到背风湾的对照读数",
+        "date": "FIELD JOURNAL · 07"
+      }
+    },
+    {
+      "id": "evidence",
+      "type": "line-chart",
+      "duration": 5,
+      "header": {
+        "title": "风速记录",
+        "subtitle": "外港观测点 · km/h · 虚构数据"
+      },
+      "cues": {
+        "start": 0.45,
+        "rise": 1.35,
+        "peak": 2.35,
+        "settle": 3.35
+      },
+      "props": {
+        "yMax": 120,
+        "format": {
+          "suffix": ""
+        },
+        "series": [
+          {
+            "name": "外港风速",
+            "points": [
+              [
+                "06:00",
+                24
+              ],
+              [
+                "09:00",
+                42
+              ],
+              [
+                "12:00",
+                86
+              ],
+              [
+                "15:00",
+                34
+              ]
+            ]
+          }
+        ],
+        "pointCues": [
+          "start",
+          "rise",
+          "peak",
+          "settle"
+        ],
+        "annotations": [
+          {
+            "x": "12:00",
+            "label": "午间阵风 · 86",
+            "cue": "peak"
+          }
+        ]
+      }
+    },
+    {
+      "id": "chapter",
+      "type": "chapter",
+      "duration": 3,
+      "props": {
+        "index": "02",
+        "title": "走向迎风处",
+        "subtitle": "在同一时刻比较外港与背风湾"
+      }
+    },
+    {
+      "id": "detail",
+      "type": "canvas",
+      "duration": 5,
+      "header": {
+        "title": "同一时间，两处读数",
+        "subtitle": "12:00 · km/h · 同刻读数"
+      },
+      "cues": {
+        "overview": 0,
+        "sweep": 1.15
+      },
+      "props": {
+        "floor": true,
+        "items": [
+          {
+            "id": "sheltered",
+            "type": "stat",
+            "x": 630,
+            "y": 485,
+            "w": 340,
+            "h": 218,
+            "value": 42,
+            "label": "背风湾"
+          },
+          {
+            "id": "exposed",
+            "type": "stat",
+            "x": 1290,
+            "y": 530,
+            "w": 340,
+            "h": 218,
+            "value": 86,
+            "label": "外港",
+            "color": "#FFD78B"
+          }
+        ],
+        "links": [
+          {
+            "from": "sheltered",
+            "to": "exposed",
+            "dashed": true
+          }
+        ],
+        "path": [
+          {
+            "cue": "overview",
+            "focus": [
+              "sheltered",
+              "exposed"
+            ]
+          },
+          {
+            "cue": "sweep",
+            "focus": "exposed",
+            "zoom": 2.1,
+            "fly": 1.1
+          }
+        ]
+      }
+    },
+    {
+      "id": "result",
+      "type": "bar-compare",
+      "duration": 4.5,
+      "header": {
+        "title": "风速对照",
+        "subtitle": "同一时刻 · 12:00 · km/h"
+      },
+      "cues": {
+        "bay": 0.45,
+        "harbor": 1.2
+      },
+      "props": {
+        "items": [
+          {
+            "label": "背风湾",
+            "value": 42,
+            "cue": "bay"
+          },
+          {
+            "label": "外港",
+            "value": 86,
+            "highlight": true,
+            "cue": "harbor"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,73 @@
+{
+  "name": "field-journal-detail",
+  "title": "档案细部：从关系到局部",
+  "description": "先把两处观测点放在同一画面定位，再沿画布路径推向关键读数。",
+  "tags": [
+    "档案",
+    "画布",
+    "细部"
+  ],
+  "scenes": [
+    {
+      "type": "canvas",
+      "duration": 5,
+      "header": {
+        "title": "{{title}}",
+        "subtitle": "{{context}}"
+      },
+      "cues": {
+        "overview": 0,
+        "sweep": 1.15
+      },
+      "props": {
+        "floor": true,
+        "items": [
+          {
+            "id": "sheltered",
+            "type": "stat",
+            "x": 630,
+            "y": 485,
+            "w": 340,
+            "h": 218,
+            "value": 42,
+            "label": "{{sheltered}}"
+          },
+          {
+            "id": "exposed",
+            "type": "stat",
+            "x": 1290,
+            "y": 530,
+            "w": 340,
+            "h": 218,
+            "value": 86,
+            "label": "{{exposed}}",
+            "color": "#FFD78B"
+          }
+        ],
+        "links": [
+          {
+            "from": "sheltered",
+            "to": "exposed",
+            "dashed": true
+          }
+        ],
+        "path": [
+          {
+            "cue": "overview",
+            "focus": [
+              "sheltered",
+              "exposed"
+            ]
+          },
+          {
+            "cue": "sweep",
+            "focus": "exposed",
+            "zoom": 2.1,
+            "fly": 1.1
+          }
+        ]
+      }
+    }
+  ],
+  "notes": "替换两处名称、读数，并在副标题里写单位；保留通过元素 ID 对焦，让横竖画幅各自拟合总览。镜头停稳后留时间比较。"
+}

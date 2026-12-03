@@ -11,7 +11,22 @@ import { bestOffset } from "../cli/lib/audio/music.mjs";
 import { openingGate, rhythmGate, schemaGate } from "../cli/lib/review/gates.mjs";
 import { coverPoint, dodgeX, hexLuminance, nearCentroid, rampTime, scrimFor, subjectFocus } from "../cli/lib/vision/subject.mjs";
 import { example } from "./helpers.mjs";
-import { dipOpacity, whipBlur, zoomScale } from "../shared/transition.mjs";
+import { dipOpacity, transitionProgress, whipBlur, zoomScale } from "../shared/transition.mjs";
+
+test("transition curves are bounded with shared endpoints and preserve dip's black midpoint", () => {
+  assert.equal(transitionProgress(2, 8), 0.0625);
+  assert.equal(transitionProgress(2, 8, "ease-in-out"), 0.0625);
+  assert.equal(transitionProgress(2, 8, "linear"), 0.25);
+  assert.equal(transitionProgress(2, 8, "ease-out"), 0.578125);
+  for (const easing of ["ease-in-out", "linear", "ease-out"]) {
+    assert.equal(transitionProgress(-1, 8, easing), 0);
+    assert.equal(transitionProgress(9, 8, easing), 1);
+    assert.equal(dipOpacity("out", 4, 9, 4, easing), 0);
+    assert.equal(dipOpacity("in", 4, 9, 4, easing), 0);
+  }
+  assert.equal(dipOpacity("out", 1, 9, 4, "linear"), 0.75);
+  assert.equal(dipOpacity("in", 5, 9, 4, "linear"), 0.2);
+});
 
 test("dip phases do not bleed across the scene boundary at even or odd durations", () => {
   for (const frames of [2, 15, 16, 21]) {

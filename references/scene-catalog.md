@@ -99,13 +99,17 @@
 
 `theme.chapterTransition` 接受和普通转场相同的类型或对象，在进入带 `chapter` 标记的镜头时使用；显式 `enter` / `exit` 优先，同设备和继承上一场画布或插画的衔接仍沿用原规则。普通镜头衔接继续用 `theme.transition`。
 
+交界转场对象可加 `easing`：`"ease-in-out"`（默认，两头慢）、`"linear"`（等速）、`"ease-out"`（开头快、落点慢）。在 `enter`、`exit`、`theme.transition`、`theme.chapterTransition` 中都可使用；只有胜出的转场提供曲线，不改变切点、重叠长度、字幕或音效时刻。首尾淡入淡出和 `cut` 不使用该字段。
+
+[跟踪一阵风](../examples/field-journal/) 演示可选预设 `style: "field-journal"`：深青底、暖色重点、适配中英的标题与数字字体，以及弱颗粒和暗角。档案片头提出问题，折线先找午间峰值，快速起步再放缓的章节擦除将观众带到空间对比；画布镜头从两个测点总览推近外港，最后用同刻度的两条柱复核结果。字幕、声音和出片模式不用为它改配置。
+
 ## 胶片质感 `look`
 
 `onevideo.json` 里 `"look": {"grain": 0.35, "vignette": 0.6, "leak": 0.4}`（0–1）：颗粒噪点、暗角、漏光。纪录片/实拍素材多的片子开，纯数据图表片可只开 vignette。
 
 ## 场景配方 `lib recipe`
 
-`library/recipes/` 存了 14 个经典镜头组合（场景 + 叠层 + 音效），直接取用再填空：
+`library/recipes/` 存有可编辑的经典镜头组合（场景、叠层、音效等），直接取用再填空：
 
 ```bash
 onevideo lib recipe                                   # 列表：hook-slam、stat-reveal、photo-focus、broll-lower-third、price-shock、versus、success-moment…
@@ -113,6 +117,15 @@ onevideo lib recipe photo-focus --id s3 --set asset=landing,region_label=栅格�
 ```
 
 未填的 `{{槽位}}` 会提示。新沉淀的好镜头写成 `library/recipes/<name>.json`（`name/title/description/tags/scenes`），测试会校验它能通过 storyboard schema。
+
+现场档案配方输出普通分镜，可粘贴后独立编辑：
+
+```bash
+onevideo lib recipe field-journal-evidence --id evidence --set 'title=风速记录,context=外港·km/h,series=外港风速,note=午间阵风·86'
+onevideo lib recipe field-journal-detail --id detail --set 'title=两处读数,context=12:00·km/h,sheltered=背风湾,exposed=外港'
+```
+
+先确认镜头传递哪条信息；折线标注应指向真实数据点，画布以元素 ID 对焦以便横竖屏各自拟合。让运动推动从总览到证据的视线变化，落定后留时间阅读，不用装饰代替信息。
 
 ## 实拍视频素材
 

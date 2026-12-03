@@ -1,0 +1,32 @@
+{
+  "title": "跟踪一阵风",
+  "summary": "无旁白的虚构风速观测，先找峰值，再对照两处同刻读数。",
+  "scenes": [
+    {
+      "id": "intro",
+      "beat": "hook",
+      "visualIntent": "提出同一阵风在两处读数为何不同的问题。"
+    },
+    {
+      "id": "evidence",
+      "beat": "setup",
+      "visualIntent": "用观测折线定位午间峰值，落点停留等观众看清。"
+    },
+    {
+      "id": "chapter",
+      "beat": "turn",
+      "chapter": "走向迎风处",
+      "visualIntent": "从整天趋势切换到同一时刻的空间比较。"
+    },
+    {
+      "id": "detail",
+      "beat": "build",
+      "visualIntent": "先同框交代两处位置，再推近迎风点。"
+    },
+    {
+      "id": "result",
+      "beat": "landing",
+      "visualIntent": "在同一刻度上回看两个读数，不把对照当成因果证明。"
+    }
+  ]
+}

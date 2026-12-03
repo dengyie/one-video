@@ -1,0 +1,48 @@
+{
+  "name": "field-journal",
+  "description": "Field notes: slate-green grounds, warm annotations, and quiet evidence-first motion.",
+  "colors": {
+    "bg": "#0B171A",
+    "bgAlt": "#183036",
+    "surface": "rgba(190,224,213,0.09)",
+    "border": "rgba(190,224,213,0.2)",
+    "text": "#F0F5EE",
+    "muted": "#B3CAC5",
+    "accent": "#82DEC9",
+    "accent2": "#8FB9E7",
+    "positive": "#9DDFAB",
+    "negative": "#FF9F91",
+    "highlight": "#FFD78B"
+  },
+  "palette": [
+    "#82DEC9",
+    "#FFD78B",
+    "#8FB9E7",
+    "#FF9F91",
+    "#BBAAE8",
+    "#9DDFAB"
+  ],
+  "fonts": {
+    "body": "\"PingFang SC\", \"Noto Sans SC\", \"Noto Sans CJK SC\", \"Microsoft YaHei\", sans-serif",
+    "number": "\"Roboto Mono\", \"Noto Sans CJK SC\", monospace",
+    "display": "\"Songti SC\", \"Noto Serif SC\", \"Noto Serif CJK SC\", \"Noto Sans CJK SC\", Georgia, serif"
+  },
+  "background": "plain",
+  "radius": 12,
+  "titleLayout": "editorial",
+  "transition": "fade",
+  "chapterTransition": {
+    "type": "wipe",
+    "direction": "left",
+    "duration": 0.8,
+    "easing": "ease-out"
+  },
+  "camera": "static",
+  "motion": {
+    "pace": "medium"
+  },
+  "look": {
+    "grain": 0.12,
+    "vignette": 0.24
+  }
+}

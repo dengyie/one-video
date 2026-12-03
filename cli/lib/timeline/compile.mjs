@@ -281,8 +281,9 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
     const prev = scenes[i - 1];
     if (!prev) { sc.transitionIn = edge(normTransition(sc.enter)?.type ?? "fade", 0.45); return; }
     const b = boundaries[i];
-    sc.transitionIn = { type: b.type, frames: b.frames, lead: b.lead, direction: b.direction };
-    prev.transitionOut = { type: b.type, frames: b.frames, tail: b.frames - b.lead, direction: b.direction, nextOpaque: sc.opaque };
+    const easing = b.easing ? { easing: b.easing } : {};
+    sc.transitionIn = { type: b.type, frames: b.frames, lead: b.lead, direction: b.direction, ...easing };
+    prev.transitionOut = { type: b.type, frames: b.frames, tail: b.frames - b.lead, direction: b.direction, nextOpaque: sc.opaque, ...easing };
     // Through dives at the outgoing subject: an authored [x, y] on screen, else the depth map's.
     if (b.type === "through") {
       const focus = b.focus ? { x: b.focus[0], y: b.focus[1], layer: "screen" } : subjectFocus(root, prev, usedAssets, fps, width, height);

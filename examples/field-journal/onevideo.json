@@ -1,0 +1,12 @@
+{
+  "name": "field-journal",
+  "title": "跟踪一阵风",
+  "pipeline": "graphics",
+  "style": "field-journal",
+  "aspect": "16:9",
+  "drawn": true,
+  "fiction": true,
+  "music": {
+    "enabled": false
+  }
+}
