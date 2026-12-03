@@ -8,7 +8,7 @@ import { encodeWav } from "../cli/lib/audio/wav.mjs";
 import { resolveApiKey } from "../cli/lib/core/http.mjs";
 import { schemaGate, timingsGate } from "../cli/lib/review/gates.mjs";
 import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
-import { FISH_MODEL, FISH_PROVIDER, FISH_VOICE, synthesizeFish } from "../cli/lib/voice/fish.mjs";
+import { FISH_MODEL, FISH_PROVIDER, FISH_VOICE, FISH_VOICE_PRESETS, synthesizeFish } from "../cli/lib/voice/fish.mjs";
 import { VOICE_PROVIDERS } from "../cli/lib/voice/providers.mjs";
 import { QWEN3_PROVIDER } from "../cli/lib/voice/qwen3.mjs";
 import { lineHash, runTts, ttsConfig } from "../cli/lib/voice/tts.mjs";
@@ -55,6 +55,33 @@ test("Fish is the default, paid mode is explicit, and defaults do not change a l
     assert.notEqual(lineHash(texts[0], fish), lineHash(texts[0], { ...fish, ...changed }));
   }
   assert.notEqual(lineHash(texts[0], fish), lineHash(texts[1], fish));
+});
+
+test("Fish defaults to 金 and named presets resolve to reference IDs without changing Mango or Qwen3 configuration", () => {
+  const female = "048222d36be842f199ec8ac71993dce4";
+  const previous = "6ce7ea8ada884bf3889fa7c7fb206691";
+  assert.equal(ttsConfig({}).referenceId, female);
+  for (const [voice, id] of Object.entries({
+    female, "female-backup": FISH_VOICE_PRESETS["female-backup"],
+    male: "09f2e5951ea543319af82e7d2219a92c", "male-backup": "830a0ce606794c01bfff33971aeab632",
+  })) {
+    assert.match(id, /^[a-f0-9]{32}$/);
+    const stock = ttsConfig({ tts: { voice, ref: "voice.wav", refText: "参考音。" } });
+    assert.equal(stock.model, "s3-pro-free");
+    assert.equal(stock.referenceId, id);
+    assert.equal(stock.voice, id);
+    assert.equal(stock.legacy.voice, "ref:voice.wav");
+    assert.deepEqual(stock.fallbacks, [{ provider: QWEN3_PROVIDER, device: undefined }]);
+    assert.equal(ttsConfig({ tts: { voice } }).legacy.voice, "mimo_default");
+    assert.equal(ttsConfig({ tts: { provider: FISH_PROVIDER, voice } }).referenceId, id);
+  }
+  const legacy = ttsConfig({ tts: { voice: "custom_mango_voice" } });
+  assert.equal(legacy.referenceId, female);
+  assert.equal(legacy.legacy.voice, "custom_mango_voice");
+  assert.equal(ttsConfig({ tts: { provider: "mango", voice: "male" } }).voice, "male");
+  const explicit = ttsConfig({ tts: { voice: "male", referenceId: previous } });
+  assert.equal(explicit.referenceId, previous);
+  assert.notEqual(lineHash(texts[0], explicit), lineHash(texts[0], legacy));
 });
 
 test("a budget-blocked paid Fish request can fall back to configured local Qwen3", async (ctx) => {

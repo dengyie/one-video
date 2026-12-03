@@ -15,7 +15,7 @@ import { meteredRequest, projectCosts } from "../core/costs.mjs";
 import { request } from "../core/http.mjs";
 import { integratedLoudness, normalizeLoudness } from "../audio/loudness.mjs";
 import { synthesize, TtsUnavailable, voiceProviders } from "./providers.mjs";
-import { FISH_MODEL, FISH_MODELS, FISH_PROVIDER, FISH_VOICE } from "./fish.mjs";
+import { FISH_MODEL, FISH_MODELS, FISH_PROVIDER, FISH_VOICE, FISH_VOICE_PRESETS } from "./fish.mjs";
 import { QWEN3_MODEL, QWEN3_PROVIDER, QWEN3_REVISION } from "./qwen3.mjs";
 
 export { chatRequest } from "./providers.mjs";
@@ -89,7 +89,8 @@ export function ttsConfig(config) {
   if (t.provider === FISH_PROVIDER) {
     const selectFishModel = raw.provider === FISH_PROVIDER || FISH_MODELS.includes(raw.model);
     const model = (selectFishModel ? raw.model : undefined) ?? FISH_MODEL;
-    const referenceId = raw.referenceId ?? FISH_VOICE;
+    const preset = typeof raw.voice === "string" && Object.hasOwn(FISH_VOICE_PRESETS, raw.voice) ? FISH_VOICE_PRESETS[raw.voice] : undefined;
+    const referenceId = raw.referenceId ?? preset ?? FISH_VOICE;
     if (!FISH_MODELS.includes(model)) throw new UserError(`Fish Audio tts.model: use ${FISH_MODELS.join(" or ")}`);
     if (typeof referenceId !== "string" || !/^[a-f\d]{32}$/i.test(referenceId)) {
       throw new UserError("Fish Audio tts.referenceId: expected a 32-character voice ID");
@@ -99,8 +100,9 @@ export function ttsConfig(config) {
     }
     const hasQwenRef = typeof t.ref === "string" && t.ref.trim() && typeof t.refText === "string" && t.refText.trim();
     if (!raw.provider) {
-      const { model: legacyModel, ...legacy } = raw;
-      t.legacy = ttsConfig({ tts: { ...legacy, ...(legacyModel !== undefined && !selectFishModel && { model: legacyModel }), provider: "mango",
+      const { model: legacyModel, voice: legacyVoice, ...legacy } = raw;
+      t.legacy = ttsConfig({ tts: { ...legacy, ...(legacyModel !== undefined && !selectFishModel && { model: legacyModel }),
+        ...(!preset && legacyVoice !== undefined && { voice: legacyVoice }), provider: "mango",
         ref: hasQwenRef && raw.design ? undefined : raw.ref } });
     } else if (t.fallbackVoice !== undefined) {
       throw new UserError("tts.fallbackVoice: use with a Mango design or reference");
