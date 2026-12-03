@@ -23,22 +23,29 @@ function attachCardPrefixes(words, currencyPrefixes) {
   });
 }
 
-export function buildCaptionPages(text, words, config) {
-  if (!words?.length) return undefined;
+export function captionCardWords(text, words, config) {
   const portrait = config.height >= config.width * 1.5;
   const limit = Math.min(captionMaxChars(config), portrait ? 10 : 16);
   const { protectedCuts, prefixes } = captionTokenCuts(text, limit, true);
   const cardWords = attachCardPrefixes(words, prefixes);
-  const tokens = [];
+  const cuts = new Set();
   let offset = 0;
-  let first = 0;
   for (let i = 0; i < cardWords.length; i++) {
-    const word = cardWords[i];
-    offset += word.text.length;
-    if (i + 1 < cardWords.length && (protectedCuts.has(offset) || OPEN_END.test(word.text.trimEnd()))) continue;
-    const text = cardWords.slice(first, i + 1).map((part) => part.text).join("");
-    tokens.push({ first, end: i + 1, text, startMs: cardWords[first].startMs, endMs: word.endMs });
-    first = i + 1;
+    offset += cardWords[i].text.length;
+    if (i + 1 === cardWords.length || (!protectedCuts.has(offset) && !OPEN_END.test(cardWords[i].text.trimEnd()))) cuts.add(i + 1);
+  }
+  return { cardWords, cuts, limit };
+}
+
+export function buildCaptionPages(text, words, config) {
+  if (!words?.length) return undefined;
+  const { cardWords, cuts, limit } = captionCardWords(text, words, config);
+  const tokens = [];
+  let first = 0;
+  for (const end of cuts) {
+    const text = cardWords.slice(first, end).map((part) => part.text).join("");
+    tokens.push({ first, end, text, startMs: cardWords[first].startMs, endMs: cardWords[end - 1].endMs });
+    first = end;
   }
 
   const pages = [];

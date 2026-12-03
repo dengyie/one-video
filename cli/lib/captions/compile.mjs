@@ -1,6 +1,6 @@
 import { normalizeForMatch, spokenLength } from "../core/text.mjs";
 import { placeCaptions } from "./layout.mjs";
-import { buildCaptionPages, CARD_PAUSE_MS } from "./pages.mjs";
+import { buildCaptionPages, captionCardWords, CARD_PAUSE_MS } from "./pages.mjs";
 
 const wordSegmenter = new Intl.Segmenter("zh", { granularity: "word" });
 const PAUSE_MARK = /[，,、；;：:。！？!?…]["'”’」』）】\s]*$/u;
@@ -11,7 +11,7 @@ function betterMatch(a, b) {
   return a.count > b.count || (a.count === b.count && a.error < b.error);
 }
 
-function matchPauses(runs, start, end, pauses, cards) {
+function matchPauses(runs, start, end, pauses, cardCuts) {
   const linePauses = pauses.filter(([lo, hi]) => lo > start && hi < end);
   const total = runs.reduce((sum, run) => sum + run.weight, 0);
   const candidates = [];
@@ -21,7 +21,7 @@ function matchPauses(runs, start, end, pauses, cards) {
   for (let cut = 1; cut < runs.length; cut++) {
     weight += runs[cut - 1].weight;
     const marked = Number(PAUSE_MARK.test(runs[cut - 1].text));
-    if (!marked && !cards) continue;
+    if (cardCuts ? !cardCuts.has(cut) : !marked) continue;
     const estimate = start + (end - start) * weight / total;
     for (const [lo, hi] of linePauses) {
       if (lo - start < cut || end - hi < runs.length - cut) continue;
@@ -47,7 +47,7 @@ function matchPauses(runs, start, end, pauses, cards) {
   return matches.reverse();
 }
 
-function estimateWords(text, startMs, endMs, pauses, cards = false) {
+function estimateWords(text, startMs, endMs, pauses, pageConfig) {
   const runs = [];
   let prefix = "";
   for (const { segment, isWordLike } of wordSegmenter.segment(text)) {
@@ -76,7 +76,8 @@ function estimateWords(text, startMs, endMs, pauses, cards = false) {
   }
 
   let first = 0;
-  for (const { cut, lo, hi } of matchPauses(runs, start, endMs, pauses, cards)) {
+  const cardCuts = pageConfig && captionCardWords(text, runs, pageConfig).cuts;
+  for (const { cut, lo, hi } of matchPauses(runs, start, endMs, pauses, cardCuts)) {
     addGroup(first, cut, lo);
     first = cut;
     start = hi;
@@ -102,7 +103,7 @@ export function compileCaptions(scenes, config, { place = placeCaptions, speechP
       const startMs = toMs(line.start), endMs = toMs(line.end);
       const words = estimateWords(line.text, startMs, endMs, pauses);
       const cardWords = pageConfig && pauses.some(([lo, hi]) => lo > startMs && hi < endMs && hi - lo >= CARD_PAUSE_MS)
-        ? estimateWords(line.text, startMs, endMs, pauses, true) : words;
+        ? estimateWords(line.text, startMs, endMs, pauses, pageConfig) : words;
       const pages = pageConfig && buildCaptionPages(line.text, cardWords, pageConfig);
       return {
         scene: scene.id, text: line.text, start: startMs / 1000, end: endMs / 1000,

@@ -26,6 +26,16 @@ test("word-cards break at a measured pause even without punctuation", () => {
   assert.deepEqual(item.words, compileCaptions([scene], { style: "karaoke" }, options).items[0].words);
 });
 
+test("word-cards snap measured pauses away from the inside of protected tokens", () => {
+  const scene = { id: "s", from: 0, lines: [{ text: "go AT&T now", start: 0, end: 1 }] };
+  const options = { ...wide, fps: 30, place: () => {}, speechPauses: () => [[0.38, 0.58]] };
+  const [item] = compileCaptions([scene], { style: "word-cards" }, options).items;
+  assert.deepEqual(item.pages.map(({ text, startMs, endMs }) => [text, startMs, endMs]), [
+    ["go AT&T ", 0, 380], ["now", 580, 1000],
+  ]);
+  assert.equal(captionPageAt(item.pages, 0.48).active, -1);
+});
+
 test("width constraints preserve wide numbers, apostrophes and opening punctuation", () => {
   const pages = pagesOf(["金额", "超过", "3,500,000,000,000", "美元", "（", "Space", "X", "’s）"], tall);
   assert.deepEqual(pages.map((p) => p.text), ["金额超过", "3,500,000,000,000美元", "（SpaceX’s）"]);
