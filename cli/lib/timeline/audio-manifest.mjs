@@ -4,6 +4,7 @@ import { basename, isAbsolute, posix, relative, sep } from "node:path";
 import { ffmpeg, ffprobe } from "../core/ffmpeg.mjs";
 import { readJson, warn, writeJson } from "../core/project.mjs";
 import { loadCatalog } from "../library/catalog.mjs";
+import { recordSfxTrack } from "./sfx.mjs";
 
 const SAMPLE_RATE = 48000;
 const LEGACY_DUCK_RAMP_SECONDS = 0.35;
@@ -128,22 +129,7 @@ export async function collectAudioManifest(project, timeline, { catalog = loadCa
     ...(music.credit != null && { credit: music.credit }),
   }));
 
-  await track("sfx", (timeline.sfx ?? []).map((s, i) => {
-    const start = Math.max(0, Math.round(s.at * fps));
-    return { src: s.src, id: `sfx:${i + 1}`, requestedSound: s.sound, start,
-      end: start + Math.round((s.duration ?? 3) * fps) + 2, gain: s.volume, ...(s.motion && { cue: s.motion }) };
-  }), (asset, { requestedSound }) => {
-    const entry = asset.sha256 && catalog.entries.find((e) => (e.kind ?? "sfx") === "sfx" &&
-      e.sha256 === asset.sha256 && (e.id === requestedSound || e.category === requestedSound));
-    if (!entry) return { provenance: { kind: "unknown" } };
-    const expected = catalog.defaults[requestedSound];
-    if (expected && expected !== entry.id && requestedSound !== entry.id) {
-      fallbacks.push({ role: "sfx", requested: expected, actual: entry.id, reason: "non-default-catalog-match", scope: "asset" });
-    }
-    const { license, author } = entry.provenance ?? {};
-    return { provenance: { kind: "catalog-match", catalogId: entry.id },
-      ...(license && { license }), ...(author && { credit: author }) };
-  });
+  await recordSfxTrack(timeline, catalog, fallbacks, track);
 
   return { version: 1, profile: "legacy-shadow", cutId, cutHash: jsonHash(timeline), fps, totalFrames, sampleRate: SAMPLE_RATE,
     totalSamples, speechWindows: (narration ?? []).map(([start, end]) => ({ startSample: sampleAtTime(start), endSample: sampleAtTime(end) })),
