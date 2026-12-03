@@ -87,9 +87,10 @@ export function projectJobs(host, project, run = ssh) {
 }
 
 // Start the job detached on the worker and stream its log until it writes an exit code.
-async function runJob(host, project, cmd, argv, root) {
+async function runJob(host, project, cmd, argv, root, env) {
   const id = `${jobPrefix(project)}-${cmd}-${Date.now()}`, logf = `${JOBS}/${id}.log`, exitf = `${JOBS}/${id}.exit`;
-  const job = ["set -a; [ -r /etc/onevideo/env ] && . /etc/onevideo/env; set +a", `${cdLine(project)} exit 97`, `ONEVIDEO_ON_WORKER=1 exec node ${shq(join(root, "cli", "onevideo.mjs"))} ${[cmd, ...argv].map(shq).join(" ")}`].join("\n");
+  const assignments = Object.entries(env).map(([key, value]) => `export ${shq(`${key}=${value}`)}`);
+  const job = ["set -a; [ -r /etc/onevideo/env ] && . /etc/onevideo/env; set +a", `${cdLine(project)} exit 97`, ...assignments, `ONEVIDEO_ON_WORKER=1 exec node ${shq(join(root, "cli", "onevideo.mjs"))} ${[cmd, ...argv].map(shq).join(" ")}`].join("\n");
   const start = ssh(host, `mkdir -p ${JOBS} && find ${JOBS} -type f -mtime +7 -delete; cat > ${JOBS}/${id}.sh && { setsid sh -c 'sh ${JOBS}/${id}.sh > ${logf} 2>&1 < /dev/null; echo $? > ${exitf}' > /dev/null 2>&1 < /dev/null & }`, { input: job });
   if (start.status !== 0) throw new UserError(`worker ${host}: could not start the job: ${start.stderr?.trim()}`);
   log(`worker ${host}: ${cmd} running (log ${logf}; Ctrl-C stops following, not the job)`);
@@ -112,7 +113,7 @@ async function runJob(host, project, cmd, argv, root) {
 }
 
 // True when the command was handled on a worker (process.exitCode carries its result); false to run here.
-export async function dispatch(cmd, argv) {
+export async function dispatch(cmd, argv, { jobEnv = () => ({}) } = {}) {
   if (!wantsWorker(cmd, argv)) return false;
   let project;
   try { project = findProjectRoot(); } catch { return false; }
@@ -137,7 +138,7 @@ export async function dispatch(cmd, argv) {
   // Licensed sound files live outside the repo; the raw import area stays here.
   const ext = process.env.ONEVIDEO_LIBRARY_EXT || "/srv/onevideo/library";
   if (existsSync(ext)) rsync(["--exclude", "_raw", `${ext}/`, `${host}:${ext}/`]);
-  const { code, id } = await runJob(host, project, cmd, argv, root);
+  const { code, id } = await runJob(host, project, cmd, argv, root, jobEnv(readJson(join(project, CONFIG_FILE))));
   // --update: a file edited here while the job ran is newer than the worker's copy and is kept.
   rsync(["--update", ...LOCAL_COST_FILES, `${host}:${project}/`, `${project}/`]);
   ssh(host, `touch ${JOBS}/${id}.synced`);

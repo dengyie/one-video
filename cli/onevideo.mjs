@@ -13,6 +13,7 @@ import * as library from "./commands/library.mjs";
 import * as director from "./commands/director.mjs";
 import * as archive from "./commands/archive.mjs";
 import { dispatch } from "./lib/core/worker.mjs";
+import { workerMusicEnv } from "./lib/library/music.mjs";
 
 const COMMANDS = {
   init: [plan.init, "init <dir> [--pipeline data-explainer] [--mode draft|preview|release] [--runtime remotion] [--style midnight-data] [--aspect 16:9] [--title …] [--example spacex-motion|spacex-ipo|promo-demo]"],
@@ -68,7 +69,7 @@ else if (!COMMANDS[cmd]) {
 } else {
   try {
     // render / build / depth / stills / preview / publish --formats go to a worker when ONEVIDEO_WORKERS is set (--local: run here).
-    if (!(await dispatch(cmd, rest))) await COMMANDS[cmd][0](parseArgs(rest, { booleans: ["force", "dry", "sample", "draft", "strict", "json", "stems", "full", "dark", "local", "write", "noLlm", "prune", "noArchive", "noWeb", "webOnly", "all", "noGenerate", "legacyAudio"] }));
+    if (!(await dispatch(cmd, rest, { jobEnv: workerMusicEnv }))) await COMMANDS[cmd][0](parseArgs(rest, { booleans: ["force", "dry", "sample", "draft", "strict", "json", "stems", "full", "dark", "local", "write", "noLlm", "prune", "noArchive", "noWeb", "webOnly", "all", "noGenerate", "legacyAudio"] }));
   } catch (e) {
     console.error(`✗ ${e instanceof UserError ? e.message : e.stack ?? e.message}`);
     process.exitCode = 1;

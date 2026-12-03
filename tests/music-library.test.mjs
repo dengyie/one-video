@@ -8,7 +8,7 @@ import { beatsFile } from "../cli/lib/audio/beats.mjs";
 import { encodeWav } from "../cli/lib/audio/wav.mjs";
 import { readJson } from "../cli/lib/core/project.mjs";
 import { validateNamed } from "../cli/lib/core/schema.mjs";
-import { fetchMusic, importMusic, loadMusicCatalog, musicCacheStatus, prepareCatalogMusic, searchMusic, validateMusicCatalog } from "../cli/lib/library/music.mjs";
+import { fetchMusic, importMusic, loadMusicCatalog, musicCacheStatus, prepareCatalogMusic, searchMusic, selectedMusicEntry, validateMusicCatalog, workerMusicEnv } from "../cli/lib/library/music.mjs";
 import { collectAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
 import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
 import { example } from "./helpers.mjs";
@@ -81,6 +81,9 @@ test("music import checks raw hashes, normalizes, detects beats, and records the
   t.after(() => rmSync(fixture.root, { recursive: true, force: true }));
   const p = (...parts) => join(fixture.root, ...parts);
   const config = { ...fixture.config, music: { track: entry.id, offset: "auto" } };
+  const workerEnv = workerMusicEnv(config, catalog);
+  assert.throws(() => selectedMusicEntry(config.music, undefined, workerEnv), /unknown music track/);
+  assert.deepEqual(selectedMusicEntry(config.music, undefined, { ...workerEnv, ONEVIDEO_ON_WORKER: "1" }), entry);
   const project = { root: fixture.root, p, config, paths: { timeline: p("plan", "timeline.json") } };
   const compile = () => compileTimeline({ ...fixture, config, assets: fixture.fetchedAssets, musicCatalog: catalog });
   await assert.rejects(prepareCatalogMusic({ ...project, config: { ...config, music: { track: "unknown" } } }, { catalog }), /unknown music track/);

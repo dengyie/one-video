@@ -124,9 +124,21 @@ export async function importMusic(candidates, { catalog = loadMusicCatalog(), fo
   return { catalog: { version: 1, entries: [...entries.values()].sort((a, b) => a.id.localeCompare(b.id, "en")) }, results };
 }
 
-export function selectedMusicEntry(config, catalog) {
+export function workerMusicEnv(config, catalog) {
+  const music = config.music;
+  if (music?.enabled === false || !music?.track) return {};
+  const entry = (catalog ?? loadMusicCatalog()).entries.find(({ id }) => id === music.track);
+  return entry ? { ONEVIDEO_WORKER_MUSIC_ENTRY: JSON.stringify(entry) } : {};
+}
+
+export function selectedMusicEntry(config, catalog, env = process.env) {
   if (config?.enabled === false || !config?.track) return null;
   if (config.file !== undefined) throw new UserError("music.track and music.file cannot be combined");
+  if (!catalog && env.ONEVIDEO_ON_WORKER && env.ONEVIDEO_WORKER_MUSIC_ENTRY) {
+    const entry = JSON.parse(env.ONEVIDEO_WORKER_MUSIC_ENTRY);
+    validateMusicCatalog({ version: 1, entries: [entry] });
+    if (entry.id === config.track) return entry;
+  }
   const entry = (catalog ?? loadMusicCatalog()).entries.find(({ id }) => id === config.track);
   if (!entry) throw new UserError(`unknown music track "${config.track}"; run: onevideo lib list --kind music`);
   return entry;
