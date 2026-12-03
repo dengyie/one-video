@@ -59,6 +59,11 @@ test("music import checks raw hashes, normalizes, detects beats, and records the
     { catalog: { version: 1, entries: [] }, fetchBytes });
   assert.match(results[1].error, /SHA-256/);
   assert.match(results[2].error, /must be HTTPS/);
+  const unsupported = await importMusic([{ ...listing, id: "not-audio" }], {
+    catalog: { version: 1, entries: [] },
+    fetchBytes: async () => Buffer.from("1\n00:00:00,000 --> 00:00:01,000\nSubtitle\n"),
+  });
+  assert.match(unsupported.results[0].error, /not on whitelist/);
   const [entry] = catalog.entries;
   assert.equal(entry.sha256, musicBytesHash(bytes));
   assert.ok(Math.abs(entry.audio.lufs + 20) < 0.5, JSON.stringify(entry.audio));
