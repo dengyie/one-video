@@ -232,8 +232,9 @@ export function resolveMusic(config, { root, cut, script, duration, fps = 30, dr
   const grid = config?.track && !catalogMusic ? {} : loadMusicGrid(root, config);
   const sourceDuration = playbackDuration(root, config, grid, catalogMusic);
   const points = catalogMusic?.entry.loop_points;
-  const loopStart = points ? Math.ceil(points.start * fps) / fps : 0;
-  const loopEnd = points ? Math.floor(Math.min(points.end, sourceDuration) * fps) / fps : undefined;
+  const frameEpsilon = 1e-9;
+  const loopStart = points ? Math.ceil(points.start * fps - frameEpsilon) / fps : 0;
+  const loopEnd = points ? Math.floor(Math.min(points.end, sourceDuration) * fps + frameEpsilon) / fps : undefined;
   const trimAfter = loopEnd > loopStart ? loopEnd : undefined;
   const start = trimAfter === undefined ? 0 : loopStart;
   const effectiveEnd = trimAfter ?? sourceDuration;

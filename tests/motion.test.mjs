@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { AUTO_SHOTS, GENTLE_ZOOM, MOTION_SFX, compileShots, compileTimeline, hardCuts, motionCues, rampShots, resolveWhen, screenEvents, sfxVariants, stillShots } from "../cli/lib/timeline/index.mjs";
 import { captionBand } from "../cli/lib/captions/index.mjs";
 import { beatsFile, detectBeats, everyFourth, gridBeats, snapToBar, snapToBeat } from "../cli/lib/audio/beats.mjs";
-import { bestOffset } from "../cli/lib/audio/music.mjs";
+import { bestOffset, resolveMusic } from "../cli/lib/audio/music.mjs";
 import { openingGate, rhythmGate, schemaGate } from "../cli/lib/review/gates.mjs";
 import { coverPoint, dodgeX, hexLuminance, nearCentroid, rampTime, scrimFor, subjectFocus } from "../cli/lib/vision/subject.mjs";
 import { example } from "./helpers.mjs";
@@ -283,6 +283,15 @@ test("automatic music offset scores hard cuts against the loop for each candidat
   const downbeats = [0, 2, 4];
   assert.equal(bestOffset(hits, downbeats), 0);
   assert.equal(bestOffset(hits, downbeats, { end: 5, duration: 13, fps: 30 }), 0.5);
+});
+
+test("aligned catalog loop endpoints are not shifted by floating-point frame rounding", (t) => {
+  const { root } = example({ media: ["music/catalog/fixture.wav"] });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const config = { track: "fixture" };
+  const catalogMusic = { entry: { attribution: "Fixture", loop_points: { start: 0, end: 4.1 } }, duration: 5 };
+  const loop = resolveMusic(config, { root, duration: 9, fps: 30, catalogMusic }).compile([], []);
+  assert.equal(loop.trimAfter, 4.1);
 });
 
 test("text over media: words dodge the depth subject, scrims follow contrast, captions read the shot", () => {
