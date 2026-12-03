@@ -14,3 +14,4 @@ export { openingGate, rhythmGate, revealGate, DEVICE_HOLD, deviceGate, questionG
 export { LAYOUT_DEFAULTS, layoutGate, fitOverlays, DENSITY_DEFAULTS, densityGate, footageUpscaleGate } from "./gates-layout.mjs";
 export { mapBoxes } from "./map-model.mjs";
 export { FRAMING_DEFAULTS, framingGate, groundingGate } from "./gates-tableau.mjs";
+export { slideshowRiskGate } from "./gates-slideshow.mjs";
