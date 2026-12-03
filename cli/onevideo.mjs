@@ -4,6 +4,7 @@ import { parseArgs } from "./lib/core/args.mjs";
 import { UserError } from "./lib/core/project.mjs";
 import * as plan from "./commands/plan.mjs";
 import * as media from "./commands/media.mjs";
+import { bgm } from "./commands/bgm.mjs";
 import { sfx } from "./commands/sfx.mjs";
 import * as render from "./commands/render.mjs";
 import * as library from "./commands/library.mjs";
@@ -19,6 +20,7 @@ const COMMANDS = {
   approve: [plan.approve, "approve <stage> [--note …]   human sign-off (hash-locked)"],
   tts: [media.tts, "tts [--sample] [--audition \"描述1|描述2\"] [--dry] [--force] [--only s1,s2]   sentence-level narration → plan/timings.json; --audition: several designed voices read the opening line → out/audition/"],
   music: [media.music, "music [--preset ambient|pulse|documentary|bright] [--sfx name,…] [--force]   BGM + legacy SFX preparation"],
+  bgm: [bgm, "bgm [--preset ambient|pulse|documentary|bright|story] [--duration SEC] [--aspect 9:16] [--force]   prepare background music without preparing sound effects"],
   sfx: [sfx, "sfx [name,…] [--aspect 9:16] [--force]   prepare sound effects without preparing BGM"],
   timeline: [media.timeline, "timeline [--force]           compile plan/timeline.json"],
   assets: [media.assets, "assets search <query> [--provider …] [--kind video] | assets suggest [--scene id,…] [--per 3] [--kind both|image|video] [--write [--no-generate]] [--no-llm] | assets fetch [--only id] [--force] [--jobs 3]   (suggest: licensed footage + photos per scene before the storyboard, an AI still where nothing fits; generate: AI image / video)"],

@@ -63,6 +63,7 @@ test("shadow manifest preserves the player's frame mounts, separates roles and r
   assert.equal(music.placements[0].sourceInSample, 4966);
   assert.deepEqual(manifest.musicSections, [{ sectionId: "whole-cut", mode: "bed", startSample: 0,
     endSample: manifest.totalSamples, placementIds: ["music:bed"] }]);
+  assert.deepEqual(manifest.beatGrid, { beatSamples: [0, 48000, 96000], downbeatSamples: [] });
   assert.deepEqual(manifest.mix, { engine: "remotion", dspPresetId: "legacy-v1",
     ducking: { mode: "speech-windows", triggerRole: "voice", targetRole: "music", targetGain: 0.08, attackMs: 350, releaseMs: 350 },
     master: { normalization: { mode: "none" } } });

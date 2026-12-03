@@ -9,13 +9,13 @@ import { resolveCountry } from "../library/geo.mjs";
 import { entryPath, isMonoDark, loadCatalog, resolveEntry, tintLottie } from "../library/catalog.mjs";
 import { findPauses, readWav, toMono } from "../audio/wav.mjs";
 import { collectAssetRefs, compileSceneVisuals } from "../assets/compile.mjs";
-import { compileMusic, cutStory, loadMusicGrid, storyBeatGrid } from "../audio/music.mjs";
+import { resolveMusic } from "../audio/music.mjs";
 import { boxMean, depthAt, dodgeX, hexLuminance, lumaAt, scrimFor, subjectFocus, wordBox } from "../vision/subject.mjs";
 import { compileCaptions, sceneCaptions } from "../captions/compile.mjs";
 import { resolveAt } from "./cues.mjs";
 import { CAMERA_DEFAULT, boundaryTransition, normTransition } from "./transitions.mjs";
 import { createSfxCuePlan, slamWord } from "./sfx.mjs";
-import { bestOffset, compileShots, hardCuts, laidOut, rampShots, stillShots } from "./shots.mjs";
+import { compileShots, hardCuts, laidOut, rampShots, stillShots } from "./shots.mjs";
 import { MAX_STILL, OVERLAY_EFFECTS, screenEvents } from "./events.mjs";
 import { anchorNames } from "./anchors.mjs";
 import { resolveDeviceRects, resolvePropTimes, settled, settledElement } from "./props.mjs";
@@ -79,15 +79,6 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
   let consecutiveFades = 0;
 
   const sfxPlan = createSfxCuePlan(config.sfx, fps);
-  const grid = loadMusicGrid(root, config.music);
-  // music.offset starts the track that many seconds in; "auto" picks the start that lands the
-  // hard cuts on downbeats (a dry compile without snapping says where they fall).
-  let offset = typeof config.music?.offset === "number" ? config.music.offset : 0;
-  // A scored track (preset story) is written for this cut from its first frame: never shifted.
-  if (config.music?.offset === "auto" && grid.downbeats?.length && !grid.scored) {
-    const dry = compileTimeline({ config: { ...config, music: { ...config.music, offset: 0 }, beats: { ...config.beats, snap: false } }, script, storyboard, timings, assets, research, root });
-    if (dry.timeline) offset = bestOffset(hardCuts(dry.timeline), grid.downbeats);
-  }
   let totalFrames = 0;
   const cut = [];
   for (const sb of storyboard.scenes) {
@@ -109,11 +100,11 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
     totalFrames += durationInFrames;
   }
   const cutDuration = r3(totalFrames / fps);
-  const score = cutStory(config.music, { offset, grid, scenes: cut, script, duration: cutDuration });
-  const beatGrid = score ? storyBeatGrid(score.duration) : grid;
-  const shift = (list) => (list ?? []).map((b) => r3(b - offset)).filter((b) => b >= 0);
-  const beats = shift(beatGrid.beats);
-  const downbeats = shift(beatGrid.downbeats);
+  const bgm = resolveMusic(config.music, { root, cut, script, duration: cutDuration, dryHits: () => {
+    const dry = compileTimeline({ config: { ...config, music: { ...config.music, offset: 0 }, beats: { ...config.beats, snap: false } }, script, storyboard, timings, assets, research, root });
+    return dry.timeline ? hardCuts(dry.timeline) : [];
+  } });
+  const { beats, downbeats } = bgm;
   const snap = config.beats?.snap !== false;
   let lastCanvas = null;
   let lastTableau = null;
@@ -341,7 +332,7 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
   const last = scenes[scenes.length - 1];
   if (last) last.transitionOut = { type: normTransition(last.exit)?.type === "cut" ? "cut" : "fade", frames: normTransition(last.exit)?.type === "cut" ? 0 : Math.round(0.6 * fps), tail: 0, direction: "left", nextOpaque: false };
   const sfx = sfxPlan.resolve(scenes, { root, errors, catalog });
-  const music = compileMusic(config.music, { root, offset, grid, scenes, score, warnings });
+  const music = bgm.compile(scenes, warnings);
 
   const watermark = compileWatermark(config.watermark, { assetById, usedAssets, icons, errors, root });
 
@@ -372,6 +363,7 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
     beats: music ? beats.filter((b) => b <= totalFrames / fps) : [],
     scenes,
   };
+  bgm.recordMetadata(timeline);
   return { timeline, errors, warnings };
 }
 

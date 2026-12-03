@@ -19,7 +19,16 @@
     "mix": { "$ref": "#/$defs/mix" },
     "mux": { "$ref": "#/$defs/mux" },
     "musicSections": { "type": "array", "items": { "$ref": "#/$defs/musicSection" } },
-    "beatGridHash": { "$ref": "#/$defs/sha256" }
+    "beatGridHash": { "$ref": "#/$defs/sha256" },
+    "beatGrid": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["beatSamples", "downbeatSamples"],
+      "properties": {
+        "beatSamples": { "type": "array", "items": { "$ref": "#/$defs/sample" } },
+        "downbeatSamples": { "type": "array", "items": { "$ref": "#/$defs/sample" } }
+      }
+    }
   },
   "$defs": {
     "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
@@ -127,6 +136,7 @@
       "properties": {
         "sectionId": { "type": "string" },
         "mode": { "enum": ["bed", "silence"] },
+        "mood": { "type": "string" },
         "startSample": { "$ref": "#/$defs/sample" },
         "endSample": { "$ref": "#/$defs/sample" },
         "placementIds": { "type": "array", "items": { "type": "string" } }

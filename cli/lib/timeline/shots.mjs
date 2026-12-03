@@ -127,17 +127,3 @@ export function hardCuts(timeline) {
   });
   return out;
 }
-
-// Track start (0 to one bar, 10 ms steps) that puts the weighted hits nearest the downbeats;
-// each hit counts at most 0.3 s off, so one stray hit can't drag the rest.
-export function bestOffset(hits, downbeats) {
-  if (!hits.length || downbeats.length < 2) return 0;
-  const bar = downbeats[1] - downbeats[0];
-  const near = (t) => downbeats.reduce((m, d) => Math.min(m, Math.abs(d - t)), Infinity);
-  let best = { off: 0, score: Infinity };
-  for (let off = 0; off < bar; off = r3(off + 0.01)) {
-    const score = hits.reduce((s, h) => s + h.w * Math.min(0.3, near(h.at + off)), 0);
-    if (score < best.score - 1e-6) best = { off, score };
-  }
-  return best.off;
-}

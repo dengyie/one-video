@@ -1,0 +1,74 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { readJson, writeJson } from "../cli/lib/core/project.mjs";
+import { estimatedTimings, example, ROOT } from "./helpers.mjs";
+
+function fixture(t) {
+  const ex = example({ media: [] });
+  t.after(() => rmSync(ex.root, { recursive: true, force: true }));
+  const path = (...parts) => join(ex.root, ...parts);
+  const config = { ...ex.config, music: { preset: "pulse", offset: "auto" }, sfx: {}, tts: { provider: "fish-s3", unit: "scene" } };
+  for (const scene of ex.storyboard.scenes) delete scene.sfx;
+  ex.storyboard.scenes[0].sfx = [{ sound: "synth:tick", at: 0 }];
+  const save = () => {
+    writeJson(path("onevideo.json"), config);
+    writeJson(path("plan", "script.json"), ex.script);
+    writeJson(path("plan", "storyboard.json"), ex.storyboard);
+    writeJson(path("plan", "assets.json"), ex.fetchedAssets);
+  };
+  const time = async () => writeJson(path("plan", "timings.json"), await estimatedTimings(ex.script, config));
+  const run = (...args) => {
+    const { status, stderr, stdout } = spawnSync(process.execPath, [join(ROOT, "cli", "onevideo.mjs"), ...args], { cwd: ex.root, encoding: "utf8" });
+    assert.equal(status, 0, stderr);
+    return { stderr, stdout };
+  };
+  return { path, config, script: ex.script, save, time, run };
+}
+
+test("BGM prepares and records the first alternate cut without preparing SFX or replacing the main bed", async (t) => {
+  const { path, save, time, run } = fixture(t);
+  save();
+  run("bgm", "--duration", "1");
+  const bed = path("public", "music", "bgm.wav");
+  const sha256 = createHash("sha256").update(readFileSync(bed)).digest("hex");
+  assert.ok(!existsSync(path("plan", "audio", "main.json")));
+  await time();
+  run("bgm", "--aspect", "9:16");
+  assert.equal(readJson(path("plan", "timings.9x16.json")).derivedFrom, "plan/timings.json");
+  const manifest = readJson(path("plan", "audio", "main-9x16.json"));
+  const [{ assets }] = manifest.tracks.filter(({ role }) => role === "music");
+  assert.equal(assets[0].sha256, sha256);
+  assert.equal(assets[0].provenance.configuredProvider, "procedural");
+  assert.ok(manifest.beatGrid.beatSamples.length > 0);
+  assert.ok(!existsSync(path("public", "sfx", "synth-tick.wav")));
+  assert.ok(!existsSync(path("plan", "audio", "main.json")));
+});
+
+test("BGM preserves the last manifest after a narration edit and can prepare with an explicit duration", async (t) => {
+  const { path, save, time, script, run } = fixture(t);
+  save();
+  await time();
+  run("bgm", "--duration", "1");
+  const manifest = path("plan", "audio", "main.json");
+  const before = readFileSync(manifest, "utf8");
+  script.scenes[0].narration += "新旁白。";
+  save();
+  assert.match(run("bgm").stderr, /need fresh timings/);
+  assert.match(run("bgm", "--duration", "2").stdout, /pulse, 2\.0s/);
+  assert.equal(readFileSync(manifest, "utf8"), before);
+});
+
+test("BGM warns about a missing voice WAV but still prepares without timings", async (t) => {
+  const { path, config, save, time, run } = fixture(t);
+  await time();
+  config.tts = { provider: "qwen3-tts-local", ref: "missing.wav", refText: "Reference transcript." };
+  save();
+  assert.match(run("bgm", "--aspect", "9:16", "--duration", "1").stderr, /⚠ .*tts\.ref: no file missing\.wav/);
+  assert.ok(existsSync(path("public", "music", "bgm.wav")));
+  assert.ok(!existsSync(path("plan", "timings.9x16.json")));
+  assert.ok(!existsSync(path("plan", "audio", "main-9x16.json")));
+});

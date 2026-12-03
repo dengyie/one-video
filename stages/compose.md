@@ -5,7 +5,7 @@
 ## 步骤
 
 ```bash
-onevideo music        # 准备 BGM（仍兼容旧流程，同时准备音效）
+onevideo bgm          # 单独准备 BGM
 onevideo sfx          # 只准备音效，无需重新准备 BGM
 onevideo timeline     # 编译时间轴：场景时长、字幕、cue、旁白区间
 onevideo stills       # 每场景一帧（默认 70% 处）→ out/stills/，逐张看
@@ -68,6 +68,8 @@ onevideo render       # 正式渲染 h264 + aac（需要 preview 已审批且没
 - `publish` 结束后自动 archive（`--no-archive` 跳过；没配环境变量时不做）。
 - `onevideo restore`：取回 `archive.json` 里有、本地没有的文件（可指定路径或目录前缀，`--force` 覆盖）；在项目外 `onevideo restore <name> --into <dir>` 从云盘拉回整个项目。
 
-## 音乐（`music`）
+## 音乐（`bgm`）
 
-预设：`ambient` · `pulse` · `documentary` · `bright`；`seed` 换旋律；`file` 用自带音乐（`public/` 下的相对路径，需有授权），并用 `credit` 写明曲名 · 作者 · 许可。`enabled: false` 关闭。
+预设：`ambient` · `pulse` · `documentary` · `bright` · `story`；`seed` 换旋律；`file` 用自带音乐（`public/` 下的相对路径，需有授权），并用 `credit` 写明曲名 · 作者 · 许可。`enabled: false` 关闭。
+
+`onevideo bgm [--aspect 9:16] [--duration <秒>] [--force]` 不准备音效。已有新鲜旁白时间时，刷新该画幅的音轨清单，记录 BGM 来源及 SHA-256、已知的故事配乐段落，以及现有镜头吸附节拍网格对应的 48 kHz 样本位置，不改变吸附或播放。另一个画幅只重用旁白，不触发合成。没有可用时间时，可准备自带音乐或用明确的 `--duration` 生成配乐，但不刷新清单。`onevideo music`（包括 `--sfx`）和 `build` 保留原先同时准备 BGM 和音效的行为。
