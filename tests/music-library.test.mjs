@@ -9,7 +9,7 @@ import { beatsFile } from "../cli/lib/audio/beats.mjs";
 import { encodeWav } from "../cli/lib/audio/wav.mjs";
 import { ONEVIDEO_ROOT, readJson } from "../cli/lib/core/project.mjs";
 import { validateNamed } from "../cli/lib/core/schema.mjs";
-import { fetchMusic, generateMusic, importMusic, loadMusicCatalog, musicCacheStatus, prepareCatalogMusic, searchMusic, selectedMusicEntry, validateMusicCatalog, workerMusicEnv } from "../cli/lib/library/music.mjs";
+import { fetchMusic, generateMusic, importMusic, loadMusicCatalog, mergeMusicCatalog, musicCacheStatus, prepareCatalogMusic, searchMusic, selectedMusicEntry, validateMusicCatalog, workerMusicEnv } from "../cli/lib/library/music.mjs";
 import { collectAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
 import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
 import { example } from "./helpers.mjs";
@@ -35,6 +35,17 @@ test("music catalog validates the checked-in inventory, NC flags and project sou
   assert.deepEqual(validateNamed("project", { ...base, music: { track: "fixture-pulse" } }), []);
   assert.match(validateNamed("project", { ...base, music: { file: "music/test.wav", track: "fixture-pulse" } }).join(), /music/);
   assert.match(validateNamed("project", { ...base, music: { track: "../test" } }).join(), /music\.track/);
+});
+
+test("late music catalog writes merge only their own entries", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ov-music-catalog-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = join(dir, "catalog.json");
+  const entry = loadMusicCatalog().entries.find((item) => item.generation);
+  await mergeMusicCatalog([entry], { path });
+  const first = { ...entry, id: "first-local" }, second = { ...entry, id: "second-local" };
+  await Promise.all([mergeMusicCatalog([first], { path }), mergeMusicCatalog([second], { path })]);
+  assert.deepEqual(readJson(path).entries.map(({ id }) => id).sort(), [entry.id, first.id, second.id].sort());
 });
 
 test("music import checks raw hashes, normalizes, detects beats, and records the selected catalog license", async (t) => {

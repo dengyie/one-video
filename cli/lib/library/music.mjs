@@ -1,6 +1,7 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { beatsFile, ensureBeats } from "../audio/beats.mjs";
 import { MUSIC_INGEST_VERSION, catalogMusicSrc, musicBytesHash, musicHash, normalizeMusicFile } from "../audio/music-ingest.mjs";
 import { run } from "../core/ffmpeg.mjs";
@@ -32,6 +33,24 @@ export function validateMusicCatalog(catalog) {
 
 export const loadMusicCatalog = () => validateMusicCatalog(readJson(MUSIC_CATALOG, empty));
 export const saveMusicCatalog = (catalog) => writeJson(MUSIC_CATALOG, validateMusicCatalog(catalog));
+
+export async function mergeMusicCatalog(incoming, { force = false, path = MUSIC_CATALOG } = {}) {
+  if (!incoming.length) return;
+  const lock = `${path}.lock`;
+  for (let attempt = 0; ; attempt++) {
+    try { mkdirSync(lock); break; } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      if (attempt === 39) throw new UserError(`${lock} is busy; remove the stale lock only if no OneVideo process is using it`);
+      await setTimeout(25);
+    }
+  }
+  try {
+    const catalog = validateMusicCatalog(readJson(path, empty));
+    const entries = new Map(catalog.entries.map((entry) => [entry.id, entry]));
+    for (const entry of incoming) if (force || !entries.has(entry.id)) entries.set(entry.id, entry);
+    writeJson(path, validateMusicCatalog({ ...catalog, entries: [...entries.values()].sort((a, b) => a.id.localeCompare(b.id, "en")) }));
+  } finally { rmdirSync(lock); }
+}
 
 export function searchMusic(query, catalog = loadMusicCatalog()) {
   const terms = String(query ?? "").toLowerCase().trim().split(/\s+/).filter(Boolean);

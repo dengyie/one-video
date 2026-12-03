@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { UserError, log, warn } from "../lib/core/project.mjs";
 import { download } from "../lib/core/http.mjs";
 import { CATALOG, extRoot, fillRecipe, importCandidates, loadCatalog, loadRecipes, mergeCatalogs, recipeSlots, saveCatalog, searchCatalog, verifyCatalog, entryAvailable } from "../lib/library/catalog.mjs";
-import { fetchMusic, generateMusic, importMusic, loadMusicCatalog, musicCacheStatus, saveMusicCatalog, searchMusic } from "../lib/library/music.mjs";
+import { fetchMusic, generateMusic, importMusic, loadMusicCatalog, mergeMusicCatalog, musicCacheStatus, searchMusic } from "../lib/library/music.mjs";
 
 const row = (e) => `${e.id.padEnd(24)} ${(e.store === "ext" ? "ext " : "repo")} ${entryAvailable(e) ? "✓" : "·"} ${String(e.audio?.duration ?? e.lottie?.duration ?? "").padStart(6)}s  ${e.provenance?.source ?? ""}${e.note ? ` — ${e.note}` : ""}`;
 
@@ -23,7 +23,7 @@ async function musicLibrary(sub, rest, args) {
       if (status === "added") log(`+ ${id}`);
       if (status === "failed") warn(`${id}: ${error}`);
     } });
-    saveMusicCatalog(result.catalog);
+    await mergeMusicCatalog(result.results.flatMap(({ entry }) => entry ? [entry] : []), { force: Boolean(args.force) });
     const count = (status) => result.results.filter((r) => r.status === status).length;
     log(`music import: ${count("added")} added, ${count("kept")} kept, ${count("failed")} failed`);
     if (count("failed")) process.exitCode = 1;
@@ -46,9 +46,7 @@ async function musicLibrary(sub, rest, args) {
       force: Boolean(args.force), source: args.source, acceptVariant: Boolean(args.acceptVariant),
     });
     if (variant) {
-      const entries = new Map(catalog.entries.map((e) => [e.id, e]));
-      entries.set(variant.id, variant);
-      saveMusicCatalog({ ...catalog, entries: [...entries.values()].sort((a, b) => a.id.localeCompare(b.id, "en")) });
+      await mergeMusicCatalog([variant]);
       warn(`MusicGen output differed from the original SHA-256; recorded ${variant.id} with its own hash (${variant.sha256}).`);
     }
     return log(`${variant?.id ?? entry.id} → ${file} (source: ${source ?? file})`);
