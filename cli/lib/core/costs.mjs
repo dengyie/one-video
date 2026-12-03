@@ -54,7 +54,7 @@ export function projectCosts({ root, config }) {
       if (estimate > threshold && estimate > approval) throw new UserError(`${key} ($${rate}) exceeds the approval threshold; set cost.approvalsUsd["${key}"] to the approved amount`);
       return update((operations) => {
         const used = Object.values(operations).reduce((total, entry) => {
-          if (!entry || !["reserved", "completed", "uncertain"].includes(entry.status)) throw new UserError("invalid operation in plan/costs.json");
+          if (!entry || !["reserved", "completed", "uncertain", "released"].includes(entry.status)) throw new UserError("invalid operation in plan/costs.json");
           return total + usd(entry.status === "reserved" ? entry.estimateUsd : entry.chargedUsd, "plan/costs.json");
         }, 0);
         if (estimate > budget - used) throw new UserError(`${key} ($${rate}) exceeds the remaining project budget ($${Math.max(0, budget - used) / SCALE})`);
@@ -63,13 +63,14 @@ export function projectCosts({ root, config }) {
         return id;
       });
     },
-    async reconcile(id, { failed = false, actualUsd } = {}) {
+    async reconcile(id, { failed = false, actualUsd, notSent = false } = {}) {
       await update((operations) => {
         const entry = operations[id];
         if (entry?.status !== "reserved") throw new UserError(`no pending reservation ${id} in plan/costs.json`);
         if (actualUsd !== undefined) usd(actualUsd, "actualUsd");
-        Object.assign(entry, { status: failed ? "uncertain" : "completed", chargedUsd: actualUsd ?? entry.estimateUsd,
-          basis: actualUsd === undefined ? "estimate" : "actual", finishedAt: new Date().toISOString() });
+        Object.assign(entry, { status: notSent ? "released" : failed ? "uncertain" : "completed",
+          chargedUsd: notSent ? 0 : actualUsd ?? entry.estimateUsd,
+          basis: notSent || actualUsd !== undefined ? "actual" : "estimate", finishedAt: new Date().toISOString() });
       });
     },
   };
@@ -83,7 +84,7 @@ export function meteredRequest(costs, capability, send) {
     try {
       result = await send(url, { ...options, retries: 0, followRedirects: false });
     } catch (error) {
-      await costs.reconcile(id, { failed: true });
+      await costs.reconcile(id, { failed: true, notSent: error.notSent === true });
       throw error;
     }
     await costs.reconcile(id);

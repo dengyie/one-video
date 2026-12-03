@@ -65,12 +65,15 @@ export function requireApiKey(envName, baseUrl) {
 
 const quote = (s) => `"${String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 
-function runCurl(config, timeoutSec = 180, ignoreCurlConfig = false) {
+function runCurl(config, timeoutSec = 180, singleAttempt = false, followRedirects = true) {
   return new Promise((resolve, reject) => {
-    const child = execFile("curl", [...(ignoreCurlConfig ? ["-q"] : []), "-sS", "-K", "-", "-w", "\n%{http_code}", "-m", String(timeoutSec)], { encoding: "buffer", maxBuffer: 1 << 30 }, (err, stdout, stderr) => {
+    const options = [...(singleAttempt ? ["--retry", "0"] : []), ...(followRedirects ? [] : ["--no-location", "--no-location-trusted"])];
+    const child = execFile("curl", ["-sS", "-K", "-", "-w", "\n%{http_code}", "-m", String(timeoutSec), ...options], { encoding: "buffer", maxBuffer: 1 << 30 }, (err, stdout, stderr) => {
       // Without --fail an HTTP error status still exits 0, so any error is a transport failure (a
       // timeout or dropped connection mid-body): partial output must not pass for a full response.
-      if (err) return reject(new Error(`curl failed: ${stderr?.toString().trim() || err.message}`));
+      if (err) return reject(Object.assign(new Error(`curl failed: ${stderr?.toString().trim() || err.message}`), {
+        notSent: singleAttempt && !followRedirects && [5, 6, 7, 35, 60].includes(err.code),
+      }));
       const nl = stdout.lastIndexOf(10);
       resolve({ status: Number(stdout.subarray(nl + 1).toString()), body: stdout.subarray(0, nl) });
     });
@@ -100,17 +103,17 @@ export async function request(url, { method = "GET", headers = {}, json, key, ti
   }
   const config = lines.join("\n") + "\n";
   try {
-    return await send(url, config, timeoutSec, retries);
+    return await send(url, config, timeoutSec, retries, followRedirects);
   } finally {
     if (bodyDir) rmSync(bodyDir, { recursive: true, force: true });
   }
 }
 
-async function send(url, config, timeoutSec, retries) {
+async function send(url, config, timeoutSec, retries, followRedirects) {
   let last;
   for (let attempt = 1; attempt <= retries + 1; attempt++) {
     try {
-      const res = await runCurl(config, timeoutSec, retries === 0);
+      const res = await runCurl(config, timeoutSec, retries === 0, followRedirects);
       if (res.status >= 200 && res.status < 300) return res;
       last = Object.assign(new Error(`HTTP ${res.status} from ${new URL(url).host}: ${res.body.subarray(0, 300).toString()}`), { status: res.status });
       if (res.status < 500 && res.status !== 429) break;

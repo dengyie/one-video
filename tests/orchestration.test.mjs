@@ -105,27 +105,46 @@ test("a paid attempt is reserved before transport; concurrent and uncertain atte
   await assert.rejects(unconfigured.reserve("video/slow"), /restore the project cost policy/);
 });
 
-test("metered requests do not inherit retries from curl's default config", async (t) => {
+test("metered requests keep curl settings but disable retries and redirects", async (t) => {
   const root = workspace(t);
-  writeFileSync(join(root, ".curlrc"), "retry = 1\nretry-delay = 1\n");
+  writeFileSync(join(root, ".curlrc"), 'retry = 1\nretry-delay = 1\nlocation-trusted\nheader = "X-Local-Setting: kept"\n');
   const previous = process.env.CURL_HOME;
   process.env.CURL_HOME = root;
   t.after(() => {
     if (previous === undefined) delete process.env.CURL_HOME;
     else process.env.CURL_HOME = previous;
   });
-  let requests = 0;
+  const requests = [];
   const server = createServer((req, res) => {
-    requests++;
+    requests.push([req.url, req.headers["x-local-setting"]]);
     req.resume();
-    res.writeHead(503).end("unavailable");
+    if (req.url === "/redirect") res.writeHead(307, { Location: "/retry" }).end();
+    else res.writeHead(503).end("unavailable");
   });
   await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
   t.after(() => server.close());
   const costs = projectCosts({ root, config: { cost: { budgetUsd: 1, ratesUsd: { "tts/test": 0.1 } } } });
   const send = meteredRequest(costs, "tts", request);
-  await assert.rejects(send(`http://127.0.0.1:${server.address().port}`, { method: "POST", json: { model: "test" } }), { status: 503 });
-  assert.equal(requests, 1);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const options = { method: "POST", json: { model: "test" } };
+  await assert.rejects(send(`${base}/retry`, options), { status: 503 });
+  await assert.rejects(send(`${base}/redirect`, options), { status: 307 });
+  assert.deepEqual(requests, [["/retry", "kept"], ["/redirect", "kept"]]);
+});
+
+test("a failed connection releases the reservation for the next attempt", async (t) => {
+  const root = workspace(t);
+  const server = createServer();
+  await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
+  const url = `http://127.0.0.1:${server.address().port}`;
+  await new Promise((closed) => server.close(closed));
+  const costs = projectCosts({ root, config: { cost: { budgetUsd: 0.1, ratesUsd: { "tts/test": 0.1 } } } });
+  const send = meteredRequest(costs, "tts", request);
+  await assert.rejects(send(url, { method: "POST", json: { model: "test" } }), { notSent: true });
+  const [entry] = Object.values(readJson(costLedgerPath(root)).operations);
+  assert.equal(entry.status, "released");
+  assert.equal(entry.chargedUsd, 0);
+  assert.ok(await costs.reserve("tts/test"));
 });
 
 test("reconciled actuals release the unused portion of a reservation", async (t) => {
