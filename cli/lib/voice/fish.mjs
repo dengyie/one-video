@@ -8,7 +8,7 @@ export const FISH_MODELS = [FISH_MODEL, "s3-pro"];
 export const FISH_LEGACY_DEFAULT_VOICE = "6ce7ea8ada884bf3889fa7c7fb206691";
 export const FISH_VOICE_PRESETS = Object.freeze({
   female: "048222d36be842f199ec8ac71993dce4",
-  "female-backup": "c2d7c0662fdd41f9a875aaff31f10c76", // 06, pending confirmation.
+  "female-backup": "a6919549875543e5ad584e9860a63623",
   male: "09f2e5951ea543319af82e7d2219a92c",
   "male-backup": "830a0ce606794c01bfff33971aeab632",
 });

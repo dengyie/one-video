@@ -1,10 +1,11 @@
 // Sound design: transition, overlay and motion sounds, and their library variants.
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { SFX, synthSfx } from "../audio/synth.mjs";
-import { parseWav, writeWav } from "../audio/wav.mjs";
-import { log, UserError, warn } from "../core/project.mjs";
-import { categories, entryAvailable, entryPath, loadCatalog, resolveSfx } from "../library/catalog.mjs";
+import { encodeWav, parseWav } from "../audio/wav.mjs";
+import { log, readJson, UserError, warn, writeJson } from "../core/project.mjs";
+import { categories, entryAvailable, entryPath, loadCatalog, resolveSfx, sha256 } from "../library/catalog.mjs";
 import { resolveAt } from "./cues.mjs";
 import { clampT, r3 } from "./util.mjs";
 
@@ -76,7 +77,35 @@ export function sfxVariants(cat, catalog) {
   return ids.length ? ids : [cat];
 }
 
+const lockPath = (root) => join(root, "plan", "sfx-lock.json");
+const isObject = (v) => v && typeof v === "object" && !Array.isArray(v);
+const isSound = (v) => typeof v === "string" && /^(?:synth:)?[a-z0-9][a-z0-9-]*$/.test(v);
+const isHash = (v) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v);
+
+function readSfxLock(root) {
+  const file = lockPath(root);
+  const lock = readJson(file, { version: 1, sounds: {}, motion: {} });
+  if (lock?.version !== 1 || !isObject(lock.sounds) || !isObject(lock.motion)
+    || !Object.entries(lock.sounds).every(([name, v]) => isSound(name) && isSound(v?.id)
+      && isHash(v?.sha256) && ["catalog", "synth", "local"].includes(v?.kind))
+    || (Object.hasOwn(lock, "categoryCopies") && (!isObject(lock.categoryCopies)
+      || !Object.entries(lock.categoryCopies).every(([name, sha]) => isSound(name) && isHash(sha))))
+    || !Object.entries(lock.motion).every(([cat, ids]) => isSound(cat) && Array.isArray(ids) && ids.length && ids.every(isSound))) {
+    throw new UserError(`invalid SFX lockfile: ${file}`);
+  }
+  return lock;
+}
+
 const sceneSounds = (scene) => scene.sfx ?? [];
+const matchesSfxName = (entry, name) => (entry.kind ?? "sfx") === "sfx" && (entry.id === name || entry.category === name);
+
+function attributionText(entry) {
+  const { attribution, license, url } = entry.provenance;
+  const cc = /^(CC[- ]BY(?:[- ]NC)?(?:[- ]SA)?)(?:\s+|-)(\d+(?:\.\d+)*)$/i.exec(license);
+  if (!cc || !attribution) return null;
+  const licenseUrl = `https://creativecommons.org/licenses/${cc[1].slice(3).replaceAll(" ", "-").toLowerCase()}/${cc[2]}/`;
+  return [entry.id, attribution, url, `${license} ${licenseUrl}`].filter(Boolean).join(" · ");
+}
 
 export function createSfxCuePlan(config, fps) {
   const cfg = { transition: null, volume: 0.5, ...config };
@@ -100,14 +129,16 @@ export function createSfxCuePlan(config, fps) {
       if (sound) add(sound, r3(Math.max(0, (from - b.lead) / fps - 0.06)), cfg.volume * 0.7);
     },
     resolve(scenes, { root, errors, catalog }) {
+      const lock = root && (cues.length || cfg.motion === "auto") ? readSfxLock(root) : null;
       if (cfg.motion === "auto") {
         catalog ??= loadCatalog();
+        const locked = lock?.motion ?? {};
         const turn = {}, variants = {};
         let last = -Infinity;
         for (const c of scenes.flatMap(motionCues)) {
           if (c.at - last < 0.25 || cues.some((s) => Math.abs(s.at - c.at) < 0.2)) continue;
           const cat = MOTION_SFX[c.role];
-          const v = (variants[cat] ??= sfxVariants(cat, catalog));
+          const v = (variants[cat] ??= Object.hasOwn(locked, cat) ? locked[cat] : sfxVariants(cat, catalog));
           const sound = v[(turn[cat] = (turn[cat] ?? -1) + 1) % v.length];
           add(sound, c.at, r3(cfg.volume * MOTION_GAIN[c.role]), { motion: c.role });
           last = c.at;
@@ -115,16 +146,34 @@ export function createSfxCuePlan(config, fps) {
       }
       cues.sort((a, b) => a.at - b.at);
       const lengths = new Map();
+      const credits = new Map();
       const missing = new Set();
+      if (root && cues.some(({ volume }) => volume !== 0)) catalog ??= loadCatalog();
+      const credited = new Map();
+      for (const entry of catalog?.entries ?? []) {
+        const credit = (entry.kind ?? "sfx") === "sfx" && entry.provenance && attributionText(entry);
+        if (credit) credited.set(entry.sha256, credit);
+      }
       if (root) for (const cue of cues) {
+        if (lock && Object.hasOwn(lock.sounds, cue.sound)) cue.resolvedSound = lock.sounds[cue.sound].id;
         if (!lengths.has(cue.src)) {
           const file = join(root, "public", cue.src);
           let duration = null;
           if (!existsSync(file)) missing.add(cue.src);
-          else try { duration = r3(parseWav(readFileSync(file)).duration); } catch { /* Unknown length keeps the player default. */ }
+          else {
+            try {
+              const bytes = readFileSync(file);
+              if (credited.size) {
+                const credit = credited.get(createHash("sha256").update(bytes).digest("hex"));
+                if (credit) credits.set(cue.src, credit);
+              }
+              duration = r3(parseWav(bytes).duration);
+            } catch { /* Unknown length keeps the player default. */ }
+          }
           lengths.set(cue.src, duration);
         }
         if (lengths.get(cue.src)) cue.duration = lengths.get(cue.src);
+        if (cue.volume !== 0 && credits.has(cue.src)) cue.credit = credits.get(cue.src);
       }
       const names = new Set();
       for (const cue of cues) if (missing.has(cue.src) && !names.has(cue.sound)) {
@@ -138,7 +187,7 @@ export function createSfxCuePlan(config, fps) {
 
 const SYNTH_NEAREST = [[/whoosh|swish|whip|page/, "whoosh"], [/impact|boom|rocket|glitch|error/, "impact"], [/riser|swell/, "riser"], [/pop|click|shutter|marker|cash/, "pop"], [/ding|sting|success|crowd/, "chime"], [/tick|type|keyboard/, "tick"]];
 
-function* sfxInventory(cfg, storyboard, catalog) {
+function* sfxInventory(cfg, storyboard, catalog, motion) {
   const tr = cfg?.transition;
   const transitions = tr === "auto" ? Object.values(AUTO_TRANSITION_SFX) : typeof tr === "string" ? [tr] : Object.values(tr ?? {});
   for (const name of transitions) if (name) yield name;
@@ -151,34 +200,106 @@ function* sfxInventory(cfg, storyboard, catalog) {
     }
   }
   if (cfg?.motion === "auto") for (const cat of new Set(Object.values(MOTION_SFX))) {
-    yield* sfxVariants(cat, catalog);
+    // Warming the project does not require the unused entries in a locked rotation.
+    yield* Object.hasOwn(motion, cat) ? motion[cat].filter((id) => !catalog.entries.some((e) => e.id === id && !entryAvailable(e))) : sfxVariants(cat, catalog);
   }
 }
 
-export function prepareSfx(project, { names: extra, force, reserve = false }, { plan, timeline }) {
+export function prepareSfx(project, { names: extra, force, reserve = false, allowLocal = false }, { plan, timeline }) {
   const names = new Set(typeof extra === "string" ? extra.split(",").map((s) => s.trim()).filter(Boolean) : []);
   const catalog = loadCatalog();
+  const sounds = catalog.entries.filter((e) => (e.kind ?? "sfx") === "sfx");
+  const byId = new Map(sounds.map((entry) => [entry.id, entry]));
+  const cats = categories(catalog);
+  const lock = readSfxLock(project.root);
+  const before = JSON.stringify(lock);
   // Legacy callers warm variants for later cuts; early calls can prepare before any timings exist.
-  if (reserve || !timeline) for (const name of sfxInventory(project.config.sfx, plan.storyboard, catalog)) names.add(name);
-  for (const cue of timeline?.sfx ?? []) names.add(cue.sound);
+  if (reserve || !timeline) for (const name of sfxInventory(project.config.sfx, plan.storyboard, catalog, lock.motion)) names.add(name);
+  const scheduled = new Set((timeline?.sfx ?? []).map((cue) => cue.sound));
+  for (const name of scheduled) names.add(name);
+  for (const cue of timeline?.sfx ?? []) if (cue.motion) {
+    const cat = MOTION_SFX[cue.motion];
+    if (!Object.hasOwn(lock.motion, cat)) lock.motion[cat] = sfxVariants(cat, catalog);
+  }
   const used = [];
   for (const name of names) {
+    if (!isSound(name)) throw new UserError(`invalid SFX name "${name}"`);
     const file = project.p("public", sfxFile(name));
+    const locked = Object.hasOwn(lock.sounds, name) ? lock.sounds[name] : null;
+    const category = cats.includes(name);
+    const copiedHash = lock.categoryCopies && Object.hasOwn(lock.categoryCopies, name) ? lock.categoryCopies[name] : null;
+    const pin = (kind, id, sha) => {
+      if (locked && (locked.kind !== kind || locked.id !== id || locked.sha256 !== sha)) {
+        throw new UserError(`SFX "${name}" no longer matches ${locked.id} in plan/sfx-lock.json (expected ${locked.sha256}, found ${sha})`);
+      }
+      if (scheduled.has(name)) lock.sounds[name] = { kind, id, sha256: sha };
+      if (kind === "local" && copiedHash) delete lock.categoryCopies[name];
+    };
+    const remember = (sha, wrote) => {
+      if (category && (wrote || scheduled.has(name))) (lock.categoryCopies ??= {})[name] = sha;
+    };
+    if (locked?.kind === "local") {
+      if (!existsSync(file)) throw new UserError(`locked local SFX "${name}" is missing: ${file}`);
+      pin("local", name, sha256(file));
+      continue;
+    }
     const synthName = name.startsWith("synth:") ? name.slice(6) : null;
-    const lib = synthName ? null : resolveSfx(name, catalog);
+    const existingHash = !locked && !force && existsSync(file) ? sha256(file) : null;
+    const unmanagedHash = existingHash && existingHash !== copiedHash ? existingHash : null;
+    const installed = category && unmanagedHash && sounds.find((e) =>
+      e.category === name && e.sha256 === unmanagedHash && entryAvailable(e));
+    const exact = locked?.kind === "catalog" ? byId.get(locked.id) : !locked && (installed || byId.get(name));
+    if (unmanagedHash && (exact || category) && exact?.sha256 !== unmanagedHash) {
+      pin("local", name, unmanagedHash);
+      continue;
+    }
+    if (locked?.kind === "catalog" || exact) {
+      const id = locked?.id ?? exact.id;
+      if (!exact) throw new UserError(`locked SFX "${id}" is not in the library`);
+      if (!entryAvailable(exact)) throw new UserError(`SFX "${id}" ${exact.store === "ext" ? "external file" : "library file"} is missing: ${entryPath(exact)}`);
+    }
+    const lib = exact ? { entry: exact } : locked || synthName ? null : resolveSfx(name, catalog);
     if (lib) {
-      if (lib.fallback) warn(`sfx "${name}": default ${catalog.defaults[name]} is not on this host; using ${lib.entry.id} (renders elsewhere may differ)`);
-      if (!existsSync(file) || force) { mkdirSync(dirname(file), { recursive: true }); copyFileSync(entryPath(lib.entry), file); }
+      if (lib.fallback) warn(`sfx "${name}": default ${catalog.defaults[name]} is not on this host; using ${lib.entry.id}`);
+      const source = entryPath(lib.entry);
+      const sha = sha256(source);
+      pin("catalog", lib.entry.id, sha);
+      if (sha !== lib.entry.sha256) throw new UserError(`SFX "${lib.entry.id}" does not match its catalog hash: ${source}`);
+      const wrote = force || !existsSync(file) || sha256(file) !== sha;
+      if (wrote) {
+        mkdirSync(dirname(file), { recursive: true });
+        copyFileSync(source, file);
+      }
+      remember(sha, wrote);
       used.push(`${name}→${lib.entry.id}`);
       continue;
     }
-    const near = !synthName && !SFX[name] && categories(catalog).includes(name) ? SYNTH_NEAREST.find(([re]) => re.test(name))?.[1] : null;
-    if (near) warn(`sfx "${name}": no library file on this host; using procedural ${near} (render on the VM for the recorded sound)`);
-    const proc = synthName ?? near ?? name;
-    if (!SFX[proc]) throw new UserError(`unknown sfx "${name}": not in the library (${categories(catalog).join(", ") || "empty; run: onevideo lib import"}) nor procedural (${Object.keys(SFX).join(", ")})`);
-    if (!existsSync(file) || force) writeWav(file, synthSfx(proc));
+    const near = !synthName && !SFX[name] && category ? SYNTH_NEAREST.find(([re]) => re.test(name))?.[1] : null;
+    const proc = locked?.kind === "synth" ? locked.id.slice(6) : synthName ?? near ?? name;
+    if (!Object.hasOwn(SFX, proc)) {
+      if (allowLocal && !locked && existsSync(file)) {
+        pin("local", name, sha256(file));
+        continue;
+      }
+      throw new UserError(`unknown sfx "${name}": not in the library (${cats.join(", ") || "empty; run: onevideo lib import"}) nor procedural (${Object.keys(SFX).join(", ")})`);
+    }
+    const wav = encodeWav(synthSfx(proc));
+    const sha = createHash("sha256").update(wav).digest("hex");
+    if (unmanagedHash && unmanagedHash !== sha) {
+      pin("local", name, unmanagedHash);
+      continue;
+    }
+    if (near && !locked) warn(`sfx "${name}": no library file on this host; using procedural ${near}`);
+    pin("synth", `synth:${proc}`, sha);
+    const wrote = force || !existsSync(file) || sha256(file) !== sha;
+    if (wrote) {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, wav);
+    }
+    remember(sha, wrote);
     used.push(`${name}→synth`);
   }
+  if (JSON.stringify(lock) !== before) writeJson(lockPath(project.root), lock);
   if (used.length) log(`sfx: ${used.join(", ")} → public/sfx/`);
 }
 
@@ -189,15 +310,14 @@ export function recordSfxTrack(timeline, catalog, fallbacks, track) {
     return { src: cue.src, id: `sfx:${i + 1}`, requestedSound: cue.sound, start,
       end: start + Math.round((cue.duration ?? 3) * fps) + 2, gain: cue.volume, ...(cue.motion && { cue: cue.motion }) };
   }), (asset, { requestedSound }) => {
-    const entry = asset.sha256 && catalog.entries.find((e) => (e.kind ?? "sfx") === "sfx" &&
-      e.sha256 === asset.sha256 && (e.id === requestedSound || e.category === requestedSound));
+    const entry = asset.sha256 && catalog.entries.find((e) => matchesSfxName(e, requestedSound) && e.sha256 === asset.sha256);
     if (!entry) return { provenance: { kind: "unknown" } };
     const expected = catalog.defaults[requestedSound];
     if (expected && expected !== entry.id && requestedSound !== entry.id) {
       fallbacks.push({ role: "sfx", requested: expected, actual: entry.id, reason: "non-default-catalog-match", scope: "asset" });
     }
-    const { license, author } = entry.provenance ?? {};
+    const { license, attribution, author } = entry.provenance ?? {};
     return { provenance: { kind: "catalog-match", catalogId: entry.id },
-      ...(license && { license }), ...(author && { credit: author }) };
+      ...(license && { license }), ...((attribution ?? author) && { credit: attribution ?? author }) };
   });
 }

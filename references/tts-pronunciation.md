@@ -7,7 +7,7 @@
 | `tts.voice` | Fish 音色 |
 |---|---|
 | `female`（默认） | 金 |
-| `female-backup` | 女声方案的备选（待确认） |
+| `female-backup` | 十六ying |
 | `male` | JImmy Chang WH |
 | `male-backup` | 平静从容的讲述者 |
 

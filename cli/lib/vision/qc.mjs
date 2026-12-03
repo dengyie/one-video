@@ -21,6 +21,18 @@ export const QC_DEFAULTS = {
 
 export const qcSampleStep = (fps, thresholds) => Math.max(1, Math.round(fps / (thresholds?.sampleFps ?? QC_DEFAULTS.sampleFps)));
 
+const SFX_REPEAT_MAX = 4;
+
+export function repeatedSfx(timeline, offset, span) {
+  const counts = new Map();
+  for (const cue of timeline.sfx ?? []) {
+    if (cue.volume === 0 || cue.at >= offset + span || cue.at + (cue.duration ?? 3) <= offset) continue;
+    const id = cue.resolvedSound ?? cue.sound ?? cue.src;
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return [...counts].filter(([, count]) => count > SFX_REPEAT_MAX).map(([id, count]) => `${id} ×${count}`);
+}
+
 const SAMPLE_WIDTH = 64, SAMPLE_HEIGHT = 36;
 const SAMPLE_SIZE = SAMPLE_WIDTH * SAMPLE_HEIGHT;
 
@@ -237,6 +249,9 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
     ? `used ${fallback.provider} (${fallback.model}) for all narration instead of ${fallback.fallbackFor.provider} (${fallback.fallbackFor.model})`
     : `used stock voice "${fallback.voice}" (${fallback.model}) instead of the requested clone (${fallback.fallbackFor.model})`);
 
+  const repeats = bounds?.sfxRepeats;
+  if (repeats?.length) add("sfx-repeat", "warn", `${repeats.join(", ")} (more than ${SFX_REPEAT_MAX} uses of the same effect)`);
+
   const probe = await ffprobe(video);
   const v = probe.streams.find((s) => s.codec_type === "video");
   const a = probe.streams.find((s) => s.codec_type === "audio");
@@ -259,7 +274,7 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
   let loud = null;
   if (a) {
     const minGap = scheduled.reduce((min, [s, e]) => Math.min(min, speechGap(s, e, t.silence)), t.silence.maxGap);
-    const { stderr } = await ffmpeg(["-i", video, "-vn", "-af", `silencedetect=noise=${t.silence.noiseDb}dB:d=${minGap},loudnorm=I=${t.loudness.target}:TP=${t.loudness.maxTruePeak}:print_format=json`, "-f", "null", "-"]);
+    const { stderr } = await ffmpeg(["-i", video, "-map", "0:a:0", "-af", `silencedetect=noise=${t.silence.noiseDb}dB:d=${minGap},loudnorm=I=${t.loudness.target}:TP=${t.loudness.maxTruePeak}:print_format=json`, "-f", "null", "-"]);
     loud = parseLoudnorm(stderr);
     const silences = parseSilence(stderr);
     const deadAir = silences.filter(([s, e]) => e - s >= t.silence.maxGap && s > 0.5 && e < duration - 1);

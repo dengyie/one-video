@@ -6,10 +6,11 @@
 // Projects name a sound by entry id ("impact-02") or category ("impact" → catalog default).
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { ONEVIDEO_ROOT, UserError } from "../core/project.mjs";
 import { ffmpeg } from "../core/ffmpeg.mjs";
+import { loadSchema, validate } from "../core/schema.mjs";
 import { readWav, writeWav } from "../audio/wav.mjs";
 import { integratedLoudness, normalizeLoudness } from "../audio/loudness.mjs";
 
@@ -25,6 +26,7 @@ const DEFAULT_MAX = 3;
 
 // Licenses whose files may be committed; anything else goes to the ext store.
 const REDISTRIBUTABLE = [/^kenney/i, /^remotion/i, /cc0/i, /lottie simple/i, /^mit\b/i, /^apache/i, /cc[- ]?by/i];
+const SFX_REDISTRIBUTABLE = /^(?:cc0|cc[- ]by(?:[- ](?:nc[- ]sa|nc|sa))?|mit|apache|remotion sfx)(?:\b|$)/i;
 
 // Kinds besides sfx namespace their ids and default keys ("lottie-check-01", "lottie:check"), so
 // a category name may exist once per kind.
@@ -68,12 +70,25 @@ export const categories = (catalog = loadCatalog(), kind = "sfx") => [...new Set
 export function searchCatalog(query, catalog = loadCatalog()) {
   const words = String(query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   return catalog.entries.filter((e) => {
-    const hay = [e.id, e.category, e.note, e.provenance?.source, ...(e.tags ?? [])].join(" ").toLowerCase();
+    const tags = Array.isArray(e.tags) ? e.tags : Object.values(e.tags ?? {}).flat();
+    const hay = [e.id, e.category, e.note, e.provenance?.source, e.duration_class, ...tags].join(" ").toLowerCase();
     return words.every((w) => hay.includes(w));
   });
 }
 
-const sha256 = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
+export const sha256 = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
+
+const licenseHas = (license, part) => new RegExp(`(?:^|[^a-z])${part}(?:[^a-z]|$)`, "i").test(license ?? "");
+const canRedistribute = (license) => SFX_REDISTRIBUTABLE.test(license ?? "") && !licenseHas(license, "nd");
+
+function sfxEntryIssues(entry, schema) {
+  const errors = validate(schema, entry);
+  const p = entry.provenance;
+  if (entry.store === "repo" && (!p?.redistributable || !canRedistribute(p.license))) errors.push("repo audio needs a redistributable license");
+  if (p?.commercial_ok && licenseHas(p.license, "nc")) errors.push("non-commercial license cannot set commercial_ok");
+  if (/^cc[- ]by\b/i.test(p?.license ?? "") && !p.attribution) errors.push("CC BY license requires attribution");
+  return errors;
+}
 
 // Leading silence trim, length cap with a fade-out, loudness to target with a soft peak ceiling.
 // Works on interleaved 16-bit PCM; loudness is measured on the mono mix.
@@ -167,16 +182,18 @@ export async function importCandidates(candidates, { catalog = loadCatalog(), fo
   const seen = {};
   let added = 0, skipped = 0, failed = 0;
   for (const c of candidates) {
-    if (!c.category || !c.path) throw new UserError(`candidate needs category and path: ${JSON.stringify(c).slice(0, 120)}`);
+    if (!/^[a-z0-9-]+$/.test(c.category ?? "") || !c.path) throw new UserError(`candidate needs a category slug and path: ${JSON.stringify(c).slice(0, 120)}`);
     const kind = kindOf(c);
     const pre = idPrefix(kind, c.category);
     seen[pre] = (seen[pre] ?? 0) + 1;
-    const id = `${pre}-${String(seen[pre]).padStart(2, "0")}`;
-    if (!catalog.defaults[defaultKey(kind, c.category)]) catalog.defaults[defaultKey(kind, c.category)] = id;
+    const id = c.id ?? `${pre}-${String(seen[pre]).padStart(2, "0")}`;
+    if (!id.startsWith(`${pre}-`) || !/^\d{2,}$/.test(id.slice(pre.length + 1))) throw new UserError(`invalid candidate id "${id}" for "${pre}"`);
+    catalog.defaults[defaultKey(kind, c.category)] ??= id;
     const existing = catalog.entries.find((e) => e.id === id);
     if (existing && !force && entryAvailable(existing)) { skipped++; onEntry({ id, status: "kept" }); continue; }
     if (!existsSync(c.path)) { skipped++; onEntry({ id, status: "absent" }); continue; }
-    const store = REDISTRIBUTABLE.some((re) => re.test(c.source ?? "") || re.test(c.license ?? "")) ? "repo" : "ext";
+    const redistribution = kind === "sfx" ? canRedistribute(c.license) : REDISTRIBUTABLE.some((re) => re.test(c.source ?? "") || re.test(c.license ?? ""));
+    const store = redistribution && (kind !== "sfx" || c.redistributable !== false) ? "repo" : "ext";
     const file = kind === "lottie" ? `lottie/${c.category}/${id}.json` : `sfx/${c.category}/${id}.wav`;
     const entry = { id, kind, category: c.category, store, file };
     try {
@@ -188,13 +205,27 @@ export async function importCandidates(candidates, { catalog = loadCatalog(), fo
         onEntry({ id, status: "added", entry });
         continue;
       }
+      Object.assign(entry, {
+        sha256: "0".repeat(64),
+        tags: c.tags ?? { action: [c.category], material: ["unspecified"], mood: ["unspecified"] },
+        intensity: c.intensity ?? 3,
+        duration_class: c.duration_class ?? "hit",
+        pair: c.pair ?? null,
+        note: c.note ?? "",
+        provenance: {
+          source: c.source, license: c.license, original: c.original ?? basename(c.path), url: c.url ?? null,
+          attribution: c.attribution ?? c.author ?? null,
+          commercial_ok: c.commercial_ok ?? ((redistribution && !licenseHas(c.license, "nc")) || c.license === "Sonniss GDC Bundle License"),
+          redistributable: store === "repo",
+          ...(c.generation && { generation: c.generation }),
+        },
+      });
+      const issues = sfxEntryIssues(entry, loadSchema("sfx-entry"));
+      if (issues.length) throw new Error(issues.join("; "));
       const res = await ingestSfx(c.path, entryPath(entry), { maxDuration: MAX_DURATION[c.category] ?? DEFAULT_MAX });
       Object.assign(entry, {
         sha256: res.sha256,
-        tags: c.tags ?? [],
-        note: c.note ?? "",
         audio: { duration: +res.duration.toFixed(3), sampleRate: SFX_TARGET.sampleRate, channels: 2, lufs: SFX_TARGET.lufs, sourceLufs: +res.measured.toFixed(1), peakDb: +res.peakDb.toFixed(1) },
-        provenance: { source: c.source, license: c.license, original: c.path.split("/").slice(-2).join("/"), url: c.url ?? null },
       });
       catalog.entries = catalog.entries.filter((e) => e.id !== id).concat(entry);
       added++;
@@ -217,10 +248,15 @@ export function mergeCatalogs(base, incoming) {
 // → [{id, status: ok|missing|mismatch|unavailable}] ; ext files absent from this host are
 // "unavailable" (expected off the render VM), repo files absent are "missing" (an error).
 export function verifyCatalog(catalog = loadCatalog()) {
+  const schema = loadSchema("sfx-entry");
+  const sounds = new Set(catalog.entries.filter((e) => (e.kind ?? "sfx") === "sfx").map((e) => e.id));
   return catalog.entries.map((e) => {
+    const errors = (e.kind ?? "sfx") === "sfx" ? sfxEntryIssues(e, schema) : [];
+    if (e.pair && (e.pair === e.id || !sounds.has(e.pair))) errors.push(`invalid pair "${e.pair}"`);
+    if (errors.length && e.kind === "sfx") return { id: e.id, status: "invalid", errors };
     const p = entryPath(e);
-    if (!existsSync(p)) return { id: e.id, status: e.store === "ext" ? "unavailable" : "missing" };
-    return { id: e.id, status: e.sha256 && sha256(p) !== e.sha256 ? "mismatch" : "ok" };
+    if (!existsSync(p)) return { id: e.id, status: e.store === "ext" ? "unavailable" : "missing", ...(errors.length && { errors }) };
+    return { id: e.id, status: errors.length ? "invalid" : e.sha256 && sha256(p) !== e.sha256 ? "mismatch" : "ok", ...(errors.length && { errors }) };
   });
 }
 

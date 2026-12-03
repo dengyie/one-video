@@ -9,13 +9,14 @@ import { archiveProject, driveConfig, sha256File } from "../lib/archive/index.mj
 import { productsHash, reviewSubject, stageStatus } from "../lib/core/state.mjs";
 import { checkProject, printIssues } from "../lib/review/check.mjs";
 import { REMOTION_BIN, TEMPLATE_DIR, requireRemotion, run, ffmpeg, ffprobe } from "../lib/core/ffmpeg.mjs";
-import { qcSampleStep, runQc } from "../lib/vision/qc.mjs";
+import { qcSampleStep, repeatedSfx, runQc } from "../lib/vision/qc.mjs";
 import { qcBoundsPath, readQcBounds, writeQcBounds } from "../lib/core/qc-bounds.mjs";
 import { legacyAspectStemsPath } from "../lib/core/render-stems.mjs";
 import { DELIVERY_AUDIO_BITRATE, muxDeliveryAudio, readDeliveryStems, regenerateDeliveryStems } from "../lib/audio/mux.mjs";
 import { readWav } from "../lib/audio/wav.mjs";
 import { aspectTag, DIMENSIONS, withAspect } from "../lib/timeline/index.mjs";
 import { recordAudioManifest } from "../lib/timeline/audio-manifest.mjs";
+import { prepareSfx } from "../lib/timeline/sfx.mjs";
 import { buildPublishKit, posterTime, stemGroups } from "../lib/publish/kit.mjs";
 import { webRenditions } from "../lib/publish/web.mjs";
 import { toSrt, toVtt } from "../lib/captions/index.mjs";
@@ -73,8 +74,12 @@ async function prepareRenderBeats(project) {
 }
 
 // Compile + gate the timeline; renders never start from a stale or failing plan.
-function freshTimeline(project, { force = false, onCheck } = {}) {
+function freshTimeline(project, { force = false, onCheck, prepareSounds = false } = {}) {
   let res = checkProject(project, { needTimings: true });
+  if (prepareSounds && res.timeline?.sfx.length) {
+    prepareSfx(project, { allowLocal: true }, res);
+    res = checkProject(project, { needTimings: true, plan: res.plan });
+  }
   if ((!res.errors.length || force) && prepareCutMusic(project.root, project.config.music, res.timeline, res.plan.script)) {
     res = checkProject(project, { needTimings: true, plan: res.plan });
   }
@@ -83,6 +88,10 @@ function freshTimeline(project, { force = false, onCheck } = {}) {
   onCheck?.(res);
   writeJson(project.paths.timeline, res.timeline);
   return res.timeline;
+}
+
+export function prepareCutTimeline(project, options) {
+  return freshTimeline(project, { ...options, prepareSounds: true });
 }
 
 function commonFlags(project) {
@@ -105,13 +114,20 @@ async function renderWithBounds(project, flags, tl, file, range, manifest, { leg
     rmSync(qcBoundsPath(video), { force: true });
     await run(REMOTION_BIN, [...flags, `--props=${props}`, `--public-dir=${project.p("public")}`], { cwd: TEMPLATE_DIR, stdio: "inherit" });
     const cutId = project.aspect ? `main-${aspectTag(project.aspect)}` : "main";
-    const stems = await muxDeliveryAudio({ video, project, cutId, timeline: tl, snapshot: manifest,
-      frames: [start, end], legacy, audioIssue });
+    let stems;
+    try {
+      stems = await muxDeliveryAudio({ video, project, cutId, timeline: tl, snapshot: manifest,
+        frames: [start, end], legacy, audioIssue });
+    } catch (error) {
+      rmSync(video, { force: true });
+      throw error;
+    }
     if (stems) log(`external audio: AAC master muxed, PCM stems → ${relative(project.root, stems)}`);
     const samples = [];
     for (let frame = start; frame <= end; frame += step) samples.push(readJson(join(artifacts, `${frame}.json`), null));
     if (samples.some((boxes) => boxes === null)) warn("some QC overlay bounds are missing; those samples will use legacy detection");
     writeQcBounds(video, { step, samples, voice: tl.voice, voiceFallback: tl.voiceFallback,
+      sfxRepeats: repeatedSfx(tl, start / tl.fps, (end - start + 1) / tl.fps),
       audioDelivery: stems ? "external" : "remotion",
       audio: manifest && { ...manifest, frames: [start, end] } });
   } finally {
@@ -127,7 +143,7 @@ export async function render(args) {
   await prepareRenderBeats(project);
   await ensureVariantTimings(project);
   let audioIssue;
-  const tl = freshTimeline(project, { force: Boolean(args.force), onCheck({ errors }) {
+  const tl = prepareCutTimeline(project, { force: Boolean(args.force), onCheck({ errors }) {
     audioIssue = errors.find(({ gate }) => gate === "timings" || gate === "timeline")?.msg;
   } });
   mkdirSync(join(project.paths.out, "versions"), { recursive: true });
@@ -250,7 +266,7 @@ export async function preview(args) {
   requireProjectRenderer(project);
   await ensureClipFrames(project);
   await prepareRenderBeats(project);
-  const tl = freshTimeline(project, { force: Boolean(args.force) });
+  const tl = prepareCutTimeline(project, { force: Boolean(args.force) });
   const dir = join(project.paths.out, "preview");
   rmSync(dir, { recursive: true, force: true });
   const manifest = project.p("plan", "preview.json");
@@ -299,7 +315,8 @@ export async function qc(args) {
   const subject = isMain ? reviewSubject(project) : null;
   const outDir = isMain ? join(project.paths.out, "qc") : join(project.paths.out, "qc", entry ? `v${entry.v}` : basename(video, ".mp4"));
   const span = entry?.part && entry.frames ? (entry.frames[1] - entry.frames[0] + 1) / tl.fps : undefined;
-  const review = await runQc({ video, timeline: tl, outDir, bounds: readQcBounds(video), readVoice: (file) => readWav(project.p("public", file)), thresholds: project.config.qc, offset, span });
+  const review = await runQc({ video, timeline: tl, outDir, bounds: readQcBounds(video),
+    readVoice: (file) => readWav(project.p("public", file)), thresholds: project.config.qc, offset, span });
   const reportPath = isMain ? project.paths.review : join(outDir, "review.json");
   writeJson(reportPath, isMain ? { ...review, subject } : review);
   const icon = { pass: "✓", warn: "⚠", fail: "✗" };
