@@ -62,23 +62,37 @@ test("BGM preserves the last manifest after a narration edit and can prepare wit
   assert.equal(readFileSync(manifest, "utf8"), before);
 });
 
-test("alternate BGM regenerates a procedural bed when the preset or seed changes", async (t) => {
+test("alternate BGM reuses the last main selection even after configuration edits", async (t) => {
   const { path, config, save, time, run } = fixture(t);
   save();
   await time();
-  run("bgm", "--duration", "1");
+  run("bgm", "--preset", "bright", "--duration", "1");
   const assetHash = () => createHash("sha256").update(readFileSync(path("public", "music", "bgm.wav"))).digest("hex");
   const first = assetHash();
-  config.music.preset = "bright";
-  save();
-  assert.match(run("bgm", "--aspect", "9:16").stdout, /music: bright,/);
-  const second = assetHash();
-  assert.notEqual(second, first);
+  const gridPath = path("public", "music", "bgm.wav.beats.json");
+  const grid = readFileSync(gridPath, "utf8");
+  assert.equal(readJson(gridPath).synthesis.preset, "bright");
+  run("bgm", "--aspect", "9:16");
+  assert.equal(assetHash(), first);
+  config.music.preset = "ambient";
   config.music.seed = 22;
   save();
-  assert.match(run("bgm", "--aspect", "9:16").stdout, /music: bright,/);
-  assert.notEqual(assetHash(), second);
-  assert.equal(readJson(path("public", "music", "bgm.wav.beats.json")).synthesis.seed, 22);
+  run("bgm", "--aspect", "9:16");
+  assert.match(run("bgm", "--aspect", "9:16", "--preset", "pulse", "--duration", "1", "--force").stderr, /alternate aspects reuse prepared music/);
+  assert.equal(assetHash(), first);
+  assert.equal(readFileSync(gridPath, "utf8"), grid);
+  assert.match(run("bgm", "--duration", "1").stdout, /music: ambient,/);
+  assert.notEqual(assetHash(), first);
+  assert.equal(readJson(gridPath).synthesis.seed, 22);
+});
+
+test("alternate BGM warns when the main track has not been prepared", (t) => {
+  const { path, save, run } = fixture(t);
+  save();
+  assert.match(run("bgm", "--aspect", "9:16").stderr, /no prepared music to reuse/);
+  assert.ok(!existsSync(path("public", "music", "bgm.wav")));
+  assert.ok(!existsSync(path("public", "music", "bgm.wav.beats.json")));
+  assert.ok(!existsSync(path("plan", "audio", "main-9x16.json")));
 });
 
 test("BGM warns about a missing voice WAV but still prepares without timings", async (t) => {
@@ -86,7 +100,8 @@ test("BGM warns about a missing voice WAV but still prepares without timings", a
   await time();
   config.tts = { provider: "qwen3-tts-local", ref: "missing.wav", refText: "Reference transcript." };
   save();
-  assert.match(run("bgm", "--aspect", "9:16", "--duration", "1").stderr, /⚠ .*tts\.ref: no file missing\.wav/);
+  assert.match(run("bgm", "--duration", "1").stderr, /⚠ .*tts\.ref: no file missing\.wav/);
+  assert.match(run("bgm", "--aspect", "9:16").stderr, /⚠ .*tts\.ref: no file missing\.wav/);
   assert.ok(existsSync(path("public", "music", "bgm.wav")));
   assert.ok(!existsSync(path("plan", "timings.9x16.json")));
   assert.ok(!existsSync(path("plan", "audio", "main-9x16.json")));
@@ -103,7 +118,7 @@ test("duration-only story BGM can use saved scene anchors without publishing a s
   script.scenes[0].narration += "新旁白。";
   save();
   assert.match(run("bgm", "--duration", "2").stdout, /music: story, 2\.0s/);
-  assert.match(run("bgm", "--duration", "2", "--aspect", "9:16").stdout, /music: story, 2\.0s/);
+  assert.match(run("bgm", "--duration", "2", "--aspect", "9:16").stderr, /alternate aspects reuse prepared music/);
   assert.equal(readFileSync(manifest, "utf8"), before);
   assert.ok(!existsSync(path("plan", "audio", "main-9x16.json")));
 });

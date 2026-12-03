@@ -79,13 +79,13 @@ const MUSIC_PROVIDERS = {
 const musicProvider = (config) => MUSIC_PROVIDERS[config?.file ? "provided" : "procedural"];
 const sourcePath = (config) => musicProvider(config).src(config);
 
-export async function prepareMusic(project, args, pre, { reuseExisting = false } = {}) {
+export function hasPreparedMusic(project) {
+  return project.config.music?.enabled === false || existsSync(project.p("public", sourcePath(project.config.music)));
+}
+
+export async function prepareMusic(project, args, pre) {
   const config = project.config.music;
   if (config?.enabled === false) return log("music disabled in onevideo.json");
-  if (reuseExisting && !config?.file && existsSync(project.p("public", sourcePath(config)))) {
-    const { synthesis } = loadMusicGrid(project.root, config);
-    if (JSON.stringify(synthesis) === JSON.stringify(proceduralSettings(config, args))) return;
-  }
   return musicProvider(config).prepare(project, args, pre);
 }
 

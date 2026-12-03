@@ -1,4 +1,4 @@
-import { prepareCutMusic, prepareMusic } from "../lib/audio/music.mjs";
+import { hasPreparedMusic, prepareCutMusic, prepareMusic } from "../lib/audio/music.mjs";
 import { loadProject, readJson, warn } from "../lib/core/project.mjs";
 import { checkProject } from "../lib/review/check.mjs";
 import { timingsGate } from "../lib/review/gates-plan.mjs";
@@ -10,6 +10,14 @@ export async function bgm(args) {
   const main = loadProject();
   const project = withAspect(main, args.aspect);
   const music = project.config.music;
+  if (project.aspect) {
+    if (args.preset !== undefined || args.duration !== undefined || args.force) {
+      return warn("bgm: alternate aspects reuse prepared music; run onevideo bgm without --aspect to change it");
+    }
+    if (!hasPreparedMusic(project)) {
+      return warn("bgm: no prepared music to reuse; run onevideo bgm without --aspect first");
+    }
+  }
   const needsSceneAnchors = args.duration && music?.enabled !== false && !music?.file &&
     (args.preset ?? music?.preset) === "story" && music?.arc?.some(({ at }) => typeof at === "string");
   let ready = false;
@@ -33,10 +41,14 @@ export async function bgm(args) {
     warn(`bgm: narration timings unavailable: ${error.message}`);
   }
   const pre = ready || anchors ? checkProject(ready ? project : anchors) : { plan: { script: null }, timeline: null };
+  if (project.aspect) {
+    if (ready && pre.timeline) await recordAudioManifest(project, pre.timeline);
+    return;
+  }
   if (!pre.timeline && music?.enabled !== false && !music?.file && !args.duration) {
     return warn("bgm: need fresh timings to size the music; run: onevideo tts (or pass --duration <sec>)");
   }
-  await prepareMusic(project, args, pre, { reuseExisting: Boolean(project.aspect && !args.force && !args.duration && !args.preset) });
+  await prepareMusic(project, args, pre);
   if (!ready || !pre.timeline) return;
   let { timeline } = checkProject(project, { plan: pre.plan });
   if (prepareCutMusic(project.root, music, timeline, pre.plan.script)) {

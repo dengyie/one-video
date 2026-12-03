@@ -72,4 +72,4 @@ onevideo render       # 正式渲染 h264 + aac（需要 preview 已审批且没
 
 预设：`ambient` · `pulse` · `documentary` · `bright` · `story`；`seed` 换旋律；`file` 用自带音乐（`public/` 下的相对路径，需有授权），并用 `credit` 写明曲名 · 作者 · 许可。`enabled: false` 关闭。
 
-`onevideo bgm [--aspect 9:16] [--duration <秒>] [--force]` 不准备音效。已有新鲜旁白时间时，刷新该画幅的音轨清单，记录 BGM 来源及 SHA-256、已知的故事配乐段落，以及现有镜头吸附节拍网格对应的 48 kHz 样本位置，不改变吸附或播放。另一个画幅只重用旁白，不触发合成。没有可用时间时，可准备自带音乐或用明确的 `--duration` 生成配乐，但不刷新清单。`onevideo music`（包括 `--sfx`）和 `build` 保留原先同时准备 BGM 和音效的行为。
+`onevideo bgm [--duration <秒>] [--force]` 不准备音效。已有新鲜旁白时间时，刷新该画幅的音轨清单，记录 BGM 来源及 SHA-256、已知的故事配乐段落，以及现有镜头吸附节拍网格对应的 48 kHz 样本位置，不改变吸附或播放。`onevideo bgm --aspect 9:16` 只读复用主画幅已准备的配乐及节拍网格，并只复用旁白、不触发合成；更换预设、时长或强制刷新请在主画幅执行。没有可用时间时，主画幅可准备自带音乐或用明确的 `--duration` 生成配乐，但不刷新清单。`onevideo music`（包括 `--sfx`）和 `build` 保留原先同时准备 BGM 和音效的行为。
