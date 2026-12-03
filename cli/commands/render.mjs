@@ -13,6 +13,7 @@ import { qcSampleStep, runQc } from "../lib/vision/qc.mjs";
 import { qcBoundsPath, readQcBounds, writeQcBounds } from "../lib/core/qc-bounds.mjs";
 import { readWav } from "../lib/audio/wav.mjs";
 import { aspectTag, DIMENSIONS, withAspect } from "../lib/timeline/index.mjs";
+import { recordAudioManifest } from "../lib/timeline/audio-manifest.mjs";
 import { buildPublishKit, posterTime, stemGroups } from "../lib/publish/kit.mjs";
 import { webRenditions } from "../lib/publish/web.mjs";
 import { toSrt, toVtt } from "../lib/captions/index.mjs";
@@ -76,7 +77,7 @@ function commonFlags(project) {
 
 export const h264OutputPath = (file) => basename(file).includes(".") ? file : `${file}.mp4`;
 
-async function renderWithBounds(project, flags, tl, file, range) {
+async function renderWithBounds(project, flags, tl, file, range, manifest) {
   const id = `qc-${randomUUID()}`;
   const start = range?.[0] ?? 0;
   const end = range?.[1] ?? tl.totalFrames - 1;
@@ -92,7 +93,8 @@ async function renderWithBounds(project, flags, tl, file, range) {
     const samples = [];
     for (let frame = start; frame <= end; frame += step) samples.push(readJson(join(artifacts, `${frame}.json`), null));
     if (samples.some((boxes) => boxes === null)) warn("some QC overlay bounds are missing; those samples will use legacy detection");
-    writeQcBounds(video, { step, samples, voice: tl.voice, voiceFallback: tl.voiceFallback });
+    writeQcBounds(video, { step, samples, voice: tl.voice, voiceFallback: tl.voiceFallback,
+      audio: manifest && { ...manifest, frames: [start, end] } });
   } finally {
     rmSync(artifacts, { recursive: true, force: true });
     rmSync(dir, { recursive: true, force: true });
@@ -143,7 +145,8 @@ export async function render(args) {
   const span = range ? `${(range[0] / tl.fps).toFixed(1)}–${((range[1] + 1) / tl.fps).toFixed(1)}s of ` : "";
   log(`rendering ${span}${tl.duration.toFixed(1)}s ${tl.width}x${tl.height}${draft ? " (draft, half scale)" : ""}${v ? ` as v${v}` : ""} → ${file}`);
   const t0 = Date.now();
-  await renderWithBounds(project, flags, tl, file, range);
+  const manifest = await recordAudioManifest(project, tl, { snapshot: true });
+  await renderWithBounds(project, flags, tl, file, range, manifest);
   const secs = Math.round((Date.now() - t0) / 1000);
   if (!v) { log(`rendered in ${secs}s → ${file}`); return file; }
   const prev = readRenders(project).at(-1);
@@ -152,6 +155,7 @@ export async function render(args) {
     v, file, at: new Date().toISOString(), draft, part, offset: range ? +(range[0] / tl.fps).toFixed(3) : 0,
     frames: range ?? [0, Math.round(tl.duration * tl.fps) - 1], ...(args.scenes ? { scenes: String(args.scenes).split(",") } : {}),
     timeline: hash, seconds: secs, ...(tl.voice && { voice: tl.voice }), ...(typeof args.note === "string" ? { note: args.note } : {}),
+    ...(manifest && { audio: { ...manifest, frames: range ?? [0, tl.totalFrames - 1] } }),
   }, { alias });
   log(`rendered v${v} in ${secs}s → ${rec.file} (${rec.alias})${prev && prev.timeline === hash ? `; timeline unchanged since v${prev.v}` : ""}`);
   if (prev) log(`compare: onevideo sheet --vs v${prev.v}`);

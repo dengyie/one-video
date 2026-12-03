@@ -13,6 +13,7 @@ import { search, fetchAsset, scoreCandidate, sceneQueries, sceneCandidates, cand
 import { run } from "../lib/core/ffmpeg.mjs";
 import { ask } from "../lib/llm/client.mjs";
 import { AUTO_TRANSITION_SFX, DIMENSIONS, MOTION_SFX, overlaySound, sfxFile, sfxVariants } from "../lib/timeline/index.mjs";
+import { recordAudioManifest } from "../lib/timeline/audio-manifest.mjs";
 import { categories, entryPath, loadCatalog, resolveSfx } from "../lib/library/catalog.mjs";
 import { spokenLength } from "../lib/core/text.mjs";
 import { captureUi, parseRects } from "../lib/vision/capture.mjs";
@@ -151,6 +152,7 @@ export async function timeline(args) {
   if (!res.timeline) throw new UserError(`${res.errors.length} error(s) before the timeline could compile; fix them first`);
   writeJson(project.paths.timeline, res.timeline);
   const t = res.timeline;
+  await recordAudioManifest(project, t);
   log(`timeline: ${t.scenes.length} scenes, ${t.duration.toFixed(1)}s (${t.totalFrames} frames @ ${t.fps}fps) → plan/timeline.json`);
 }
 

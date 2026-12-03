@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OneVideo audio track snapshot",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "profile", "cutId", "cutHash", "fps", "totalFrames", "sampleRate", "totalSamples", "speechWindows", "tracks", "fallbacks", "mix", "mux"],
+  "properties": {
+    "version": { "const": 1 },
+    "profile": { "const": "legacy-shadow" },
+    "cutId": { "type": "string", "pattern": "^main(-[0-9]+x[0-9]+)?$" },
+    "cutHash": { "$ref": "#/$defs/sha256" },
+    "fps": { "type": "number", "minimum": 1 },
+    "totalFrames": { "type": "integer", "minimum": 1 },
+    "sampleRate": { "const": 48000 },
+    "totalSamples": { "$ref": "#/$defs/sample" },
+    "speechWindows": { "type": "array", "items": { "$ref": "#/$defs/window" } },
+    "tracks": { "type": "array", "maxItems": 4, "items": { "$ref": "#/$defs/track" } },
+    "fallbacks": { "type": "array", "items": { "$ref": "#/$defs/fallback" } },
+    "mix": { "$ref": "#/$defs/mix" },
+    "mux": { "$ref": "#/$defs/mux" },
+    "musicSections": { "type": "array", "items": { "$ref": "#/$defs/musicSection" } },
+    "beatGridHash": { "$ref": "#/$defs/sha256" }
+  },
+  "$defs": {
+    "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "sample": { "type": "integer", "minimum": 0 },
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["startSample", "endSample"],
+      "properties": {
+        "startSample": { "$ref": "#/$defs/sample" },
+        "endSample": { "$ref": "#/$defs/sample" }
+      }
+    },
+    "track": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "required", "assets", "placements"],
+      "properties": {
+        "role": { "enum": ["voice", "music", "sfx", "ambience"] },
+        "required": { "type": "boolean" },
+        "assets": { "type": "array", "items": { "$ref": "#/$defs/asset" } },
+        "placements": { "type": "array", "items": { "$ref": "#/$defs/placement" } },
+        "stems": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "dry": { "$ref": "#/$defs/pcm" },
+            "mixReady": { "$ref": "#/$defs/pcm" }
+          }
+        }
+      }
+    },
+    "asset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["assetId", "status", "provenance"],
+      "properties": {
+        "assetId": { "type": "string" },
+        "status": { "enum": ["hashed", "unavailable"] },
+        "path": { "type": "string", "pattern": "^public/" },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "sampleRate": { "type": "integer", "minimum": 1 },
+        "channels": { "type": "integer", "minimum": 1 },
+        "samples": { "$ref": "#/$defs/sample" },
+        "provenance": { "$ref": "#/$defs/provenance" },
+        "requestFingerprint": { "$ref": "#/$defs/sha256" },
+        "license": { "type": "string" },
+        "credit": { "type": "string" }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "enum": ["recorded", "catalog-match", "unknown"] },
+        "provider": { "type": "string" },
+        "model": { "type": "string" },
+        "revision": { "type": "string" },
+        "referenceId": { "type": "string" },
+        "voiceId": { "type": "string" },
+        "referenceSha256": { "$ref": "#/$defs/sha256" },
+        "transcriptSha256": { "$ref": "#/$defs/sha256" },
+        "catalogId": { "type": "string" },
+        "configuredProvider": { "enum": ["provided", "procedural"] },
+        "configuredPreset": { "type": "string" }
+      }
+    },
+    "placement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["eventId", "sourceId", "startSample", "endSample", "sourceInSample", "gain"],
+      "properties": {
+        "eventId": { "type": "string" },
+        "sourceId": { "type": "string" },
+        "startSample": { "$ref": "#/$defs/sample" },
+        "endSample": { "$ref": "#/$defs/sample" },
+        "sourceInSample": { "$ref": "#/$defs/sample" },
+        "gain": { "type": "number", "minimum": 0 },
+        "gainDb": { "type": "number" },
+        "sceneId": { "type": "string" },
+        "requestedSound": { "type": "string" },
+        "cue": { "type": "string" },
+        "loop": { "type": "boolean" },
+        "fadeSamples": { "$ref": "#/$defs/sample" },
+        "crossfadeSamples": { "$ref": "#/$defs/sample" }
+      }
+    },
+    "pcm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256", "sampleRate", "channels", "samples"],
+      "properties": {
+        "path": { "type": "string", "minLength": 1 },
+        "sha256": { "$ref": "#/$defs/sha256" },
+        "sampleRate": { "const": 48000 },
+        "channels": { "const": 2 },
+        "samples": { "$ref": "#/$defs/sample" }
+      }
+    },
+    "musicSection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sectionId", "mode", "startSample", "endSample", "placementIds"],
+      "properties": {
+        "sectionId": { "type": "string" },
+        "mode": { "enum": ["bed", "silence"] },
+        "startSample": { "$ref": "#/$defs/sample" },
+        "endSample": { "$ref": "#/$defs/sample" },
+        "placementIds": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "mix": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["engine", "dspPresetId", "ducking", "master"],
+      "properties": {
+        "engine": { "enum": ["remotion", "ffmpeg"] },
+        "dspPresetId": { "type": "string", "pattern": "^[a-z][a-z0-9-]*-v[1-9][0-9]*$" },
+        "ducking": { "$ref": "#/$defs/ducking" },
+        "master": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["normalization"],
+          "properties": {
+            "normalization": { "$ref": "#/$defs/normalization" },
+            "pcm": { "$ref": "#/$defs/pcm" }
+          }
+        }
+      }
+    },
+    "ducking": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode"],
+          "properties": { "mode": { "const": "off" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "triggerRole", "targetRole", "attackMs", "releaseMs"],
+          "properties": {
+            "mode": { "enum": ["speech-windows", "sidechain"] },
+            "triggerRole": { "const": "voice" },
+            "targetRole": { "enum": ["music", "ambience"] },
+            "targetGain": { "type": "number", "minimum": 0 },
+            "attackMs": { "type": "number", "minimum": 0 },
+            "releaseMs": { "type": "number", "minimum": 0 },
+            "holdMs": { "type": "number", "minimum": 0 },
+            "thresholdDb": { "type": "number" },
+            "maxReductionDb": { "type": "number", "minimum": 0 }
+          }
+        }
+      ]
+    },
+    "normalization": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode"],
+          "properties": { "mode": { "const": "none" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "targetLufs", "toleranceLu", "pcmTruePeakDbtp", "deliveryTruePeakDbtp"],
+          "properties": {
+            "mode": { "const": "two-pass-linear" },
+            "targetLufs": { "type": "number" },
+            "toleranceLu": { "type": "number", "minimum": 0 },
+            "pcmTruePeakDbtp": { "type": "number", "maximum": 0 },
+            "deliveryTruePeakDbtp": { "type": "number", "maximum": 0 },
+            "measuredLufs": { "type": "number" },
+            "measuredTruePeakDbtp": { "type": "number" },
+            "appliedGainDb": { "type": "number" }
+          }
+        }
+      ]
+    },
+    "mux": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "videoStream", "audioCodec"],
+          "properties": {
+            "mode": { "const": "render-integrated" },
+            "videoStream": { "const": "encode" },
+            "audioCodec": { "const": "aac" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "videoStream", "audioCodec"],
+          "properties": {
+            "mode": { "const": "external-audio" },
+            "videoStream": { "const": "copy" },
+            "audioCodec": { "const": "aac" },
+            "videoStreamSha256": { "$ref": "#/$defs/sha256" },
+            "masterSha256": { "$ref": "#/$defs/sha256" }
+          }
+        }
+      ]
+    },
+    "fallback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role", "requested", "actual", "reason", "scope"],
+      "properties": {
+        "role": { "enum": ["voice", "sfx"] },
+        "requested": { "anyOf": [{ "type": "string" }, { "$ref": "#/$defs/provenance" }] },
+        "actual": { "anyOf": [{ "type": "string" }, { "$ref": "#/$defs/provenance" }] },
+        "reason": { "enum": ["recorded-voice-fallback", "non-default-catalog-match"] },
+        "scope": { "enum": ["whole-cut", "asset"] }
+      }
+    }
+  }
+}
