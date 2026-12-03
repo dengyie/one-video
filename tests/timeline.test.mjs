@@ -59,8 +59,14 @@ test("an extended story score resolves late beat cues before the audio is genera
     ] },
   ] };
   const compile = () => compileTimeline({ root, config, script, storyboard });
+  const p = (...parts) => join(root, ...parts);
+  const project = { p, paths: { timeline: p("plan", "timeline.json"), timings: p("plan", "timings.json") }, config };
   const first = compile();
   assert.deepEqual(first.errors, []);
+  assert.equal(first.timeline.music.src, "music/bgm.wav");
+  assert.ok(first.timeline.beats.includes(8.25));
+  const baseManifest = await collectAudioManifest(project, first.timeline);
+  assert.deepEqual(baseManifest.beatGrid.beatSamples, beats.map((beat) => Math.round(beat * 48000)));
   assert.equal(prepareCutMusic(root, config.music, first.timeline, script), true);
   const { timeline, errors } = compile();
   assert.deepEqual(errors, []);
@@ -68,8 +74,7 @@ test("an extended story score resolves late beat cues before the audio is genera
   assert.equal(readWav(join(root, "public", timeline.music.src)).duration, 11);
   assert.deepEqual(timeline.scenes[1].shots.filter((s) => s.k !== undefined).map((s) => s.t), [0, 0.75, 1.5]);
   assert.ok(timeline.beats.includes(8.25));
-  const p = (...parts) => join(root, ...parts);
-  const manifest = await collectAudioManifest({ p, paths: { timeline: p("plan", "timeline.json"), timings: p("plan", "timings.json") }, config }, timeline);
+  const manifest = await collectAudioManifest(project, timeline);
   assert.deepEqual(validateNamed("audio-manifest", manifest), []);
   assert.deepEqual(manifest.musicSections.map(({ mood, startSample, endSample }) => [mood, startSample, endSample]), [
     ["intro", 0, 288000], ["resolve", 288000, 432000],

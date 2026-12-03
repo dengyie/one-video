@@ -180,9 +180,13 @@ export function resolveMusic(config, { root, cut, script, duration, dryHits }) {
     recordMetadata(timeline) {
       if (!timeline.music) return;
       const generated = timeline.music.src === score?.src;
+      const sourceGrid = generated ? beatGrid : grid;
       musicMetadata.set(timeline, {
         sections: generated ? score.sections : grid.scored && Array.isArray(grid.sections) ? grid.sections : undefined,
-        downbeats,
+        grid: sourceGrid,
+        beats: shift(sourceGrid.beats),
+        downbeats: shift(sourceGrid.downbeats),
+        pendingScore: Boolean(score && !generated),
       });
     },
   };
@@ -210,11 +214,11 @@ export async function recordMusicTrack(project, timeline, { sampleRate, sampleAt
     return endSample > startSample ? [{ sectionId: `story-${i + 1}`, mode: "bed", mood, startSample, endSample, placementIds }] : [];
   });
   const cutSamples = (list) => list.map(samples).filter((sample) => sample >= 0 && sample <= totalSamples);
-  const beatSamples = cutSamples(beats);
+  const beatSamples = cutSamples(metadata?.beats ?? beats);
   const downbeatSamples = cutSamples(metadata?.downbeats ?? timeline.downbeats ?? []);
   return {
     musicSections: sections?.length ? sections : [{ sectionId: "whole-cut", mode: "bed", startSample: 0, endSample: totalSamples, placementIds }],
-    beatGridHash: createHash("sha256").update(JSON.stringify({ beats: timeline.beats, downbeats: timeline.downbeats })).digest("hex"),
+    beatGridHash: createHash("sha256").update(JSON.stringify({ beats: beatSamples, downbeats: downbeatSamples })).digest("hex"),
     ...((beatSamples.length || downbeatSamples.length) && { beatGrid: { beatSamples, downbeatSamples } }),
   };
 }
