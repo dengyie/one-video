@@ -43,7 +43,7 @@ function estimateWords(text, startMs, endMs, pauses) {
     let distance = 450;
     for (const [lo, hi] of pauses) {
       if (lo - start < i - first + 1 || endMs - hi < runs.length - i - 1) continue;
-      const delta = Math.abs((lo + hi) / 2 - estimate);
+      const delta = Math.max(lo - estimate, estimate - hi, 0);
       if (delta < distance) { nearest = [lo, hi]; distance = delta; }
     }
     if (!nearest) continue;
