@@ -122,6 +122,23 @@ test("black recheck still verifies a planned dip with sparse overlay bounds", as
     [{ from: 30, to: 60, confirmed: null }]);
 });
 
+test("an unprobed caption cannot split and clear a blackout", async () => {
+  const picture = (f) => {
+    const pixels = frame(f >= 28 && f < 48 ? 0 : 120, 64 * 36);
+    if (f >= 36 && f < 40) for (let y = 26; y < 31; y++) pixels.fill(200, y * 64 + 14, y * 64 + 50);
+    return pixels;
+  };
+  const boxesAt = (f) => f % 15 === 0 ? [] : undefined;
+  const candidates = analyzeFrames(Array.from({ length: 8 }, (_, i) => picture(i * 15)), 2,
+    QC_DEFAULTS, Array.from({ length: 8 }, (_, i) => boxesAt(i * 15))).black;
+  assert.deepEqual(candidates, [[1, 2]]);
+  const settings = { candidates, fps: 30, step: 15, frameCount: 120, luma: 10, maxRun: 0.6, boxesAt,
+    read: async (_, __, pick) => Array.from({ length: 120 }, (_, i) => i).filter(pick).map(picture) };
+  assert.deepEqual(await verifyBlackRuns(settings), [{ from: 30, to: 60, confirmed: null }]);
+  assert.deepEqual(await verifyBlackRuns({ ...settings, boxesAt: (f) => f === 38 ? [] : boxesAt(f) }),
+    [{ from: 30, to: 60, confirmed: false }]);
+});
+
 test("only moving overlays are masked from freeze checks, with explicit missing-probe fallback", () => {
   const pictures = Array.from({ length: 24 }, (_, i) => {
     const pixels = frame(80, 64 * 36);

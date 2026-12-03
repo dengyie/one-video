@@ -269,10 +269,17 @@ export async function verifyBlackRuns({ video, candidates, fps, step, frameCount
     const keep = { from: first, to: end, confirmed: null };
     if (indices.some((f) => !sample(f))) return keep;
     const inRun = indices.filter((f) => f >= first && f < end);
-    const usesBounds = indices.some((f) => boxesAt(f)?.length);
-    const black = (f) => isBlackPicture(sample(f), luma, boxesAt(f) ?? (usesBounds ? [] : undefined));
+    const probes = indices.filter((f) => Array.isArray(boxesAt(f)));
+    const darkness = new Map(indices.map((f) => [f, isBlackPicture(sample(f), luma, boxesAt(f) ?? (probes.length ? [] : undefined))]));
+    const black = (f) => darkness.get(f);
     const needsMask = inRun.some((f) => boxesAt(f)?.length && black(f) && !isBlackPicture(sample(f), luma, []));
     const uncertain = new Set(needsMask ? indices.filter((f) => boxesAt(f) == null && !black(f)) : []);
+    for (let i = 1; i < probes.length; i++) {
+      const before = probes[i - 1], after = probes[i];
+      if (black(before) && black(after)) {
+        for (let f = before + 1; f < after; f++) if (!black(f)) uncertain.add(f);
+      }
+    }
     const groups = [];
     let start;
     for (const f of indices) {
