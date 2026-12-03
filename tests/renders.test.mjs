@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { adoptLegacy, frameRange, readRenders, recordRender, resolveVideo, versionFile } from "../cli/lib/publish/renders.mjs";
 import { qcBoundsPath, readQcBounds, writeQcBounds } from "../cli/lib/core/qc-bounds.mjs";
+import { deliveryStemsPath } from "../cli/lib/core/render-stems.mjs";
 
 const TL = { fps: 30, duration: 10, scenes: [{ id: "a", from: 0, durationInFrames: 90 }, { id: "b", from: 90, durationInFrames: 120 }, { id: "c", from: 210, durationInFrames: 90 }] };
 
@@ -47,6 +48,9 @@ test("render bounds follow the alias, reject substituted MP4s, and are pruned wi
     voice,
     voiceFallback: { model: "stock", voice: "白桦", fallbackFor: { model: "clone" } } };
   writeFileSync(file, "first");
+  const stems = deliveryStemsPath(file);
+  mkdirSync(stems);
+  writeFileSync(join(stems, "stems.json"), "{}");
   writeQcBounds(file, bounds);
   recordRender(p, { file, v, voice }, { alias });
   assert.deepEqual(readRenders(p)[0].voice, voice);
@@ -56,8 +60,10 @@ test("render bounds follow the alias, reject substituted MP4s, and are pruned wi
   assert.equal(readQcBounds(file), null, "same-size replacement must not reuse the bounds");
   render(p);
   assert.equal(existsSync(qcBoundsPath(alias)), false);
+  assert.equal(existsSync(stems), true);
   render(p);
   assert.equal(existsSync(qcBoundsPath(file)), false);
+  assert.equal(existsSync(stems), false);
 });
 
 test("recordRender: numbered versions, alias to the newest, old ones pruned but logged", () => {

@@ -3,12 +3,12 @@ import { createReadStream, existsSync, mkdirSync, mkdtempSync, renameSync, rmSyn
 import { dirname, join } from "node:path";
 import { ffmpeg, ffprobe } from "../core/ffmpeg.mjs";
 import { readJson, UserError, warn, writeJson } from "../core/project.mjs";
+import { deliveryStemsPath, removeDeliveryStems } from "../core/render-stems.mjs";
 import { measureMix, mixFfmpeg } from "./mix-compare.mjs";
 import { readMixManifest, sha256 } from "./mix-inputs.mjs";
 import { buildShadowMix } from "./mix.mjs";
 
 export const DELIVERY_AUDIO_BITRATE = "192k";
-export const deliveryStemsPath = (video) => `${video}.stems`;
 
 async function fileHash(file) {
   const hash = createHash("sha256");
@@ -26,11 +26,6 @@ async function videoHash(file) {
 const streamsOf = (probe, type) => probe.streams.filter((s) => s.codec_type === type);
 const clock = (stream) => [stream.start_time, stream.duration, stream.nb_frames, stream.r_frame_rate];
 const stemSources = { voice: "master-voice", music: "master-music", sfx: "master-sfx", master: "master" };
-
-export function removeDeliveryStems(video) {
-  const dir = deliveryStemsPath(video);
-  if (existsSync(join(dir, "stems.json"))) rmSync(dir, { recursive: true });
-}
 
 export async function readDeliveryStems(video) {
   const dir = deliveryStemsPath(video);

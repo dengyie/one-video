@@ -6,6 +6,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { hostname } from "node:os";
 import { costLedgerPath } from "../core/costs.mjs";
 import { UserError, readJson, writeJson } from "../core/project.mjs";
+import { removeDeliveryStems } from "../core/render-stems.mjs";
 import { Drive, driveConfig, joinRemote, sha256File } from "./drive.mjs";
 
 export { Drive, driveConfig, joinRemote, sha256File };
@@ -163,6 +164,7 @@ export async function archiveProject(project, { dry = false, prune = false, keep
       const r = record.files[rel];
       if (!r || changedFiles(root, [rel], record).length) { warn(`${rel}: not archived as it is now; kept`); continue; }
       rmSync(join(root, rel));
+      removeDeliveryStems(join(root, rel));
       record.files[rel] = { ...r, pruned: true };
       pruned.push(rel);
       log(`- ${rel} removed here (on the drive; onevideo restore brings it back)`);

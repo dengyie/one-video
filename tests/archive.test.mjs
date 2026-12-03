@@ -148,6 +148,16 @@ test("archiveProject uploads, verifies by read-back, skips unchanged, prunes old
   assert.equal(readFileSync(join(fresh, "public/assets/a.jpg"), "utf8"), "photo");
 });
 
+test("archive pruning removes the bundle only for the pruned render", async (t) => {
+  const p = project();
+  t.after(() => rmSync(p.root, { recursive: true, force: true }));
+  for (const v of [1, 2]) p.w(`out/versions/v${v}.mp4.stems/stems.json`, "{}");
+  const result = await archiveProject(p, { drive: fakeDrive(), prune: true, keep: 2 });
+  assert.deepEqual(result.pruned, ["out/versions/v1.mp4"]);
+  assert.equal(existsSync(join(p.root, "out/versions/v1.mp4.stems")), false);
+  assert.equal(existsSync(join(p.root, "out/versions/v2.mp4.stems")), true);
+});
+
 test("forced restore keeps a newer local cost ledger", async (t) => {
   const p = project();
   t.after(() => rmSync(p.root, { recursive: true, force: true }));
