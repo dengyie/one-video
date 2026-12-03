@@ -69,7 +69,15 @@ export const VOICE_PROVIDERS = {
       return clip;
     });
   },
-  [QWEN3_PROVIDER]: async (texts, t, _reference, _costs, onClip) => (await synthesizeQwen3(texts, t, onClip)).map(validatedWav),
+  [QWEN3_PROVIDER]: async (texts, t, _reference, _costs, onClip) => {
+    const clips = await synthesizeQwen3(texts, t);
+    for (const [i, clip] of clips.entries()) {
+      const valid = validatedWav(clip);
+      await onClip?.(valid, i);
+      clips[i] = valid;
+    }
+    return clips;
+  },
 };
 
 export const voiceProviders = providerRegistry([

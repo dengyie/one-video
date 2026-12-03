@@ -388,7 +388,7 @@ async function synthesizeNarration(project, script, t, { force = false, only = [
       const costs = projectCosts(project);
       clips = await provider.run(jobs.map((job) => job.speak), t,
         (key) => voiceRef(t, { root: project.root, linesDir: paths.linesDir }, key, costs), costs,
-        (clip, index) => writeFileSync(jobs[index].file, clip));
+        force ? undefined : (clip, index) => writeFileSync(jobs[index].file, clip));
     } catch (cause) {
       throw new ProviderFailure("voice provider failed", { cause });
     }

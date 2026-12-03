@@ -175,6 +175,25 @@ test("one Fish scene failure discards the partial take and tries the old voice, 
   assert.deepEqual(timingsGate(script, qwen, p.config, p.root), []);
 });
 
+test("a forced narration failure does not mix newly generated clips with the previous take", async (ctx) => {
+  const p = project(ctx, { provider: "mango", ref: "voice.wav", refText: "参考音。", loudness: false });
+  writeFileSync(join(p.root, "voice.wav"), clip(1));
+  let fail = false;
+  ctx.mock.method(VOICE_PROVIDERS, "mango", async (lines, _t, _reference, _costs, onClip) => {
+    if (fail) {
+      await onClip?.(clip(2), 0);
+      throw new Error("forced batch failure");
+    }
+    return lines.map(() => clip(1));
+  });
+  await runTts(p, script);
+  const files = texts.map((text) => join(p.paths.linesDir, `${lineHash(text, ttsConfig(p.config))}.wav`));
+  const before = files.map((file) => readFileSync(file));
+  fail = true;
+  await assert.rejects(runTts(p, script, { force: true }), /no usable narration provider|forced batch failure/);
+  assert.deepEqual(files.map((file) => readFileSync(file)), before);
+});
+
 test("a fresh main Fish take replaces still-valid legacy Mango variant timings", async (ctx) => {
   const p = project(ctx, { design: "沉稳的讲述者" });
   const mango = { ...p, config: { ...p.config, aspect: "9:16", tts: { ...p.config.tts, provider: "mango" } } };
