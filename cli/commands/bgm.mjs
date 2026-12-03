@@ -7,24 +7,37 @@ import { withAspect } from "../lib/timeline/aspect.mjs";
 import { ensureVariantTimings } from "../lib/voice/variant.mjs";
 
 export async function bgm(args) {
-  const project = withAspect(loadProject(), args.aspect);
+  const main = loadProject();
+  const project = withAspect(main, args.aspect);
   const music = project.config.music;
+  const needsSceneAnchors = args.duration && music?.enabled !== false && !music?.file &&
+    (args.preset ?? music?.preset) === "story" && music?.arc?.some(({ at }) => typeof at === "string");
   let ready = false;
+  let anchors;
   try {
     const timings = project.aspect
       ? await ensureVariantTimings(project, { reuseOnly: true })
       : readJson(project.paths.timings, null);
     const script = timings && readJson(project.paths.script, null);
     ready = Boolean(script && !timingsGate(script, timings, project.config, project.root).length);
+    if (!ready && needsSceneAnchors) {
+      if (readJson(project.paths.timings, null)) anchors = project;
+      else if (project.aspect && readJson(main.paths.timings, null)) anchors = main;
+      if (anchors) {
+        const savedScript = readJson(anchors.paths.script, null);
+        if (savedScript) timingsGate(savedScript, readJson(anchors.paths.timings), anchors.config, anchors.root);
+      }
+    }
   } catch (error) {
+    anchors = undefined;
     warn(`bgm: narration timings unavailable: ${error.message}`);
   }
-  const pre = ready ? checkProject(project) : { plan: { script: null }, timeline: null };
+  const pre = ready || anchors ? checkProject(ready ? project : anchors) : { plan: { script: null }, timeline: null };
   if (!pre.timeline && music?.enabled !== false && !music?.file && !args.duration) {
     return warn("bgm: need fresh timings to size the music; run: onevideo tts (or pass --duration <sec>)");
   }
   await prepareMusic(project, args, pre, { reuseExisting: Boolean(project.aspect && !args.force && !args.duration && !args.preset) });
-  if (!pre.timeline) return;
+  if (!ready || !pre.timeline) return;
   let { timeline } = checkProject(project, { plan: pre.plan });
   if (prepareCutMusic(project.root, music, timeline, pre.plan.script)) {
     ({ timeline } = checkProject(project, { plan: pre.plan }));

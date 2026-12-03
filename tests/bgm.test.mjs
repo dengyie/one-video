@@ -91,3 +91,19 @@ test("BGM warns about a missing voice WAV but still prepares without timings", a
   assert.ok(!existsSync(path("plan", "timings.9x16.json")));
   assert.ok(!existsSync(path("plan", "audio", "main-9x16.json")));
 });
+
+test("duration-only story BGM can use saved scene anchors without publishing a stale manifest", async (t) => {
+  const { path, config, save, time, script, run } = fixture(t);
+  save();
+  await time();
+  run("bgm", "--duration", "1");
+  const manifest = path("plan", "audio", "main.json");
+  const before = readFileSync(manifest, "utf8");
+  config.music = { preset: "story", arc: [{ at: "hook", mood: "intro" }] };
+  script.scenes[0].narration += "新旁白。";
+  save();
+  assert.match(run("bgm", "--duration", "2").stdout, /music: story, 2\.0s/);
+  assert.match(run("bgm", "--duration", "2", "--aspect", "9:16").stdout, /music: story, 2\.0s/);
+  assert.equal(readFileSync(manifest, "utf8"), before);
+  assert.ok(!existsSync(path("plan", "audio", "main-9x16.json")));
+});
