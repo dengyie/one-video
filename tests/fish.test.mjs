@@ -192,6 +192,12 @@ test("free-only builds reuse cached Mango stock narration only with the same imp
   await assert.rejects(runTts(changed, script, freeOnly), /paid cost is blocked/);
   assert.equal(fish.mock.callCount(), 2);
   assert.equal(mango.mock.callCount(), 2);
+
+  delete original.voice.fallbackFor.mangoClone;
+  writeFileSync(p.paths.timings, JSON.stringify(original));
+  assert.equal((await runTts(p, script, freeOnly)).voice.voice, "白桦");
+  assert.equal(fish.mock.callCount(), 2);
+  assert.equal(mango.mock.callCount(), 2);
 });
 
 test("existing legacy timings remain usable without presenting them as a Fish fallback", async (ctx) => {

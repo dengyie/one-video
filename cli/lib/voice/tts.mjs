@@ -331,7 +331,8 @@ export async function runTts(project, script, options = {}) {
     for (const { config: candidate, stock } of [{ config: t }, ...chain]) {
       if (stock && (!stockTake?.fallbackFor || !matchesVoice(candidate, stockTake) ||
         stockTake.design !== candidate.design || !timingVoice(project.config, stockTake, project.root) ||
-        (t.legacy && (!stockTake.fallbackFor.mangoClone || !matchesVoice(t.legacy, stockTake.fallbackFor.mangoClone))))) continue;
+        (t.legacy && Object.hasOwn(stockTake.fallbackFor, "mangoClone") &&
+          !matchesVoice(t.legacy, stockTake.fallbackFor.mangoClone ?? {})))) continue;
       const result = await synthesizeNarration(project, script, candidate, { ...options, cachedOnly: true },
         stock ? stockTake.fallbackFor : candidate === t ? undefined : fallbackFor());
       if (result) return result;
