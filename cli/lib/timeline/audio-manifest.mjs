@@ -2,34 +2,17 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, isAbsolute, posix, relative, sep } from "node:path";
 import { ffmpeg, ffprobe } from "../core/ffmpeg.mjs";
-import { readJson, warn, writeJson } from "../core/project.mjs";
+import { warn, writeJson } from "../core/project.mjs";
 import { loadCatalog } from "../library/catalog.mjs";
 import { recordMusicTrack } from "../audio/music.mjs";
 import { recordSfxTrack } from "./sfx.mjs";
+import { recordNarrationTrack } from "../audio/narration.mjs";
 
 const SAMPLE_RATE = 48000;
 const LEGACY_DUCK_RAMP_SECONDS = 0.35;
 const hash = (value) => createHash("sha256").update(value).digest("hex");
 const jsonHash = (value) => hash(JSON.stringify(value));
 const within = (path) => path && path !== ".." && !path.startsWith(`..${sep}`) && !isAbsolute(path);
-
-function voiceSource(voice) {
-  if (!voice?.provider) return { kind: "unknown" };
-  const { provider, model, revision, referenceId, reference, voice: voiceId } = voice;
-  return { kind: "recorded", provider, model, revision, referenceId, voiceId,
-    ...(reference?.sha256 && { referenceSha256: reference.sha256 }),
-    ...(reference?.transcriptSha256 && { transcriptSha256: reference.transcriptSha256 }) };
-}
-
-function synthesisFingerprint(take, unit) {
-  if (!take?.lines?.length || !["line", "scene"].includes(unit)) return;
-  // Timing keys add processing tags and (in scene mode) a caption index to the raw synthesis key.
-  const keys = take.lines.map(({ hash }) => /^([a-f0-9]{16})(?:~t(?:auto|-?\d+))?(?:~f[a-f0-9]{12})?(\.\d+)?$/.exec(hash));
-  if (keys.some((key) => !key || Boolean(key[2]) !== (unit === "scene"))) return;
-  const requests = keys.map((key) => key[1]);
-  if (unit === "scene" && requests.some((key) => key !== requests[0])) return;
-  return jsonHash(unit === "scene" ? requests.slice(0, 1) : requests);
-}
 
 async function measureAudio(file) {
   const { streams, format } = await ffprobe(file);
@@ -78,7 +61,7 @@ async function readAsset(project, src) {
 }
 
 export async function collectAudioManifest(project, timeline, { catalog = loadCatalog() } = {}) {
-  const { fps, totalFrames, narration, voice, voiceFallback, music } = timeline;
+  const { fps, totalFrames, narration, music } = timeline;
   const cutId = basename(project.paths.timeline, ".json").replace(/^timeline/, "main").replace(/\.(\d+x\d+)$/, "-$1");
   const sampleAtFrame = (frame) => Math.round(frame * SAMPLE_RATE / fps);
   const totalSamples = sampleAtFrame(totalFrames);
@@ -86,7 +69,6 @@ export async function collectAudioManifest(project, timeline, { catalog = loadCa
   const tracks = [];
   const fallbacks = [];
   const files = new Map();
-  const timings = readJson(project.paths.timings, null);
   async function track(role, events, provenance) {
     if (!events.length) return;
     const assets = new Map(), placements = [];
@@ -105,21 +87,7 @@ export async function collectAudioManifest(project, timeline, { catalog = loadCa
     tracks.push({ role, required: role === "voice", assets: [...assets.values()], placements });
   }
 
-  await track("voice", timeline.scenes.filter((s) => s.audio).map((s) => ({
-    src: s.audio, id: `voice:${s.id}`, sceneId: s.id, start: s.from, end: s.from + s.durationInFrames, gain: 1,
-  })), (asset, { sceneId }) => {
-    const take = timings?.scenes?.[sceneId];
-    const requestFingerprint = asset.path && take?.file === asset.path.slice("public/".length)
-      ? synthesisFingerprint(take, timings?.voice?.unit) : undefined;
-    return { provenance: voiceSource(voice),
-      ...(requestFingerprint && { requestFingerprint }) };
-  });
-  const actual = voiceFallback?.fallbackFor ? voiceFallback : voice;
-  if (actual?.fallbackFor) {
-    fallbacks.push({ role: "voice", requested: voiceSource(actual.fallbackFor), actual: voiceSource(actual),
-      reason: "recorded-voice-fallback", scope: "whole-cut" });
-  }
-
+  await recordNarrationTrack(project, timeline, fallbacks, track);
   const bgm = await recordMusicTrack(project, timeline, { sampleRate: SAMPLE_RATE, sampleAtFrame, totalSamples, track });
 
   await recordSfxTrack(timeline, catalog, fallbacks, track);

@@ -1,0 +1,97 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { writeWav } from "../cli/lib/audio/wav.mjs";
+import { readJson, writeJson } from "../cli/lib/core/project.mjs";
+import { ttsConfig } from "../cli/lib/voice/tts.mjs";
+import { estimatedTimings, example, ROOT } from "./helpers.mjs";
+
+const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
+
+async function fixture(t) {
+  const ex = example({ media: [] });
+  t.after(() => rmSync(ex.root, { recursive: true, force: true }));
+  const path = (...parts) => join(ex.root, ...parts);
+  const config = { ...ex.config, music: { enabled: false }, tts: { provider: "fish-s3", unit: "scene" } };
+  for (const scene of ex.storyboard.scenes) delete scene.sfx;
+  const save = () => {
+    writeJson(path("onevideo.json"), config);
+    writeJson(path("plan", "script.json"), ex.script);
+    writeJson(path("plan", "storyboard.json"), ex.storyboard);
+    writeJson(path("plan", "assets.json"), ex.fetchedAssets);
+  };
+  save();
+  const { estimated: _estimated, ...timings } = await estimatedTimings(ex.script, config);
+  const { provider, model, voice, referenceId, unit } = ttsConfig(config);
+  timings.voice = { provider, model, voice, referenceId, unit };
+  for (const take of Object.values(timings.scenes)) {
+    if (take.file) writeWav(path("public", take.file), {
+      samples: new Int16Array(Math.round(take.duration * 8000)).fill(2000), sampleRate: 8000, channels: 1,
+    });
+  }
+  const timingsPath = path("plan", "timings.json");
+  writeJson(timingsPath, timings);
+  const run = (...args) => {
+    const { status, stderr } = spawnSync(process.execPath, [join(ROOT, "cli", "onevideo.mjs"), "narration", ...args], {
+      cwd: ex.root, encoding: "utf8", env: { ...process.env, FISH_AUDIO_API_KEY: "", MANGO_API_KEY: "" },
+    });
+    assert.equal(status, 0, stderr);
+    return stderr;
+  };
+  return { path, config, script: ex.script, save, timings, timingsPath, run };
+}
+
+test("narration records the same measured take and request in both cuts without writing timings or WAVs", async (t) => {
+  const { path, timings, timingsPath, run } = await fixture(t);
+  const bytes = readFileSync(timingsPath);
+  const [id, take] = Object.entries(timings.scenes).find(([, scene]) => scene.file);
+  const wav = path("public", take.file);
+  const hash = sha(readFileSync(wav));
+  run();
+  const mainPath = path("plan", "audio", "main.json");
+  const horizontal = readFileSync(mainPath, "utf8");
+  run("--aspect", "9:16");
+  const vertical = readJson(path("plan", "audio", "main-9x16.json"));
+  const takeIn = (manifest) => {
+    const voice = manifest.tracks.find(({ role }) => role === "voice");
+    const placement = voice.placements.find(({ sceneId }) => sceneId === id);
+    const asset = voice.assets.find(({ assetId }) => assetId === placement.sourceId);
+    assert.equal(placement.startSample, 0);
+    assert.equal(asset.sha256, hash);
+    assert.equal(asset.samples, Math.round(take.duration * 48000));
+    assert.equal(asset.provenance.model, "s3-pro-free");
+    assert.equal(asset.provenance.provider, "fish-s3");
+    assert.equal(asset.requestFingerprint, sha(JSON.stringify([take.lines[0].hash.slice(0, 16)])));
+    return asset;
+  };
+  assert.deepEqual(takeIn(JSON.parse(horizontal)), takeIn(vertical));
+  assert.deepEqual(readFileSync(timingsPath), bytes);
+  assert.equal(readFileSync(mainPath, "utf8"), horizontal);
+  assert.equal(sha(readFileSync(wav)), hash);
+  assert.ok(!existsSync(path("plan", "timings.9x16.json")));
+  assert.ok(!existsSync(path("public", "audio", "9x16")));
+});
+
+test("narration leaves the last manifest untouched on missing WAVs, stale edits and reference errors", async (t) => {
+  const { path, config, script, save, timings, timingsPath, run } = await fixture(t);
+  run();
+  run("--aspect", "9:16");
+  const manifests = ["main.json", "main-9x16.json"].map((name) => path("plan", "audio", name));
+  const before = manifests.map((file) => readFileSync(file, "utf8"));
+  const scene = script.scenes.find(({ id }) => timings.scenes[id]?.file);
+  scene.narration += "一条新旁白。";
+  save();
+  assert.match(run(), /timings are stale/);
+  assert.match(run("--aspect", "9:16"), /no measured narration timings/);
+  config.tts = { provider: "qwen3-tts-local", ref: "missing.wav", refText: "Reference transcript." };
+  save();
+  assert.match(run("--aspect", "9:16"), /timings unavailable: .*tts\.ref: no file missing\.wav/);
+  rmSync(path("public", timings.scenes[scene.id].file));
+  assert.match(run(), /has no usable narration WAV/);
+  assert.deepEqual(manifests.map((file) => readFileSync(file, "utf8")), before);
+  assert.deepEqual(readJson(timingsPath), timings);
+  assert.ok(!existsSync(path("plan", "timings.9x16.json")));
+});
