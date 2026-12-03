@@ -275,6 +275,10 @@ export function hasPendingStoryScore(timeline) {
   return musicMetadata.get(timeline)?.pendingScore === true;
 }
 
+export function timelineMusicEntry(timeline) {
+  return musicMetadata.get(timeline)?.catalogMusic?.entry;
+}
+
 export async function recordMusicTrack(project, timeline, { sampleRate, sampleAtFrame, totalSamples, track }) {
   const { music, fps, totalFrames, beats = [] } = timeline;
   if (!music) return {};

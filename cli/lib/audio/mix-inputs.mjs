@@ -14,20 +14,25 @@ function publicFile(root, path) {
   return file;
 }
 
-export function mixInputHashes(project) {
+export function mixInputHashes(project, musicEntry) {
   const { paths } = project;
   let music;
   const prepared = preparedMusicPath(project);
   try {
     if (prepared) music = publicFile(project.root, prepared);
   } catch { /* No readable prepared soundtrack. */ }
-  return Object.fromEntries(Object.entries({
+  const hashes = Object.fromEntries(Object.entries({
     config: paths.config, script: paths.script, storyboard: paths.storyboard, assets: paths.assets,
     research: paths.research, timings: paths.timings, mainTimings: project.main?.timings, music,
   }).map(([key, file]) => [key, file && existsSync(file) ? sha256(readFileSync(file)) : null]));
+  if (musicEntry) {
+    const points = musicEntry.loop_points;
+    hashes.musicLoop = sha256(JSON.stringify(points ? [points.start, points.end] : null));
+  }
+  return hashes;
 }
 
-export function readMixManifest(project, file, cutId, snapshot, { requireFresh = !snapshot } = {}) {
+export function readMixManifest(project, file, cutId, snapshot, { requireFresh = !snapshot, musicEntry } = {}) {
   const bytes = readFileSync(file);
   const digest = sha256(bytes);
   if (snapshot && snapshot.sha256 !== digest) throw new UserError("render's audio manifest hash does not match");
@@ -36,7 +41,7 @@ export function readMixManifest(project, file, cutId, snapshot, { requireFresh =
   if (issue) throw new UserError(`invalid audio manifest: ${issue}`);
   if (manifest.cutId !== cutId) throw new UserError(`manifest belongs to ${manifest.cutId}, not ${cutId}`);
   if (requireFresh) {
-    const expected = mixInputHashes(project);
+    const expected = mixInputHashes(project, musicEntry);
     if (Object.entries(expected).some(([key, hash]) => manifest.inputHashes?.[key] !== hash)) {
       throw new UserError("audio manifest is stale or predates input hashes; refresh it with onevideo timeline, narration, or render");
     }
