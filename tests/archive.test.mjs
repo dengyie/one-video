@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, symlinkSync, utimesSync } from "node:fs";
+import fs, { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, symlinkSync, utimesSync } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -168,6 +169,38 @@ test("forced restore does not replace a ledger created during its download", asy
   const restored = await restoreProject({ root: p.root, name: "demo", drive: d, force: true, only: [ledger] });
   assert.deepEqual(restored.restored, []);
   assert.equal(readFileSync(join(p.root, ledger), "utf8"), live);
+});
+
+test("ledger restore falls back to an exclusive copy when hard links are unsupported", async (t) => {
+  const p = project();
+  t.after(() => rmSync(p.root, { recursive: true, force: true }));
+  const ledger = "plan/costs.json";
+  const archived = '{"version":1,"currency":"USD","operations":{}}';
+  const live = '{"version":1,"currency":"USD","operations":{"new":{"status":"reserved","estimateUsd":0.8}}}';
+  p.w(ledger, archived);
+  const d = fakeDrive();
+  await archiveProject(p, { drive: d });
+  const restore = () => restoreProject({ root: p.root, name: "demo", drive: d, force: true, only: [ledger] });
+  let createLiveLedger = false;
+  const link = t.mock.method(fs, "linkSync", (_part, dest) => {
+    assert.equal(dest, join(p.root, ledger));
+    if (createLiveLedger) p.w(ledger, live);
+    throw Object.assign(new Error("hard links not supported"), { code: "EPERM" });
+  });
+  syncBuiltinESMExports();
+  try {
+    rmSync(join(p.root, ledger));
+    assert.deepEqual((await restore()).restored, [ledger]);
+    assert.equal(readFileSync(join(p.root, ledger), "utf8"), archived);
+
+    rmSync(join(p.root, ledger));
+    createLiveLedger = true;
+    assert.deepEqual((await restore()).restored, []);
+    assert.equal(readFileSync(join(p.root, ledger), "utf8"), live);
+  } finally {
+    link.mock.restore();
+    syncBuiltinESMExports();
+  }
 });
 
 test("restore brings back the exact generated scores referenced by the main and aspect timelines", async () => {

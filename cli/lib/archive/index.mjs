@@ -1,7 +1,7 @@
 // Archive domain: a project's lasting files go to MangoDrive, each one read back and checked against
 // its sha256 before it counts; plan/archive.json records what is up there. Old renders can then be
 // dropped here (--prune) and brought back with restore.
-import { closeSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, createWriteStream } from "node:fs";
+import { closeSync, constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, createWriteStream } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { hostname } from "node:os";
 import { costLedgerPath } from "../core/costs.mjs";
@@ -182,7 +182,11 @@ async function fetchTo(d, remotePath, abs, sha256, { keepExisting = false } = {}
     if (keepExisting) {
       try { linkSync(part, abs); } catch (error) {
         if (error.code === "EEXIST") return null;
-        throw error;
+        if (!["EPERM", "EACCES", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EXDEV"].includes(error.code)) throw error;
+        try { copyFileSync(part, abs, constants.COPYFILE_EXCL); } catch (copyError) {
+          if (copyError.code === "EEXIST") return null;
+          throw copyError;
+        }
       }
     } else renameSync(part, abs);
     return got;
