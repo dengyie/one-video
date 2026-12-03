@@ -272,6 +272,25 @@ test("a recompiled main cut cannot borrow a dip exemption from the new timeline"
   });
 });
 
+test("an older partial render keeps its recorded offset and file cadence after an fps change", async () => {
+  const timeline = { width: 64, height: 36, fps: 8, duration: 5, totalFrames: 40, scenes: [
+    { id: "a", type: "test", from: 0, start: 0, duration: 2, durationInFrames: 16 },
+    { id: "b", type: "test", from: 16, start: 2, duration: 3, durationInFrames: 24, audio: "missing.wav", lines: [{ start: 0.1, end: 0.7 }] },
+  ] };
+  const recompiled = { ...timeline, fps: 10, totalFrames: 50, scenes: timeline.scenes.map((s) =>
+    ({ ...s, from: s.start * 10, durationInFrames: s.duration * 10 })) };
+  await withLoggedQcRender({ fps: 8, frames: 24, timeline, partial: [16, 39], blackout: [8, 16] }, (qc) => {
+    const stale = qc(recompiled);
+    assert.deepEqual(stale.frames.map((f) => f.scene), ["b"]);
+    assert.equal(stale.checks.find((c) => c.id === "duration").status, "pass");
+    assert.match(stale.checks.find((c) => c.id === "silence-in-narration").detail, /0\.1–0\.7s/);
+    assert.equal(stale.evidence.timelineMatches, false);
+    assert.equal(stale.evidence.fps, 8);
+    assert.equal(stale.evidence.findings[0].measurement.duration, 1);
+    assert.deepEqual(stale.evidence.findings[0].evidence.map((sample) => sample.fileFrame), [8, 11, 15]);
+  });
+});
+
 test("QC reuses exact frame bounds when it samples at a different cadence", async () => {
   const dir = mkdtempSync(join(tmpdir(), "ov-qc-bounds-cadence-"));
   try {

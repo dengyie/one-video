@@ -312,7 +312,7 @@ function blackTransitionWindows(timeline, offsetFrame, frameCount) {
 
 // A part render starts `offset` seconds into the timeline and runs `span` seconds: the duration
 // check, the narration intervals and the scene samples are taken on the file's own clock.
-export async function runQc({ video, timeline, outDir, bounds, readVoice, thresholds = {}, offset = 0, span = timeline.duration - offset, trustTransitions = true }) {
+export async function runQc({ video, timeline, outDir, bounds, readVoice, thresholds = {}, offset = 0, span, partFrameCount, trustTransitions = true }) {
   const t = deepMerge(QC_DEFAULTS, thresholds);
   const checks = [];
   const add = (id, status, detail) => checks.push({ id, status, detail });
@@ -330,13 +330,15 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
   const v = probe.streams.find((s) => s.codec_type === "video");
   const a = probe.streams.find((s) => s.codec_type === "audio");
   const duration = Number(probe.format.duration);
+  const [num, den] = String(v?.r_frame_rate).split("/").map(Number);
+  const detectedFps = den ? num / den : num;
+  const fps = detectedFps > 0 ? detectedFps : timeline.fps;
+  span ??= partFrameCount ? partFrameCount / fps : timeline.duration - offset;
   if (!v) add("video-stream", "fail", "no video stream");
   else {
     add("video-codec", v.codec_name === "h264" ? "pass" : "warn", `${v.codec_name} ${v.pix_fmt}`);
     add("resolution", v.width === timeline.width && v.height === timeline.height ? "pass" : "fail", `${v.width}x${v.height} (expected ${timeline.width}x${timeline.height})`);
-    const [num, den] = String(v.r_frame_rate).split("/").map(Number);
-    const fps = den ? num / den : num;
-    add("fps", Math.abs(fps - timeline.fps) < 0.01 ? "pass" : "fail", `${fps.toFixed(3)} fps (expected ${timeline.fps})`);
+    add("fps", Math.abs(detectedFps - timeline.fps) < 0.01 ? "pass" : "fail", `${detectedFps.toFixed(3)} fps (expected ${timeline.fps})`);
   }
   if (!a) add("audio-stream", "fail", "no audio stream");
   else add("audio-codec", a.codec_name === "aac" ? "pass" : "warn", `${a.codec_name} ${a.sample_rate}Hz ${a.channels}ch`);
@@ -369,17 +371,17 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
     ? `silent or missing voice stem: ${fmt(inSpeech)}`
     : scheduled.length ? "no gaps in the voice stem" : "no narration scheduled");
 
-  const step = qcSampleStep(timeline.fps, t);
+  const step = qcSampleStep(fps, t);
   const frames = await sampleGrayFrames(video, step);
   const boxesAt = (frame) => bounds && frame % bounds.step === 0 ? bounds.samples[frame / bounds.step] : undefined;
   const overlaySamples = frames.map((_, i) => boxesAt(i * step));
-  const fa = analyzeFrames(frames, timeline.fps / step, t, overlaySamples);
-  const frameCount = Number(v?.nb_frames) || Math.round(duration * timeline.fps);
-  const transitions = trustTransitions ? blackTransitionWindows(timeline, Math.round(offset * timeline.fps), frameCount) : [];
-  const blackAudit = await verifyBlackRuns({ video, candidates: fa.black, fps: timeline.fps, step, frameCount,
+  const fa = analyzeFrames(frames, fps / step, t, overlaySamples);
+  const frameCount = Number(v?.nb_frames) || Math.round(duration * fps);
+  const transitions = trustTransitions && fps === timeline.fps ? blackTransitionWindows(timeline, Math.round(offset * fps), frameCount) : [];
+  const blackAudit = await verifyBlackRuns({ video, candidates: fa.black, fps, step, frameCount,
     luma: t.black.luma, maxRun: t.black.maxRun, boxesAt, transitions });
   const black = blackAudit.filter((r) => r.confirmed !== false && !r.expected);
-  add("black-frames", black.length ? "fail" : "pass", black.length ? fmt(black.map(({ from, to }) => [from / timeline.fps, to / timeline.fps])) : "none");
+  add("black-frames", black.length ? "fail" : "pass", black.length ? fmt(black.map(({ from, to }) => [from / fps, to / fps])) : "none");
   add("frozen-segments", fa.frozen.length ? "warn" : "pass", fa.frozen.length ? `${fmt(fa.frozen)} (> ${t.frozen.maxRun}s without motion)` : "none");
   add("static-ratio", fa.staticRatio <= t.staticRatioMax ? "pass" : "warn", `${(fa.staticRatio * 100).toFixed(0)}% of samples nearly static (max ${(t.staticRatioMax * 100).toFixed(0)}%)`);
 
@@ -395,7 +397,7 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
   rmSync(findingsDir, { recursive: true, force: true });
   const visual = [
     ...black.map((range) => ({ ...range, id: "black-frames", status: "fail", threshold: t.black })),
-    ...fa.frozen.map(([a, b]) => ({ from: Math.round(a * timeline.fps), to: Math.min(frameCount, Math.round(b * timeline.fps)),
+    ...fa.frozen.map(([a, b]) => ({ from: Math.round(a * fps), to: Math.min(frameCount, Math.round(b * fps)),
       id: "frozen-segments", status: "warn", threshold: t.frozen })),
   ];
   if (visual.length) mkdirSync(findingsDir, { recursive: true });
@@ -403,7 +405,7 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
     const { from, to, id } = finding;
     finding.files = await pool([...new Set([from, Math.floor((from + to - 1) / 2), to - 1])], 3, async (frame) => {
       const file = join(findingsDir, `${id}-${i + 1}-f${frame}.jpg`);
-      await ffmpeg(["-ss", String(frame / timeline.fps), "-i", video, "-frames:v", "1", "-vf", "scale=960:-2", "-c:v", "mjpeg", "-q:v", "4", "-y", file]);
+      await ffmpeg(["-ss", String(frame / fps), "-i", video, "-frames:v", "1", "-vf", "scale=960:-2", "-c:v", "mjpeg", "-q:v", "4", "-y", file]);
       return { frame, file };
     });
   }
@@ -413,13 +415,13 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
     checkedAt: new Date().toISOString(),
     video,
     verdict,
-    probe: { duration, width: v?.width, height: v?.height, videoCodec: v?.codec_name, audioCodec: a?.codec_name, sizeBytes: Number(probe.format.size) },
+    probe: { duration, fps, width: v?.width, height: v?.height, videoCodec: v?.codec_name, audioCodec: a?.codec_name, sizeBytes: Number(probe.format.size) },
     loudness: loud,
     ...(voice && { voice }),
     ...(bounds?.audio && { audio: bounds.audio }),
     checks,
-    visual: { findings: visual, blackAudit, sampleStep: step, sampleFps: timeline.fps / step,
-      auditFps: timeline.fps, pictureCoverage: fa.pictureCoverage },
+    visual: { findings: visual, blackAudit, sampleStep: step, sampleFps: fps / step,
+      auditFps: fps, pictureCoverage: fa.pictureCoverage },
     frames: samples.map(({ scene, type, at, file }) => ({ scene, type, at: Math.round((at + offset) * 100) / 100, file })),
   };
 }

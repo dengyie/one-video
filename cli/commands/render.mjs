@@ -354,19 +354,22 @@ export async function qc(args) {
   const isMain = video === main || sameFile(video, main);
   const subject = isMain ? reviewSubject(project) : null;
   const outDir = isMain ? join(project.paths.out, "qc") : join(project.paths.out, "qc", entry ? `v${entry.v}` : basename(video, ".mp4"));
-  const span = entry?.part && entry.frames ? (entry.frames[1] - entry.frames[0] + 1) / tl.fps : undefined;
-  const offsetFrame = entry?.part && entry.frames ? entry.frames[0] : Math.round(offset * tl.fps);
   const timelineMatches = entry?.timeline === timelineHash(tl);
+  const partFrames = entry?.part ? entry.frames : null;
+  const offsetFrame = timelineMatches && partFrames ? partFrames[0] : Math.round(offset * tl.fps);
   const review = await runQc({ video, timeline: tl, outDir, bounds: readQcBounds(video),
-    readVoice: (file) => readWav(project.p("public", file)), thresholds: project.config.qc, offset: offsetFrame / tl.fps, span, trustTransitions: timelineMatches });
+    readVoice: (file) => readWav(project.p("public", file)), thresholds: project.config.qc,
+    offset: timelineMatches ? offsetFrame / tl.fps : offset, partFrameCount: partFrames ? partFrames[1] - partFrames[0] + 1 : undefined,
+    trustTransitions: timelineMatches });
+  const { fps } = review.probe;
   const { findings, ...sampling } = review.visual;
   delete review.visual;
   review.evidence = qcEvidence(findings.map(({ from, to, id, status, threshold, confirmed, files }) => ({
-    id, status, threshold, measurement: { duration: (to - from) / tl.fps, ...(confirmed !== undefined && { confirmed }) },
+    id, status, threshold, measurement: { duration: (to - from) / fps, ...(confirmed !== undefined && { confirmed }) },
     ...(timelineMatches ? frameLocation(tl, offsetFrame + from, offsetFrame + to, offsetFrame) : { fileFrame: from }),
     evidence: files.map(({ frame, file }) => ({ fileFrame: frame, file: relative(project.root, file) })),
     hint: id === "black-frames" ? "Inspect both sides of the dark interval for missing picture." : "Check whether the subject intentionally holds still.",
-  })), { aspect: tl.aspect, fps: tl.fps, timeline: productsHash(project.root, ["plan/timeline.json"]),
+  })), { aspect: tl.aspect, fps, timeline: productsHash(project.root, ["plan/timeline.json"]),
     timelineMatches, ...(!timelineMatches && { limitation: "Render is not linked to this timeline; finding frames are file-local." }), sampling });
   const reportPath = isMain ? project.paths.review : join(outDir, "review.json");
   writeJson(reportPath, isMain ? { ...review, subject } : review);
