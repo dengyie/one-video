@@ -90,53 +90,44 @@ test("black recheck refines actual frame bounds and rejects a coarse-grid alias"
     60, 108, 12), { scenes: ["a", "b"], fromFrame: 60, toFrameExclusive: 108, fileFrame: 48 });
 });
 
-test("black recheck retains a 19-frame blackout at 30 fps", async () => {
-  const picture = (f) => frame(f >= 28 && f < 47 ? 0 : 120);
-  const candidates = analyzeFrames(Array.from({ length: 8 }, (_, i) => picture(i * 15)), 2).black;
-  assert.deepEqual(candidates, [[1, 2]]);
-  const found = await verifyBlackRuns({ candidates, fps: 30, step: 15, frameCount: 120, luma: 10, maxRun: 0.6,
-    boxesAt: () => [], read: async (_, __, pick) => Array.from({ length: 120 }, (_, i) => i).filter(pick).map(picture) });
-  assert.deepEqual(found, [{ from: 28, to: 47, confirmed: true }]);
-});
-
-test("black recheck still verifies a planned dip with sparse overlay bounds", async () => {
-  const picture = (f) => frame(f >= 30 && f < 50 ? 0 : 120, 64 * 36);
-  const settings = { candidates: [[1, 2]], fps: 30, step: 15, frameCount: 120, luma: 10, maxRun: 0.6,
-    boxesAt: (f) => f % 15 === 0 ? [[0.8, 0, 0.95, 0.1]] : undefined,
-    read: async (_, __, pick) => Array.from({ length: 120 }, (_, i) => i).filter(pick).map(picture) };
-  const dip = await verifyBlackRuns({ ...settings, transitions: [{ start: 28, end: 52, kind: "dip" }] });
-  assert.deepEqual(dip, [{ from: 30, to: 50, confirmed: true, expected: "dip" }]);
-  const outside = await verifyBlackRuns({ ...settings, transitions: [{ start: 31, end: 52, kind: "dip" }] });
-  assert.deepEqual(outside, [{ from: 30, to: 50, confirmed: true }]);
-  const caption = [0.25, 0.4, 0.75, 0.6];
-  const covered = { ...settings,
-    boxesAt: (f) => f === 30 || f === 45 ? [caption] : f === 29 || f === 50 ? [] : undefined,
-    read: async (_, __, pick) => Array.from({ length: 120 }, (_, i) => i).filter(pick).map((f) => {
-      const pixels = picture(f);
-      if (f >= 30 && f < 50) for (let y = 16; y < 20; y++) pixels.fill(200, y * 64 + 18, y * 64 + 46);
+test("dense black recheck separates missing overlay evidence from actual picture recovery", async (t) => {
+  const fps = 30, step = 15, frameCount = 120, luma = 10, maxRun = 0.6;
+  const sparse = (f) => f % step === 0 ? [] : undefined;
+  const caption = [14 / 64, 26 / 36, 50 / 64, 31 / 36];
+  const art = [0.8, 0, 0.95, 0.1];
+  const dip = (start, end) => [{ start, end, kind: "dip" }];
+  const unresolved = (from, to) => ({ from, to, confirmed: null });
+  const clear = [{ from: 30, to: 60, confirmed: false }];
+  const cases = [
+    { name: "full-screen recovery splits two short dark runs", dark: [28, 48], recovery: [36, 40], expected: clear },
+    { name: "19 dark frames exceed 0.6 seconds", dark: [28, 47], expected: [{ from: 28, to: 47, confirmed: true }] },
+    { name: "sparse overlay probes still allow a verified dip", dark: [30, 50], boxesAt: (f) => sparse(f) && [art],
+      transitions: dip(28, 52), expected: [{ from: 30, to: 50, confirmed: true, expected: "dip" }] },
+    { name: "a dip does not excuse blackout beyond its interval", dark: [30, 50], boxesAt: (f) => sparse(f) && [art],
+      transitions: dip(31, 52), expected: [{ from: 30, to: 50, confirmed: true }] },
+    { name: "an unprobed caption does not split a blackout", dark: [28, 48], text: [36, 40], expected: [unresolved(28, 48)] },
+    { name: "a measured bright frame splits the possible run", dark: [28, 48], text: [36, 40],
+      boxesAt: (f) => f === 38 ? [] : sparse(f), expected: clear },
+    { name: "a possible run at the threshold is not reported", dark: [29, 47], text: [36, 40], expected: clear },
+    { name: "an uncertain dip is exempt only when the entire interval fits", dark: [30, 50], text: [30, 50],
+      boxesAt: (f) => f === 30 || f === 45 ? [caption] : sparse(f), transitions: dip(30, 50),
+      expected: [{ ...unresolved(30, 50), expected: "dip" }] },
+    { name: "a partly covered uncertain dip remains a finding", dark: [30, 50], text: [30, 50],
+      boxesAt: (f) => f === 30 || f === 45 ? [caption] : sparse(f), transitions: dip(30, 49), expected: [unresolved(30, 50)] },
+  ];
+  for (const { name, dark, recovery, text, boxesAt = sparse, transitions, expected } of cases) await t.test(name, async () => {
+    const within = (f, interval) => interval && f >= interval[0] && f < interval[1];
+    const picture = (f) => {
+      const pixels = frame(within(f, dark) && !within(f, recovery) ? 0 : 120, 64 * 36);
+      if (within(f, text)) for (let y = 26; y < 31; y++) pixels.fill(200, y * 64 + 14, y * 64 + 50);
       return pixels;
-    }) };
-  assert.deepEqual(await verifyBlackRuns({ ...covered, transitions: [{ start: 30, end: 50, kind: "dip" }] }),
-    [{ from: 30, to: 50, confirmed: null, expected: "dip" }]);
-  assert.deepEqual(await verifyBlackRuns({ ...covered, transitions: [{ start: 30, end: 49, kind: "dip" }] }),
-    [{ from: 30, to: 60, confirmed: null }]);
-});
-
-test("an unprobed caption cannot split and clear a blackout", async () => {
-  const picture = (f) => {
-    const pixels = frame(f >= 28 && f < 48 ? 0 : 120, 64 * 36);
-    if (f >= 36 && f < 40) for (let y = 26; y < 31; y++) pixels.fill(200, y * 64 + 14, y * 64 + 50);
-    return pixels;
-  };
-  const boxesAt = (f) => f % 15 === 0 ? [] : undefined;
-  const candidates = analyzeFrames(Array.from({ length: 8 }, (_, i) => picture(i * 15)), 2,
-    QC_DEFAULTS, Array.from({ length: 8 }, (_, i) => boxesAt(i * 15))).black;
-  assert.deepEqual(candidates, [[1, 2]]);
-  const settings = { candidates, fps: 30, step: 15, frameCount: 120, luma: 10, maxRun: 0.6, boxesAt,
-    read: async (_, __, pick) => Array.from({ length: 120 }, (_, i) => i).filter(pick).map(picture) };
-  assert.deepEqual(await verifyBlackRuns(settings), [{ from: 30, to: 60, confirmed: null }]);
-  assert.deepEqual(await verifyBlackRuns({ ...settings, boxesAt: (f) => f === 38 ? [] : boxesAt(f) }),
-    [{ from: 30, to: 60, confirmed: false }]);
+    };
+    const coarse = Array.from({ length: frameCount / step }, (_, i) => i * step);
+    const candidates = analyzeFrames(coarse.map(picture), fps / step, QC_DEFAULTS, coarse.map(boxesAt)).black;
+    assert.deepEqual(candidates, [[1, 2]]);
+    const read = async (_, __, pick) => Array.from({ length: frameCount }, (_, i) => i).filter(pick).map(picture);
+    assert.deepEqual(await verifyBlackRuns({ candidates, fps, step, frameCount, luma, maxRun, boxesAt, transitions, read }), expected);
+  });
 });
 
 test("only moving overlays are masked from freeze checks, with explicit missing-probe fallback", () => {

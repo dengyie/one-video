@@ -35,6 +35,7 @@ export function repeatedSfx(timeline, offset, span) {
 
 const SAMPLE_WIDTH = 64, SAMPLE_HEIGHT = 36;
 const SAMPLE_SIZE = SAMPLE_WIDTH * SAMPLE_HEIGHT;
+const MIN_PICTURE_SHARE = 0.5;
 
 function hasPictureDetail(frame, level) {
   const visited = new Uint8Array(frame.length);
@@ -94,6 +95,12 @@ function isBlackPicture(frame, luma, boxes) {
   }
   return sum < luma * pixels && detail < 0.05 * pixels && highlights < 0.01 * pixels
     && !hasPictureDetail(picture, 1.6 * luma);
+}
+
+function blackFrameState(frame, luma, boxes) {
+  if (isBlackPicture(frame, luma, boxes ?? [])) return "dark";
+  if (boxes || frame.reduce((n, value) => n + Number(value >= 1.6 * luma), 0) >= MIN_PICTURE_SHARE * frame.length) return "picture";
+  return "unknown";
 }
 
 // Minimal PNG decoder for 8-bit grayscale, non-interlaced images (what ffmpeg emits with format=gray).
@@ -163,7 +170,7 @@ export function analyzeFrames(frames, fps, t = QC_DEFAULTS, overlaySamples = [])
       if (!mask?.[j]) { pictureDiff += delta; pixels++; }
     }
     const coverage = current && prior && f.length === SAMPLE_SIZE ? pixels / f.length : null;
-    const masked = !!mask && coverage >= 0.5;
+    const masked = !!mask && coverage >= MIN_PICTURE_SHARE;
     pictureCoverage.push({ sample: i, previous: i - lag, coverage, method: masked ? "masked" : "whole-frame" });
     return masked ? pictureDiff / pixels : d / f.length;
   });
@@ -264,42 +271,25 @@ export async function verifyBlackRuns({ video, candidates, fps, step, frameCount
   const keys = new Set(wanted);
   const frames = await read(video, 1, (index) => keys.has(index));
   const byFrame = new Map(wanted.map((f, i) => [f, frames[i]]));
-  return windows.map(({ first, end, indices }) => {
-    const sample = (f) => byFrame.get(f);
-    const keep = { from: first, to: end, confirmed: null };
-    if (indices.some((f) => !sample(f))) return keep;
-    const inRun = indices.filter((f) => f >= first && f < end);
-    const probes = indices.filter((f) => Array.isArray(boxesAt(f)));
-    const darkness = new Map(indices.map((f) => [f, isBlackPicture(sample(f), luma, boxesAt(f) ?? (probes.length ? [] : undefined))]));
-    const black = (f) => darkness.get(f);
-    const needsMask = inRun.some((f) => boxesAt(f)?.length && black(f) && !isBlackPicture(sample(f), luma, []));
-    const uncertain = new Set(needsMask ? indices.filter((f) => boxesAt(f) == null && !black(f)) : []);
-    for (let i = 1; i < probes.length; i++) {
-      const before = probes[i - 1], after = probes[i];
-      if (black(before) && black(after)) {
-        for (let f = before + 1; f < after; f++) if (!black(f)) uncertain.add(f);
-      }
-    }
-    const groups = [];
-    let start;
-    for (const f of indices) {
-      if (black(f) || uncertain.has(f)) start ??= f;
-      else if (start !== undefined) { groups.push([start, f]); start = undefined; }
-    }
-    if (start !== undefined) groups.push([start, indices.at(-1) + 1]);
-    const found = groups.filter(([a, b]) => (b - a) / fps > maxRun && inRun.some((f) => f >= a && f < b && black(f)));
-    if (found.length) return found.map(([from, to]) => {
-      const previous = indices.findLast((f) => f < from), after = indices.find((f) => f >= to);
+  return windows.flatMap(({ first, end, indices }) => {
+    if (indices.some((f) => !byFrame.get(f))) return [{ from: first, to: end, confirmed: null }];
+    const left = indices[0];
+    const states = indices.map((f) => blackFrameState(byFrame.get(f), luma, boxesAt(f)));
+    const findings = [];
+    for (const [a, b] of runs(states.map((state) => state !== "picture"), 1)) {
+      const from = left + a, to = left + b;
+      if ((to - from) / fps <= maxRun ||
+          !states.slice(Math.max(a, first - left), Math.min(b, end - left)).includes("dark")) continue;
+      const confirmed = states.slice(a, b).includes("unknown") ? null : true;
+      const pictureBefore = states[a - 1] === "picture", pictureAfter = states[b] === "picture";
       const expected = transitions.find(({ start, end, kind }) => from >= start && to <= end &&
-        (kind === "opening-fade" ? from === 0 && after !== undefined && !black(after)
-          : kind === "closing-fade" ? to === frameCount && previous !== undefined && !black(previous)
-          : previous !== undefined && after !== undefined && !black(previous) && !black(after)));
-      const confirmed = !indices.some((f) => f >= from && f < to && uncertain.has(f));
-      if (!confirmed && !expected) return keep;
-      return { from, to, confirmed: confirmed ? true : null, ...(expected && { expected: expected.kind }) };
-    });
-    return { ...keep, confirmed: uncertain.size ? null : false };
-  }).flat();
+        (kind === "opening-fade" ? from === 0 && pictureAfter
+          : kind === "closing-fade" ? to === frameCount && pictureBefore
+          : pictureBefore && pictureAfter));
+      findings.push({ from, to, confirmed, ...(expected && { expected: expected.kind }) });
+    }
+    return findings.length ? findings : [{ from: first, to: end, confirmed: false }];
+  });
 }
 
 function blackTransitionWindows(timeline, offsetFrame, frameCount) {
