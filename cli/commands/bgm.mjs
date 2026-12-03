@@ -1,4 +1,5 @@
 import { hasPreparedMusic, prepareCutMusic, prepareMusic } from "../lib/audio/music.mjs";
+import { sceneLines } from "../lib/captions/lines.mjs";
 import { loadProject, readJson, warn } from "../lib/core/project.mjs";
 import { checkProject } from "../lib/review/check.mjs";
 import { timingsGate } from "../lib/review/gates-plan.mjs";
@@ -21,26 +22,28 @@ export async function bgm(args) {
   const needsSceneAnchors = args.duration && music?.enabled !== false && !music?.file &&
     (args.preset ?? music?.preset) === "story" && music?.arc?.some(({ at }) => typeof at === "string");
   let ready = false;
-  let anchors;
+  let savedAnchors = false;
   try {
     const timings = project.aspect
       ? await ensureVariantTimings(project, { reuseOnly: true })
       : readJson(project.paths.timings, null);
     const script = timings && readJson(project.paths.script, null);
-    ready = Boolean(script && !timingsGate(script, timings, project.config, project.root).length);
-    if (!ready && needsSceneAnchors) {
-      if (readJson(project.paths.timings, null)) anchors = project;
-      else if (project.aspect && readJson(main.paths.timings, null)) anchors = main;
-      if (anchors) {
-        const savedScript = readJson(anchors.paths.script, null);
-        if (savedScript) timingsGate(savedScript, readJson(anchors.paths.timings), anchors.config, anchors.root);
+    if (script) {
+      const complete = script.scenes.every((scene) => {
+        if (!sceneLines(scene, project.config).length) return true;
+        const measured = timings.scenes?.[scene.id];
+        return measured?.lines?.length && Number.isFinite(measured.duration) && measured.duration > 0;
+      });
+      if (!complete && (project.aspect || needsSceneAnchors)) {
+        return warn("bgm: narration timings are incomplete; not placing music cues");
       }
+      ready = !timingsGate(script, timings, project.config, project.root).length;
+      savedAnchors = !project.aspect && needsSceneAnchors && complete;
     }
   } catch (error) {
-    anchors = undefined;
     warn(`bgm: narration timings unavailable: ${error.message}`);
   }
-  const pre = ready || anchors ? checkProject(ready ? project : anchors) : { plan: { script: null }, timeline: null };
+  const pre = ready || savedAnchors ? checkProject(project) : { plan: { script: null }, timeline: null };
   if (project.aspect) {
     if (ready && pre.timeline) await recordAudioManifest(project, pre.timeline);
     return;

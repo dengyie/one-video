@@ -122,3 +122,20 @@ test("duration-only story BGM can use saved scene anchors without publishing a s
   assert.equal(readFileSync(manifest, "utf8"), before);
   assert.ok(!existsSync(path("plan", "audio", "main-9x16.json")));
 });
+
+test("alternate BGM does not place music when a timed scene has no measured duration", async (t) => {
+  const { path, save, time, run } = fixture(t);
+  save();
+  await time();
+  run("bgm", "--duration", "1");
+  run("bgm", "--aspect", "9:16");
+  const manifest = path("plan", "audio", "main-9x16.json");
+  const before = readFileSync(manifest, "utf8");
+  const saved = path("plan", "timings.9x16.json");
+  const incomplete = readJson(saved);
+  delete incomplete.derivedFrom;
+  delete incomplete.scenes.hook.duration;
+  writeJson(saved, incomplete);
+  assert.match(run("bgm", "--aspect", "9:16").stderr, /narration timings are incomplete; not placing music cues/);
+  assert.equal(readFileSync(manifest, "utf8"), before);
+});
