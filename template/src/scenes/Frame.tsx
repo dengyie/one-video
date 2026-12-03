@@ -6,6 +6,7 @@ import { fmtCount } from "../engine/format";
 import { clamp01, easeInOut, easeOut, easeOutBack, lerp } from "../engine/motion";
 import type { Format } from "../engine/types";
 import { ClipVideo, MediaFill } from "../components/Media";
+import { highlightInk } from "../../../shared/contrast.mjs";
 
 // ── focus ────────────────────────────────────────────────────────────────────
 // One photo, the camera pushing into regions one by one: the rest dims, the region gets a
@@ -75,7 +76,7 @@ export const FocusScene: React.FC<{ asset: string; regions: Region[]; hold?: num
             <div style={{
               position: "absolute", left: lx, maxWidth: width - 40 * u - lx,
               ...(sy(r.y + r.h) + 18 * u > height - 220 * u ? { bottom: height - sy(r.y) + 26 * u } : { top: sy(r.y + r.h) + 18 * u }),
-              opacity: rp, transform: `translateY(${(1 - rp) * 14 * u}px)`, background: theme.colors.highlight, color: "#0b0f19",
+              opacity: rp, transform: `translateY(${(1 - rp) * 14 * u}px)`, background: theme.colors.highlight, color: highlightInk(theme.colors.highlight),
               fontSize: 32 * u, fontWeight: 800, padding: `${8 * u}px ${18 * u}px`, borderRadius: 6 * u, textShadow: "none",
             }}>{r.label}</div>
           )}

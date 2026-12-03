@@ -5,6 +5,7 @@ import type { Scene } from "../engine/types";
 import { clamp01, easeInOut, easeOut, easeOutBack, lerp } from "../engine/motion";
 import { ClipVideo } from "../components/Media";
 import { deviceViewportHeight } from "../../../shared/safe-layout.mjs";
+import { highlightInk } from "../../../shared/contrast.mjs";
 import { phoneEarpiece } from "./device-chrome.mjs";
 
 // ── device ───────────────────────────────────────────────────────────────────
@@ -242,7 +243,7 @@ export const DeviceScene: React.FC<{ device?: Kind; screens: Screen[]; steps?: S
       </AbsoluteFill>
       {activeLabel && lp > 0 && (
         <div style={{ position: "absolute", left: 0, right: 0, top: (portrait ? 140 : 70) * u, display: "flex", justifyContent: "center", opacity: lp, transform: `translateY(${(1 - lp) * -16 * u}px)` }}>
-          <div style={{ background: theme.colors.highlight, color: "#0b0f19", fontSize: 40 * u, fontWeight: 800, padding: `${10 * u}px ${26 * u}px`, borderRadius: 10 * u, textShadow: "none", whiteSpace: "nowrap" }}>{activeLabel.st.label}</div>
+          <div style={{ background: theme.colors.highlight, color: highlightInk(theme.colors.highlight), fontSize: 40 * u, fontWeight: 800, padding: `${10 * u}px ${26 * u}px`, borderRadius: 10 * u, textShadow: "none", whiteSpace: "nowrap" }}>{activeLabel.st.label}</div>
         </div>
       )}
       {caption && <div style={{ position: "absolute", left: pad, right: pad, bottom: (portrait && !protect ? 300 : 36) * u, textAlign: "center", fontSize: 30 * u, color: theme.colors.muted, opacity: easeOut((t - 0.5) / 0.5) }}>{caption}</div>}

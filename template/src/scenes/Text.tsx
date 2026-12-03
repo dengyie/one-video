@@ -8,12 +8,34 @@ import { TITLE_DETAIL } from "../../../shared/reveal.mjs";
 export const TitleScene: React.FC<{ kicker?: string; title: string; subtitle?: string; date?: string }> = ({ kicker, title, subtitle, date }) => {
   const theme = useTheme();
   const { u, portrait, width, pad } = useLayout();
+  const editorial = theme.titleLayout === "editorial";
   const k = useReveal(0.1, 0.5);
   const tt = useReveal(0.3, 0.8);
   // A long unbreakable word (a URL, a ticker run) cannot wrap: shrink it to one line of the frame.
-  const titleSize = Math.min(...title.split(/\s+/).map((w) => fitFont(w, (width - 2 * pad) * 0.92, (portrait ? 100 : 104) * u)));
+  const room = (width - 2 * pad) * (editorial ? (portrait ? 0.94 : 0.86) : 0.92);
+  const titleSize = Math.min(...title.split(/\s+/).map((w) => fitFont(w, room, (editorial ? (portrait ? 112 : 146) : (portrait ? 100 : 104)) * u)));
   const s = useReveal(...TITLE_DETAIL);
   const t = useTime();
+  if (editorial) {
+    return (
+      <Stage center>
+        <div style={{ width: portrait ? "100%" : "88%", color: theme.colors.text }}>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: 12 * u, fontFamily: theme.fonts.number, opacity: k, color: theme.colors.muted }}>
+            {kicker && <div style={{ fontSize: 26 * u, fontWeight: 600, letterSpacing: 2 * u, color: theme.colors.accent }}>{kicker}</div>}
+            {date && <div style={{ fontSize: 22 * u, marginLeft: "auto", letterSpacing: u }}>{date}</div>}
+          </div>
+          <div style={{ height: 2 * u, background: theme.colors.accent, transform: `scaleX(${k})`, transformOrigin: "left", margin: `${20 * u}px 0 ${28 * u}px` }} />
+          <div style={{ fontFamily: theme.fonts.display, fontSize: titleSize, fontWeight: 800, lineHeight: 1.12, overflowWrap: "anywhere", textWrap: "balance", opacity: tt, transform: `translateY(${(1 - tt) * 22 * u}px)` }}>{title}</div>
+          {subtitle && (
+            <div style={{ display: "flex", alignItems: "flex-start", gap: 20 * u, marginTop: 30 * u, opacity: s, color: theme.colors.muted }}>
+              <span style={{ width: 32 * u, height: 2 * u, flex: "none", marginTop: 24 * u, background: theme.colors.accent }} />
+              <div style={{ fontSize: (portrait ? 38 : 40) * u, lineHeight: 1.4, textWrap: "balance" }}>{subtitle}</div>
+            </div>
+          )}
+        </div>
+      </Stage>
+    );
+  }
   return (
     <Stage center style={{ alignItems: "center", textAlign: "center" }}>
       {kicker && <div style={{ opacity: k, fontSize: (portrait ? 34 : 28) * u, letterSpacing: 6 * u, color: theme.colors.accent, marginBottom: 28 * u, fontWeight: 600 }}>{kicker}</div>}
@@ -22,6 +44,7 @@ export const TitleScene: React.FC<{ kicker?: string; title: string; subtitle?: s
           opacity: tt,
           transform: `scale(${0.94 + 0.06 * tt + t * 0.002})`,
           fontSize: titleSize,
+          fontFamily: theme.fonts.display,
           fontWeight: 800,
           lineHeight: 1.15,
           letterSpacing: 2 * u,
@@ -39,16 +62,31 @@ export const TitleScene: React.FC<{ kicker?: string; title: string; subtitle?: s
 
 export const ChapterScene: React.FC<{ index?: number | string; title: string; subtitle?: string }> = ({ index, title, subtitle }) => {
   const theme = useTheme();
-  const { u, portrait } = useLayout();
+  const { u, portrait, narrow } = useLayout();
   const a = useReveal(0.05, 0.7);
   const b = useReveal(0.35, 0.7);
   const label = typeof index === "number" ? String(index).padStart(2, "0") : index;
+  if (theme.titleLayout === "editorial") {
+    return (
+      <Stage center>
+        <div style={{ display: "flex", flexDirection: narrow ? "column" : "row", gap: (narrow ? 20 : 56) * u, alignItems: narrow ? "stretch" : "center", color: theme.colors.text }}>
+          {label !== undefined && (
+            <div style={{ flex: "none", maxWidth: narrow ? "100%" : "27%", overflowWrap: "anywhere", color: theme.colors.accent, fontFamily: theme.fonts.number, fontSize: (narrow ? 116 : 174) * u, fontWeight: 700, lineHeight: 1, opacity: a, transform: `translateX(${(1 - a) * -24 * u}px)` }}>{label}</div>
+          )}
+          <div style={{ minWidth: 0, borderStyle: "solid", borderColor: theme.colors.accent, borderWidth: narrow ? `${2 * u}px 0 0` : `0 0 0 ${2 * u}px`, padding: narrow ? `${24 * u}px 0 0` : `${14 * u}px 0 ${14 * u}px ${44 * u}px`, opacity: b, transform: `translateY(${(1 - b) * 24 * u}px)` }}>
+            <div style={{ fontFamily: theme.fonts.display, fontSize: (narrow ? 84 : 100) * u, fontWeight: 800, lineHeight: 1.15, textWrap: "balance", overflowWrap: "anywhere" }}>{title}</div>
+            {subtitle && <div style={{ fontSize: 36 * u, color: theme.colors.muted, marginTop: 20 * u, lineHeight: 1.4, textWrap: "balance" }}>{subtitle}</div>}
+          </div>
+        </div>
+      </Stage>
+    );
+  }
   return (
     <Stage center style={{ alignItems: portrait ? "center" : "flex-start", textAlign: portrait ? "center" : "left", paddingLeft: portrait ? 0 : 80 * u }}>
       {label !== undefined && (
         <div style={{ fontFamily: theme.fonts.number, fontSize: 200 * u, fontWeight: 800, lineHeight: 1, color: theme.colors.accent, opacity: 0.85 * a, transform: `translateX(${(1 - a) * -40 * u}px)` }}>{label}</div>
       )}
-      <div style={{ fontSize: (portrait ? 84 : 88) * u, fontWeight: 800, marginTop: 16 * u, opacity: b, transform: `translateY(${(1 - b) * 24 * u}px)` }}>{title}</div>
+      <div style={{ fontFamily: theme.fonts.display, fontSize: (portrait ? 84 : 88) * u, fontWeight: 800, marginTop: 16 * u, opacity: b, transform: `translateY(${(1 - b) * 24 * u}px)` }}>{title}</div>
       {subtitle && <div style={{ fontSize: 34 * u, color: theme.colors.muted, marginTop: 20 * u, opacity: b, textWrap: "balance" }}>{subtitle}</div>}
     </Stage>
   );
@@ -84,7 +122,7 @@ export const QuoteScene: React.FC<{ text: string; author?: string; source?: stri
       {asset && <MediaFill asset={asset} dim={0.65} motion="in" />}
       <Stage center style={{ alignItems: "center", textAlign: "center" }}>
         <div style={{ fontSize: 180 * u, lineHeight: 0.6, color: theme.colors.accent, opacity: q * 0.8, fontFamily: "Georgia, serif" }}>“</div>
-        <div style={{ fontSize: (portrait ? 58 : 64) * u, fontWeight: 700, color: "#fff", textShadow: "0 2px 12px #000", lineHeight: 1.45, maxWidth: "86%", whiteSpace: "pre-line", opacity: q, transform: `translateY(${(1 - q) * 10 * u}px)` }}>
+        <div style={{ fontFamily: theme.fonts.display, fontSize: (portrait ? 58 : 64) * u, fontWeight: 700, color: "#fff", textShadow: "0 2px 12px #000", lineHeight: 1.45, maxWidth: "86%", whiteSpace: "pre-line", opacity: q, transform: `translateY(${(1 - q) * 10 * u}px)` }}>
           {times
             ? [...text].map((c, i) => {
                 // Words not yet said stay faint, so a long quote builds clause by clause instead of sitting there whole.

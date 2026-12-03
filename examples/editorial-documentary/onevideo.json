@@ -1,0 +1,19 @@
+{
+  "name": "editorial-documentary",
+  "title": "潮汐之上",
+  "pipeline": "graphics",
+  "style": "paper-documentary",
+  "aspect": "16:9",
+  "drawn": true,
+  "fiction": true,
+  "gates": { "staticRatioMax": 1 },
+  "theme": {
+    "background": "plain",
+    "titleLayout": "editorial",
+    "fonts": {
+      "display": "\"Songti SC\", \"Noto Serif SC\", \"Noto Serif CJK SC\", \"Noto Sans CJK SC\", Georgia, serif"
+    },
+    "chapterTransition": { "type": "wipe", "duration": 0.6, "direction": "left" }
+  },
+  "look": { "vignette": 0.22 }
+}

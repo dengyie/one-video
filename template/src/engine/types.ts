@@ -7,10 +7,12 @@ export type Theme = {
     accent: string; accent2: string; positive: string; negative: string; highlight: string;
   };
   palette: string[];
-  fonts: { body: string; number: string };
+  fonts: { body: string; number: string; display?: string };
   background: Background;
   radius: number;
+  titleLayout?: "classic" | "editorial";
   transition: Transition | TransitionSpec;
+  chapterTransition?: Transition | TransitionSpec;
   camera?: CameraMove | Camera;
   motion?: { pace?: "slow" | "medium" | "fast"; spring?: { damping?: number } };
   captionBg?: string;

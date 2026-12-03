@@ -94,7 +94,60 @@
       ]
     },
     "theme": {
-      "type": "object"
+      "type": "object",
+      "description": "Partial visual overrides of the selected style",
+      "properties": {
+        "colors": {
+          "type": "object",
+          "properties": {
+            "bg": { "$ref": "#/$defs/visualToken" },
+            "bgAlt": { "$ref": "#/$defs/visualToken" },
+            "surface": { "$ref": "#/$defs/visualToken" },
+            "border": { "$ref": "#/$defs/visualToken" },
+            "text": { "$ref": "#/$defs/visualToken" },
+            "muted": { "$ref": "#/$defs/visualToken" },
+            "accent": { "$ref": "#/$defs/visualToken" },
+            "accent2": { "$ref": "#/$defs/visualToken" },
+            "positive": { "$ref": "#/$defs/visualToken" },
+            "negative": { "$ref": "#/$defs/visualToken" },
+            "highlight": { "$ref": "#/$defs/visualToken" }
+          }
+        },
+        "palette": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/visualToken" } },
+        "fonts": {
+          "type": "object",
+          "properties": {
+            "body": { "$ref": "#/$defs/visualToken" },
+            "number": { "$ref": "#/$defs/visualToken" },
+            "display": { "$ref": "#/$defs/visualToken" }
+          }
+        },
+        "background": { "enum": ["default", "plain", "grid", "stars", "aurora", "particles", "waves", "media"] },
+        "radius": { "type": "number", "minimum": 0 },
+        "titleLayout": { "enum": ["classic", "editorial"] },
+        "transition": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/visualTransition" }] },
+        "chapterTransition": { "$ref": "#/$defs/visualTransition" },
+        "camera": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/visualCamera" },
+            {
+              "type": "object",
+              "properties": {
+                "move": { "$ref": "#/$defs/visualCamera" },
+                "amount": { "type": "number" }
+              }
+            }
+          ]
+        },
+        "motion": {
+          "type": "object",
+          "properties": {
+            "pace": { "enum": ["slow", "medium", "fast"] },
+            "spring": { "type": "object", "properties": { "damping": { "type": "number" } } }
+          }
+        }
+      }
     },
     "lexicon": {
       "type": "object",
@@ -507,6 +560,28 @@
           "description": "snap shot times to music beats within 0.12 s (default true)"
         }
       }
+    }
+  },
+  "$defs": {
+    "visualToken": { "type": "string", "minLength": 1 },
+    "visualCamera": { "enum": ["static", "drift", "push", "pull", "pan-left", "pan-right", "rise", "handheld"] },
+    "visualTransitionType": { "enum": ["fade", "slide", "push", "whip", "zoom", "punch", "iris", "wipe", "clock", "dip", "through", "cut"] },
+    "visualTransition": {
+      "oneOf": [
+        { "$ref": "#/$defs/visualTransitionType" },
+        {
+          "type": "object",
+          "required": ["type"],
+          "additionalProperties": false,
+          "properties": {
+            "type": { "$ref": "#/$defs/visualTransitionType" },
+            "duration": { "type": "number", "minimum": 0 },
+            "direction": { "enum": ["left", "right", "up", "down"] },
+            "sfx": { "type": ["string", "null"] },
+            "focus": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 1 } }
+          }
+        }
+      ]
     }
   }
 }
