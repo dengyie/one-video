@@ -9,6 +9,7 @@ import { findPauses, readWav, toMono, writeWav } from "../cli/lib/audio/wav.mjs"
 import { captionAt, captionWindows } from "../shared/caption-timing.mjs";
 import { rateGate, timingsGate } from "../cli/lib/review/gates.mjs";
 import { pool } from "../cli/lib/core/http.mjs";
+import { TtsUnavailable, VOICE_PROVIDERS } from "../cli/lib/voice/providers.mjs";
 
 test("a failed clone worker drains in-flight synthesis but never starts queued clone jobs", async () => {
   let finishInflight;
@@ -73,6 +74,31 @@ test("a clone outage retries, then uses the opted-in stock voice for the entire 
   assert.notDeepEqual(hashes, timingHashes(script.scenes[0], config, {}));
   assert.deepEqual(timingsGate(script, result, config), []);
   assert.equal(await runTts({ root, config, paths }, script, { cachedOnly: true }), null, "fallback is not a clone cache hit");
+});
+
+test("build retries a changed Mango design before reusing cached stock narration", async (ctx) => {
+  const root = mkdtempSync(join(tmpdir(), "ov-voice-fallback-"));
+  ctx.after(() => rmSync(root, { recursive: true, force: true }));
+  const paths = { linesDir: join(root, "lines"), audioDir: join(root, "audio") };
+  const config = { tts: { provider: "mango", design: "Original design", fallbackVoice: "白桦", loudness: false } };
+  const script = { scenes: [{ id: "a", narration: "甲乙。" }] };
+  const fixture = join(root, "clip.wav");
+  writeWav(fixture, { samples: new Int16Array(24000).fill(2000), sampleRate: 24000, channels: 1 });
+  const clip = readFileSync(fixture);
+  const calls = [];
+  ctx.mock.method(VOICE_PROVIDERS, "mango", async (texts, voice) => {
+    calls.push(voice.voiceTag ? voice.design : voice.voice);
+    if (voice.voiceTag && voice.design === "Original design") throw new TtsUnavailable(voice.model);
+    return texts.map(() => clip);
+  });
+  const original = await runTts({ root, config, paths }, script);
+  assert.equal(original.voice.voice, "白桦");
+  const changed = { tts: { ...config.tts, design: "New design" } };
+  const context = { mode: "draft", spendPolicy: "standard" };
+  const result = await runTts({ root, config: changed, paths }, script, { context });
+  assert.deepEqual(calls, ["Original design", "白桦", "New design"]);
+  assert.equal(result.voice.voice, ttsConfig(changed).voice);
+  assert.equal(result.voice.fallbackFor, undefined);
 });
 
 async function cachedSceneWithPause({ duration, pause, tempo }) {

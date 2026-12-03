@@ -325,7 +325,8 @@ export async function runTts(project, script, options = {}) {
     ...(t.referenceId && { referenceId: t.referenceId }),
     ...(previous instanceof TtsUnavailable && { unavailableModel: previous.model }) });
   if (options.context && !options.force && !options.dry && !options.only?.length) {
-    for (const { config: candidate } of [{ config: t }, ...chain]) {
+    for (const { config: candidate, stock } of [{ config: t }, ...chain]) {
+      if (stock) continue;
       const result = await synthesizeNarration(project, script, candidate, { ...options, cachedOnly: true },
         candidate === t ? undefined : fallbackFor());
       if (result) return result;
