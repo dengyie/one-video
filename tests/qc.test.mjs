@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
@@ -249,7 +249,7 @@ test("bundled FFmpeg QC samples the same frames as the PNG pipeline", async () =
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-async function withLoggedQcRender({ fps, frames, timeline, blackout, partial }, check) {
+async function withLoggedQcRender({ fps, frames, timeline, blackout, partial, copied }, check) {
   const root = mkdtempSync(join(tmpdir(), "ov-command-qc-"));
   try {
     const out = join(root, "out"), file = join(out, "versions", "v1.mp4");
@@ -261,10 +261,16 @@ async function withLoggedQcRender({ fps, frames, timeline, blackout, partial }, 
       writeFileSync(join(root, `in${String(i).padStart(3, "0")}.png`), grayPng(64, 36, frame(luma, 64 * 36)));
     }
     await ffmpeg(["-framerate", String(fps), "-i", join(root, "in%03d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", file]);
+    const alias = join(out, partial ? "demo.part.mp4" : "demo.mp4");
+    if (copied) writeFileSync(file, Buffer.concat([readFileSync(file), Buffer.from([0, 0, 0, 9, 102, 114, 101, 101, 0])]));
     recordRender({ root, paths: { out }, config: {} }, {
       v: 1, file, timeline: timelineHash(timeline), part: Boolean(partial), offset: partial ? partial[0] / fps : 0,
       frames: partial ?? [0, frames - 1],
-    }, { alias: join(out, partial ? "demo.part.mp4" : "demo.mp4") });
+    }, { alias });
+    if (copied) {
+      rmSync(alias);
+      copyFileSync(file, alias);
+    }
     const cli = new URL("../cli/onevideo.mjs", import.meta.url).pathname;
     await check((tl, { explicit = partial ? "v1" : undefined } = {}) => {
       writeFileSync(join(root, "plan", "timeline.json"), JSON.stringify(tl));
@@ -272,6 +278,10 @@ async function withLoggedQcRender({ fps, frames, timeline, blackout, partial }, 
       assert.equal(run.status, 1, run.stderr);
       const report = partial ? join(out, "qc", "v1", "review.json") : join(root, "plan", "review.json");
       return JSON.parse(readFileSync(report, "utf8"));
+    }, () => {
+      const bytes = readFileSync(alias);
+      bytes[bytes.length - 1] ^= 1;
+      writeFileSync(alias, bytes);
     });
   } finally { rmSync(root, { recursive: true, force: true }); }
 }
@@ -281,18 +291,27 @@ test("a recompiled main cut cannot borrow a dip exemption from the new timeline"
     { id: "a", type: "test", from: 0, start: 0, duration: 2, durationInFrames: 20 },
     { id: "b", type: "test", from: 20, start: 2, duration: 2, durationInFrames: 20, transitionIn: { type: "dip", frames: 12, lead: 6 } },
   ] };
-  await withLoggedQcRender({ fps: 10, frames: 40, timeline, blackout: [15, 25] }, (qc) => {
-    const linked = qc(timeline);
-    assert.equal(linked.evidence.timelineMatches, true);
-    assert.equal(linked.checks.find((c) => c.id === "black-frames").status, "pass");
-    const recompiled = structuredClone(timeline);
-    recompiled.scenes[1].transitionIn.frames++;
-    const stale = qc(recompiled);
-    assert.equal(stale.checks.find((c) => c.id === "black-frames").status, "fail");
-    assert.equal(stale.evidence.timelineMatches, false);
-    assert.equal(stale.evidence.findings[0].fileFrame, 15);
-    assert.equal(stale.evidence.findings[0].scene, undefined);
-  });
+  for (const copied of [false, true]) {
+    await withLoggedQcRender({ fps: 10, frames: 40, timeline, blackout: [15, 25], copied }, (qc, substituteAlias) => {
+      const linked = qc(timeline);
+      assert.equal(linked.evidence.timelineMatches, true, copied ? "copied alias" : "hard-linked alias");
+      assert.equal(linked.checks.find((c) => c.id === "black-frames").status, "pass");
+      const recompiled = structuredClone(timeline);
+      recompiled.scenes[1].transitionIn.frames++;
+      const stale = qc(recompiled);
+      assert.equal(stale.checks.find((c) => c.id === "black-frames").status, "fail");
+      assert.equal(stale.evidence.timelineMatches, false);
+      assert.equal(stale.evidence.findings[0].fileFrame, 15);
+      assert.equal(stale.evidence.findings[0].scene, undefined);
+      if (copied) {
+        assert.equal(qc(timeline, { explicit: "out/demo.mp4" }).evidence.timelineMatches, true);
+        substituteAlias();
+        const unrelated = qc(timeline);
+        assert.equal(unrelated.evidence.timelineMatches, false);
+        assert.equal(unrelated.checks.find((c) => c.id === "black-frames").status, "fail");
+      }
+    });
+  }
 });
 
 test("an older partial render keeps its recorded offset and file cadence after an fps change", async () => {

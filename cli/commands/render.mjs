@@ -345,9 +345,21 @@ export async function studio(args) {
 export async function qc(args) {
   const project = loadProject();
   const main = videoPath(project);
-  const { file: video, offset, entry } = args.video ? resolveVideo(project, args.video)
-    : { file: main, offset: 0, entry: resolveVideo(project, main).entry };
+  const selected = args.video ? resolveVideo(project, args.video) : { file: main, entry: resolveVideo(project, main).entry };
+  const { file: video } = selected;
   if (!existsSync(video)) throw new UserError(`no video at ${video}; run: onevideo render`);
+  let { entry } = selected;
+  if (!entry) {
+    const logged = readRenders(project).findLast((r) => r.alias === relative(project.root, video));
+    if (logged && !logged.pruned) {
+      const version = project.p(logged.file);
+      if (existsSync(version) && statSync(video).size === statSync(version).size) {
+        const [aliasHash, versionHash] = await Promise.all([sha256File(video), sha256File(version)]);
+        if (aliasHash.sha256 === versionHash.sha256) entry = logged;
+      }
+    }
+  }
+  const offset = entry?.offset ?? 0;
   const tl = readJson(project.paths.timeline);
   // Only the main cut's report is the review stage's product (and records which render it was);
   // another version's report goes beside its own frames, so it can never be approved for publishing.
