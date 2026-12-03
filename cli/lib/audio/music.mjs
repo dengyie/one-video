@@ -36,7 +36,9 @@ export function bestOffset(hits, downbeats, { start = 0, end, duration, fps } = 
   if (!hits.length || downbeats.length < (looping ? 1 : 2)) return 0;
   const bar = downbeats.length === 1 ? end - start : downbeats[1] - downbeats[0];
   const loopFrames = looping ? Math.floor((end - playbackStart(start, fps)) * fps + 1e-9) : 0;
-  const maxShiftFrames = looping ? Math.max(0, Math.min(Math.floor(loopFrames / 2), loopFrames - 2)) : Infinity;
+  const minLoopFrames = Math.max(2, Math.ceil(loopFrames / 2));
+  const cutFrames = Math.max(1, Math.round(duration * fps));
+  const maxShiftFrames = looping ? Math.max(0, loopFrames - Math.min(cutFrames, minLoopFrames)) : Infinity;
   const distance = (grid, time) => grid.reduce((m, beat) => Math.min(m, Math.abs(beat - time)), Infinity);
   let best = { off: 0, score: Infinity };
   const step = looping ? 1 / fps : 0.01;

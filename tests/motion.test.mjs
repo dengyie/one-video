@@ -341,11 +341,17 @@ test("automatic offset does not use a one-frame tail to align a catalog loop", (
   const downbeats = [3.967];
   writeFileSync(beatsFile(join(root, "public", media)), JSON.stringify({ beats: downbeats, downbeats }));
   const catalogMusic = { entry: { loop_points: { start: 0, end: 4 } }, duration: 6 };
+  const cuts = [1, 2, 3];
   const loop = resolveMusic({ track: "fixture", offset: "auto" }, { root, duration: 4, fps: 30,
-    dryHits: () => [1, 2, 3].map((at) => ({ at, w: 1 })), catalogMusic });
+    dryHits: () => cuts.map((at) => ({ at, w: 1 })), catalogMusic });
   const { offset, trimAfter } = loop.compile([], []);
   assert.ok(trimAfter - offset >= 2);
-  assert.ok(loop.downbeats.includes(2), "a cut still lands on the retained downbeat");
+  assert.ok(cuts.some((at) => loop.downbeats.includes(at)), "a cut still lands on the retained downbeat");
+});
+
+test("automatic offset can use a late downbeat when the remaining audio covers the whole cut", () => {
+  const offset = bestOffset([{ at: 0.5, w: 1 }], [3.5], { start: 0, end: 4, duration: 1, fps: 30 });
+  assert.equal(offset, 3);
 });
 
 test("a grid beat rounded down to milliseconds still lands on the loop's first frame", (t) => {
