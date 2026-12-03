@@ -279,7 +279,7 @@ test("music offset: hits land on downbeats; auto compiles the track start and sh
 });
 
 test("automatic music offset scores hard cuts against the loop for each candidate offset", () => {
-  const hits = [{ at: 8.5, w: 1 }, { at: 12, w: 1 }];
+  const hits = [{ at: 8, w: 1 }, { at: 12.5, w: 1 }];
   const downbeats = [0, 2, 4];
   assert.equal(bestOffset(hits, downbeats), 0);
   assert.equal(bestOffset(hits, downbeats, { end: 5, duration: 13, fps: 30 }), 0.5);
