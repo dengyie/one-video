@@ -278,6 +278,13 @@ test("music offset: hits land on downbeats; auto compiles the track start and sh
   assert.ok(schemaGate("project", { ...ex.config, music: { ...ex.config.music, offset: "late" } }).length);
 });
 
+test("automatic music offset scores hard cuts against the loop for each candidate offset", () => {
+  const hits = [{ at: 8.5, w: 1 }, { at: 12, w: 1 }];
+  const downbeats = [0, 2, 4];
+  assert.equal(bestOffset(hits, downbeats), 0);
+  assert.equal(bestOffset(hits, downbeats, { end: 5, duration: 13, fps: 30 }), 0.5);
+});
+
 test("text over media: words dodge the depth subject, scrims follow contrast, captions read the shot", () => {
   const w = 64, h = 36, px = new Uint8Array(w * h).fill(40);
   for (let y = 10; y < 26; y++) for (let x = 26; x < 38; x++) px[y * w + x] = 230;

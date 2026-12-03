@@ -30,13 +30,18 @@ export async function prepareProvidedPlayback(root, config, { force = false } = 
 }
 
 // A track start within one bar that best aligns weighted visual hits to downbeats.
-export function bestOffset(hits, downbeats) {
+export function bestOffset(hits, downbeats, { start = 0, end, duration, fps } = {}) {
   if (!hits.length || downbeats.length < 2) return 0;
   const bar = downbeats[1] - downbeats[0];
-  const near = (t) => downbeats.reduce((m, d) => Math.min(m, Math.abs(d - t)), Infinity);
+  const distance = (grid, time) => grid.reduce((m, beat) => Math.min(m, Math.abs(beat - time)), Infinity);
   let best = { off: 0, score: Infinity };
-  for (let off = 0; off < bar; off = r3(off + 0.01)) {
-    const score = hits.reduce((s, h) => s + h.w * Math.min(0.3, near(h.at + off)), 0);
+  const looping = end > start && duration > 0;
+  const step = looping ? 1 / fps : 0.01;
+  for (let i = 0; i * step < bar; i++) {
+    const off = looping ? i / fps : r3(i * step);
+    if (looping && start + off >= end) break;
+    const grid = looping ? repeatGrid(downbeats, start + off, end, duration) : downbeats;
+    const score = hits.reduce((s, h) => s + h.w * Math.min(0.3, distance(grid, h.at + (looping ? 0 : off))), 0);
     if (score < best.score - 1e-6) best = { off, score };
   }
   return best.off;
@@ -231,17 +236,17 @@ export function resolveMusic(config, { root, cut, script, duration, fps = 30, dr
   const loopEnd = points ? Math.floor(Math.min(points.end, sourceDuration) * fps) / fps : undefined;
   const trimAfter = loopEnd > loopStart ? loopEnd : undefined;
   const start = trimAfter === undefined ? 0 : loopStart;
+  const effectiveEnd = trimAfter ?? sourceDuration;
   let offset = typeof config?.offset === "number" ? config.offset : 0;
   if (config?.offset === "auto" && grid.downbeats?.length && !grid.scored) {
-    const downbeats = grid.downbeats.filter((beat) => beat >= start && (trimAfter === undefined || beat < trimAfter));
-    offset = start + bestOffset(dryHits(), downbeats.map((beat) => beat - start));
+    const downbeats = grid.downbeats.filter((beat) => beat >= start && (effectiveEnd === undefined || beat < effectiveEnd));
+    offset = start + bestOffset(dryHits(), downbeats, { start, end: effectiveEnd, duration, fps });
   }
   if (trimAfter !== undefined && (offset < start || Math.round(offset * fps) >= Math.round(trimAfter * fps))) offset = start;
   const score = cutStory(config, { offset, grid, scenes: cut, script, duration });
   const beatGrid = score ? storyBeatGrid(score.duration) : grid;
   const shift = (list) => (list ?? []).map((b) => r3(b - offset)).filter((b) => b >= 0);
   const effectiveStart = Math.round(offset * fps) / fps;
-  const effectiveEnd = trimAfter ?? sourceDuration;
   const mapGrid = !score && effectiveEnd > effectiveStart
     ? (list) => repeatGrid(list, effectiveStart, effectiveEnd, duration)
     : shift;
