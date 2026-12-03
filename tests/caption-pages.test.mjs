@@ -55,6 +55,14 @@ test("a long word-card pause prefers plausible punctuation to a nearer unmarked 
   assert.equal(page.words[active]?.text, "six ");
 });
 
+test("a long word-card pause leaves the only punctuation anchor available to a short pause", () => {
+  const scene = { id: "s", from: 0, lines: [{ text: "one, two six ten", start: 0, end: 1.5 }] };
+  const options = { ...wide, fps: 30, place: () => {}, speechPauses: () => [[0.25, 0.35], [0.55, 0.8]] };
+  const [item] = compileCaptions([scene], { style: "word-cards" }, options).items;
+  assert.deepEqual(item.pages.flatMap((page) => page.words).slice(0, 3).map(({ text, startMs, endMs }) =>
+    [text, startMs, endMs]), [["one, ", 0, 250], ["two ", 350, 550], ["six ", 800, 1150]]);
+});
+
 test("measured silence clears the highlight even when a parenthetical cannot break the card", () => {
   const scene = { id: "s", from: 30, lines: [{ text: "go (home)", start: 0, end: 1 }] };
   const options = { ...wide, fps: 30, place: () => {}, speechPauses: () => [[0.26, 0.49], [0.6, 0.7]] };

@@ -7,11 +7,9 @@ const PAUSE_MARK = /[，,、；;：:。！？!?…]["'”’」』）】\s]*$/u;
 
 function betterMatch(a, b) {
   if (!b || a.longCount !== b.longCount) return !b || a.longCount > b.longCount;
-  if (a.longMarked !== b.longMarked) return a.longMarked > b.longMarked;
-  if (a.longError !== b.longError) return a.longError < b.longError;
+  if (a.count !== b.count) return a.count > b.count;
   if (a.marked !== b.marked) return a.marked > b.marked;
-  if (a.markedError !== b.markedError) return a.markedError < b.markedError;
-  return a.count > b.count || (a.count === b.count && a.error < b.error);
+  return a.error < b.error;
 }
 
 function speechClock(start, end, pauses) {
@@ -75,17 +73,12 @@ function matchPauses(runs, start, end, pauses, cardCuts, clock) {
       const plausibleMark = Number(Boolean(marked) && distance < 450);
       if (!longCount && !plausibleMark) continue;
       const error = Math.abs((before + after) / 2 - estimate);
-      const longMarked = longCount * plausibleMark;
-      const longError = longCount * error;
-      const markedError = plausibleMark * error;
-      let match = { cut, before, after, count: 1, error, longCount, longMarked, longError,
-        marked: plausibleMark, markedError, previous: null };
+      let match = { cut, before, after, count: 1, error, longCount, marked: plausibleMark, previous: null };
       for (let i = 0; i < previousMatches; i++) {
         const prior = candidates[i];
         if (before - prior.after < cut - prior.cut) continue;
         const combined = { cut, before, after, count: prior.count + 1, error: prior.error + error,
-          longCount: prior.longCount + longCount, longMarked: prior.longMarked + longMarked, longError: prior.longError + longError,
-          marked: prior.marked + plausibleMark, markedError: prior.markedError + markedError, previous: prior };
+          longCount: prior.longCount + longCount, marked: prior.marked + plausibleMark, previous: prior };
         if (betterMatch(combined, match)) match = combined;
       }
       candidates.push(match);
