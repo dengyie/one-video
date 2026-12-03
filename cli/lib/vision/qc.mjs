@@ -23,7 +23,7 @@ export const qcSampleStep = (fps, thresholds) => Math.max(1, Math.round(fps / (t
 
 const SFX_REPEAT_MAX = 4;
 
-function repeatedSfx(timeline, offset, span) {
+export function repeatedSfx(timeline, offset, span) {
   const counts = new Map();
   for (const cue of timeline.sfx ?? []) {
     if (cue.volume === 0 || cue.at >= offset + span || cue.at + (cue.duration ?? 3) <= offset) continue;
@@ -238,7 +238,8 @@ export async function sampleGrayFrames(video, step) {
 
 // A part render starts `offset` seconds into the timeline and runs `span` seconds: the duration
 // check, the narration intervals and the scene samples are taken on the file's own clock.
-export async function runQc({ video, timeline, outDir, bounds, readVoice, thresholds = {}, offset = 0, span = timeline.duration - offset }) {
+export async function runQc({ video, timeline, outDir, bounds, readVoice, thresholds = {}, offset = 0, span = timeline.duration - offset,
+  sfxRepeats = bounds?.sfxRepeats ?? repeatedSfx(timeline, offset, span) }) {
   const t = deepMerge(QC_DEFAULTS, thresholds);
   const checks = [];
   const add = (id, status, detail) => checks.push({ id, status, detail });
@@ -249,8 +250,7 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
     ? `used ${fallback.provider} (${fallback.model}) for all narration instead of ${fallback.fallbackFor.provider} (${fallback.fallbackFor.model})`
     : `used stock voice "${fallback.voice}" (${fallback.model}) instead of the requested clone (${fallback.fallbackFor.model})`);
 
-  const repeats = repeatedSfx(timeline, offset, span);
-  if (repeats.length) add("sfx-repeat", "warn", `${repeats.join(", ")} (more than ${SFX_REPEAT_MAX} uses of the same effect)`);
+  if (sfxRepeats.length) add("sfx-repeat", "warn", `${sfxRepeats.join(", ")} (more than ${SFX_REPEAT_MAX} uses of the same effect)`);
 
   const probe = await ffprobe(video);
   const v = probe.streams.find((s) => s.codec_type === "video");

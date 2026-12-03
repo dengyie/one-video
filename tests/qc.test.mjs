@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
 import { ffmpeg } from "../cli/lib/core/ffmpeg.mjs";
-import { decodeGrayPng, runs, analyzeFrames, QC_DEFAULTS, runQc, sampleGrayFrames, voiceGaps } from "../cli/lib/vision/qc.mjs";
+import { readQcBounds, writeQcBounds } from "../cli/lib/core/qc-bounds.mjs";
+import { decodeGrayPng, runs, analyzeFrames, QC_DEFAULTS, repeatedSfx, runQc, sampleGrayFrames, voiceGaps } from "../cli/lib/vision/qc.mjs";
 import { readWav, writeWav } from "../cli/lib/audio/wav.mjs";
 
 test("voice QC catches silent lines at the edges and confines findings to the rendered part", () => {
@@ -165,7 +166,10 @@ test("bundled FFmpeg QC samples the same frames as the PNG pipeline", async () =
       sound: i % 2 ? "click" : "click-01", resolvedSound: "click-01", at: i < 6 ? i * 0.5 : i - 1,
       duration: 0.1, volume: i === 5 ? 0 : 0.5,
     }));
-    const bounds = { step: 4, samples: [], voiceFallback: { model: "stock", voice: "白桦", fallbackFor: { model: "clone" } } };
+    writeQcBounds(video, { step: 4, samples: [], voiceFallback: { model: "stock", voice: "白桦", fallbackFor: { model: "clone" } },
+      sfxRepeats: repeatedSfx(timeline, 0, timeline.duration) });
+    const bounds = readQcBounds(video);
+    timeline.sfx = timeline.sfx.map((cue) => ({ ...cue, resolvedSound: "new-cut-sound" }));
     const report = await runQc({ video, timeline, outDir, bounds, readVoice: (file) => readWav(join(dir, file)) });
     assert.equal(report.verdict, "fail");
     assert.deepEqual(report.checks.find((c) => c.id === "black-frames"), { id: "black-frames", status: "fail", detail: "1.0–2.0s" });

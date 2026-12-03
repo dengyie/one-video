@@ -32,11 +32,12 @@ export function readQcBounds(video) {
     if (data.size !== size || data.signature !== signature) return null;
     return { step: data.step, samples: data.samples.map((boxes) => Array.isArray(boxes) && boxes.every(isRect) ? boxes : null),
       ...(data.voice && { voice: data.voice }), ...(data.voiceFallback && { voiceFallback: data.voiceFallback }),
+      ...(Array.isArray(data.sfxRepeats) && data.sfxRepeats.every((v) => typeof v === "string") && { sfxRepeats: data.sfxRepeats }),
       ...(["external", "remotion"].includes(data.audioDelivery) && { audioDelivery: data.audioDelivery }),
       ...(isAudioRef(data.audio) && { audio: data.audio }) };
   } catch { return null; }
 }
 
-export function writeQcBounds(video, { step, samples, voice, voiceFallback, audio, audioDelivery }) {
-  writeJson(qcBoundsPath(video), { version: 1, ...identity(video), step, samples, voice, voiceFallback, audioDelivery, audio: audio ?? undefined });
+export function writeQcBounds(video, { step, samples, voice, voiceFallback, audio, audioDelivery, sfxRepeats }) {
+  writeJson(qcBoundsPath(video), { version: 1, ...identity(video), step, samples, voice, voiceFallback, audioDelivery, sfxRepeats, audio: audio ?? undefined });
 }

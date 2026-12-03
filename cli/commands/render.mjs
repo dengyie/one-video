@@ -9,7 +9,7 @@ import { archiveProject, driveConfig, sha256File } from "../lib/archive/index.mj
 import { productsHash, reviewSubject, stageStatus } from "../lib/core/state.mjs";
 import { checkProject, printIssues } from "../lib/review/check.mjs";
 import { REMOTION_BIN, TEMPLATE_DIR, requireRemotion, run, ffmpeg, ffprobe } from "../lib/core/ffmpeg.mjs";
-import { qcSampleStep, runQc } from "../lib/vision/qc.mjs";
+import { qcSampleStep, repeatedSfx, runQc } from "../lib/vision/qc.mjs";
 import { qcBoundsPath, readQcBounds, writeQcBounds } from "../lib/core/qc-bounds.mjs";
 import { legacyAspectStemsPath } from "../lib/core/render-stems.mjs";
 import { DELIVERY_AUDIO_BITRATE, muxDeliveryAudio, readDeliveryStems, regenerateDeliveryStems } from "../lib/audio/mux.mjs";
@@ -118,6 +118,7 @@ async function renderWithBounds(project, flags, tl, file, range, manifest, { leg
     for (let frame = start; frame <= end; frame += step) samples.push(readJson(join(artifacts, `${frame}.json`), null));
     if (samples.some((boxes) => boxes === null)) warn("some QC overlay bounds are missing; those samples will use legacy detection");
     writeQcBounds(video, { step, samples, voice: tl.voice, voiceFallback: tl.voiceFallback,
+      sfxRepeats: repeatedSfx(tl, start / tl.fps, (end - start + 1) / tl.fps),
       audioDelivery: stems ? "external" : "remotion",
       audio: manifest && { ...manifest, frames: [start, end] } });
   } finally {
@@ -305,7 +306,9 @@ export async function qc(args) {
   const subject = isMain ? reviewSubject(project) : null;
   const outDir = isMain ? join(project.paths.out, "qc") : join(project.paths.out, "qc", entry ? `v${entry.v}` : basename(video, ".mp4"));
   const span = entry?.part && entry.frames ? (entry.frames[1] - entry.frames[0] + 1) / tl.fps : undefined;
-  const review = await runQc({ video, timeline: tl, outDir, bounds: readQcBounds(video), readVoice: (file) => readWav(project.p("public", file)), thresholds: project.config.qc, offset, span });
+  const bounds = readQcBounds(video);
+  const review = await runQc({ video, timeline: tl, outDir, bounds, sfxRepeats: bounds?.sfxRepeats ?? [],
+    readVoice: (file) => readWav(project.p("public", file)), thresholds: project.config.qc, offset, span });
   const reportPath = isMain ? project.paths.review : join(outDir, "review.json");
   writeJson(reportPath, isMain ? { ...review, subject } : review);
   const icon = { pass: "✓", warn: "⚠", fail: "✗" };
