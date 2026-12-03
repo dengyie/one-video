@@ -101,6 +101,8 @@
         "sourceUrl": { "type": "string" },
         "sourceSha256": { "$ref": "#/$defs/sha256" },
         "licenseUrl": { "type": "string" },
+        "weightsLicense": { "type": "string" },
+        "weightsLicenseUrl": { "type": "string" },
         "commercialOk": { "type": "boolean" },
         "redistributable": { "type": "boolean" },
         "configuredProvider": { "enum": ["provided", "procedural"] },

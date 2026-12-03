@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { musicBytesHash, musicHash } from "../cli/lib/audio/music-ingest.mjs";
@@ -9,7 +9,7 @@ import { beatsFile } from "../cli/lib/audio/beats.mjs";
 import { encodeWav } from "../cli/lib/audio/wav.mjs";
 import { ONEVIDEO_ROOT, readJson } from "../cli/lib/core/project.mjs";
 import { validateNamed } from "../cli/lib/core/schema.mjs";
-import { fetchMusic, importMusic, loadMusicCatalog, musicCacheStatus, prepareCatalogMusic, searchMusic, selectedMusicEntry, validateMusicCatalog, workerMusicEnv } from "../cli/lib/library/music.mjs";
+import { fetchMusic, generateMusic, importMusic, loadMusicCatalog, musicCacheStatus, prepareCatalogMusic, searchMusic, selectedMusicEntry, validateMusicCatalog, workerMusicEnv } from "../cli/lib/library/music.mjs";
 import { collectAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
 import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
 import { example } from "./helpers.mjs";
@@ -124,4 +124,65 @@ test("music import checks raw hashes, normalizes, detects beats, and records the
     console.log(JSON.stringify(await normalizeMusicFile(...process.argv.slice(1))));
   `, cached.file, join(parent, "bundled.wav")], { env: { ...process.env, PATH: bin }, encoding: "utf8" });
   assert.equal(JSON.parse(stdout).sample_rate, 48000);
+});
+
+test("MusicGen verifies canonical bytes and only registers mismatches under a separate local ID", async (t) => {
+  const parent = mkdtempSync(join(tmpdir(), "ov-musicgen-cache-"));
+  const env = process.env.ONEVIDEO_MUSIC_CACHE;
+  process.env.ONEVIDEO_MUSIC_CACHE = parent;
+  t.after(() => {
+    if (env === undefined) delete process.env.ONEVIDEO_MUSIC_CACHE;
+    else process.env.ONEVIDEO_MUSIC_CACHE = env;
+    rmSync(parent, { recursive: true, force: true });
+  });
+  const { download_url, license_url, ...metadata } = listing;
+  const beat = (frequency) => encodeWav({ sampleRate: 8000, channels: 1, samples: Int16Array.from(
+    { length: 16000 }, (_, i) => Math.round(2000 * Math.sin(i * frequency) * Math.exp(-i % 4000 / 500))) });
+  const canonical = beat(0.3), alternate = beat(0.4);
+  const entry = { ...metadata, id: "musicgen-fixture", license: "AI-GENERATED", redistributable: false,
+    sha256: musicBytesHash(canonical), bpm: 120, audio: { duration: 2, sample_rate: 48000, channels: 2, lufs: -20,
+      true_peak_dbtp: -2, source_lufs: -25, source_true_peak_dbtp: -7 },
+    generation: { model: "facebook/musicgen-small", revision: "a".repeat(40),
+      weights_license: "CC-BY-NC-4.0", weights_license_url: license_url, runtime: "cpu-fixture",
+      prompt: "Soft documentary underscore", seed: 42, params: { max_new_tokens: 100, do_sample: true,
+        guidance_scale: 2.5, temperature: 1, top_k: 250, top_p: 1 } } };
+  const catalog = { version: 1, entries: [entry] };
+  assert.deepEqual(validateMusicCatalog(catalog), catalog);
+  assert.throws(() => validateMusicCatalog({ ...catalog, entries: [{ ...entry, download_url }] }), /invalid music catalog/);
+  assert.throws(() => validateMusicCatalog({ ...catalog, entries: [{ ...entry, commercial_ok: true }] }), /invalid music catalog/);
+  assert.deepEqual(searchMusic("musicgen documentary", catalog), [entry]);
+  await assert.rejects(fetchMusic(entry), /onevideo lib generate musicgen-fixture/);
+  const generate = ({ id }, dir) => writeFileSync(join(dir, `${id}.wav`), alternate);
+  await assert.rejects(generateMusic(entry, { generate }), /SHA-256 mismatch/);
+  assert.equal(musicCacheStatus(entry), "not fetched");
+  const { variant } = await generateMusic(entry, { generate, acceptVariant: true });
+  assert.match(variant.id, /^musicgen-fixture-local-/);
+  assert.equal(variant.sha256, musicBytesHash(alternate));
+  assert.equal(musicCacheStatus(variant), "ok");
+  assert.equal(musicCacheStatus(entry), "not fetched");
+  const source = join(parent, "original.wav");
+  writeFileSync(source, canonical);
+  await assert.rejects(generateMusic(entry, { source: join(parent, "missing.wav") }), /ENOENT/);
+  const cached = await generateMusic(entry, { generate: ({ id }, dir) => writeFileSync(join(dir, `${id}.wav`), canonical) });
+  assert.equal(cached.sourceSha256, entry.sha256);
+  assert.equal(musicHash(cached.source), entry.sha256);
+  assert.equal(musicCacheStatus(entry), "ok");
+  assert.equal((await fetchMusic(entry)).file, cached.file);
+  appendFileSync(cached.source, "changed");
+  assert.equal(musicCacheStatus(entry), "mismatch");
+  await generateMusic(entry, { source });
+  assert.equal(musicCacheStatus(entry), "ok");
+  const fixture = example();
+  t.after(() => rmSync(fixture.root, { recursive: true, force: true }));
+  const config = { ...fixture.config, music: { track: entry.id } };
+  const p = (...parts) => join(fixture.root, ...parts);
+  const project = { root: fixture.root, p, config, paths: { timeline: p("plan", "timeline.json") } };
+  await prepareCatalogMusic(project, { catalog });
+  const { timeline } = compileTimeline({ ...fixture, config, assets: fixture.fetchedAssets, musicCatalog: catalog });
+  const manifest = await collectAudioManifest(project, timeline);
+  assert.deepEqual(validateNamed("audio-manifest", manifest), []);
+  const [asset] = manifest.tracks.find((track) => track.role === "music").assets;
+  assert.equal(asset.provenance.model, entry.generation.model);
+  assert.equal(asset.provenance.weightsLicense, entry.generation.weights_license);
+  assert.equal(asset.provenance.licenseUrl, undefined);
 });

@@ -11,10 +11,42 @@
   "$defs": {
     "url": { "type": "string", "pattern": "^https://[^\\s]+$" },
     "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "downloadLicense": { "enum": ["CC0-1.0", "CC-BY-3.0", "CC-BY-4.0", "CC-BY-NC-3.0", "CC-BY-NC-4.0"] },
+    "generation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model", "revision", "weights_license", "weights_license_url", "runtime", "prompt", "seed", "params"],
+      "properties": {
+        "model": { "const": "facebook/musicgen-small" },
+        "revision": { "type": "string", "pattern": "^[a-f0-9]{40}$" },
+        "weights_license": { "const": "CC-BY-NC-4.0" },
+        "weights_license_url": { "const": "https://creativecommons.org/licenses/by-nc/4.0/" },
+        "runtime": { "type": "string", "minLength": 1 },
+        "prompt": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "params": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["max_new_tokens", "do_sample", "guidance_scale", "temperature", "top_k", "top_p"],
+          "properties": {
+            "max_new_tokens": { "type": "integer", "minimum": 4, "maximum": 1500 },
+            "do_sample": { "const": true },
+            "guidance_scale": { "type": "number", "minimum": 1, "maximum": 10 },
+            "temperature": { "type": "number", "minimum": 0.01, "maximum": 5 },
+            "top_k": { "type": "integer", "minimum": 0, "maximum": 2048 },
+            "top_p": { "type": "number", "minimum": 0.01, "maximum": 1 }
+          }
+        }
+      }
+    },
     "entry": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "title", "artist", "source", "source_url", "download_url", "license", "license_url", "attribution", "commercial_ok", "redistributable", "sha256", "bpm", "key", "mood", "energy", "genre", "instrumentation", "vocals", "sections", "loop_points", "audio"],
+      "required": ["id", "title", "artist", "source", "source_url", "license", "attribution", "commercial_ok", "redistributable", "sha256", "bpm", "key", "mood", "energy", "genre", "instrumentation", "vocals", "sections", "loop_points", "audio"],
+      "oneOf": [
+        { "required": ["download_url", "license_url"], "properties": { "license": { "$ref": "#/$defs/downloadLicense" }, "generation": { "type": "null" } } },
+        { "required": ["generation"], "properties": { "license": { "const": "AI-GENERATED" }, "commercial_ok": { "const": false }, "redistributable": { "const": false }, "download_url": { "type": "null" }, "license_url": { "type": "null" } } }
+      ],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
         "title": { "type": "string", "minLength": 1 },
@@ -22,8 +54,9 @@
         "source": { "type": "string", "minLength": 1 },
         "source_url": { "$ref": "#/$defs/url" },
         "download_url": { "$ref": "#/$defs/url" },
-        "license": { "enum": ["CC0-1.0", "CC-BY-3.0", "CC-BY-4.0", "CC-BY-NC-3.0", "CC-BY-NC-4.0"] },
+        "license": { "type": "string" },
         "license_url": { "$ref": "#/$defs/url" },
+        "generation": { "$ref": "#/$defs/generation" },
         "attribution": { "type": "string", "minLength": 1 },
         "commercial_ok": { "type": "boolean" },
         "redistributable": { "type": "boolean" },

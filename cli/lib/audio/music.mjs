@@ -247,7 +247,10 @@ export async function recordMusicTrack(project, timeline, { sampleRate, sampleAt
     if (selected && asset.sha256 === selected.audioSha256) {
       const entry = selected.entry;
       return { provenance: { kind: "catalog-match", catalogId: entry.id, sourceUrl: entry.source_url,
-        sourceSha256: entry.sha256, licenseUrl: entry.license_url, commercialOk: entry.commercial_ok,
+        sourceSha256: entry.sha256, commercialOk: entry.commercial_ok,
+        ...(entry.license_url && { licenseUrl: entry.license_url }),
+        ...(entry.generation && { provider: "musicgen", model: entry.generation.model, revision: entry.generation.revision,
+          weightsLicense: entry.generation.weights_license, weightsLicenseUrl: entry.generation.weights_license_url }),
         redistributable: entry.redistributable }, license: entry.license, credit: music.credit };
     }
     const config = project.config.music;

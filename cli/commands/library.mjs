@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { UserError, log, warn } from "../lib/core/project.mjs";
 import { download } from "../lib/core/http.mjs";
 import { CATALOG, extRoot, fillRecipe, importCandidates, loadCatalog, loadRecipes, mergeCatalogs, recipeSlots, saveCatalog, searchCatalog, verifyCatalog, entryAvailable } from "../lib/library/catalog.mjs";
-import { fetchMusic, importMusic, loadMusicCatalog, musicCacheStatus, saveMusicCatalog, searchMusic } from "../lib/library/music.mjs";
+import { fetchMusic, generateMusic, importMusic, loadMusicCatalog, musicCacheStatus, saveMusicCatalog, searchMusic } from "../lib/library/music.mjs";
 
 const row = (e) => `${e.id.padEnd(24)} ${(e.store === "ext" ? "ext " : "repo")} ${entryAvailable(e) ? "✓" : "·"} ${String(e.audio?.duration ?? e.lottie?.duration ?? "").padStart(6)}s  ${e.provenance?.source ?? ""}${e.note ? ` — ${e.note}` : ""}`;
 
@@ -36,6 +36,23 @@ async function musicLibrary(sub, rest, args) {
     const { file } = await fetchMusic(entry, { force: Boolean(args.force) });
     return log(`${entry.id} → ${file}`);
   }
+  if (sub === "generate") {
+    if (rest.length !== 1 || args.source === true || (args.source && args.acceptVariant)) {
+      throw new UserError("usage: onevideo lib generate <music-track-id> [--source original.wav | --accept-variant] [--force]");
+    }
+    const entry = catalog.entries.find((e) => e.id === rest[0]);
+    if (!entry) throw new UserError(`unknown music track "${rest[0]}"`);
+    const { file, source, variant } = await generateMusic(entry, {
+      force: Boolean(args.force), source: args.source, acceptVariant: Boolean(args.acceptVariant),
+    });
+    if (variant) {
+      const entries = new Map(catalog.entries.map((e) => [e.id, e]));
+      entries.set(variant.id, variant);
+      saveMusicCatalog({ ...catalog, entries: [...entries.values()].sort((a, b) => a.id.localeCompare(b.id, "en")) });
+      warn(`MusicGen output differed from the original SHA-256; recorded ${variant.id} with its own hash (${variant.sha256}).`);
+    }
+    return log(`${variant?.id ?? entry.id} → ${file} (source: ${source ?? file})`);
+  }
   if (sub === "verify") {
     const results = catalog.entries.map((entry) => ({ id: entry.id, status: musicCacheStatus(entry) }));
     for (const { id, status } of results) if (status === "mismatch") warn(`${id}: cache mismatch`);
@@ -44,12 +61,12 @@ async function musicLibrary(sub, rest, args) {
     if (count("mismatch")) process.exitCode = 1;
     return;
   }
-  throw new UserError(`unknown music lib subcommand "${sub}" (list, search, import, fetch, verify)`);
+  throw new UserError(`unknown music lib subcommand "${sub}" (list, search, import, fetch, generate, verify)`);
 }
 
 export async function lib(args) {
   const [sub, ...rest] = args._;
-  if (args.kind === "music" || sub === "fetch") return musicLibrary(sub, rest, args);
+  if (args.kind === "music" || sub === "fetch" || sub === "generate") return musicLibrary(sub, rest, args);
   const catalog = loadCatalog();
   if (!sub || sub === "list") {
     const entries = catalog.entries.filter((e) => (!args.category || e.category === args.category) && (!args.kind || e.kind === args.kind));
