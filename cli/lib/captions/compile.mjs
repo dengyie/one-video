@@ -1,5 +1,81 @@
-import { normalizeForMatch } from "../core/text.mjs";
+import { normalizeForMatch, spokenLength } from "../core/text.mjs";
 import { placeCaptions } from "./layout.mjs";
+
+const wordSegmenter = new Intl.Segmenter("zh", { granularity: "word" });
+const PAUSE_MARK = /[，,、；;：:。！？!?…]["'”’」』）】\s]*$/u;
+
+function matchPauses(runs, start, end, pauses) {
+  const linePauses = pauses.filter(([lo, hi]) => lo > start && hi < end);
+  const total = runs.reduce((sum, run) => sum + run.weight, 0);
+  const candidates = [];
+  let previousMatches = 0;
+  let best;
+  let weight = 0;
+  for (let cut = 1; cut < runs.length; cut++) {
+    weight += runs[cut - 1].weight;
+    if (!PAUSE_MARK.test(runs[cut - 1].text)) continue;
+    const estimate = start + (end - start) * weight / total;
+    for (const [lo, hi] of linePauses) {
+      if (lo - start < cut || end - hi < runs.length - cut) continue;
+      if (Math.max(lo - estimate, estimate - hi, 0) >= 450) continue;
+      const error = Math.abs((lo + hi) / 2 - estimate);
+      const match = { cut, lo, hi, count: 1, error, previous: null };
+      for (let i = 0; i < previousMatches; i++) {
+        const prior = candidates[i];
+        if (lo - prior.hi < cut - prior.cut) continue;
+        const count = prior.count + 1;
+        const cost = prior.error + error;
+        if (count > match.count || (count === match.count && cost < match.error)) {
+          Object.assign(match, { count, error: cost, previous: prior });
+        }
+      }
+      candidates.push(match);
+      if (!best || match.count > best.count || (match.count === best.count && match.error < best.error)) best = match;
+    }
+    previousMatches = candidates.length;
+  }
+  const matches = [];
+  for (let match = best; match; match = match.previous) matches.push(match);
+  return matches.reverse();
+}
+
+function estimateWords(text, startMs, endMs, pauses) {
+  const runs = [];
+  let prefix = "";
+  for (const { segment, isWordLike } of wordSegmenter.segment(text)) {
+    if (isWordLike) {
+      runs.push({ text: prefix + segment, weight: Math.max(1, spokenLength(segment)) });
+      prefix = "";
+    } else if (runs.length) runs.at(-1).text += segment;
+    else prefix += segment;
+  }
+  if (!runs.length || endMs - startMs < runs.length) return undefined;
+  let start = pauses.find(([lo, hi]) => lo <= startMs && hi > startMs && hi - startMs <= 150
+    && endMs - hi >= runs.length)?.[1] ?? startMs;
+  const words = [];
+  function addGroup(first, last, end) {
+    const count = last - first;
+    const total = runs.slice(first, last).reduce((sum, run) => sum + run.weight, 0);
+    let elapsed = 0;
+    let boundary = start;
+    for (let i = first; i < last; i++) {
+      const { text, weight } = runs[i];
+      const startMs = boundary;
+      elapsed += weight;
+      boundary = start + i - first + 1 + Math.round(elapsed / total * (end - start - count));
+      words.push({ text, startMs, endMs: boundary });
+    }
+  }
+
+  let first = 0;
+  for (const { cut, lo, hi } of matchPauses(runs, start, endMs, pauses)) {
+    addGroup(first, cut, lo);
+    first = cut;
+    start = hi;
+  }
+  addGroup(first, runs.length, endMs);
+  return words;
+}
 
 export function sceneCaptions(scene, lines) {
   if (scene.captions !== undefined && scene.captions !== null) return scene.captions;
@@ -8,12 +84,20 @@ export function sceneCaptions(scene, lines) {
   return !readAloud;
 }
 
-export function compileCaptions(scenes, config, { place = placeCaptions, ...layout }) {
-  const items = scenes.flatMap((scene) => scene.lines.map((line) => ({
-    scene: scene.id, text: line.text,
-    start: Math.round((scene.from / layout.fps + line.start) * 1000) / 1000,
-    end: Math.round((scene.from / layout.fps + line.end) * 1000) / 1000,
-  })));
+export function compileCaptions(scenes, config, { place = placeCaptions, speechPauses, ...layout }) {
+  const items = scenes.flatMap((scene) => {
+    const offset = scene.from / layout.fps;
+    const toMs = (t) => Math.round((offset + t) * 1000);
+    const pauses = (scene.lines.length ? speechPauses?.(scene) ?? [] : []).map(([lo, hi]) => [toMs(lo), toMs(hi)]);
+    return scene.lines.map((line) => {
+      const startMs = toMs(line.start), endMs = toMs(line.end);
+      const words = estimateWords(line.text, startMs, endMs, pauses);
+      return {
+        scene: scene.id, text: line.text, start: startMs / 1000, end: endMs / 1000,
+        ...(words && { words }),
+      };
+    });
+  });
   place(scenes, items, layout);
   return { enabled: config?.enabled !== false, style: config?.style ?? "line", items };
 }

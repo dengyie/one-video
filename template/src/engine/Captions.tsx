@@ -4,7 +4,7 @@ import { useLayout, useTimeline } from "./context";
 import { clamp01, easeOut, easeOutBack, lerp } from "./motion";
 import type { Theme, Timeline } from "./types";
 import { captionPlateMetrics, deviceCaptionSlot } from "../../../shared/safe-layout.mjs";
-import { captionAt, captionWindows } from "../../../shared/caption-timing.mjs";
+import { captionAt, captionSpokenCount, captionWindows } from "../../../shared/caption-timing.mjs";
 
 // Split into runs; numbers (with %/$/units glued on) and Latin words are the line's key tokens.
 const KEY = /([$¥€£]?\d[\d,.]*\s*(?:%|万亿|亿|万|倍|美元|元|[kKmMbB]\b)?|[A-Za-z][A-Za-z0-9.&-]*)/;
@@ -20,15 +20,15 @@ function tokens(text: string) {
 }
 
 type Item = Timeline["captions"]["items"][number];
-type StyleInput = { item: Item; progress: number; fadeIn: number; u: number; theme: Theme };
+type StyleInput = { item: Item; t: number; progress: number; fadeIn: number; u: number; theme: Theme };
 type CaptionStyle = (input: StyleInput) => { plate?: React.CSSProperties; content: React.ReactNode };
 
 const spokenCount = (chars: string[], progress: number) => Math.floor(progress * chars.length + 0.5);
 const CAPTION_STYLES: Record<Exclude<Timeline["captions"]["style"], "none">, CaptionStyle> = {
   line: ({ item }) => ({ content: item.text }),
-  karaoke: ({ item, progress, theme: { colors } }) => {
+  karaoke: ({ item, t, theme: { colors } }) => {
     const chars = Array.from(item.text);
-    const spoken = spokenCount(chars, progress);
+    const spoken = captionSpokenCount(item, t);
     return { content: chars.map((c, i) => (
       <span key={i} style={{ color: i < spoken ? colors.highlight : colors.text, opacity: i < spoken ? 1 : 0.78 }}>{c}</span>
     )) };
@@ -78,9 +78,11 @@ export const Captions: React.FC = () => {
   const { u, height, portrait } = useLayout();
   const t = frame / fps;
   const windows = React.useMemo(() => {
-    const hidden = new Set(tl.scenes.filter((s) => !s.captions).map((s) => s.id));
-    return captionWindows(tl.captions.items.filter((c) => !hidden.has(c.scene)));
-  }, [tl.scenes, tl.captions.items]);
+    const visible = new Map(tl.scenes.filter((s) => s.captions).map((s) => [
+      s.id, { start: s.from / fps, end: (s.from + s.durationInFrames) / fps },
+    ]));
+    return captionWindows(tl.captions.items.filter((c) => visible.has(c.scene)), visible);
+  }, [fps, tl.scenes, tl.captions.items]);
   if (!tl.captions.enabled || tl.captions.style === "none") return null;
   const caption = captionAt(windows, t);
   if (!caption) return null;
@@ -91,7 +93,7 @@ export const Captions: React.FC = () => {
   const { colors, captionBg } = tl.theme;
   const progress = clamp01((t - item.start) / Math.max(0.1, item.end - item.start));
   const renderStyle = Object.hasOwn(CAPTION_STYLES, tl.captions.style) ? CAPTION_STYLES[tl.captions.style] : CAPTION_STYLES.line;
-  const { content, plate } = renderStyle({ item, progress, fadeIn, u, theme: tl.theme });
+  const { content, plate } = renderStyle({ item, t, progress, fadeIn, u, theme: tl.theme });
   return (
     <div
       style={{
@@ -116,11 +118,11 @@ export const Captions: React.FC = () => {
           lineHeight,
           textAlign: "center",
           color: colors.text,
-          background: captionBg ?? "rgba(0,0,0,0.6)",
+          background: captionBg ? `linear-gradient(#0007, #0007), ${captionBg}` : "rgba(0,0,0,0.86)",
           fontWeight: 600,
           padding: `${padY}px ${padX}px`,
           borderRadius: 12 * u,
-          textShadow: "0 2px 6px rgba(0,0,0,0.75)",
+          textShadow: `0 ${1 * u}px ${2 * u}px rgba(0,0,0,0.9)`,
           letterSpacing,
           ...plate,
         }}

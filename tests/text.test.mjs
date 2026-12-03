@@ -39,6 +39,34 @@ test("portrait captions preserve grouped values and rebalance one-character tail
   assert.equal(lines.map((l) => l.text).join("").replace("，", ""), "精确地说是299,792,458米这个数是国际单位制直接定义的连接业务的经营利润约44亿美元");
 });
 
+test("semantic caption wrapping balances two lines without clipping a word", () => {
+  const lines = splitLines("这项技术正在快速改变世界", 8);
+  assert.deepEqual(lines, [
+    { text: "这项技术正在", pause: "clause" },
+    { text: "快速改变世界", pause: "sentence" },
+  ]);
+  const mixed = splitLines("火星计划， SpaceX can’t launch real-time updates", 12);
+  assert.ok(mixed.every(({ text }) => visualLength(text) <= 12));
+  assert.ok(mixed.some(({ text }) => text.includes("can’t")));
+  assert.ok(mixed.some(({ text }) => text.includes("real-time")));
+  assert.deepEqual(splitLines("Step one, then two", 13), [{ text: "Step one, then two", pause: "sentence" }]);
+  assert.deepEqual(splitLines("连接业务的经营利润约44亿美元", 13).map(({ text }) => text), [
+    "连接业务的经营利润", "约44亿美元",
+  ]);
+});
+
+test("a fitting grouped currency amount stays intact even when its qualifier does not fit", () => {
+  const amount = "3,500,000,000,000美元";
+  const text = `超过${amount}`;
+  const lines = splitLines(text, 13);
+  assert.ok(lines.every((line) => visualLength(line.text) <= 13));
+  assert.ok(lines.some((line) => line.text.includes(amount)));
+  assert.equal(lines.map((line) => line.text).join(""), text);
+  const narrow = splitLines(text, 8);
+  assert.ok(narrow.every((line) => visualLength(line.text) <= 8));
+  assert.equal(narrow.map((line) => line.text).join(""), text);
+});
+
 test("speakable applies lexicon (longest first) and built-in rules", () => {
   assert.equal(speakable("SPCX涨了19%", { SPCX: "S P C X", SP: "错" }), "S P C X涨了百分之19");
   assert.equal(speakable("3~5年"), "3到5年");

@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { compileTimeline, phraseTime, resolveAt, mergeTheme, researchSources, sourceList, credit, CUE_LEAD, boundaryTransition, transitionSfx } from "../cli/lib/timeline/index.mjs";
 import { example, ROOT } from "./helpers.mjs";
+import { compileCaptions } from "../cli/lib/captions/compile.mjs";
 import { mutedBackdrop, placeCaptions } from "../cli/lib/captions/layout.mjs";
 import { linePointTimes, lineProgress, lineSegmentStart } from "../shared/line-reveal.mjs";
 import { prepareCutMusic, loadMusicGrid, compileMusic } from "../cli/lib/audio/music.mjs";
@@ -308,6 +309,49 @@ test("watermark: a string becomes the default badge; objects take a logo asset, 
   const bad = run({ text: "x", logo: "nope", position: "middle" });
   assert.ok(bad.errors.some((e) => /unknown asset "nope"/.test(e)));
   assert.ok(bad.errors.some((e) => /position "middle"/.test(e)));
+});
+
+test("compiled word timings preserve the line text and fit its measured speech interval", () => {
+  const text = "「SpaceX 上市，涨了 19%。」";
+  const lines = [{ text, start: 0.25, end: 2.1 }, { text: "…", start: 2.1, end: 2.2 }];
+  const scene = { id: "s", from: 99, lines };
+  const [caption, punctuation] = compileCaptions([scene], {}, { fps: 30, place: () => {} }).items;
+  assert.deepEqual([caption.start, caption.end], [3.55, 5.4]);
+  assert.equal(caption.words.map(({ text }) => text).join(""), text);
+  assert.equal(caption.words[0].startMs, 3550);
+  assert.equal(caption.words.at(-1).endMs, 5400);
+  assert.ok(caption.words.every(({ startMs, endMs }, i, words) =>
+    Number.isInteger(startMs) && endMs > startMs && (i === 0 || startMs === words[i - 1].endMs)));
+  assert.ok(caption.words[0].endMs - caption.words[0].startMs > caption.words[1].endMs - caption.words[1].startMs);
+  assert.equal(punctuation.words, undefined);
+});
+
+test("karaoke pauses at measured clause breaks without altering the line interval", () => {
+  const lines = [{ text: "One two, three four", start: 0.15, end: 2.7 }];
+  const scene = { id: "speech", from: 30, lines };
+  const [caption] = compileCaptions([scene], {}, {
+    fps: 30,
+    place: () => {},
+    speechPauses: () => [[0, 0.2], [0.7, 0.8], [1.48, 1.74], [2.7, 3.1]],
+  }).items;
+  assert.deepEqual([caption.start, caption.end], [1.15, 3.7]);
+  assert.equal(caption.words[0].startMs, 1200);
+  assert.equal(caption.words[1].text, "two, ");
+  assert.equal(caption.words[1].endMs, 2480);
+  assert.equal(caption.words[2].startMs, 2740);
+  assert.equal(caption.words.at(-1).endMs, 3700);
+});
+
+test("karaoke reserves a later measured pause for the later clause break", () => {
+  const scene = { id: "speech", from: 0, lines: [{ text: "One two, six ten, red fox", start: 0, end: 1.8 }] };
+  const [caption] = compileCaptions([scene], {}, {
+    fps: 30,
+    place: () => {},
+    speechPauses: () => [[0.42, 0.52], [0.64, 1.45]],
+  }).items;
+  assert.deepEqual(caption.words.slice(1, 5).map(({ text, startMs, endMs }) => [text, startMs, endMs]), [
+    ["two, ", 210, 420], ["six ", 520, 580], ["ten, ", 580, 640], ["red ", 1450, 1625],
+  ]);
 });
 
 test("captions stay at the bottom over a dimmed or blurred backdrop", () => {
