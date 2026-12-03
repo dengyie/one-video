@@ -18,7 +18,7 @@ function fixture(t) {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const p = (...parts) => join(root, ...parts);
   const paths = { timeline: p("plan", "timeline.9x16.json"), timings: p("plan", "timings.9x16.json") };
-  const voice = { provider: "qwen3-tts-local", model: "local", revision: "revised", voice: "ref", fallbackFor: {
+  const voice = { provider: "qwen3-tts-local", model: "local", revision: "revised", voice: "ref", unit: "scene", fallbackFor: {
     provider: "fish-s3", model: "s3-pro-free", referenceId: "community",
   }, url: "https://example.invalid/?token=not-for-the-manifest" };
   const wave = (src, fill) => writeWav(p("public", src), { samples: new Int16Array(8000).fill(fill), sampleRate: 8000, channels: 1 });
@@ -26,7 +26,7 @@ function fixture(t) {
   wave(audio, 1);
   wave("music/bgm.wav", 2);
   wave("sfx/impact.wav", 3);
-  writeJson(paths.timings, { voice, scenes: { s1: { file: audio, lines: [{ hash: "line-cache-key" }] } } });
+  writeJson(paths.timings, { voice, scenes: { s1: { file: audio, lines: [{ hash: "ecd23532a3a556e9~tauto.0" }] } } });
   const timeline = {
     fps: 29, totalFrames: 121, narration: [[0.1, 0.7]], voice, voiceFallback: voice,
     scenes: [{ id: "s1", audio, from: 2, durationInFrames: 29 }],
@@ -56,7 +56,7 @@ test("shadow manifest preserves the player's frame mounts, separates roles and r
   assert.deepEqual(manifest.tracks.map((a) => a.role), ["voice", "music", "sfx"]);
   assert.equal(voice.required, true);
   assert.equal(voice.assets[0].samples, 8000);
-  assert.equal(voice.assets[0].requestFingerprint, sha('["line-cache-key"]'));
+  assert.equal(voice.assets[0].requestFingerprint, sha('["ecd23532a3a556e9"]'));
   assert.equal(voice.assets[0].provenance.revision, "revised");
   assert.equal(voice.placements[0].endSample, 51310);
   assert.equal(music.assets[0].provenance.kind, "unknown");
@@ -140,6 +140,26 @@ test("MP3 source samples exclude gapless encoder delay and padding", async (t) =
   assert.equal(asset.sampleRate, 44100);
   assert.equal(asset.channels, 1);
   assert.equal(asset.samples, 44100);
+});
+
+test("request fingerprints ignore caption reflow and post-processing, but keep the ordered synthesis units", async (t) => {
+  const { project, timeline } = fixture(t);
+  const fingerprint = async (hashes, unit) => {
+    timeline.voice.unit = unit;
+    writeJson(project.paths.timings, { voice: timeline.voice, scenes: {
+      s1: { file: timeline.scenes[0].audio, lines: hashes.map((hash) => ({ hash })) },
+    } });
+    return (await collectAudioManifest(project, timeline)).tracks[0].assets[0].requestFingerprint;
+  };
+  const a = "ecd23532a3a556e9", b = "fcd23532a3a556e9";
+  assert.equal(await fingerprint([`${a}~tauto.0`], "scene"),
+    await fingerprint([`${a}~t111.0`, `${a}~t111.1`], "scene"));
+  assert.notEqual(await fingerprint([`${a}.0`], "scene"), await fingerprint([`${b}.0`], "scene"));
+  assert.equal(await fingerprint([`${a}.0`, `${b}.1`], "scene"), undefined);
+  assert.equal(await fingerprint([`${a}~tauto`, b], "line"), await fingerprint([a, b], "line"));
+  assert.notEqual(await fingerprint([a, b], "line"), await fingerprint([b, a], "line"));
+  assert.notEqual(await fingerprint([a, a], "line"), await fingerprint([a], "line"));
+  assert.equal(await fingerprint(["legacy"], "line"), undefined);
 });
 
 test("the contract accepts future lossless stems, sectioned music, linear mastering, and video stream copy", async (t) => {

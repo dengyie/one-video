@@ -20,6 +20,16 @@ function voiceSource(voice) {
     ...(reference?.transcriptSha256 && { transcriptSha256: reference.transcriptSha256 }) };
 }
 
+function synthesisFingerprint(take, unit) {
+  if (!take?.lines?.length || !["line", "scene"].includes(unit)) return;
+  // Timing keys add processing tags and (in scene mode) a caption index to the raw synthesis key.
+  const keys = take.lines.map(({ hash }) => /^([a-f0-9]{16})(?:~t(?:auto|-?\d+))?(?:~f[a-f0-9]{12})?(\.\d+)?$/.exec(hash));
+  if (keys.some((key) => !key || Boolean(key[2]) !== (unit === "scene"))) return;
+  const requests = keys.map((key) => key[1]);
+  if (unit === "scene" && requests.some((key) => key !== requests[0])) return;
+  return jsonHash(unit === "scene" ? requests.slice(0, 1) : requests);
+}
+
 async function readAsset(project, src, probe) {
   if (typeof src !== "string" || !src || src.includes("\\") || src.startsWith("/") ||
       src.split("/").some((part) => !part || part === "." || part === "..") || /[:?#]/.test(src)) {
@@ -85,9 +95,9 @@ export async function collectAudioManifest(project, timeline, { catalog = loadCa
     src: s.audio, id: `voice:${s.id}`, sceneId: s.id, start: s.from, end: s.from + s.durationInFrames, gain: 1,
   })), (asset, { sceneId }) => {
     const take = timings?.scenes?.[sceneId];
-    const lineHashes = take?.file === asset.path?.slice("public/".length) ? take?.lines?.map((l) => l.hash) : null;
+    const requestFingerprint = asset.path && take?.file === asset.path.slice("public/".length) ? synthesisFingerprint(take, voice?.unit) : undefined;
     return { provenance: voiceSource(voice),
-      ...(lineHashes?.length && lineHashes.every((h) => typeof h === "string") && { requestFingerprint: jsonHash(lineHashes) }) };
+      ...(requestFingerprint && { requestFingerprint }) };
   });
   const actual = voiceFallback?.fallbackFor ? voiceFallback : voice;
   if (actual?.fallbackFor) {
