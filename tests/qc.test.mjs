@@ -114,12 +114,19 @@ test("dense black recheck separates missing overlay evidence from actual picture
       expected: [{ ...unresolved(30, 50), expected: "dip" }] },
     { name: "a partly covered uncertain dip remains a finding", dark: [30, 50], text: [30, 50],
       boxesAt: (f) => f === 30 || f === 45 ? [caption] : sparse(f), transitions: dip(30, 49), expected: [unresolved(30, 50)] },
+    { name: "legacy bounds-free blackout survives scattered bright overlay pixels", dark: [28, 48],
+      scattered: [28, 48], boxesAt: () => undefined, expected: [{ from: 28, to: 48, confirmed: true }] },
+    { name: "unprobed localized picture recovery splits a blackout", dark: [28, 48], detail: [36, 40], expected: clear },
   ];
-  for (const { name, dark, recovery, text, boxesAt = sparse, transitions, expected } of cases) await t.test(name, async () => {
+  for (const { name, dark, recovery, text, scattered, detail, boxesAt = sparse, transitions, expected } of cases) await t.test(name, async () => {
     const within = (f, interval) => interval && f >= interval[0] && f < interval[1];
     const picture = (f) => {
       const pixels = frame(within(f, dark) && !within(f, recovery) ? 0 : 120, 64 * 36);
       if (within(f, text)) for (let y = 26; y < 31; y++) pixels.fill(200, y * 64 + 14, y * 64 + 50);
+      if (within(f, scattered)) {
+        for (const y of [2, 4, 30, 32]) for (let x = 18; x < 50; x += 2) pixels[y * 64 + x] = 160;
+      }
+      if (within(f, detail)) for (let y = 12; y < 24; y++) pixels.fill(90, y * 64 + 24, y * 64 + 40);
       return pixels;
     };
     const coarse = Array.from({ length: frameCount / step }, (_, i) => i * step);

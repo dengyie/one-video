@@ -36,10 +36,11 @@ export function repeatedSfx(timeline, offset, span) {
 const SAMPLE_WIDTH = 64, SAMPLE_HEIGHT = 36;
 const SAMPLE_SIZE = SAMPLE_WIDTH * SAMPLE_HEIGHT;
 const MIN_PICTURE_SHARE = 0.5;
+const CENTER_TOP = 8, CENTER_BOTTOM = 26;
 
-function hasPictureDetail(frame, level) {
+function hasPictureDetail(frame, level, firstRow = 0, endRow = SAMPLE_HEIGHT) {
   const visited = new Uint8Array(frame.length);
-  for (let i = 0; i < frame.length; i++) {
+  for (let i = firstRow * SAMPLE_WIDTH; i < endRow * SAMPLE_WIDTH; i++) {
     if (visited[i] || frame[i] < level) continue;
     const region = [i];
     visited[i] = 1;
@@ -57,8 +58,8 @@ function hasPictureDetail(frame, level) {
       };
       if (x > 0) add(j - 1);
       if (x < SAMPLE_WIDTH - 1) add(j + 1);
-      if (y > 0) add(j - SAMPLE_WIDTH);
-      if (y < SAMPLE_HEIGHT - 1) add(j + SAMPLE_WIDTH);
+      if (y > firstRow) add(j - SAMPLE_WIDTH);
+      if (y < endRow - 1) add(j + SAMPLE_WIDTH);
     }
     if (region.length >= 0.01 * frame.length && (bottom - top >= 3 || right - left >= 0.25 * SAMPLE_WIDTH)) return true;
   }
@@ -82,7 +83,7 @@ function isBlackPicture(frame, luma, boxes) {
   if (frame.length !== SAMPLE_SIZE) return frame.every((v) => v < luma);
   const mask = pictureMask(boxes);
   // Older renders lack overlay bounds, so use the legacy center band and connected detail.
-  const y0 = boxes ? 0 : 8, y1 = boxes ? SAMPLE_HEIGHT : 26;
+  const y0 = boxes ? 0 : CENTER_TOP, y1 = boxes ? SAMPLE_HEIGHT : CENTER_BOTTOM;
   let sum = 0, detail = 0, highlights = 0, pixels = 0;
   const picture = mask ? Uint8Array.from(frame) : frame;
   for (let i = y0 * SAMPLE_WIDTH; i < y1 * SAMPLE_WIDTH; i++) {
@@ -97,9 +98,12 @@ function isBlackPicture(frame, luma, boxes) {
     && !hasPictureDetail(picture, 1.6 * luma);
 }
 
-function blackFrameState(frame, luma, boxes) {
+function blackFrameState(frame, luma, boxes, hasOverlayProbes) {
+  if (!hasOverlayProbes || boxes) return isBlackPicture(frame, luma, boxes) ? "dark" : "picture";
   if (isBlackPicture(frame, luma, boxes ?? [])) return "dark";
-  if (boxes || frame.reduce((n, value) => n + Number(value >= 1.6 * luma), 0) >= MIN_PICTURE_SHARE * frame.length) return "picture";
+  const detail = 1.6 * luma;
+  if (frame.reduce((n, value) => n + Number(value >= detail), 0) >= MIN_PICTURE_SHARE * frame.length ||
+      (frame.length === SAMPLE_SIZE && hasPictureDetail(frame, detail, CENTER_TOP, CENTER_BOTTOM))) return "picture";
   return "unknown";
 }
 
@@ -274,7 +278,9 @@ export async function verifyBlackRuns({ video, candidates, fps, step, frameCount
   return windows.flatMap(({ first, end, indices }) => {
     if (indices.some((f) => !byFrame.get(f))) return [{ from: first, to: end, confirmed: null }];
     const left = indices[0];
-    const states = indices.map((f) => blackFrameState(byFrame.get(f), luma, boxesAt(f)));
+    const boxes = indices.map(boxesAt);
+    const hasOverlayProbes = boxes.some(Array.isArray);
+    const states = indices.map((f, i) => blackFrameState(byFrame.get(f), luma, boxes[i], hasOverlayProbes));
     const findings = [];
     for (const [a, b] of runs(states.map((state) => state !== "picture"), 1)) {
       const from = left + a, to = left + b;
