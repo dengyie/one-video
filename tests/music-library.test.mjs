@@ -1,6 +1,7 @@
+import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdtempSync, rmSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { musicBytesHash, musicHash } from "../cli/lib/audio/music-ingest.mjs";
@@ -103,4 +104,12 @@ test("music import checks raw hashes, normalizes, detects beats, and records the
   assert.ok(compile().errors.some((error) => /failed hash verification/.test(error)));
   appendFileSync(beatsFile(cached.file), "\n");
   assert.equal(musicCacheStatus(entry), "mismatch");
+  const bin = join(parent, "bin");
+  mkdirSync(bin);
+  symlinkSync(process.execPath, join(bin, "node"));
+  const stdout = execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import { normalizeMusicFile } from ${JSON.stringify(new URL("../cli/lib/audio/music-ingest.mjs", import.meta.url).href)};
+    console.log(JSON.stringify(await normalizeMusicFile(...process.argv.slice(1))));
+  `, cached.file, join(parent, "bundled.wav")], { env: { ...process.env, PATH: bin }, encoding: "utf8" });
+  assert.equal(JSON.parse(stdout).sample_rate, 48000);
 });
