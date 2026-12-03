@@ -1,11 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { comparePcm, mixFfmpeg, readFloatPcm } from "../cli/lib/audio/mix-compare.mjs";
+import { buildShadowMix } from "../cli/lib/audio/mix.mjs";
 import { writeWav } from "../cli/lib/audio/wav.mjs";
+import { ffprobe } from "../cli/lib/core/ffmpeg.mjs";
 import { readJson, writeJson, loadProject } from "../cli/lib/core/project.mjs";
 import { writeQcBounds } from "../cli/lib/core/qc-bounds.mjs";
 import { withAspect } from "../cli/lib/timeline/aspect.mjs";
@@ -104,6 +106,36 @@ test("mix rejects a manifest recorded before music prepared a soundtrack", async
   assert.ok(existsSync(join(root, "public", "music", "bgm.wav")));
   assert.match(run("mix"), /manifest is stale/);
   assert.deepEqual(readFileSync(report), before);
+});
+
+test("mix matches Remotion's first audible frame and presentation delay on an untrimmed loop", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "onevideo-mix-delayed-music-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const src = "music/bed.mp4";
+  const file = join(root, "public", src);
+  mkdirSync(join(root, "public", "music"), { recursive: true });
+  await mixFfmpeg(["-v", "error", "-itsoffset", "0.085333333", "-f", "lavfi",
+    "-i", `sine=frequency=777:sample_rate=${rate}:duration=1.3786666667`, "-c:a", "aac", file]);
+  const { streams: [stream] } = await ffprobe(file);
+  const delay = Math.round(Number(stream.start_time) * rate);
+  assert.ok(delay > 0);
+  writeJson(join(root, "onevideo.json"), { name: "mix-delayed", music: { file: src } });
+  const project = loadProject(root);
+  const ref = await recordAudioManifest(project, {
+    fps: 30, totalFrames: 72, duration: 2.4, scenes: [],
+    music: { src, offset: 0, volume: 0.5, duckTo: 0.5, fade: 0.02 },
+  }, { snapshot: true });
+  const manifest = readJson(join(root, ref.path));
+  const output = join(root, "out", "mix");
+  await buildShadowMix({ root, output, manifest, digest: ref.sha256 });
+  const pcm = readFloatPcm(join(output, "music.wav"));
+  const frame = rate / 30;
+  const loop = 42 * frame;
+  assert.equal(manifest.tracks[0].assets[0].samples, loop);
+  assert.equal(pcm.findIndex((value) => value !== 0), 2 * frame);
+  assert.ok(pcm.subarray(2 * (loop - frame), 2 * loop).some((value) => value !== 0));
+  assert.ok(pcm.subarray(2 * loop, 2 * (loop + delay)).every((value) => value === 0));
+  assert.ok(pcm.subarray(2 * (loop + delay), 2 * (loop + delay + frame)).some((value) => value !== 0));
 });
 
 test("PCM comparison finds a sample-accurate delay and a zero aligned null", () => {

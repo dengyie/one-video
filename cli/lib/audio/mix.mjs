@@ -3,16 +3,17 @@ import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { musicVolumeProps } from "../../../shared/music-envelope.mjs";
 import { shadowNormalization } from "../core/audio-settings.mjs";
-import { TEMPLATE_DIR } from "../core/ffmpeg.mjs";
+import { ffprobe, TEMPLATE_DIR } from "../core/ffmpeg.mjs";
 import { UserError, writeJson } from "../core/project.mjs";
 import { compareRender, measureMix, mixFfmpeg as ffmpeg } from "./mix-compare.mjs";
 import { MIX_ROLES, resolveMixTracks } from "./mix-inputs.mjs";
 
 const require = createRequire(import.meta.url);
+const renderer = (...path) => require(join(TEMPLATE_DIR, "node_modules", "@remotion", "renderer", "dist", ...path));
 const pcm = ["-c:a", "pcm_f32le", "-map_metadata", "-1", "-bitexact"];
 const format = (rate) => `aformat=sample_fmts=s16:sample_rates=${rate}`;
 
-function musicGain(event, { sampleRate, speechWindows, totalFrames, fps, mix }) {
+function musicVolumes(event, { sampleRate, speechWindows, totalFrames, fps, mix }) {
   const { ducking } = mix;
   const duck = ducking.mode !== "off";
   const narration = speechWindows.map(({ startSample, endSample }) => [startSample / sampleRate, endSample / sampleRate]);
@@ -20,12 +21,43 @@ function musicGain(event, { sampleRate, speechWindows, totalFrames, fps, mix }) 
   const { volume } = musicVolumeProps(fps, duration, {
     volume: event.gain, duckTo: duck ? ducking.targetGain : event.gain, fade: event.fadeSamples / sampleRate,
   }, duck ? narration : [], duck ? ducking.attackMs / 1000 : undefined);
+  return Array.from({ length: totalFrames }, (_, frame) => volume(frame));
+}
+
+function musicGain(event, manifest) {
   // Use the pinned renderer's FFmpeg frame interpolation and quantization, not another curve implementation.
-  const { ffmpegVolumeExpression } = require(join(TEMPLATE_DIR, "node_modules", "@remotion", "renderer",
-    "dist", "assets", "ffmpeg-volume-expression.js"));
-  const { value, eval: when } = ffmpegVolumeExpression({ volume: Array.from({ length: totalFrames }, (_, frame) => volume(frame)),
-    fps, trimLeft: 0 });
+  const { ffmpegVolumeExpression } = renderer("assets", "ffmpeg-volume-expression.js");
+  const { value, eval: when } = ffmpegVolumeExpression({ volume: musicVolumes(event, manifest),
+    fps: manifest.fps, trimLeft: 0 });
   return `volume=${value}:eval=${when}`;
+}
+
+function delayedMusicParts(event, manifest, streamDelay, graph, parts) {
+  const { sampleRate, fps, totalSamples, totalFrames } = manifest;
+  const { stringifyFfmpegFilter } = renderer("stringify-ffmpeg-filter.js");
+  const { flattenVolumeArray } = renderer("assets", "flatten-volume-array.js");
+  const assetDuration = event.samples / sampleRate;
+  const loopFrames = assetDuration * fps;
+  const volumes = musicVolumes(event, manifest);
+  for (let frame = 0; frame < totalFrames;) {
+    if (!volumes[frame]) { frame++; continue; }
+    const startInVideo = frame;
+    const loop = Math.floor(frame / loopFrames);
+    const trimLeft = frame - loop * loopFrames;
+    do { frame++; } while (frame < totalFrames && volumes[frame] && Math.floor(frame / loopFrames) === loop);
+    const volume = flattenVolumeArray(volumes.slice(startInVideo, frame));
+    const filter = stringifyFfmpegFilter({ channels: event.channels, volume, fps, assetDuration,
+      chunkLengthInSeconds: totalFrames / fps, forSeamlessAacConcatenation: false,
+      trimLeftOffset: 0, trimRightOffset: 0, presentationTimeOffsetInSeconds: streamDelay, sampleRate,
+      asset: { toneFrequency: 1, startInVideo, trimLeft, duration: frame - startInVideo,
+        audioStartFrame: 0, playbackRate: 1, preservePitch: true } });
+    if (!filter) continue;
+    const label = `delayed${startInVideo}`;
+    const input = filter.filter.replace("[0:a]", "[0:a:0]").replace(/\[a0\]$/, "");
+    graph.push([input, format(sampleRate), "aformat=channel_layouts=stereo", "asetpts=N/SR/TB",
+      filter.pad_start, `apad=whole_len=${totalSamples}`].filter(Boolean).join(",") + `[${label}]`);
+    parts.push(`[${label}]`);
+  }
 }
 
 async function renderStems(dir, manifest, tracks) {
@@ -40,6 +72,15 @@ async function renderStems(dir, manifest, tracks) {
       let volume = `volume=${gain}`;
       let trim = `atrim=start_sample=${sourceInSample}:end_sample=${Math.min(samples, sourceInSample + endSample - startSample)}`;
       if (role === "music") {
+        if (sourceInSample === 0) {
+          const probe = await ffprobe(file);
+          const delay = Number(probe.streams.find(({ codec_type }) => codec_type === "audio")?.start_time);
+          if (delay > 0 && probe.format?.format_name !== "mp3") {
+            args.push("-i", file);
+            delayedMusicParts(event, manifest, delay, graph, parts);
+            continue;
+          }
+        }
         source = join(dir, "bed-source.wav");
         await ffmpeg(["-v", "error", "-i", file, "-map", "0:a:0", "-af",
           `${format(rate)},atrim=start_sample=${sourceInSample}:end_sample=${samples}`, "-ac", "2", "-c:a", "pcm_s16le", source]);
