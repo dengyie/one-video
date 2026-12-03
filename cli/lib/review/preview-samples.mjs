@@ -7,7 +7,7 @@ export function previewSamples(timeline, base, { budget = 4 } = {}) {
     [s.id, { start: s.from / fps, end: (s.from + s.durationInFrames) / fps }]));
   const windows = captions?.enabled && captions.style !== "none"
     ? captionWindows(captions.items.filter((c) => visible.has(c.scene)), visible) : [];
-  const events = screenEvents(timeline).filter((e) => !e.weak && ["cue", "prop", "overlay"].includes(e.what));
+  const events = screenEvents(timeline).filter((e) => !e.weak && ["cue", "prop"].includes(e.what));
   const frames = new Map();
   for (const sample of base) {
     if (!frames.has(sample.frame)) frames.set(sample.frame, { ...sample, reasons: [] });
@@ -39,8 +39,14 @@ export function previewSamples(timeline, base, { budget = 4 } = {}) {
         return visible?.item === item && visible.opacity >= 0.99;
       });
     }
-    for (const event of events.filter((e) => e.scene === id)) {
-      add(event.what, event.t + 0.25, Math.min(event.t + 0.8, end / fps));
+    const sceneEvents = [
+      ...events.filter((e) => e.scene === id),
+      ...(scene.overlays ?? []).filter((o) => o.t >= 0 && o.t <= scene.duration)
+        .map((o) => ({ what: "overlay", t: scene.start + o.t, end: scene.start + o.end })),
+    ].sort((a, b) => a.t - b.t);
+    for (const event of sceneEvents) {
+      const stop = Math.min(event.t + 0.8, event.end ?? Infinity, end / fps);
+      add(event.what, Math.min(event.t + 0.25, stop), stop);
     }
     const kinds = new Set(candidates.filter((c) => frames.has(c.frame)).map((c) => c.kind));
     let added = 0;

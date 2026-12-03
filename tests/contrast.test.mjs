@@ -49,3 +49,12 @@ test("preview samples a short stable caption between default frames and distingu
   assert.equal(bad.evidence.findings[0].fromFrame, selected.frame);
   assert.deepEqual(bad.evidence.findings[0].evidence[0].box, region.box);
 });
+
+test("preview never credits a frame after an overlay ends", () => {
+  const timeline = { fps: 30, scenes: [{ id: "a", start: 0, from: 0, duration: 5, durationInFrames: 150,
+    overlays: [{ type: "label", t: 1, end: 1.2 }, { type: "label", t: 2, end: 2.5 }] }] };
+  const { coverage } = previewSamples(timeline, [41, 68].map((frame) => ({ frame, reason: "scene-fraction" })));
+  assert.equal(coverage[0].status, "no_stable_frame");
+  assert.equal(coverage[1].status, "sampled");
+  assert.equal(coverage[1].frame, 68);
+});
