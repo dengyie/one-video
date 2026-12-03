@@ -11,9 +11,9 @@ const NUMBER = String.raw`\d+(?:[.,]\d+)*`;
 const TOKEN = new RegExp(
   String.raw`${LATIN}(?:[.'’-][\p{Script=Latin}\p{M}\d]+)*|(${QUANTITY_PREFIX.source})?${NUMBER}(?:%|(?:万亿|亿|万)?(?:美元|元)|万亿|亿|万)?`, "gu",
 );
-export const CURRENCY_SIGN = /[$¥￥€£]/u;
+const CURRENCY_SIGN = /[$¥￥€£]/u;
 const CARD_TOKEN = new RegExp(
-  String.raw`${LATIN}(?:[&.'’-][\p{Script=Latin}\p{M}\d]+)*|(${QUANTITY_PREFIX.source})?(?:${CURRENCY_SIGN.source}\s*)?${NUMBER}(?:[%％]|(?:万亿|亿|万)?(?:美元|港元|欧元|英镑|日元|元|吨|千克|公斤|克|千米|公里|米|升|倍)|万亿|亿|万)?`, "gu",
+  String.raw`${LATIN}(?:[&.'’-][\p{Script=Latin}\p{M}\d]+)*|(${QUANTITY_PREFIX.source})?(\p{Sc}\s*)?${NUMBER}(?:${CURRENCY_SIGN.source}(?!\d)|[%％]|(?:万亿|亿|万)?(?:美元|港元|欧元|英镑|日元|元|吨|千克|公斤|克|千米|公里|米|升|倍)|万亿|亿|万)?`, "gu",
 );
 const segmenter = new Intl.Segmenter("zh", { granularity: "word" });
 const graphemes = new Intl.Segmenter("zh", { granularity: "grapheme" });
@@ -74,18 +74,20 @@ function push(lines, raw, pause) {
 export function captionTokenCuts(text, maxChars, keepWideTokens = false) {
   const protectedCuts = new Set();
   const quantities = new Set();
+  const prefixes = new Map();
   for (const m of text.matchAll(keepWideTokens ? CARD_TOKEN : TOKEN)) {
     const qualified = visualLength(m[0]) <= maxChars + 1e-9;
     const bare = qualified ? 0 : m[1]?.length ?? 0;
     if (!keepWideTokens && visualLength(m[0].slice(bare)) > maxChars + 1e-9) continue;
     for (let k = m.index + bare + 1; k < m.index + m[0].length; k++) protectedCuts.add(k);
     if (m[1] && qualified) quantities.add(m.index);
+    if (m[2]) prefixes.set(m.index + (m[1]?.length ?? 0) + m[2].length, m[2].length);
   }
   for (const { index } of text.matchAll(/(?<=\d),(?=\d)/g)) {
     protectedCuts.add(index);
     protectedCuts.add(index + 1);
   }
-  return { protectedCuts, quantities };
+  return { protectedCuts, quantities, prefixes };
 }
 
 function flushLong(lines, s, maxChars, pause) {

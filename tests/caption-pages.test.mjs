@@ -44,6 +44,12 @@ test("word-card limits keep currency signs, units and ampersand names with their
   assert.deepEqual(pages.map((p, i) => p.some((text) => text.includes(cases[i][1]))), [true, true, true], JSON.stringify(pages));
 });
 
+test("word-cards keep a postfix currency sign on the price before an age", () => {
+  const pages = pagesOf(["20€ ", "12", "岁以下免费"], { ...tall, captions: { maxChars: 6 } });
+  assert.deepEqual(pages.flatMap((page) => page.words.map((word) => word.text)), ["20€ ", "12", "岁以下免费"]);
+  assert.deepEqual(pages.map((page) => page.text), ["20€ 12", "岁以下免费"]);
+});
+
 test("word-cards carry a straight opening quote forward and leave the closing quote behind", () => {
   const options = { ...wide, fps: 30, place: () => {} };
   for (const quote of ['"', "'"]) {

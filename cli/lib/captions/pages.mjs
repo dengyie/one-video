@@ -1,20 +1,22 @@
 import { visualLength } from "../core/text.mjs";
-import { captionMaxChars, captionTokenCuts, CURRENCY_SIGN } from "./lines.mjs";
+import { captionMaxChars, captionTokenCuts } from "./lines.mjs";
 
 const OPEN_END = /[（(【\[《“‘「『]$/u;
 const PHRASE_END = /[，,、：:；;。！？!?…][”’」』）)】\]》]*$/u;
 export const CARD_PAUSE_MS = 180;
 const MAX_TOKENS = 5;
 const MIN_PHRASE_MS = 320;
-const CURRENCY_TAIL = new RegExp(`${CURRENCY_SIGN.source}\\s*$`, "u");
 const STRAIGHT_OPEN = /(?:^|[\s(\[{“‘「『:：])(["'])$/u;
 
-function attachCardPrefixes(words) {
+function attachCardPrefixes(words, currencyPrefixes) {
   let prefix = "";
+  let offset = 0;
   return words.map((word, i) => {
     const next = words[i + 1]?.text;
     const text = prefix + word.text;
-    const currency = next && /^\d/u.test(next) ? text.match(CURRENCY_TAIL)?.[0] : undefined;
+    offset += word.text.length;
+    const currencyLength = currencyPrefixes.get(offset);
+    const currency = currencyLength ? text.slice(-currencyLength) : undefined;
     prefix = next ? currency ?? text.match(STRAIGHT_OPEN)?.[1] ?? "" : "";
     const display = text.slice(0, text.length - prefix.length);
     return display === word.text ? word : { ...word, text: display };
@@ -23,10 +25,10 @@ function attachCardPrefixes(words) {
 
 export function buildCaptionPages(text, words, config) {
   if (!words?.length) return undefined;
-  const cardWords = attachCardPrefixes(words);
   const portrait = config.height >= config.width * 1.5;
   const limit = Math.min(captionMaxChars(config), portrait ? 10 : 16);
-  const { protectedCuts } = captionTokenCuts(text, limit, true);
+  const { protectedCuts, prefixes } = captionTokenCuts(text, limit, true);
+  const cardWords = attachCardPrefixes(words, prefixes);
   const tokens = [];
   let offset = 0;
   let first = 0;
