@@ -238,7 +238,7 @@ export function prepareSfx(project, { names: extra, force, reserve = false, allo
     const existingHash = !locked && !force && existsSync(file) ? sha256(file) : null;
     const isCatalogMatch = (entry) => matchesSfxName(entry, name) && entry.sha256 === existingHash;
     const existingEntry = existingHash && !synthName && sounds.find(isCatalogMatch);
-    const exact = locked?.kind === "catalog" ? byId.get(locked.id) : !locked && (existingEntry || byId.get(name));
+    const exact = locked?.kind === "catalog" ? byId.get(locked.id) : !locked && byId.get(name);
     if (existingHash && !existingEntry && (exact || (!synthName && categories(catalog).includes(name)))) {
       pin("local", name, existingHash);
       continue;

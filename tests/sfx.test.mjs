@@ -147,6 +147,27 @@ test("unlocked local WAVs with catalog and procedural names are not overwritten"
   for (const file of files) assert.deepEqual(readFileSync(file), bytes);
 });
 
+test("clearing a category lock reselects the available default rather than locking its cached fallback", async (t) => {
+  const { path, run, storyboard, save, time } = projectWithTimings(t);
+  storyboard.scenes[0].sfx = [{ sound: "click", at: 0 }];
+  save();
+  await time();
+  const catalog = loadCatalog();
+  const pin = (id) => ({ kind: "catalog", id, sha256: catalog.entries.find((e) => e.id === id).sha256 });
+  const fallback = pin("click-02");
+  const lockFile = path("plan", "sfx-lock.json");
+  const wav = path("public", "sfx", "click.wav");
+  const cachedHash = () => createHash("sha256").update(readFileSync(wav)).digest("hex");
+  writeJson(lockFile, { version: 1, sounds: { click: fallback }, motion: {} });
+  run("sfx");
+  assert.equal(cachedHash(), fallback.sha256);
+  writeJson(lockFile, { version: 1, sounds: {}, motion: {} });
+  run("sfx");
+  const expected = pin(catalog.defaults.click);
+  assert.equal(cachedHash(), expected.sha256);
+  assert.deepEqual(readJson(lockFile).sounds.click, expected);
+});
+
 test("preparing a cut before preview leaves its timeline unchanged at full render", async (t) => {
   const { path, root, storyboard, save, time } = projectWithTimings(t);
   storyboard.scenes[0].sfx = [{ sound: "click", at: 0 }];
