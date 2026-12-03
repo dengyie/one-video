@@ -142,6 +142,20 @@ test("MP3 source samples exclude gapless encoder delay and padding", async (t) =
   assert.equal(asset.samples, 44100);
 });
 
+test("AAC source samples stop at the declared end inside the last decoded frame", async (t) => {
+  const { project, timeline, wave } = fixture(t);
+  wave("music/source.wav", 123);
+  const src = "music/trimmed.m4a";
+  const file = project.p("public", src);
+  await ffmpeg(["-i", project.p("public/music/source.wav"), "-ar", "44100", "-c:a", "aac", "-f", "mp4", file]);
+  const { streams: [stream], frames } = await ffprobe(file, { audioFrames: true });
+  assert.equal(stream.duration_ts, 44100);
+  assert.ok(frames.reduce((sum, frame) => sum + frame.nb_samples, 0) > stream.duration_ts);
+  timeline.music.src = src;
+  const manifest = await collectAudioManifest(project, timeline);
+  assert.equal(manifest.tracks.find((track) => track.role === "music").assets[0].samples, 44100);
+});
+
 test("request fingerprints ignore caption reflow and post-processing, but keep the ordered synthesis units", async (t) => {
   const { project, timeline } = fixture(t);
   const fingerprint = async (hashes, unit) => {

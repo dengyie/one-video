@@ -30,6 +30,16 @@ function synthesisFingerprint(take, unit) {
   return jsonHash(unit === "scene" ? requests.slice(0, 1) : requests);
 }
 
+function sourceSamples(stream, frames, sampleRate) {
+  if (!frames?.length) return;
+  const decoded = frames.reduce((sum, frame) => sum + (frame.nb_samples ?? NaN), 0);
+  if (!Number.isSafeInteger(decoded) || decoded < 0) return;
+  const [num, den] = (stream.time_base ?? "").split("/").map(Number);
+  const declared = Number(stream.duration_ts) * num * sampleRate / den;
+  // Use the shorter audible extent: encoders can pad packets and containers can trim the final frame.
+  return Number.isSafeInteger(declared) && declared > 0 ? Math.min(declared, decoded) : decoded;
+}
+
 async function readAsset(project, src, probe) {
   if (typeof src !== "string" || !src || src.includes("\\") || src.startsWith("/") ||
       src.split("/").some((part) => !part || part === "." || part === "..") || /[:?#]/.test(src)) {
@@ -53,9 +63,9 @@ async function readAsset(project, src, probe) {
         const a = streams[0];
         const sampleRate = Number(a?.sample_rate);
         if (sampleRate > 0 && a.channels > 0) {
-          const samples = frames?.length && frames.reduce((sum, frame) => sum + (frame.nb_samples ?? NaN), 0);
+          const samples = sourceSamples(a, frames, sampleRate);
           Object.assign(asset, { sampleRate, channels: a.channels,
-            ...(Number.isSafeInteger(samples) && samples >= 0 && { samples }) });
+            ...(samples !== undefined && { samples }) });
         }
       } catch { /* Unrecognized media still has a byte identity. */ }
     }

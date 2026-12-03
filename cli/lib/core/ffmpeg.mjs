@@ -36,7 +36,7 @@ export function ffmpeg(args, opts) {
 export async function ffprobe(file, { audioFrames = false } = {}) {
   requireRemotion();
   const fields = audioFrames
-    ? ["-select_streams", "a:0", "-show_streams", "-show_frames", "-show_entries", "stream=sample_rate,channels:frame=nb_samples"]
+    ? ["-select_streams", "a:0", "-show_streams", "-show_frames", "-show_entries", "stream=sample_rate,channels,time_base,duration_ts:frame=nb_samples"]
     : ["-show_streams", "-show_format"];
   const { stdout } = await run(REMOTION_BIN, ["ffprobe", "-v", "error", ...fields, "-of", "json", resolve(file)]);
   return JSON.parse(stdout);
