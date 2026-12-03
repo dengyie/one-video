@@ -12,7 +12,7 @@ export const MUSIC_INGEST_VERSION = 1;
 export const MUSIC_LOUDNESS = { rate: 48000, targetLufs: -20, pcmTruePeakDbtp: -1.5 };
 export const catalogMusicSrc = (id) => `music/catalog/${id}.wav`;
 const musicInput = (source) => ["-protocol_whitelist", "file", "-format_whitelist",
-  "aac,aiff,flac,matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,mp3,ogg,wav", "-i", source];
+  "aac,aiff,caf,flac,matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,mp3,ogg,wav", "-i", source];
 
 async function musicFfmpeg(args) {
   try {

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { musicBytesHash, musicHash } from "../cli/lib/audio/music-ingest.mjs";
@@ -81,6 +81,14 @@ test("music import checks raw hashes, normalizes, detects beats, and records the
   const grid = readJson(beatsFile(cached.file));
   assert.equal(grid.bpm, entry.bpm);
   assert.ok(grid.beats.length > 1);
+  const caf = join(parent, "fixture.caf");
+  execFileSync("ffmpeg", ["-v", "error", "-i", cached.file, caf]);
+  const cafBytes = readFileSync(caf);
+  const importedCaf = await importMusic([{ ...listing, id: "fixture-caf", download_url: "https://example.invalid/pulse.caf" }],
+    { catalog, fetchBytes: async () => cafBytes });
+  assert.equal(importedCaf.results[0].status, "added", importedCaf.results[0].error);
+  assert.equal(importedCaf.results[0].entry.sha256, musicBytesHash(cafBytes));
+  assert.equal(importedCaf.results[0].entry.audio.sample_rate, 48000);
 
   const fixture = example();
   t.after(() => rmSync(fixture.root, { recursive: true, force: true }));
