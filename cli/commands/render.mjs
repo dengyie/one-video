@@ -30,7 +30,8 @@ import * as media from "./media.mjs";
 import { assetFileExists, clipFrames, countFrames, framesDir } from "../lib/assets/index.mjs";
 import { IMAGE_DEFAULTS, VIDEO_DEFAULTS } from "../lib/generate/index.mjs";
 import { llmConfig } from "../lib/llm/client.mjs";
-import { ensureMusicBeats, prepareCutMusic } from "../lib/audio/music.mjs";
+import { ensureMusicBeats, prepareCutMusic, prepareProvidedPlayback } from "../lib/audio/music.mjs";
+import { prepareCatalogMusic } from "../lib/library/music.mjs";
 import { writeImageSheets } from "../lib/vision/sheet.mjs";
 import { workerHosts } from "../lib/core/worker.mjs";
 import { buildMode, lockedRenderRuntime } from "../lib/core/production.mjs";
@@ -65,6 +66,8 @@ async function ensureClipFrames(project) {
 
 // Beat grid for shot snapping; synthesized music writes its own, a provided track is analysed once.
 async function prepareRenderBeats(project) {
+  if (await prepareCatalogMusic(project)) return;
+  await prepareProvidedPlayback(project.root, project.config.music);
   const b = await ensureMusicBeats(project.root, project.config.music);
   if (b) log(`beats: ~${b.bpm} BPM (${b.source})`);
 }

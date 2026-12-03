@@ -54,7 +54,7 @@ export function buildHandoff(project, { lock, next, now = new Date() } = {}) {
   const params = [
     `- 流水线 ${config.pipeline} · 风格 ${config.style} · 画幅 ${config.aspect}${config.targetSeconds ? ` · 目标 ${config.targetSeconds}s` : ""}`,
     `- 配音：${tts.model} · ${tts.voice}${tts.speed ? ` · 语速 ${tts.speed}` : ""}${tts.style ? ` · ${clip(tts.style, 30)}` : ""}`,
-    `- 音乐：${music.enabled === false ? "关" : [music.preset ?? "默认", music.file, music.offset !== undefined ? `offset ${music.offset}` : null].filter(Boolean).join(" · ")}`,
+    `- 音乐：${music.enabled === false ? "关" : [music.track ?? music.file ?? music.preset ?? "默认", music.offset !== undefined ? `offset ${music.offset}` : null].filter(Boolean).join(" · ")}`,
   ];
 
   const assets = readJson(project.paths.assets, { items: [] }).items ?? [];

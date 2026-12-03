@@ -369,6 +369,10 @@
     "music": {
       "type": "object",
       "additionalProperties": false,
+      "oneOf": [
+        { "required": ["track"], "properties": { "file": { "type": "null" } } },
+        { "properties": { "track": { "type": "null" } } }
+      ],
       "properties": {
         "enabled": {
           "type": "boolean"
@@ -399,6 +403,11 @@
         "file": {
           "type": "string",
           "description": "path under public/, e.g. music/track.mp3"
+        },
+        "track": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "description": "BGM catalog id from onevideo lib list --kind music; use instead of music.file"
         },
         "url": {
           "type": "string",
