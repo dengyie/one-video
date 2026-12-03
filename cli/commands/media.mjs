@@ -7,6 +7,7 @@ import { runTts, ttsConfig } from "../lib/voice/tts.mjs";
 import { prepareNarration } from "../lib/voice/narration.mjs";
 import { sceneLines } from "../lib/captions/index.mjs";
 import { prepareMusic } from "../lib/audio/music.mjs";
+import { prepareCatalogMusic } from "../lib/library/music.mjs";
 import { checkProject, printIssues } from "../lib/review/check.mjs";
 import { search, fetchAsset, scoreCandidate, sceneQueries, sceneCandidates, candidateItems, generatedItem, assetFileExists, depthPath, depthStep, lumaPath, framesDir, countFrames } from "../lib/assets/index.mjs";
 import { run } from "../lib/core/ffmpeg.mjs";
@@ -104,7 +105,8 @@ export async function music(args) {
   const project = loadProject();
   const pre = checkProject(project);
   prepareSfx(project, { names: args.sfx, force: args.force, reserve: true }, pre);
-  await prepareMusic(project, args, pre);
+  if (project.config.music?.track && project.config.music.enabled !== false) await prepareCatalogMusic(project, args);
+  else await prepareMusic(project, args, pre);
 }
 
 export async function timeline(args) {
