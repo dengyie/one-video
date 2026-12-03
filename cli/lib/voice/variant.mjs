@@ -88,9 +88,12 @@ export async function ensureVariantTimings(project) {
   if (!project.aspect || !existsSync(project.paths.script)) return null;
   const script = readJson(project.paths.script);
   const have = existsSync(project.paths.timings) ? readJson(project.paths.timings) : null;
-  const fresh = Boolean(have) && timingsFresh(script, have, project.config, project.root);
   const main = project.main && existsSync(project.main.timings) ? readJson(project.main.timings) : null;
   const mainFresh = main && timingsFresh(script, main, project.main.config, project.root);
+  const supersededMango = have?.voice && (have.voice.provider ?? "mango") === "mango" &&
+    mainFresh && main.voice?.provider === FISH_PROVIDER &&
+    timingVoice(project.config, main.voice, project.root)?.provider === FISH_PROVIDER;
+  const fresh = Boolean(have) && !supersededMango && timingsFresh(script, have, project.config, project.root);
   const to = relative(project.root, project.paths.timings);
   if (mainFresh && main.voice?.fallbackFor &&
       (main.voice.provider === QWEN3_PROVIDER || main.voice.fallbackFor.provider === FISH_PROVIDER)) {

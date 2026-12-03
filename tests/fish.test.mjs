@@ -11,6 +11,7 @@ import { FISH_MODEL, FISH_PROVIDER, FISH_VOICE, synthesizeFish } from "../cli/li
 import { VOICE_PROVIDERS } from "../cli/lib/voice/providers.mjs";
 import { QWEN3_PROVIDER } from "../cli/lib/voice/qwen3.mjs";
 import { lineHash, runTts, ttsConfig } from "../cli/lib/voice/tts.mjs";
+import { ensureVariantTimings } from "../cli/lib/voice/variant.mjs";
 
 const script = { scenes: [{ id: "a", narration: "开始。" }, { id: "b", narration: "继续。" }] };
 const texts = script.scenes.map((s) => s.narration);
@@ -31,7 +32,7 @@ function project(ctx, tts) {
   ctx.after(() => rmSync(root, { recursive: true, force: true }));
   return {
     root, config: { name: "demo", title: "Demo", aspect: "16:9", pipeline: "graphics", style: "vector-flow", tts },
-    paths: { linesDir: join(root, "lines"), audioDir: join(root, "audio") },
+    paths: { linesDir: join(root, "lines"), audioDir: join(root, "audio"), script: join(root, "script.json"), timings: join(root, "timings.json") },
   };
 }
 
@@ -157,6 +158,26 @@ test("one Fish scene failure discards the partial take and tries the old voice, 
   assert.equal(qwen.voice.reference.file, "voice.wav");
   assert.equal(qwen.scenes.a.duration, qwen.scenes.b.duration);
   assert.deepEqual(timingsGate(script, qwen, p.config, p.root), []);
+});
+
+test("a fresh main Fish take replaces still-valid legacy Mango variant timings", async (ctx) => {
+  const p = project(ctx, { design: "沉稳的讲述者" });
+  const mango = { ...p, config: { ...p.config, aspect: "9:16", tts: { ...p.config.tts, provider: "mango" } } };
+  const variant = {
+    ...p, aspect: "9:16", config: { ...p.config, aspect: "9:16" },
+    main: { config: p.config, timings: p.paths.timings },
+    paths: { ...p.paths, audioDir: join(p.root, "portrait"), timings: join(p.root, "timings.9x16.json") },
+  };
+  ctx.mock.method(VOICE_PROVIDERS, "mango", async (lines) => lines.map(() => clip(1)));
+  const fish = ctx.mock.method(VOICE_PROVIDERS, FISH_PROVIDER, async (lines) => lines.map(() => clip(2)));
+  const legacy = await runTts(mango, script);
+  writeFileSync(p.paths.script, JSON.stringify(script));
+  writeFileSync(variant.paths.timings, JSON.stringify(legacy));
+  assert.deepEqual((await ensureVariantTimings(variant)).voice, legacy.voice, "offline legacy take still works");
+  const current = await runTts(p, script);
+  writeFileSync(p.paths.timings, JSON.stringify(current));
+  assert.deepEqual((await ensureVariantTimings(variant)).voice, current.voice);
+  assert.equal(fish.mock.callCount(), 1, "reuse the main Fish cache");
 });
 
 test("a missing Fish key does not use another key and an unusable chain fails clearly", async (ctx) => {
