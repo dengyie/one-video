@@ -39,15 +39,15 @@ onevideo render       # 正式渲染 h264 + aac（需要 preview 已审批且没
 - 转场音效（`sfx.transition`）放在每个场景开头。
 - `onevideo sfx [name,…] [--aspect 9:16] [--force]` 可另外准备指定音效；`music --sfx name,…` 和 `build` 保留原行为。已有可编译的实测时间时，`sfx` 刷新对应画幅的音轨清单；只记录实际放置的 cue，不把预准备的素材算作已播放。
 
-### 音轨溯源（只记录，不参与混音）
+### 音轨溯源
 
 `timeline` 和 `render` 生成 `plan/audio/main.json`；指定其他画幅渲染时写 `main-9x16.json` 等。格式见 [audio-manifest.schema.json](../schemas/audio-manifest.schema.json)。它记录旁白、BGM、音效实际引用的项目内文件及 SHA-256、可读取的源音频规格、布局与旁白区间，以及文档能核实的来源。没有旁白或没有 BGM 的切版不会补出空轨。旧素材没有可信的来源记录时标为未知；当前的配乐配置不证明缓存字节的来源，音效库授权只在内容哈希匹配时记录，旁白回退沿用已落盘的整片记录。
 
 `onevideo narration [--aspect 9:16]` 从现有实测旁白刷新该画幅的音轨清单：记录实际使用的场景 WAV、合成请求指纹（不含字幕切分和后处理标签）、已知音色及整片回退。它不调用合成、不改写 WAV 或实测时间；其他画幅可以在内存中将主画幅的实测时间投影到新字幕行。时间过期、不完整或缺少旁白 WAV 时保留上次清单。需要生成或更新旁白时仍用 `onevideo tts`。
 
-编排时间使用 48 kHz 整数时钟：画面 cue 先沿用现有帧定位，再换算样本；旁白说话窗直接投影现有实测时间。区间为半开区间，旁白与音效的摆放时长指播放器的挂载窗口（不是有效发声时长）。源文件的样本数按 FFmpeg 解码后的 48 kHz PCM 计数，不使用码率估算时长；记录清单时不保存解码的 PCM。BGM 仍沿用现有 offset、循环、淡入淡出与 ducking。Remotion 渲染和 `stems` 的声音不变。
+编排时间使用 48 kHz 整数时钟：画面 cue 先沿用现有帧定位，再换算样本；旁白说话窗直接投影现有实测时间。区间为半开区间，旁白与音效的摆放时长指播放器的挂载窗口（不是有效发声时长）。源文件的样本数按 FFmpeg 解码后的 48 kHz PCM 计数，不使用码率估算时长；记录清单时不保存解码的 PCM。BGM 仍沿用现有 offset、循环、淡入淡出与 ducking。
 
-清单将旧 BGM 记录为一个整片段落，并在 `mix` 和 `mux` 中标为 `legacy-v1`、Remotion 内置混音、无母带归一化。影子混音独立记录目标，不改变成片的声明；外部音轨 mux 留到后续步骤。
+源清单将 BGM 记录为一个整片段落，并以 `legacy-v1` 描述 Remotion 内置混音。实际交付的外部母带和 mux 另记在成片旁的 `stems.json`。
 
 渲染时保存不可变快照 `plan/audio/snapshots/<sha256>.json`，在渲染日志与成片的 `.qc-bounds.json` 中记录其路径、SHA-256 及本次输出的闭区间帧范围（自定义输出也有 sidecar）。QC 只从与成片身份匹配的 sidecar 报告该引用，不拿当前清单替代历史成片的记录。归档保留清单和已归档画幅的 sidecar；记录本身不改变音源文件的授权或归档范围。
 
@@ -57,7 +57,15 @@ onevideo render       # 正式渲染 h264 + aac（需要 preview 已审批且没
 
 `voice.wav`、`music.wav`、`sfx.wav` 相加得到 `legacy.wav`；`master.wav` 及 `master-*.wav` 使用同一固定增益，综合响度达不到目标时优先遵守 PCM 真峰值上限。第一遍用 FFmpeg loudnorm 测量，第二遍用固定增益，绝不回落到动态归一。使用现有 QC 响度目标，PCM 最多 −1.5 dBTP（项目上限更低时从严）。
 
-`--compare` 使用默认 MP4 或指定文件关联的清单快照和帧范围（历史成片不借用当前清单）；`report.json` 写出 AAC、legacy 与 master 的 LUFS / dBTP / LRA、legacy 的相关系数、对齐偏移和残差。分段比较只测其录制范围，归一增益仍按整片计算。分轨相关系数以混合 AAC 为参照，不是隔离分轨的对比。正的偏移表示影子混音比 AAC 晚。命令不修改渲染、播放器、音源或时间轴。
+ `--compare` 使用默认 MP4 或指定文件关联的清单快照和帧范围（历史成片不借用当前清单）；`report.json` 写出 AAC、legacy 与 master 的 LUFS / dBTP / LRA、legacy 的相关系数、对齐偏移和残差。分段比较只测其录制范围，归一增益仍按整片计算。分轨相关系数以混合 AAC 为参照，不是隔离分轨的对比。正的偏移表示影子混音比 AAC 晚。命令不修改渲染、播放器、音源或时间轴。
+
+### 成片母带与分轨
+
+`render` 默认在 Remotion 渲染后将外部母带编码为 48 kHz、192 kb/s AAC，保留画面码流和 faststart。分段成片只取该帧范围的 PCM，沿用整片归一增益。若系统 FFmpeg 不可用、输入缺失或过期、或封装校验失败，会告警并保留 Remotion 原声；可用 `render --legacy-audio` 直接关闭替换。
+
+成功时在实际 MP4（默认主版为 `out/versions/vN.mp4`）旁写入 `<文件名>.mp4.stems/`，内含 `voice.wav`、`music.wav`、`sfx.wav`、`master.wav` 和 `stems.json`。分轨采用与母带相同的线性增益，可相加；JSON 记录源清单 SHA-256、帧范围、采样时钟、各 WAV 哈希、响度和封装记录。`onevideo stems [--aspect 9:16 | --video vN]` 查看对应成片的分轨。归档默认不上传分轨；可用 `publish --stems` 或 `archive --stems` 显式上传。若网关拒绝过大的 WAV，则告警并保留本地文件。
+
+恢复归档时仅保留与本地 MP4 哈希相符的已归档分轨。外部分轨缺失或不匹配时，`stems` 仅在源清单仍有效且重新混出的 AAC 与成片一致时重建分轨，不会改写 MP4。若成片保留了 Remotion 原声，`stems` 和 `publish --stems` 则继续使用 Remotion 分轨导出。旧版视频被清理时，其本地分轨也会删除。
 
 ## 渲染前必须
 

@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { join, relative, resolve, sep } from "node:path";
 import { UserError, readJson, writeJson } from "../core/project.mjs";
 import { qcBoundsPath, readQcBounds, writeQcBounds } from "../core/qc-bounds.mjs";
+import { moveDeliveryStems, removeDeliveryStems } from "../core/render-stems.mjs";
 
 export const KEEP_VERSIONS = 8;
 const logPath = (project) => join(project.paths.out, "renders.json");
@@ -54,12 +55,14 @@ export function versionFile(project, { draft, part }) {
 // removed first so the next render never writes through a shared inode into an old version.
 function point(alias, file) {
   rmSync(alias, { force: true });
+  removeDeliveryStems(alias);
   try { linkSync(file, alias); } catch { copyFileSync(file, alias); }
 }
 
 function moveRender(from, to) {
   renameSync(from, to);
   if (existsSync(qcBoundsPath(from))) renameSync(qcBoundsPath(from), qcBoundsPath(to));
+  moveDeliveryStems(from, to);
 }
 
 export function recordRender(project, entry, { alias, keep = project.config.render?.keepVersions ?? KEEP_VERSIONS } = {}) {
@@ -76,6 +79,7 @@ export function recordRender(project, entry, { alias, keep = project.config.rend
   for (const r of live.slice(0, Math.max(0, live.length - keep))) {
     rmSync(join(project.root, r.file), { force: true });
     rmSync(qcBoundsPath(join(project.root, r.file)), { force: true });
+    removeDeliveryStems(join(project.root, r.file));
     r.pruned = true;
   }
   mkdirSync(project.paths.out, { recursive: true });
