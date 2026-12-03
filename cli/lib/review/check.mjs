@@ -1,7 +1,7 @@
 // Collects every pre-compose issue for a project; used by `validate`, `timeline` and `render`.
 import { existsSync } from "node:fs";
 import { readJson } from "../core/project.mjs";
-import { schemaGate, numbersGate, captionGate, storyboardGate, rateGate, assetsGate, budgetGate, drawnGate, timingsGate, rhythmGate, revealGate, openingGate, questionGate, echoGate, deviceGate, layoutGate, fitOverlays, densityGate, footageUpscaleGate, framingGate, groundingGate, summarize } from "./gates.mjs";
+import { schemaGate, numbersGate, captionGate, storyboardGate, rateGate, assetsGate, budgetGate, drawnGate, timingsGate, rhythmGate, revealGate, openingGate, questionGate, echoGate, deviceGate, layoutGate, fitOverlays, densityGate, footageUpscaleGate, framingGate, groundingGate, slideshowRiskGate, summarize } from "./gates.mjs";
 import { compileTimeline } from "../timeline/index.mjs";
 
 export function loadPlan(project) {
@@ -41,6 +41,7 @@ export function checkProject(project, { needTimings = false, plan = loadPlan(pro
   }
   if (boardOk) {
     issues.push(...storyboardGate(plan.storyboard, plan.script, config, plan.assets));
+    issues.push(...slideshowRiskGate(plan.storyboard, plan.assets));
     issues.push(...drawnGate(plan.storyboard, plan.assets, config));
     if (plan.assets && !plan.timings) issues.push(...assetsGate(plan.assets, config));
     if (plan.timings) {

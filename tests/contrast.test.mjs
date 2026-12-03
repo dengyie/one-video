@@ -1,26 +1,31 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import { contrastRatio, highlightInk, relativeLuminance } from "../shared/contrast.mjs";
-import { ROOT } from "./helpers.mjs";
+import { contrastIssues, contrastRatio, contrastReport, regionContrast } from "../cli/lib/review/contrast.mjs";
 
-test("WCAG contrast uses linear sRGB luminance for opaque hex colors", () => {
-  assert.equal(contrastRatio("#FFF", "#000000"), 21);
-  assert.equal(contrastRatio("#0b0f19", "#0B0F19"), 1);
-  assert.equal(relativeLuminance("#f00"), 0.2126);
-  assert.equal(contrastRatio("#fff", "#000b"), null);
+const black = [0, 0, 0], white = [255, 255, 255];
+const gray = (n) => [n, n, n];
+const region = { box: [0, 0, 1, 1], color: white, alpha: 1, large: false };
+const pixels = { rgb: Buffer.from([...black, ...gray(128)]), w: 2, h: 1 };
+
+test("WCAG ratios use linear luminance, composited alpha, and distinguish large text", () => {
+  assert.equal(contrastRatio(white, black), 21);
+  assert.equal(contrastRatio(white, white), 1);
+  assert.equal(contrastRatio(white, black, 0.5), contrastRatio(gray(127.5), black));
+  assert.deepEqual(regionContrast(pixels, { ...region, box: [0, 0, 0.5, 1] }), { ratio: 21, minimum: 4.5, pass: true });
+  assert.equal(regionContrast(pixels, region).pass, false);
+  assert.equal(regionContrast(pixels, { ...region, large: true }).pass, true);
 });
 
-test("highlight badge ink keeps the original color when readable and adapts to darker fills", () => {
-  assert.equal(highlightInk("#FBBF24"), "#0b0f19");
-  assert.equal(highlightInk("#123"), "#fff");
-  assert.equal(highlightInk("#777"), "#000");
-  for (const fill of ["#123", "#777", "#FBBF24"]) assert.ok(contrastRatio(fill, highlightInk(fill)) >= 4.5);
-  assert.equal(highlightInk("var(--authored-color)"), "#0b0f19");
-});
-
-test("vector-flow accent clears 4.5:1 against both base gradient stops", () => {
-  const { colors } = JSON.parse(readFileSync(join(ROOT, "styles", "vector-flow.json"), "utf8"));
-  for (const bg of [colors.bg, colors.bgAlt]) assert.ok(contrastRatio(colors.accent, bg) >= 4.5);
+test("contrast report keeps each scene's worst finding, including caption ownership at a boundary", async () => {
+  const frames = [30, 60].map((frame) => ({
+    frame, file: `out/preview/${frame}.jpg`, scene: "b", background: frame,
+    regions: [{ ...region, scene: "a", kind: "caption", text: "Example" }],
+  }));
+  const report = await contrastReport({ scenes: [{ id: "a" }, { id: "b" }] }, frames, (frame) => frame === 30 ? pixels : { ...pixels, rgb: Buffer.alloc(6, 255) });
+  assert.equal(report.pass, false);
+  assert.equal(report.scenes[0].samples, 2);
+  assert.equal(report.scenes[0].failures.length, 1);
+  assert.equal(report.scenes[0].worst.caption.frame, 60);
+  assert.deepEqual(report.scenes[1], { scene: "b", samples: 0, worst: {}, failures: [] });
+  assert.match(contrastIssues(report, 30)[0].msg, /scene "a" caption "Example" at 2\.00s has 1\.00:1/);
 });

@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { Artifact, continueRender, delayRender, useCurrentFrame } from "remotion";
 import { useTimeline } from "./context";
+import { ContrastProbe } from "./ContrastProbe";
 
 type Rect = [number, number, number, number];
 
@@ -59,7 +60,8 @@ const QcSample: React.FC<{ filename: string }> = ({ filename }) => {
 
 export const QcBounds: React.FC = () => {
   const frame = useCurrentFrame();
-  const sample = useTimeline().qcBounds;
+  const { qcBounds: sample, contrastProbe } = useTimeline();
+  if (contrastProbe) return <ContrastProbe key={frame} mode={contrastProbe} frame={frame} />;
   if (!sample || frame < sample.start || (frame - sample.start) % sample.step !== 0) return null;
   return <QcSample key={frame} filename={`${sample.id}/${frame}.json`} />;
 };
