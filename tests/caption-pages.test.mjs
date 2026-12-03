@@ -32,6 +32,18 @@ test("width constraints preserve wide numbers, apostrophes and opening punctuati
   assert.deepEqual(pages.map(({ startMs, endMs }) => [startMs, endMs]), [[0, 400], [400, 800], [800, 1600]]);
 });
 
+test("word-card limits keep currency signs, units and ampersand names with their tokens", () => {
+  const narrow = { ...tall, captions: { maxChars: 6 } };
+  const cases = [
+    [["市场总价为 $", "12,500", "左右"], "$12,500"],
+    [["总重是", "3,500", "吨", "左右"], "3,500吨"],
+    [["用公司的", "AT&", "T", "网络"], "AT&T"],
+  ];
+  const pages = cases.map(([parts]) => pagesOf(parts, narrow).map((p) => p.text));
+  assert.deepEqual(pages.map((p, i) => p.join("")), cases.map(([parts]) => parts.join("")));
+  assert.deepEqual(pages.map((p, i) => p.some((text) => text.includes(cases[i][1]))), [true, true, true], JSON.stringify(pages));
+});
+
 test("word-card breaks consider pauses, phrase ends and token count", () => {
   const phrase = ["One ", "two, ", "six ", "ten"];
   assert.deepEqual(pagesOf(phrase, wide).map((p) => p.text), ["One two, ", "six ten"]);

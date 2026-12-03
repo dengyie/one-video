@@ -6,9 +6,14 @@ const SENTENCE_END = /[。！？!?；;…]/;
 const CLAUSE_END = /[，,、：:]/;
 const TRAILING = /[。！？!?；;…，,、：:\s]+$/u;
 const QUANTITY_PREFIX = /(?:约|近|超(?:过)?|逾|不到|不足|至少|至多)\s*(?=\d)/u;
+const LATIN = String.raw`(?:\p{Script=Latin}|\d+\p{Script=Latin})[\p{Script=Latin}\p{M}\d]*`;
+const NUMBER = String.raw`\d+(?:[.,]\d+)*`;
 const TOKEN = new RegExp(
-  String.raw`(?:\p{Script=Latin}|\d+\p{Script=Latin})[\p{Script=Latin}\p{M}\d]*(?:[.'’-][\p{Script=Latin}\p{M}\d]+)*`
-  + String.raw`|(${QUANTITY_PREFIX.source})?\d+(?:[.,]\d+)*(?:%|(?:万亿|亿|万)?(?:美元|元)|万亿|亿|万)?`, "gu",
+  String.raw`${LATIN}(?:[.'’-][\p{Script=Latin}\p{M}\d]+)*|(${QUANTITY_PREFIX.source})?${NUMBER}(?:%|(?:万亿|亿|万)?(?:美元|元)|万亿|亿|万)?`, "gu",
+);
+export const CURRENCY_SIGN = /[$¥￥€£]/u;
+const CARD_TOKEN = new RegExp(
+  String.raw`${LATIN}(?:[&.'’-][\p{Script=Latin}\p{M}\d]+)*|(${QUANTITY_PREFIX.source})?(?:${CURRENCY_SIGN.source}\s*)?${NUMBER}(?:[%％]|(?:万亿|亿|万)?(?:美元|港元|欧元|英镑|日元|元|吨|千克|公斤|克|千米|公里|米|升|倍)|万亿|亿|万)?`, "gu",
 );
 const segmenter = new Intl.Segmenter("zh", { granularity: "word" });
 const graphemes = new Intl.Segmenter("zh", { granularity: "grapheme" });
@@ -69,7 +74,7 @@ function push(lines, raw, pause) {
 export function captionTokenCuts(text, maxChars, keepWideTokens = false) {
   const protectedCuts = new Set();
   const quantities = new Set();
-  for (const m of text.matchAll(TOKEN)) {
+  for (const m of text.matchAll(keepWideTokens ? CARD_TOKEN : TOKEN)) {
     const qualified = visualLength(m[0]) <= maxChars + 1e-9;
     const bare = qualified ? 0 : m[1]?.length ?? 0;
     if (!keepWideTokens && visualLength(m[0].slice(bare)) > maxChars + 1e-9) continue;

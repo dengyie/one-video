@@ -1,26 +1,39 @@
 import { visualLength } from "../core/text.mjs";
-import { captionMaxChars, captionTokenCuts } from "./lines.mjs";
+import { captionMaxChars, captionTokenCuts, CURRENCY_SIGN } from "./lines.mjs";
 
 const OPEN_END = /[（(【\[《“‘「『]$/u;
 const PHRASE_END = /[，,、：:；;。！？!?…][”’」』）)】\]》]*$/u;
 export const CARD_PAUSE_MS = 180;
 const MAX_TOKENS = 5;
 const MIN_PHRASE_MS = 320;
+const CURRENCY_TAIL = new RegExp(`${CURRENCY_SIGN.source}\\s*$`, "u");
+
+function attachCardPrefixes(words) {
+  let prefix = "";
+  return words.map((word, i) => {
+    const next = words[i + 1]?.text;
+    const text = prefix + word.text;
+    prefix = next && /^\d/u.test(next) ? text.match(CURRENCY_TAIL)?.[0] ?? "" : "";
+    const display = text.slice(0, text.length - prefix.length);
+    return display === word.text ? word : { ...word, text: display };
+  });
+}
 
 export function buildCaptionPages(text, words, config) {
   if (!words?.length) return undefined;
+  const cardWords = attachCardPrefixes(words);
   const portrait = config.height >= config.width * 1.5;
   const limit = Math.min(captionMaxChars(config), portrait ? 10 : 16);
   const { protectedCuts } = captionTokenCuts(text, limit, true);
   const tokens = [];
   let offset = 0;
   let first = 0;
-  for (let i = 0; i < words.length; i++) {
-    const word = words[i];
+  for (let i = 0; i < cardWords.length; i++) {
+    const word = cardWords[i];
     offset += word.text.length;
-    if (i + 1 < words.length && (protectedCuts.has(offset) || OPEN_END.test(word.text.trimEnd()))) continue;
-    const text = words.slice(first, i + 1).map((part) => part.text).join("");
-    tokens.push({ first, end: i + 1, text, startMs: words[first].startMs, endMs: word.endMs });
+    if (i + 1 < cardWords.length && (protectedCuts.has(offset) || OPEN_END.test(word.text.trimEnd()))) continue;
+    const text = cardWords.slice(first, i + 1).map((part) => part.text).join("");
+    tokens.push({ first, end: i + 1, text, startMs: cardWords[first].startMs, endMs: word.endMs });
     first = i + 1;
   }
 
@@ -30,7 +43,7 @@ export function buildCaptionPages(text, words, config) {
   function addPage(end) {
     pages.push({
       text: pageText, startMs: tokens[begin].startMs, endMs: tokens[end - 1].endMs,
-      words: words.slice(tokens[begin].first, tokens[end - 1].end),
+      words: cardWords.slice(tokens[begin].first, tokens[end - 1].end),
     });
   }
   for (let i = 1; i < tokens.length; i++) {
