@@ -84,7 +84,7 @@ export function timingsFresh(script, timings, config, root) {
 // A variant project's (timeline/aspect.mjs withAspect) caption timings, kept fresh: placed on the
 // cached scene audio's own pauses when it is on disk, else derived from the main timings, and only
 // when neither works synthesized (which needs the key).
-export async function ensureVariantTimings(project, { reuseOnly = false } = {}) {
+export async function ensureVariantTimings(project, { reuseOnly = false, measuredOnly = false } = {}) {
   if (!project.aspect || !existsSync(project.paths.script)) return null;
   const script = readJson(project.paths.script);
   const have = existsSync(project.paths.timings) ? readJson(project.paths.timings) : null;
@@ -95,22 +95,26 @@ export async function ensureVariantTimings(project, { reuseOnly = false } = {}) 
     timingVoice(project.config, main.voice, project.root)?.provider === FISH_PROVIDER;
   const fresh = Boolean(have) && timingsFresh(script, have, project.config, project.root);
   const to = relative(project.root, project.paths.timings);
-  if (mainFresh && main.voice?.fallbackFor &&
-      (main.voice.provider === QWEN3_PROVIDER || main.voice.fallbackFor.provider === FISH_PROVIDER)) {
-    const derived = variantTimings(script, main, project.main.config, project.config, project.root);
+  const derive = () => mainFresh ? variantTimings(script, main, project.main.config, project.config, project.root) : null;
+  const useMainFallback = mainFresh && main.voice?.fallbackFor &&
+      (main.voice.provider === QWEN3_PROVIDER || main.voice.fallbackFor.provider === FISH_PROVIDER);
+  if (useMainFallback) {
+    const derived = derive();
     if (derived) {
+      if (measuredOnly) return derived;
       log(`caption timings for ${project.aspect} from the main cut's voice fallback → ${to}`);
       writeJson(project.paths.timings, derived);
       return derived;
     }
   }
   if (fresh && !supersededMango && !have.derivedFrom && !have.voice?.fallbackFor) return have;
+  if (measuredOnly) return derive() ?? (fresh ? have : null);
   // Derived timings are replaced by measured ones once the voice audio is cached.
   const cached = await runTts(project, script, { cachedOnly: true });
   if (cached) { log(`caption timings for ${project.aspect} → ${to}`); writeJson(project.paths.timings, cached); return cached; }
   if (fresh && !supersededMango && !have.voice?.fallbackFor) return have;
   if (fresh && !supersededMango && (!mainFresh || main.voice?.fallbackFor)) return have;
-  const derived = mainFresh ? variantTimings(script, main, project.main.config, project.config, project.root) : null;
+  const derived = derive();
   if (derived) { log(`caption timings for ${project.aspect} from ${relative(project.root, project.main.timings)} (voice audio not cached) → ${to}`); writeJson(project.paths.timings, derived); return derived; }
   if (fresh && !supersededMango) return have;
   if (fresh && Object.values(have.scenes).every((scene) =>

@@ -7,11 +7,12 @@ import { readJson, styleDef } from "../core/project.mjs";
 import { collectIcons, resolveIcon } from "../library/icons.mjs";
 import { resolveCountry } from "../library/geo.mjs";
 import { entryPath, isMonoDark, loadCatalog, resolveEntry, tintLottie } from "../library/catalog.mjs";
-import { findPauses, readWav, toMono } from "../audio/wav.mjs";
+import { resolveNarration } from "../audio/narration.mjs";
 import { collectAssetRefs, compileSceneVisuals } from "../assets/compile.mjs";
 import { resolveMusic } from "../audio/music.mjs";
 import { boxMean, depthAt, dodgeX, hexLuminance, lumaAt, scrimFor, subjectFocus, wordBox } from "../vision/subject.mjs";
 import { compileCaptions, sceneCaptions } from "../captions/compile.mjs";
+import { sceneLines } from "../captions/lines.mjs";
 import { resolveAt } from "./cues.mjs";
 import { CAMERA_DEFAULT, boundaryTransition, normTransition } from "./transitions.mjs";
 import { createSfxCuePlan, slamWord } from "./sfx.mjs";
@@ -79,13 +80,14 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
   let consecutiveFades = 0;
 
   const sfxPlan = createSfxCuePlan(config.sfx, fps);
+  const voiceTake = resolveNarration(timings, root);
   let totalFrames = 0;
   const cut = [];
   for (const sb of storyboard.scenes) {
     const sc = scriptById.get(sb.id);
     if (!sc) { errors.push(`storyboard scene "${sb.id}" has no script entry`); continue; }
-    const tm = timings?.scenes?.[sb.id];
-    if (!tm && (sc.narration || sc.lines)) { errors.push(`scene "${sb.id}" has narration but no audio; run: onevideo tts`); continue; }
+    const tm = voiceTake.take(sb.id);
+    if (!tm && sceneLines(sc, config).length) { errors.push(`scene "${sb.id}" has narration but no audio; run: onevideo tts`); continue; }
     const lines = tm?.lines ?? [];
     const speech = tm?.duration ?? 0;
     let duration = speech ? speech + (sb.hold ?? DEFAULT_HOLD) : sb.duration ?? SILENT_SCENE_DEFAULT;
@@ -319,16 +321,7 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
   }
   const aspect = config.aspect ?? "16:9";
   const captionY = new Map(storyboard.scenes.map((sc) => [sc.id, sc.captionY?.[aspect]]));
-  const speechPauses = (scene) => {
-    if (!root || !scene.audio) return [];
-    try {
-      const audio = readWav(join(root, "public", scene.audio));
-      return findPauses(toMono(audio, audio.sampleRate), audio.sampleRate);
-    } catch {
-      return [];
-    }
-  };
-  const captions = compileCaptions(scenes, config.captions, { root, usedAssets, fps, width, height, captionY, speechPauses });
+  const captions = compileCaptions(scenes, config.captions, { root, usedAssets, fps, width, height, captionY, speechPauses: voiceTake.speechPauses });
   const last = scenes[scenes.length - 1];
   if (last) last.transitionOut = { type: normTransition(last.exit)?.type === "cut" ? "cut" : "fade", frames: normTransition(last.exit)?.type === "cut" ? 0 : Math.round(0.6 * fps), tail: 0, direction: "left", nextOpaque: false };
   const sfx = sfxPlan.resolve(scenes, { root, errors, catalog });
@@ -349,8 +342,7 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
     watermark,
     captions,
     narration,
-    ...(narration.length && timings?.voice?.provider && { voice: timings.voice }),
-    ...(narration.length && timings?.voice?.fallbackFor && { voiceFallback: timings.voice }),
+    ...voiceTake.timelineVoice(narration.length > 0),
     music,
     sfx,
     chapters,
@@ -363,6 +355,7 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
     beats: music ? beats.filter((b) => b <= totalFrames / fps) : [],
     scenes,
   };
+  voiceTake.bind(timeline);
   bgm.recordMetadata(timeline);
   return { timeline, errors, warnings };
 }

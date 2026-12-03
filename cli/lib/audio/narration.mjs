@@ -1,0 +1,67 @@
+import { createHash } from "node:crypto";
+import { join } from "node:path";
+import { readJson } from "../core/project.mjs";
+import { findPauses, readWav, toMono } from "./wav.mjs";
+
+const timelineTakes = new WeakMap();
+
+export function resolveNarration(timings, root) {
+  const voice = timings?.voice;
+  return {
+    take: (id) => timings?.scenes?.[id],
+    speechPauses(scene) {
+      if (!root || !scene.audio) return [];
+      try {
+        const audio = readWav(join(root, "public", scene.audio));
+        return findPauses(toMono(audio, audio.sampleRate), audio.sampleRate);
+      } catch {
+        return [];
+      }
+    },
+    timelineVoice(hasSpeech) {
+      return {
+        ...(hasSpeech && voice?.provider && { voice }),
+        ...(hasSpeech && voice?.fallbackFor && { voiceFallback: voice }),
+      };
+    },
+    bind(timeline) {
+      timelineTakes.set(timeline, timings);
+    },
+  };
+}
+
+function voiceSource(voice) {
+  if (!voice?.provider) return { kind: "unknown" };
+  const { provider, model, revision, referenceId, reference, voice: voiceId } = voice;
+  return { kind: "recorded", provider, model, revision, referenceId, voiceId,
+    ...(reference?.sha256 && { referenceSha256: reference.sha256 }),
+    ...(reference?.transcriptSha256 && { transcriptSha256: reference.transcriptSha256 }) };
+}
+
+function synthesisFingerprint(take, unit) {
+  if (!take?.lines?.length || !["line", "scene"].includes(unit)) return;
+  // Timing keys add processing tags and (in scene mode) a caption index to the raw synthesis key.
+  const keys = take.lines.map(({ hash }) => /^([a-f0-9]{16})(?:~t(?:auto|-?\d+))?(?:~f[a-f0-9]{12})?(\.\d+)?$/.exec(hash));
+  if (keys.some((key) => !key || Boolean(key[2]) !== (unit === "scene"))) return;
+  const requests = keys.map((key) => key[1]);
+  if (unit === "scene" && requests.some((key) => key !== requests[0])) return;
+  return createHash("sha256").update(JSON.stringify(unit === "scene" ? requests.slice(0, 1) : requests)).digest("hex");
+}
+
+export async function recordNarrationTrack(project, timeline, fallbacks, track) {
+  const timings = timelineTakes.has(timeline) ? timelineTakes.get(timeline) : readJson(project.paths.timings, null);
+  const { voice, voiceFallback, scenes } = timeline;
+  await track("voice", scenes.filter((s) => s.audio).map((s) => ({
+    src: s.audio, id: `voice:${s.id}`, sceneId: s.id, start: s.from, end: s.from + s.durationInFrames, gain: 1,
+  })), (asset, { sceneId }) => {
+    const take = timings?.scenes?.[sceneId];
+    const requestFingerprint = asset.path && take?.file === asset.path.slice("public/".length)
+      ? synthesisFingerprint(take, timings?.voice?.unit) : undefined;
+    return { provenance: voiceSource(voice), ...(requestFingerprint && { requestFingerprint }) };
+  });
+  const actual = voiceFallback?.fallbackFor ? voiceFallback : voice;
+  if (actual?.fallbackFor) {
+    fallbacks.push({ role: "voice", requested: voiceSource(actual.fallbackFor), actual: voiceSource(actual),
+      reason: "recorded-voice-fallback", scope: "whole-cut" });
+  }
+}
