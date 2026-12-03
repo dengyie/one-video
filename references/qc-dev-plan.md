@@ -79,4 +79,4 @@
 - `onevideo preview` 保留默认联系表与审批方式；补拍帧和失败裁图在 `out/preview/`，采样预算／稳定窗口／字幕探针结果在 `out/qc/contrast.json`。预算未选和缺稳定窗口记录为未测，不阻断。未改原有预览命令准备输入的步骤；新增 QC 规则只读。
 - `onevideo qc` 保留原先的审查图和报告位置；视频黑段、冻结的证据写入对应 QC 目录的 `findings/`。成片先按原网格找内部候选，再细采样；转场豁免只适用于由编译时间轴标识、并由相邻画面支持的黑段。旧版本没有匹配时间轴时，新证据只报告文件帧。蒙版只在两帧都有实测、且保留至少一半画面时参与冻结差分，否则回退整帧。成片探测、音频检查和人工审批的所有权不变。
 - 有浏览器的回归命令：`ONEVIDEO_RENDER_REGRESSION=1 node --test tests/render-regression.test.mjs`。设 `ONEVIDEO_REGRESSION_ARTIFACTS` 可保留 JSON、实拍帧及失败差图。禁网测试仅对回归夹具的浏览器 HTTP(S) 请求生效：环回地址用于本地素材和 bundle，其他地址由不转发的本地代理拒绝，不代表生产渲染已部署全进程网络隔离。
-- CI 在现有 `render-example` 作业中运行该回归，失败上传证据；常规 `npm test` 不启动浏览器。原 Postman PNG 保留，旧环境未完全记录；新竖幅基线在清单中记录环境。可用 `node template/render-regression.mjs --write --artifacts <目录>` 显式重建，人工检查差异后再提交。
+- CI 在现有 `render-example` 作业中运行该回归，固定 Ubuntu 22.04 以匹配已验证的基线比较环境，失败上传证据；常规 `npm test` 不启动浏览器。原 Postman PNG 保留，旧环境未完全记录；新竖幅基线在清单中记录环境。可用 `node template/render-regression.mjs --write --artifacts <目录>` 显式重建，人工检查差异后再提交。

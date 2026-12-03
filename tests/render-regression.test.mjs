@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { psnr, regionRgb } from "../cli/lib/review/psnr.mjs";
+import { frameRgb } from "../cli/lib/vision/screen.mjs";
 import { ROOT } from "./helpers.mjs";
 
 const template = join(ROOT, "template");
@@ -39,6 +41,17 @@ test("regional PSNR catches a small defect that passes the whole-frame threshold
   changed.fill(200, (20 * 100 + 20) * 3, (20 * 100 + 22) * 3);
   assert.ok(psnr(changed, baseline) >= 38);
   assert.ok(psnr(regionRgb(changed, 100, [19, 19, 23, 22]), regionRgb(baseline, 100, [19, 19, 23, 22])) < 38);
+});
+
+test("bundled FFmpeg writes pixel-diff evidence from packed RGB", async () => {
+  const { writeRegressionDiff } = await import("../template/render-regression.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "ov-regression-diff-"));
+  try {
+    const output = join(dir, "diff.png");
+    const actual = Buffer.from([10, 0, 80, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    await writeRegressionDiff(join(dir, "diff.rgb"), output, actual, Buffer.alloc(12), 2, 2);
+    assert.deepEqual((await frameRgb(output, { width: 2 })).rgb, Buffer.from([40, 0, 255, ...Array(9).fill(0)]));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test("Postman keyframes match the checked-in PNG baselines", {

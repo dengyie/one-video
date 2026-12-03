@@ -20,6 +20,12 @@ const MANIFEST = join(BASELINES, "manifest.json");
 
 const printable = (score) => Number.isFinite(score) ? score : "Infinity";
 
+export async function writeRegressionDiff(raw, diff, actual, expected, width, height) {
+  writeFileSync(raw, actual.map((value, i) => Math.min(255, Math.abs(value - expected[i]) * 4)));
+  await ffmpeg(["-f", "image2", "-c:v", "rawvideo", "-pixel_format", "rgb24", "-video_size", `${width}x${height}`,
+    "-i", raw, "-frames:v", "1", "-y", diff]);
+}
+
 export async function postmanRegression({ write = false, artifacts } = {}) {
   if (!existsSync(REMOTION_BIN)) {
     throw new Error("Remotion is not installed (npm run setup)");
@@ -92,8 +98,7 @@ export async function postmanRegression({ write = false, artifacts } = {}) {
       const result = { scene, frame, score: printable(score), ...(box && { regionScore: printable(localScore), box, localAssetVisible: panel }), pass };
       if (!pass) {
         const raw = join(tmp, "delta.rgb"), diff = join(output, `${scene}.diff.png`);
-        writeFileSync(raw, Buffer.from(actual.map((value, i) => Math.min(255, Math.abs(value - expected[i]) * 4))));
-        await ffmpeg(["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", `${width}x${height}`, "-i", raw, "-frames:v", "1", "-y", diff]);
+        await writeRegressionDiff(raw, diff, actual, expected, width, height);
         const reference = join(output, `${scene}.baseline.png`);
         copyFileSync(baseline, reference);
         result.evidence = { actual: file, expected: reference, diff };
