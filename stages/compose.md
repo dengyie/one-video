@@ -41,7 +41,7 @@ onevideo render       # 正式渲染 h264 + aac（需要 preview 已审批且没
 
 `timeline` 和 `render` 生成 `plan/audio/main.json`；指定其他画幅渲染时写 `main-9x16.json` 等。格式见 [audio-manifest.schema.json](../schemas/audio-manifest.schema.json)。它记录旁白、BGM、音效实际引用的项目内文件及 SHA-256、可读取的源音频规格、布局与旁白区间，以及文档能核实的来源。没有旁白或没有 BGM 的切版不会补出空轨。旧素材没有可信的来源记录时标为未知；当前的配乐配置不证明缓存字节的来源，音效库授权只在内容哈希匹配时记录，旁白回退沿用已落盘的整片记录。
 
-编排时间使用 48 kHz 整数时钟：画面 cue 先沿用现有帧定位，再换算样本；旁白说话窗直接投影现有实测时间。区间为半开区间，旁白与音效的摆放时长指播放器的挂载窗口（不是有效发声时长）。BGM 仍沿用现有 offset、循环、淡入淡出与 ducking。这不是混音输入，也不生成 PCM、分轨或母带；Remotion 渲染和 `stems` 的声音不变。
+编排时间使用 48 kHz 整数时钟：画面 cue 先沿用现有帧定位，再换算样本；旁白说话窗直接投影现有实测时间。区间为半开区间，旁白与音效的摆放时长指播放器的挂载窗口（不是有效发声时长）。源文件的样本数按 FFmpeg 解码后的 48 kHz PCM 计数，不使用码率估算时长；PCM 仅用于计数，不会保存。BGM 仍沿用现有 offset、循环、淡入淡出与 ducking。这不是混音输入，不生成分轨或母带；Remotion 渲染和 `stems` 的声音不变。
 
 清单将旧 BGM 记录为一个整片段落，并在 `mix` 和 `mux` 中标为 `legacy-v1`、Remotion 内置混音、无母带归一化。契约也定义后续可用的字段：各轨 dry / mix-ready PCM、分段配乐（铺乐或静音）、有版本的 DSP 预设、旁白触发的 ducking、两遍线性响度归一及 PCM/AAC 的真峰值上限、外部音轨 mux 的 `videoStream: "copy"`。后续才实现 FFmpeg 混音、母带和无重编码换音；当前不调用它们。
 

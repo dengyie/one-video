@@ -33,11 +33,8 @@ export function ffmpeg(args, opts) {
 }
 
 // Both run in the template directory: a relative path is resolved against the caller's cwd first.
-export async function ffprobe(file, { audioFrames = false } = {}) {
+export async function ffprobe(file) {
   requireRemotion();
-  const fields = audioFrames
-    ? ["-select_streams", "a:0", "-show_streams", "-show_frames", "-show_entries", "stream=sample_rate,channels,time_base,duration_ts:frame=nb_samples"]
-    : ["-show_streams", "-show_format"];
-  const { stdout } = await run(REMOTION_BIN, ["ffprobe", "-v", "error", ...fields, "-of", "json", resolve(file)]);
+  const { stdout } = await run(REMOTION_BIN, ["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", resolve(file)]);
   return JSON.parse(stdout);
 }

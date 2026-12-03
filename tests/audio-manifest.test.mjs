@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { collectAudioManifest, recordAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
-import { writeWav } from "../cli/lib/audio/wav.mjs";
+import { readWav, writeWav } from "../cli/lib/audio/wav.mjs";
 import { readQcBounds, writeQcBounds } from "../cli/lib/core/qc-bounds.mjs";
 import { ffmpeg, ffprobe } from "../cli/lib/core/ffmpeg.mjs";
 import { writeJson } from "../cli/lib/core/project.mjs";
@@ -55,7 +55,7 @@ test("shadow manifest preserves the player's frame mounts, separates roles and r
   const [voice, music, sfx] = manifest.tracks;
   assert.deepEqual(manifest.tracks.map((a) => a.role), ["voice", "music", "sfx"]);
   assert.equal(voice.required, true);
-  assert.equal(voice.assets[0].samples, 8000);
+  assert.equal(voice.assets[0].samples, 48000);
   assert.equal(voice.assets[0].requestFingerprint, sha('["ecd23532a3a556e9"]'));
   assert.equal(voice.assets[0].provenance.revision, "revised");
   assert.equal(voice.placements[0].endSample, 51310);
@@ -137,9 +137,28 @@ test("MP3 source samples exclude gapless encoder delay and padding", async (t) =
   timeline.music.src = src;
   const manifest = await collectAudioManifest(project, timeline);
   const [asset] = manifest.tracks.find((track) => track.role === "music").assets;
-  assert.equal(asset.sampleRate, 44100);
+  assert.equal(asset.sampleRate, 48000);
   assert.equal(asset.channels, 1);
-  assert.equal(asset.samples, 44100);
+  assert.equal(asset.samples, 48000);
+});
+
+test("VBR MP3 without a Xing header retains PCM beyond the estimated duration", async (t) => {
+  const { project, timeline } = fixture(t);
+  const samples = new Int16Array(44100 * 8);
+  for (let i = 0; i < 44100; i++) samples[i] = 15000 * Math.sin(i / 16);
+  const input = project.p("public/music/source.wav");
+  const src = "music/no-xing.mp3";
+  const file = project.p("public", src);
+  const pcm = project.p("decoded.wav");
+  writeWav(input, { samples, sampleRate: 44100, channels: 1 });
+  await ffmpeg(["-i", input, "-c:a", "libmp3lame", "-q:a", "0", "-write_xing", "0", file]);
+  await ffmpeg(["-i", file, "-ar", "48000", "-c:a", "pcm_s16le", pcm]);
+  const expected = readWav(pcm).samples.length;
+  const { streams: [encoded] } = await ffprobe(file);
+  assert.ok(Number(encoded.duration) * 48000 < expected);
+  timeline.music.src = src;
+  const manifest = await collectAudioManifest(project, timeline);
+  assert.equal(manifest.tracks.find((track) => track.role === "music").assets[0].samples, expected);
 });
 
 test("AAC source samples stop at the declared end inside the last decoded frame", async (t) => {
@@ -148,12 +167,14 @@ test("AAC source samples stop at the declared end inside the last decoded frame"
   const src = "music/trimmed.m4a";
   const file = project.p("public", src);
   await ffmpeg(["-i", project.p("public/music/source.wav"), "-ar", "44100", "-c:a", "aac", "-f", "mp4", file]);
-  const { streams: [stream], frames } = await ffprobe(file, { audioFrames: true });
+  const { streams: [stream] } = await ffprobe(file);
   assert.equal(stream.duration_ts, 44100);
-  assert.ok(frames.reduce((sum, frame) => sum + frame.nb_samples, 0) > stream.duration_ts);
+  const pcm = project.p("decoded.wav");
+  await ffmpeg(["-i", file, "-ar", "48000", "-c:a", "pcm_s16le", pcm]);
+  assert.ok(readWav(pcm).samples.length > 48000);
   timeline.music.src = src;
   const manifest = await collectAudioManifest(project, timeline);
-  assert.equal(manifest.tracks.find((track) => track.role === "music").assets[0].samples, 44100);
+  assert.equal(manifest.tracks.find((track) => track.role === "music").assets[0].samples, 48000);
 });
 
 test("request fingerprints ignore caption reflow and post-processing, but keep the ordered synthesis units", async (t) => {
