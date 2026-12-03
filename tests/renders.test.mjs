@@ -2,12 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { adoptLegacy, frameRange, publishedVersion, readRenders, recordRender, resolveVideo, versionFile } from "../cli/lib/publish/renders.mjs";
 import { qcBoundsPath, readQcBounds, writeQcBounds } from "../cli/lib/core/qc-bounds.mjs";
 import { deliveryStemsPath } from "../cli/lib/core/render-stems.mjs";
+import { ROOT } from "./helpers.mjs";
 
 const TL = { fps: 30, duration: 10, scenes: [{ id: "a", from: 0, durationInFrames: 90 }, { id: "b", from: 90, durationInFrames: 120 }, { id: "c", from: 210, durationInFrames: 90 }] };
 
@@ -191,6 +192,58 @@ test("publish --stems uses the Remotion export for a Remotion-audio MP4 even wit
   });
   assert.equal(existsSync(deliveryStemsPath(file)), false);
   assert.equal(readFileSync(file, "utf8"), "legacy delivery");
+});
+
+test("publish retries a format whose previous render failed AAC peak verification", (t) => {
+  const p = project();
+  t.after(() => rmSync(p.root, { recursive: true, force: true }));
+  cpSync(join(ROOT, "examples", "postman"), p.root, { recursive: true });
+  const configPath = join(p.root, "onevideo.json");
+  const config = JSON.parse(readFileSync(configPath, "utf8"));
+  writeFileSync(configPath, JSON.stringify({ ...config, music: { enabled: false } }));
+  execFileSync(process.execPath, [join(ROOT, ".github", "prepare-silent-voice.mjs"), p.root]);
+  writeFileSync(join(p.root, "plan", "timeline.json"), JSON.stringify({ duration: 10, captions: { items: [] } }));
+  writeFileSync(join(p.root, "plan", "review.json"), '{"verdict":"pass"}');
+  writeFileSync(join(p.paths.out, "postman.mp4"), "main delivery");
+
+  const module = new URL("../cli/commands/render.mjs", import.meta.url);
+  execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    import cp from "node:child_process";
+    import { EventEmitter } from "node:events";
+    import { existsSync, writeFileSync } from "node:fs";
+    import { syncBuiltinESMExports } from "node:module";
+    const spawn = cp.spawn;
+    let renders = 0;
+    cp.spawn = (bin, args, options) => {
+      if (!bin.endsWith("remotion")) return spawn(bin, args, options);
+      const render = args[0] === "render";
+      const mux = args[0] === "ffmpeg" && args.includes("+faststart");
+      const measure = args[0] === "ffmpeg" && args.some((arg) => arg.includes("loudnorm="));
+      if (!render && !mux && !measure) return spawn(bin, args, options);
+      if (render) {
+        renders++;
+        writeFileSync(args[3], "unverified Remotion MP4");
+      }
+      if (mux) writeFileSync(args.at(-1), "AAC mux candidate");
+      const child = new EventEmitter();
+      child.stderr = new EventEmitter();
+      queueMicrotask(() => {
+        if (measure) child.stderr.emit("data", Buffer.from("forced AAC measurement failure"));
+        child.emit("close", measure ? 1 : 0);
+      });
+      return child;
+    };
+    syncBuiltinESMExports();
+    const { publish } = await import(${JSON.stringify(module.href)});
+    const args = { formats: "9:16", force: true, noWeb: true, noArchive: true };
+    const peakError = /cannot verify AAC delivery peak:.*forced AAC measurement failure/;
+    await assert.rejects(publish(args), peakError);
+    await assert.rejects(publish(args), peakError);
+    assert.equal(renders, 2);
+    assert.equal(existsSync("out/postman.9x16.mp4"), false);
+    assert.equal(existsSync("plan/publish.json"), false);
+  `], { cwd: p.root });
 });
 
 test("adoptLegacy: an unversioned render becomes v1 instead of being overwritten", () => {

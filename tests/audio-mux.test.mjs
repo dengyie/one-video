@@ -6,14 +6,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mixFfmpeg, readFloatPcm } from "../cli/lib/audio/mix-compare.mjs";
 import { sha256 } from "../cli/lib/audio/mix-inputs.mjs";
-import { muxDeliveryAudio, readDeliveryStems } from "../cli/lib/audio/mux.mjs";
+import { DELIVERY_AUDIO_BITRATE, muxDeliveryAudio, readDeliveryStems, regenerateDeliveryStems } from "../cli/lib/audio/mux.mjs";
 import { deliveryStemsPath } from "../cli/lib/core/render-stems.mjs";
 import { writeWav } from "../cli/lib/audio/wav.mjs";
-import { ffprobe } from "../cli/lib/core/ffmpeg.mjs";
+import { ffmpeg, ffprobe } from "../cli/lib/core/ffmpeg.mjs";
 import { loadProject, writeJson } from "../cli/lib/core/project.mjs";
 import { writeQcBounds } from "../cli/lib/core/qc-bounds.mjs";
 import { withAspect } from "../cli/lib/timeline/aspect.mjs";
 import { recordAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
+import { runQc } from "../cli/lib/vision/qc.mjs";
 import { ROOT } from "./helpers.mjs";
 
 const rate = 48000;
@@ -110,4 +111,43 @@ test("external delivery copies video, trims stems by render frames, and preserve
   rmSync(path("plan", "assets.json"));
   rmSync(voice);
   await fallback("missing-source");
+});
+
+test("external delivery limits codec overshoot without lowering program loudness or changing PCM stems", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "onevideo-aac-peak-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const path = (...parts) => join(root, ...parts);
+  writeJson(path("onevideo.json"), { name: "aac-peak" });
+  const project = loadProject(root);
+  const src = "audio/transient.wav";
+  const duration = 6, totalFrames = duration * 30;
+  const tone = Int16Array.from({ length: duration * rate }, (_, i) => Math.round(1300 * Math.sin(2 * Math.PI * 440 * i / rate)));
+  for (let i = 0; i < 53; i++) tone[30005 + i] += Math.round(24000 * Math.cos(2 * Math.PI * 0.3675 * i));
+  writeWav(path("public", src), { samples: tone, channels: 1, sampleRate: rate });
+  const timeline = { width: 64, height: 64, fps: 30, totalFrames, duration, narration: [[0, duration]],
+    scenes: [{ id: "voice", audio: src, from: 0, durationInFrames: totalFrames, start: 0, duration }] };
+  const video = path("delivery.mp4");
+  await mixFfmpeg(["-v", "error", "-f", "lavfi", "-i", `testsrc2=size=64x64:rate=30:duration=${duration}`, "-c:v", "libx264", video]);
+  const snapshot = await recordAudioManifest(project, timeline, { snapshot: true });
+  const options = { project, cutId: "main", timeline, snapshot, frames: [0, totalFrames - 1], video };
+  const dir = await muxDeliveryAudio(options);
+  const { report } = await readDeliveryStems(video);
+  const master = report.tracks.find(({ role }) => role === "master");
+  assert.ok(Math.abs(master.loudness.truePeakDbtp + 1.5) < 0.02);
+  const baseline = path("unguarded.mp4");
+  await ffmpeg(["-v", "error", "-i", video, "-i", join(dir, master.file), "-map", "0:v", "-map", "1:a:0",
+    "-c:v", "copy", "-c:a", "aac", "-b:a", DELIVERY_AUDIO_BITRATE, baseline]);
+  const qc = (file, name) => runQc({ video: file, timeline, outDir: path(name) });
+  const [before, after] = await Promise.all([qc(baseline, "before"), qc(video, "after")]);
+  assert.ok(before.loudness.truePeak > -1, `unguarded AAC peak: ${before.loudness.truePeak}`);
+  assert.ok(after.loudness.truePeak <= -1, `delivered AAC peak: ${after.loudness.truePeak}`);
+  assert.equal(after.checks.find(({ id }) => id === "true-peak").status, "pass");
+  assert.equal(report.mux.loudness.truePeakDbtp, after.loudness.truePeak);
+  assert.ok(Math.abs(after.loudness.integrated - before.loudness.integrated) < 0.1);
+  assert.ok(Math.abs(after.loudness.lra - before.loudness.lra) <= 0.2);
+  const hash = sha256(readFileSync(video));
+  rmSync(dir, { recursive: true });
+  assert.equal(await regenerateDeliveryStems(options), dir);
+  assert.equal(sha256(readFileSync(video)), hash);
+  assert.deepEqual((await readDeliveryStems(video)).report.tracks, report.tracks);
 });
