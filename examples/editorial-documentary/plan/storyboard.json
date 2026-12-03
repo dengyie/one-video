@@ -1,0 +1,25 @@
+{
+  "scenes": [
+    {
+      "id": "intro",
+      "type": "title",
+      "duration": 4,
+      "props": {
+        "kicker": "海岸档案 / COASTAL ARCHIVE",
+        "title": "潮汐之上",
+        "subtitle": "沿着旧航线，寻找海与城的边界",
+        "date": "FIELD NOTES · 01"
+      }
+    },
+    {
+      "id": "chapter",
+      "type": "chapter",
+      "duration": 4,
+      "props": {
+        "index": 1,
+        "title": "灯火初现",
+        "subtitle": "夜幕降临时，港口从最后一束灯光开始"
+      }
+    }
+  ]
+}

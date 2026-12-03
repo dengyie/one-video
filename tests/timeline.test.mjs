@@ -264,6 +264,39 @@ test("boundaryTransition: enter wins over exit over theme; overlap is capped by 
   assert.equal(boundaryTransition(a, { durationInFrames: 300, enter: "cut" }, {}, 30).frames, 0);
 });
 
+test("chapter transitions are opt-in, preserve continuity, and yield to authored transitions", () => {
+  const theme = { transition: "fade", chapterTransition: { type: "wipe", duration: 0.6, direction: "up" } };
+  const a = { durationInFrames: 90, type: "title" };
+  const b = { durationInFrames: 20, type: "chapter" };
+  assert.equal(boundaryTransition(a, b, theme, 30).type, "fade");
+  const chapter = (prev, next, style = theme) => boundaryTransition(prev, next, style, 30, { chapterTurn: true, consecutiveFades: 1 });
+  assert.deepEqual(chapter(a, b), { type: "wipe", direction: "up", frames: 8, lead: 4, sfx: undefined });
+  assert.equal(chapter(a, b, { transition: "fade" }).type, "cut");
+  assert.equal(chapter({ ...a, exit: "dip" }, b).type, "dip");
+  assert.equal(chapter({ ...a, exit: "dip" }, { ...b, enter: "push" }).type, "push");
+  assert.equal(chapter({ ...a, type: "device" }, { ...b, type: "device" }).type, "cut");
+  const inherited = { ...b, type: "canvas", props: { inherit: true } };
+  const prevCanvas = { ...a, type: "canvas" };
+  assert.deepEqual(chapter(prevCanvas, inherited), chapter(prevCanvas, inherited, { transition: "fade" }));
+  assert.equal(boundaryTransition(prevCanvas, inherited, theme, 30, { chapterTurn: true }).type, "fade");
+});
+
+test("the editorial example compiles its wipe only when opted in, without retiming scenes", () => {
+  const root = join(ROOT, "examples", "editorial-documentary");
+  const read = (path) => JSON.parse(readFileSync(join(root, path), "utf8"));
+  const config = read("onevideo.json");
+  const input = { root, script: read("plan/script.json"), storyboard: read("plan/storyboard.json") };
+  const after = compileTimeline({ ...input, config });
+  const before = compileTimeline({ ...input, config: { ...config, theme: undefined } });
+  assert.deepEqual(after.errors, []);
+  assert.deepEqual(before.errors, []);
+  const starts = ({ timeline }) => timeline.scenes.map(({ from, durationInFrames }) => [from, durationInFrames]);
+  assert.deepEqual(starts(after), starts(before));
+  assert.equal(after.timeline.scenes[1].transitionIn.type, "wipe");
+  assert.equal(after.timeline.scenes[1].transitionIn.frames, 18);
+  assert.equal(before.timeline.scenes[1].transitionIn.type, "fade");
+});
+
 test("transitionSfx: one sound for all, or a map by type with a * fallback; cuts stay silent", () => {
   assert.equal(transitionSfx("whoosh", "fade"), "whoosh");
   assert.equal(transitionSfx("whoosh", "cut"), null);

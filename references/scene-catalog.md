@@ -91,6 +91,14 @@
 - `aspects: {"9:16": {x?, y?, size?, offset?}}`：只在该画幅生效的位置（钉在元素上的用 `offset`），主画幅不动。`onevideo stills --aspect 9:16` 实测到贴纸挡字后，`onevideo fix` 会写这里（存在 `out/qc/probe.<画幅>.json`，分镜改过就作废）。
 - `mark.rect`、`arrow.from/to` 是比例坐标，写完一定跑 `onevideo stills --scene <id> --at 0.7` 核对位置。
 
+## 视觉主题 `theme`
+
+`onevideo.json` 的 `style` 选用 [styles/](../styles/) 中的预设；`theme` 可以只覆盖要改的值，例如只写 `fonts.display`，保留原来的正文和数字字体。显示字体用于片头、章节、引文正文和场景标题条，不改字幕。覆盖 `palette` 时替换整组数据系列颜色，至少保留一色。高亮实底徽标采用不透明十六进制色（`#RGB` 或 `#RRGGBB`）时会自动选用可读的深色或浅色文字；不对照片或动态背景承诺固定对比度。
+
+[潮汐之上](../examples/editorial-documentary/) 是可编辑的无声纪录片片头：`theme.titleLayout: "editorial"` 将横排片头做成档案标题栏，宽屏章节用双栏，窄屏改为上下排。省略此项（或写 `"classic"`）保留原构图。编辑示例的 `plan/storyboard.json` 即可替换文案、日期和章节名。
+
+`theme.chapterTransition` 接受和普通转场相同的类型或对象，在进入带 `chapter` 标记的镜头时使用；显式 `enter` / `exit` 优先，同设备和继承上一场画布或插画的衔接仍沿用原规则。普通镜头衔接继续用 `theme.transition`。
+
 ## 胶片质感 `look`
 
 `onevideo.json` 里 `"look": {"grain": 0.35, "vignette": 0.6, "leak": 0.4}`（0–1）：颗粒噪点、暗角、漏光。纪录片/实拍素材多的片子开，纯数据图表片可只开 vignette。

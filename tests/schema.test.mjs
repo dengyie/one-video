@@ -24,6 +24,26 @@ test("tts.loudness accepts a LUFS number or false", () => {
   assert.ok(validateNamed("project", { ...base, tts: { loudness: 0 } }).length);
 });
 
+test("theme validates consumed visual tokens without requiring a full preset or dropping extensions", () => {
+  const base = JSON.parse(readFileSync(join(ROOT, "examples", "spacex-ipo", "onevideo.json"), "utf8"));
+  const issues = (theme) => validateNamed("project", { ...base, theme });
+  assert.deepEqual(issues({
+    fonts: { display: "serif" }, colors: { surface: "rgba(0,0,0,0.4)", accent: "rebeccapurple" },
+    titleLayout: "editorial", chapterTransition: { type: "wipe", direction: "up", duration: 0.6 },
+    custom: { metadata: true },
+  }), []);
+  assert.deepEqual(issues({ transition: null, camera: null }), []);
+  for (const [theme, field] of [
+    [{ palette: [] }, "palette"],
+    [{ palette: [42] }, "palette"],
+    [{ colors: { text: null } }, "colors.text"],
+    [{ fonts: { display: "" } }, "fonts.display"],
+    [{ titleLayout: "random" }, "titleLayout"],
+    [{ background: "stripes" }, "background"],
+    [{ chapterTransition: { type: "wipe", direction: "around" } }, "chapterTransition"],
+  ]) assert.ok(issues(theme).some((e) => e.includes(field)), JSON.stringify(theme));
+});
+
 test("every pipeline stage points at an existing director and every style parses", () => {
   for (const f of readdirSync(join(ROOT, "pipelines"))) {
     const p = JSON.parse(readFileSync(join(ROOT, "pipelines", f), "utf8"));
@@ -33,6 +53,7 @@ test("every pipeline stage points at an existing director and every style parses
   for (const f of readdirSync(join(ROOT, "styles"))) {
     const s = JSON.parse(readFileSync(join(ROOT, "styles", f), "utf8"));
     assert.ok(s.colors?.bg && s.colors?.accent && s.fonts?.body, f);
+    assert.deepEqual(validateNamed("project", { name: s.name, title: s.name, style: s.name, pipeline: "graphics", aspect: "16:9", theme: s }), [], f);
   }
 });
 

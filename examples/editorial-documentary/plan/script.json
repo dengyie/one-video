@@ -1,0 +1,8 @@
+{
+  "title": "潮汐之上",
+  "summary": "无旁白的纪录片片头与章节页示例。",
+  "scenes": [
+    { "id": "intro" },
+    { "id": "chapter", "chapter": "灯火初现" }
+  ]
+}
