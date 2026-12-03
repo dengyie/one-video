@@ -36,6 +36,15 @@ test("word-cards snap measured pauses away from the inside of protected tokens",
   assert.equal(captionPageAt(item.pages, 0.48).active, -1);
 });
 
+test("measured silence clears the highlight even when a parenthetical cannot break the card", () => {
+  const scene = { id: "s", from: 30, lines: [{ text: "go (home)", start: 0, end: 1 }] };
+  const options = { ...wide, fps: 30, place: () => {}, speechPauses: () => [[0.26, 0.49], [0.6, 0.7]] };
+  const [item] = compileCaptions([scene], { style: "word-cards" }, options).items;
+  assert.deepEqual(item.pages.map((p) => p.text), ["go (home)"]);
+  const pick = (t) => captionPageAt(item.pages, t, item.cardSilences).active;
+  assert.deepEqual([1.25, 1.26, 1.48, 1.49, 1.59, 1.6, 1.7].map(pick), [0, -1, -1, 1, 1, -1, 1]);
+});
+
 test("width constraints preserve wide numbers, apostrophes and opening punctuation", () => {
   const pages = pagesOf(["金额", "超过", "3,500,000,000,000", "美元", "（", "Space", "X", "’s）"], tall);
   assert.deepEqual(pages.map((p) => p.text), ["金额超过", "3,500,000,000,000美元", "（SpaceX’s）"]);

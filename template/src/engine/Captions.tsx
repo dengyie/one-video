@@ -27,7 +27,7 @@ const spokenCount = (chars: string[], progress: number) => Math.floor(progress *
 const CAPTION_STYLES: Record<Exclude<Timeline["captions"]["style"], "none">, CaptionStyle> = {
   line: ({ item }) => ({ content: item.text }),
   "word-cards": ({ item, t, u }) => {
-    const card = captionPageAt(item.pages, t);
+    const card = captionPageAt(item.pages, t, item.cardSilences);
     if (!card) return { content: item.text };
     return {
       plate: { background: "rgba(0,0,0,0.86)" },

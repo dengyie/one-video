@@ -105,10 +105,15 @@ export function compileCaptions(scenes, config, { place = placeCaptions, speechP
       const cardWords = pageConfig && pauses.some(([lo, hi]) => lo > startMs && hi < endMs && hi - lo >= CARD_PAUSE_MS)
         ? estimateWords(line.text, startMs, endMs, pauses, pageConfig) : words;
       const pages = pageConfig && buildCaptionPages(line.text, cardWords, pageConfig);
+      const cardSilences = pages ? pauses.flatMap(([lo, hi]) => {
+        const start = Math.max(startMs, lo), end = Math.min(endMs, hi);
+        return start < end ? [[start, end]] : [];
+      }) : [];
       return {
         scene: scene.id, text: line.text, start: startMs / 1000, end: endMs / 1000,
         ...(words && { words }),
         ...(pages && { pages }),
+        ...(cardSilences.length && { cardSilences }),
       };
     });
   });
