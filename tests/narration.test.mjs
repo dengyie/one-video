@@ -15,7 +15,7 @@ async function fixture(t) {
   const ex = example({ media: [] });
   t.after(() => rmSync(ex.root, { recursive: true, force: true }));
   const path = (...parts) => join(ex.root, ...parts);
-  const config = { ...ex.config, music: { enabled: false }, sfx: { transition: null }, tts: { provider: "fish-s3", unit: "scene" } };
+  const config = { ...ex.config, music: { enabled: false }, tts: { provider: "fish-s3", unit: "scene" } };
   for (const scene of ex.storyboard.scenes) delete scene.sfx;
   const save = () => {
     writeJson(path("onevideo.json"), config);
@@ -107,4 +107,21 @@ test("narration does not replace a complete manifest with a partial storyboard c
   assert.match(run(), /script scene "hook" missing from storyboard; not recording placements/);
   assert.match(run("--aspect", "9:16"), /script scene "hook" missing from storyboard; not recording placements/);
   assert.deepEqual(manifests.map((file) => readFileSync(file, "utf8")), before);
+});
+
+test("narration records a complete cut before SFX and music assets are prepared", async (t) => {
+  const { path, config, storyboard, save, timings, run } = await fixture(t);
+  config.music = { file: "music/unprepared.wav" };
+  storyboard.scenes[0].sfx = [{ sound: "whoosh", at: 0 }];
+  save();
+  assert.ok(!existsSync(path("public", "sfx", "whoosh.wav")));
+  assert.ok(!existsSync(path("public", config.music.file)));
+  assert.doesNotMatch(run(), /not recording placements/);
+  const { tracks } = readJson(path("plan", "audio", "main.json"));
+  const voice = tracks.find(({ role }) => role === "voice");
+  assert.deepEqual(voice.placements.map(({ sceneId }) => sceneId),
+    Object.keys(timings.scenes).filter((id) => timings.scenes[id].file));
+  assert.ok(tracks.find(({ role }) => role === "sfx").assets.some(({ path, status }) =>
+    path === "public/sfx/whoosh.wav" && status === "unavailable"));
+  assert.ok(!tracks.some(({ role }) => role === "music"));
 });

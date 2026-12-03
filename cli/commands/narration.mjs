@@ -18,11 +18,10 @@ export async function narration(args) {
     if (!timingsFresh(script, timings, project.config, project.root)) {
       return warn("narration: timings are stale; run onevideo tts before recording placements");
     }
-    const result = checkProject(project, { plan });
-    if (result.errors.length) {
-      return warn(`narration: ${result.errors[0].msg}; not recording placements`);
-    }
-    ({ timeline } = result);
+    const cut = checkProject(project, { plan });
+    const blockingIssue = cut.errors.find(({ gate }) => gate === "ids" || gate === "timings");
+    if (blockingIssue) return warn(`narration: ${blockingIssue.msg}; not recording placements`);
+    ({ timeline } = cut);
   } catch (error) {
     return warn(`narration: timings unavailable: ${error.message}; not recording placements`);
   }
