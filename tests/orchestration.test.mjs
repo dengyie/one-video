@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -105,18 +106,27 @@ test("a paid attempt is reserved before transport; concurrent and uncertain atte
   await assert.rejects(unconfigured.reserve("video/slow"), /restore the project cost policy/);
 });
 
-test("metered requests keep curl settings but disable retries and redirects", async (t) => {
+test("metered requests ignore curlrc but honor private CAs from the environment", async (t) => {
   const root = workspace(t);
-  writeFileSync(join(root, ".curlrc"), 'retry = 1\nretry-delay = 1\nlocation-trusted\nheader = "X-Local-Setting: kept"\n');
-  const previous = process.env.CURL_HOME;
+  writeFileSync(join(root, ".curlrc"), "retry = 1\nretry-delay = 1\nlocation-trusted\nfail\n");
+  const key = join(root, "key.pem");
+  const cert = join(root, "cert.pem");
+  const generated = spawnSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+    "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1", "-keyout", key, "-out", cert], { encoding: "utf8" });
+  assert.equal(generated.status, 0, generated.stderr ?? generated.error?.message);
+  const caVariables = ["CURL_CA_BUNDLE", "SSL_CERT_FILE"];
+  for (const name of ["CURL_HOME", ...caVariables]) {
+    const previous = process.env[name];
+    delete process.env[name];
+    t.after(() => {
+      if (previous === undefined) delete process.env[name];
+      else process.env[name] = previous;
+    });
+  }
   process.env.CURL_HOME = root;
-  t.after(() => {
-    if (previous === undefined) delete process.env.CURL_HOME;
-    else process.env.CURL_HOME = previous;
-  });
   const requests = [];
-  const server = createServer((req, res) => {
-    requests.push([req.url, req.headers["x-local-setting"]]);
+  const server = createHttpsServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
+    requests.push(req.url);
     req.resume();
     if (req.url === "/redirect") res.writeHead(307, { Location: "/retry" }).end();
     else res.writeHead(503).end("unavailable");
@@ -125,11 +135,17 @@ test("metered requests keep curl settings but disable retries and redirects", as
   t.after(() => server.close());
   const costs = projectCosts({ root, config: { cost: { budgetUsd: 1, ratesUsd: { "tts/test": 0.1 } } } });
   const send = meteredRequest(costs, "tts", request);
-  const base = `http://127.0.0.1:${server.address().port}`;
+  const base = `https://127.0.0.1:${server.address().port}`;
   const options = { method: "POST", json: { model: "test" } };
-  await assert.rejects(send(`${base}/retry`, options), { status: 503 });
-  await assert.rejects(send(`${base}/redirect`, options), { status: 307 });
-  assert.deepEqual(requests, [["/retry", "kept"], ["/redirect", "kept"]]);
+  await assert.rejects(send(`${base}/retry`, options), { notSent: true });
+  assert.deepEqual(requests, []);
+  for (const name of caVariables) {
+    process.env[name] = cert;
+    await assert.rejects(send(`${base}/retry`, options), { status: 503 });
+    await assert.rejects(send(`${base}/redirect`, options), { status: 307 });
+    delete process.env[name];
+  }
+  assert.deepEqual(requests, ["/retry", "/redirect", "/retry", "/redirect"]);
 });
 
 test("a failed connection releases the reservation for the next attempt", async (t) => {

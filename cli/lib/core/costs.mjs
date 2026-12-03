@@ -82,7 +82,7 @@ export function meteredRequest(costs, capability, send) {
     const id = await costs.reserve(`${capability}/${options.json.model ?? options.headers?.model}`);
     let result;
     try {
-      result = await send(url, { ...options, retries: 0, followRedirects: false });
+      result = await send(url, { ...options, retries: 0, followRedirects: false, metered: true });
     } catch (error) {
       await costs.reconcile(id, { failed: true, notSent: error.notSent === true });
       throw error;
