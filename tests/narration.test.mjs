@@ -15,7 +15,7 @@ async function fixture(t) {
   const ex = example({ media: [] });
   t.after(() => rmSync(ex.root, { recursive: true, force: true }));
   const path = (...parts) => join(ex.root, ...parts);
-  const config = { ...ex.config, music: { enabled: false }, tts: { provider: "fish-s3", unit: "scene" } };
+  const config = { ...ex.config, music: { enabled: false }, sfx: { transition: null }, tts: { provider: "fish-s3", unit: "scene" } };
   for (const scene of ex.storyboard.scenes) delete scene.sfx;
   const save = () => {
     writeJson(path("onevideo.json"), config);
@@ -41,7 +41,7 @@ async function fixture(t) {
     assert.equal(status, 0, stderr);
     return stderr;
   };
-  return { path, config, script: ex.script, save, timings, timingsPath, run };
+  return { path, config, script: ex.script, storyboard: ex.storyboard, save, timings, timingsPath, run };
 }
 
 test("narration records the same measured take and request in both cuts without writing timings or WAVs", async (t) => {
@@ -94,4 +94,17 @@ test("narration leaves the last manifest untouched on missing WAVs, stale edits 
   assert.deepEqual(manifests.map((file) => readFileSync(file, "utf8")), before);
   assert.deepEqual(readJson(timingsPath), timings);
   assert.ok(!existsSync(path("plan", "timings.9x16.json")));
+});
+
+test("narration does not replace a complete manifest with a partial storyboard cut", async (t) => {
+  const { path, storyboard, save, run } = await fixture(t);
+  run();
+  run("--aspect", "9:16");
+  const manifests = ["main.json", "main-9x16.json"].map((name) => path("plan", "audio", name));
+  const before = manifests.map((file) => readFileSync(file, "utf8"));
+  storyboard.scenes.shift();
+  save();
+  assert.match(run(), /script scene "hook" missing from storyboard; not recording placements/);
+  assert.match(run("--aspect", "9:16"), /script scene "hook" missing from storyboard; not recording placements/);
+  assert.deepEqual(manifests.map((file) => readFileSync(file, "utf8")), before);
 });
