@@ -1,6 +1,7 @@
 import { readWav } from "../audio/wav.mjs";
+import { sceneLines } from "../captions/lines.mjs";
 import { writeJson } from "../core/project.mjs";
-import { runTts, sceneSpeech } from "./tts.mjs";
+import { runTts } from "./tts.mjs";
 
 export async function prepareNarration(project, script, options) {
   const timings = await runTts(project, script, options);
@@ -10,12 +11,10 @@ export async function prepareNarration(project, script, options) {
 
 export function measuredNarrationIssue(project, script, timings) {
   if (!timings || timings.estimated) return "no measured narration timings are available";
-  const lexicon = { ...(project.config.lexicon ?? {}), ...(script.lexicon ?? {}) };
   for (const scene of script.scenes) {
+    if (!sceneLines(scene, project.config).length) continue;
     const take = timings.scenes?.[scene.id];
-    if (!take) return `scene "${scene.id}" has incomplete measured narration timings`;
-    if (!sceneSpeech(scene, project.config, lexicon).lines.length) continue;
-    if (!take.lines?.length || !Number.isFinite(take.duration) || take.duration <= 0 ||
+    if (!take?.lines?.length || !Number.isFinite(take.duration) || take.duration <= 0 ||
       take.lines.some(({ start, end }) => !Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start)) {
       return `scene "${scene.id}" has incomplete measured narration timings`;
     }

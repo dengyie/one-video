@@ -12,6 +12,7 @@ import { collectAssetRefs, compileSceneVisuals } from "../assets/compile.mjs";
 import { resolveMusic } from "../audio/music.mjs";
 import { boxMean, depthAt, dodgeX, hexLuminance, lumaAt, scrimFor, subjectFocus, wordBox } from "../vision/subject.mjs";
 import { compileCaptions, sceneCaptions } from "../captions/compile.mjs";
+import { sceneLines } from "../captions/lines.mjs";
 import { resolveAt } from "./cues.mjs";
 import { CAMERA_DEFAULT, boundaryTransition, normTransition } from "./transitions.mjs";
 import { createSfxCuePlan, slamWord } from "./sfx.mjs";
@@ -86,7 +87,7 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
     const sc = scriptById.get(sb.id);
     if (!sc) { errors.push(`storyboard scene "${sb.id}" has no script entry`); continue; }
     const tm = voiceTake.take(sb.id);
-    if (!tm && (sc.narration || sc.lines)) { errors.push(`scene "${sb.id}" has narration but no audio; run: onevideo tts`); continue; }
+    if (!tm && sceneLines(sc, config).length) { errors.push(`scene "${sb.id}" has narration but no audio; run: onevideo tts`); continue; }
     const lines = tm?.lines ?? [];
     const speech = tm?.duration ?? 0;
     let duration = speech ? speech + (sb.hold ?? DEFAULT_HOLD) : sb.duration ?? SILENT_SCENE_DEFAULT;

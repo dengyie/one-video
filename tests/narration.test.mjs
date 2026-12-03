@@ -126,21 +126,27 @@ test("narration records a complete cut before SFX and music assets are prepared"
   assert.ok(!tracks.some(({ role }) => role === "music"));
 });
 
-test("narration keeps the previous manifest when an untimed silent scene would shift the cut", async (t) => {
-  const { path, script, storyboard, save, timings, timingsPath, run } = await fixture(t);
-  const id = "silent-intro";
-  script.scenes.unshift({ id, lines: [] });
-  storyboard.scenes.unshift({ ...storyboard.scenes[0], id, duration: 2 });
+test("narration places untimed silent scenes but refuses untimed narration", async (t) => {
+  const { path, script, storyboard, save, timings, run } = await fixture(t);
+  const title = { id: "title" };
+  const pause = { id: "pause", lines: [] };
+  script.scenes.unshift(title, pause);
+  const { type, props, cues } = storyboard.scenes[0];
+  storyboard.scenes.unshift(
+    { id: title.id, type, props, cues, duration: 1 },
+    { id: pause.id, type, props, cues, duration: 2 },
+  );
   save();
-  timings.scenes[id] = { file: null, duration: 0, lines: [] };
-  writeJson(timingsPath, timings);
+  assert.ok(!timings.scenes[title.id]);
+  assert.ok(!timings.scenes[pause.id]);
   run();
   const manifestPath = path("plan", "audio", "main.json");
   const before = readFileSync(manifestPath, "utf8");
   const voice = JSON.parse(before).tracks.find(({ role }) => role === "voice");
-  assert.equal(voice.placements[0].startSample, 96000);
-  delete timings.scenes[id];
-  writeJson(timingsPath, timings);
-  assert.match(run(), /scene "silent-intro" has incomplete measured narration timings/);
+  assert.equal(voice.placements[0].sceneId, "hook");
+  assert.equal(voice.placements[0].startSample, 144000);
+  pause.lines.push("一条新旁白。");
+  save();
+  assert.match(run(), /scene "pause" has incomplete measured narration timings/);
   assert.equal(readFileSync(manifestPath, "utf8"), before);
 });
