@@ -16,7 +16,7 @@ const config = { name: "demo", title: "Demo", aspect: "16:9", pipeline: "graphic
   tts: { provider: QWEN3_PROVIDER, ref: "voice.wav", refText: "参考录音。", loudness: false } };
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
-function makeProject(ctx) {
+function makeProject(ctx, { malformed = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), "ov-qwen3-"));
   ctx.after(() => rmSync(root, { recursive: true, force: true }));
   const old = process.env.ONEVIDEO_QWEN3_PYTHON;
@@ -38,7 +38,11 @@ const [, , runner, input] = process.argv;
 if (!runner.endsWith("qwen3-runner.py")) process.exit(1);
 const payload = JSON.parse(fs.readFileSync(input, "utf8"));
 fs.appendFileSync(${JSON.stringify(join(root, "calls.jsonl"))}, JSON.stringify(payload) + "\\n");
-payload.texts.forEach((_, i) => fs.copyFileSync(path.join(path.dirname(input), "reference.wav"), path.join(path.dirname(input), i + ".wav")));
+payload.texts.forEach((text, i) => {
+  const output = path.join(path.dirname(input), i + ".wav");
+  if (${malformed} && text === "继续。") fs.writeFileSync(output, "invalid");
+  else fs.copyFileSync(path.join(path.dirname(input), "reference.wav"), output);
+});
 `, { mode: 0o700 });
   process.env.ONEVIDEO_QWEN3_PYTHON = launcher;
   return { root, ref, tone, config, paths: { linesDir: join(root, "lines"), audioDir: join(root, "audio") },
@@ -110,6 +114,14 @@ test("Mango failure after a successful scene selects the configured Qwen3 voice 
   const { timeline } = compileTimeline({ config: p.config, script, storyboard, timings: result, root: p.root });
   assert.deepEqual(timeline.voice, result.voice);
   assert.equal(await runTts(p, script, { cachedOnly: true }), null);
+});
+
+test("a malformed Qwen3 WAV is not cached for the next run", async (ctx) => {
+  const p = makeProject(ctx, { malformed: true });
+  await assert.rejects(runTts(p, script), /TTS returned non-WAV data/);
+  assert.equal(await runTts(p, script, { cachedOnly: true }), null);
+  await assert.rejects(runTts(p, script), /TTS returned non-WAV data/);
+  assert.deepEqual(p.calls().map(({ texts }) => texts), [["开始。", "继续。"], ["继续。"]]);
 });
 
 test("missing Qwen3 runtime reports how to install it instead of requiring a Mango key", async (ctx) => {

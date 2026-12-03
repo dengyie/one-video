@@ -1,9 +1,10 @@
 // Archive domain: a project's lasting files go to MangoDrive, each one read back and checked against
 // its sha256 before it counts; plan/archive.json records what is up there. Old renders can then be
 // dropped here (--prune) and brought back with restore.
-import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, createWriteStream } from "node:fs";
+import { closeSync, constants, copyFileSync, existsSync, linkSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, realpathSync, renameSync, rmSync, statSync, createWriteStream } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { hostname } from "node:os";
+import { costLedgerPath } from "../core/costs.mjs";
 import { UserError, readJson, writeJson } from "../core/project.mjs";
 import { Drive, driveConfig, joinRemote, sha256File } from "./drive.mjs";
 
@@ -171,13 +172,27 @@ export async function archiveProject(project, { dry = false, prune = false, keep
 }
 
 // Download one remote file to a local path through a .part file, checking its sha256 when known.
-async function fetchTo(d, remotePath, abs, sha256) {
+async function fetchTo(d, remotePath, abs, sha256, { keepExisting = false } = {}) {
   mkdirSync(dirname(abs), { recursive: true });
-  const part = `${abs}.part`;
-  const got = await d.download(remotePath, createWriteStream(part));
-  if (sha256 && got.sha256 !== sha256) { rmSync(part, { force: true }); throw new Error(`${relative(process.cwd(), abs)}: sha256 does not match the archive record`); }
-  renameSync(part, abs);
-  return got;
+  const staging = keepExisting ? mkdtempSync(join(dirname(abs), ".restore-")) : null;
+  const part = staging ? join(staging, "ledger.part") : `${abs}.part`;
+  try {
+    const got = await d.download(remotePath, createWriteStream(part));
+    if (sha256 && got.sha256 !== sha256) { rmSync(part, { force: true }); throw new Error(`${relative(process.cwd(), abs)}: sha256 does not match the archive record`); }
+    if (keepExisting) {
+      try { linkSync(part, abs); } catch (error) {
+        if (error.code === "EEXIST") return null;
+        if (!["EPERM", "EACCES", "ENOTSUP", "EOPNOTSUPP", "ENOSYS", "EXDEV"].includes(error.code)) throw error;
+        try { copyFileSync(part, abs, constants.COPYFILE_EXCL); } catch (copyError) {
+          if (copyError.code === "EEXIST") return null;
+          throw copyError;
+        }
+      }
+    } else renameSync(part, abs);
+    return got;
+  } finally {
+    if (staging) rmSync(staging, { recursive: true, force: true });
+  }
 }
 
 // Bring archived files back: into a project (what plan/archive.json lists and is missing here, or
@@ -198,8 +213,12 @@ export async function restoreProject({ root, name, only = [], force = false, dri
   const restored = [];
   for (const [rel, r] of Object.entries(record.files)) {
     const abs = join(root, rel);
+    const keepExisting = abs === costLedgerPath(root);
     if (!wanted(rel) || (existsSync(abs) && !force)) continue;
-    await fetchTo(d, joinRemote(remote, rel), abs, r.sha256);
+    if ((keepExisting && existsSync(abs)) || !(await fetchTo(d, joinRemote(remote, rel), abs, r.sha256, { keepExisting }))) {
+      log(`keeping live ${rel}`);
+      continue;
+    }
     const { pruned: _p, ...kept } = r;
     record.files[rel] = { ...kept, mtimeMs: Math.round(statSync(abs).mtimeMs) };
     restored.push(rel);

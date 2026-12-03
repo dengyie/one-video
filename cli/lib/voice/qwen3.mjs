@@ -28,7 +28,8 @@ export async function synthesizeQwen3(texts, t) {
       }
       throw new UserError(`Qwen3 TTS failed${detail ? `: ${detail}` : ` (runner exit ${error.code ?? error.signal})`}`);
     }
-    return texts.map((_, i) => readFileSync(join(dir, `${i}.wav`)));
+    const clips = texts.map((_, i) => readFileSync(join(dir, `${i}.wav`)));
+    return clips;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

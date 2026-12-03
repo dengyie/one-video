@@ -22,6 +22,29 @@
     "pipeline": {
       "type": "string"
     },
+    "productionMode": {
+      "enum": ["draft", "preview", "release"]
+    },
+    "renderRuntime": {
+      "const": "remotion"
+    },
+    "cost": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["budgetUsd", "ratesUsd"],
+      "properties": {
+        "budgetUsd": { "type": "number", "minimum": 0 },
+        "approvalThresholdUsd": { "type": "number", "minimum": 0 },
+        "ratesUsd": {
+          "type": "object",
+          "additionalProperties": { "type": "number", "minimum": 0.000001 }
+        },
+        "approvalsUsd": {
+          "type": "object",
+          "additionalProperties": { "type": "number", "minimum": 0 }
+        }
+      }
+    },
     "style": {
       "type": "string"
     },

@@ -1,4 +1,5 @@
 import { FISH_KEY_ENV, pool, request } from "../core/http.mjs";
+import { UserError } from "../core/project.mjs";
 import { parseWav } from "../audio/wav.mjs";
 
 export const FISH_PROVIDER = "fish-s3";
@@ -32,10 +33,10 @@ function fishWav(body) {
   return body;
 }
 
-export async function synthesizeFish(texts, t, send = request) {
+export async function synthesizeFish(texts, t, send = request, onClip) {
   const key = process.env[FISH_KEY_ENV];
   if (!key?.trim()) throw new Error("Fish Audio API key missing: set FISH_AUDIO_API_KEY");
-  return pool(texts, t.concurrency, async (text) => {
+  return pool(texts, t.concurrency, async (text, index) => {
     let response;
     try {
       response = await send(ENDPOINT, {
@@ -44,8 +45,11 @@ export async function synthesizeFish(texts, t, send = request) {
           ...(t.speed !== undefined && { prosody: { speed: t.speed } }) },
       });
     } catch (error) {
+      if (error instanceof UserError) throw error;
       throw new Error(error.status ? `Fish Audio TTS failed (HTTP ${error.status})` : "Fish Audio TTS request failed");
     }
-    return fishWav(response.body);
+    const wav = fishWav(response.body);
+    await onClip?.(wav, index);
+    return wav;
   });
 }

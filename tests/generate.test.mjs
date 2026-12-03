@@ -1,13 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { mkdtempSync, readFileSync, existsSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, existsSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fetchAsset } from "../cli/lib/assets/index.mjs";
 import { generateImage, generateVideo, inspectClip } from "../cli/lib/generate/index.mjs";
 import { ask, parseJsonReply } from "../cli/lib/llm/client.mjs";
 import { request } from "../cli/lib/core/http.mjs";
+import { costLedgerPath, projectCosts } from "../cli/lib/core/costs.mjs";
 import { validateNamed } from "../cli/lib/core/schema.mjs";
 import { sheetPlan, sceneAt, writeSheets } from "../cli/commands/director.mjs";
 import { busyWindows, cellTime, settle, stampTime } from "../cli/lib/vision/sheet.mjs";
@@ -38,6 +39,28 @@ async function relay(routes) {
 const PNG = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000", "hex");
 const JPG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
 const chat = (content) => [200, { choices: [{ message: { content } }] }];
+
+test("a budgeted asset only sends priced attempts and does not retry a billable POST", async (t) => {
+  const r = await relay({
+    "/v1/images/generations": (_, j) => j.model === "broken" ? [500, { error: "down" }] : [200, { data: [{ b64_json: PNG.toString("base64") }] }],
+  });
+  t.after(r.close);
+  const root = mkdtempSync(join(tmpdir(), "ov-gen-budget-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const defaults = { baseUrl: r.base, keyEnv: "OV_TEST_KEY", models: ["unknown", "broken", "good"] };
+  const costs = projectCosts({ root, config: { cost: { budgetUsd: 0.3, ratesUsd: { "image/broken": 0.1, "image/good": 0.2 } } } });
+  const item = await fetchAsset({ id: "art", kind: "image", generate: "a rocket at dawn" }, {
+    publicDir: join(root, "public"), gen: { image: defaults, costs },
+  });
+  assert.equal(item.author, "good");
+  assert.deepEqual(r.calls.map((c) => c.json.model), ["broken", "good"]);
+  await assert.rejects(fetchAsset({ id: "other", kind: "image", generate: "another rocket" }, {
+    publicDir: join(root, "public"), gen: { image: defaults, costs },
+  }), /remaining project budget/);
+  assert.equal(r.calls.length, 2);
+  const ledger = JSON.parse(readFileSync(costLedgerPath(root), "utf8")).operations;
+  assert.deepEqual(Object.values(ledger).map(({ key, status }) => [key, status]), [["image/broken", "uncertain"], ["image/good", "completed"]]);
+});
 
 test("image generation falls back to the next model and asks non-OpenAI models for base64", async () => {
   const r = await relay({

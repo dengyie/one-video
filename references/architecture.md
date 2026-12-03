@@ -31,6 +31,8 @@ engine/Video                               只做合成，由 Root 引用
 
 `engine/QcBounds` 是独立的采样层。成片采样在 `data-probe="frame"` 内测量标记为 `data-qc-overlay` 的叠层（字幕和水印）；预览采样由 `engine/ContrastProbe` 测量 DOM 文字，并为仅含背景的静帧隐藏文字墨迹。两者都不读取字幕、音频或画面层的实现。对比度判定在 `cli/lib/review/contrast.mjs`；预览命令负责通过 `vision/screen` 读取背景像素。
 
+项目的制作档位、运行时锁、provider 选择和成本账本属于 CLI 控制层，不进入模板或时间轴。见[制作编排](production-orchestration.md)。
+
 ## 领域模块（`cli/lib/`）
 
 | 目录 | 管什么 | 主要入口 |

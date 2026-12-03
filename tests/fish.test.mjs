@@ -57,6 +57,18 @@ test("Fish is the default, paid mode is explicit, and defaults do not change a l
   assert.notEqual(lineHash(texts[0], fish), lineHash(texts[1], fish));
 });
 
+test("a budget-blocked paid Fish request can fall back to configured local Qwen3", async (ctx) => {
+  envKey(ctx, "fixture-value");
+  const p = project(ctx, { provider: FISH_PROVIDER, model: "s3-pro", ref: "voice.wav", refText: "参考音。", loudness: false });
+  p.config.cost = { budgetUsd: 0, ratesUsd: { "tts/s3-pro": 0.1 } };
+  writeFileSync(join(p.root, "voice.wav"), clip(1));
+  const local = ctx.mock.method(VOICE_PROVIDERS, QWEN3_PROVIDER, async (lines) => lines.map(() => clip(1)));
+  const result = await runTts(p, script);
+  assert.equal(local.mock.callCount(), 1);
+  assert.equal(result.voice.provider, QWEN3_PROVIDER);
+  assert.equal(result.voice.fallbackFor.model, "s3-pro");
+});
+
 test("Fish sends the dedicated header and fixes only its streaming WAV without exposing errors", async (ctx) => {
   envKey(ctx, "fixture-value");
   const wav = clip(1);
@@ -125,11 +137,11 @@ test("one Fish scene failure discards the partial take and tries the old voice, 
   writeFileSync(join(p.root, "voice.wav"), clip(1));
   const calls = [];
   let mangoFails = false;
-  ctx.mock.method(VOICE_PROVIDERS, FISH_PROVIDER, (lines, t) => synthesizeFish(lines, t, async (_url, { json }) => {
+  ctx.mock.method(VOICE_PROVIDERS, FISH_PROVIDER, (lines, t, _reference, _costs, onClip) => synthesizeFish(lines, t, async (_url, { json }) => {
     calls.push(["fish", json.text]);
     if (json.text === texts[1]) throw Object.assign(new Error(), { status: 400 });
     return { body: clip(2) };
-  }));
+  }, onClip));
   ctx.mock.method(VOICE_PROVIDERS, "mango", async (lines, t) => {
     calls.push(["mango", ...lines]);
     assert.equal(t.design, p.config.tts.design);
@@ -149,8 +161,10 @@ test("one Fish scene failure discards the partial take and tries the old voice, 
   assert.equal(mango.voice.design, p.config.tts.design);
   assert.equal(mango.voice.fallbackFor.referenceId, FISH_VOICE);
   assert.equal(mango.scenes.a.duration, mango.scenes.b.duration);
-  assert.equal(readdirSync(p.paths.linesDir).length, 2, "partial Fish output was not cached");
+  assert.equal(readdirSync(p.paths.linesDir).length, 3, "partial Fish output was not cached");
   assert.deepEqual(timingsGate(script, mango, p.config, p.root), []);
+  await runTts(p, script);
+  assert.deepEqual(calls.splice(0), [["fish", texts[1]]], "a successful Fish clip is not bought again");
   mangoFails = true;
   const qwen = await runTts(p, script, { force: true });
   assert.deepEqual(calls, [["fish", texts[0]], ["fish", texts[1]], ["mango", ...texts], ["qwen", ...texts]]);
@@ -159,6 +173,25 @@ test("one Fish scene failure discards the partial take and tries the old voice, 
   assert.equal(qwen.voice.reference.file, "voice.wav");
   assert.equal(qwen.scenes.a.duration, qwen.scenes.b.duration);
   assert.deepEqual(timingsGate(script, qwen, p.config, p.root), []);
+});
+
+test("a forced narration failure does not mix newly generated clips with the previous take", async (ctx) => {
+  const p = project(ctx, { provider: "mango", ref: "voice.wav", refText: "参考音。", loudness: false });
+  writeFileSync(join(p.root, "voice.wav"), clip(1));
+  let fail = false;
+  ctx.mock.method(VOICE_PROVIDERS, "mango", async (lines, _t, _reference, _costs, onClip) => {
+    if (fail) {
+      await onClip?.(clip(2), 0);
+      throw new Error("forced batch failure");
+    }
+    return lines.map(() => clip(1));
+  });
+  await runTts(p, script);
+  const files = texts.map((text) => join(p.paths.linesDir, `${lineHash(text, ttsConfig(p.config))}.wav`));
+  const before = files.map((file) => readFileSync(file));
+  fail = true;
+  await assert.rejects(runTts(p, script, { force: true }), /no usable narration provider|forced batch failure/);
+  assert.deepEqual(files.map((file) => readFileSync(file)), before);
 });
 
 test("a fresh main Fish take replaces still-valid legacy Mango variant timings", async (ctx) => {
