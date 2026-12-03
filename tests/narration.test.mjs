@@ -125,3 +125,22 @@ test("narration records a complete cut before SFX and music assets are prepared"
     path === "public/sfx/whoosh.wav" && status === "unavailable"));
   assert.ok(!tracks.some(({ role }) => role === "music"));
 });
+
+test("narration keeps the previous manifest when an untimed silent scene would shift the cut", async (t) => {
+  const { path, script, storyboard, save, timings, timingsPath, run } = await fixture(t);
+  const id = "silent-intro";
+  script.scenes.unshift({ id, lines: [] });
+  storyboard.scenes.unshift({ ...storyboard.scenes[0], id, duration: 2 });
+  save();
+  timings.scenes[id] = { file: null, duration: 0, lines: [] };
+  writeJson(timingsPath, timings);
+  run();
+  const manifestPath = path("plan", "audio", "main.json");
+  const before = readFileSync(manifestPath, "utf8");
+  const voice = JSON.parse(before).tracks.find(({ role }) => role === "voice");
+  assert.equal(voice.placements[0].startSample, 96000);
+  delete timings.scenes[id];
+  writeJson(timingsPath, timings);
+  assert.match(run(), /scene "silent-intro" has incomplete measured narration timings/);
+  assert.equal(readFileSync(manifestPath, "utf8"), before);
+});

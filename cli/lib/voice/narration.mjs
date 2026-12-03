@@ -12,9 +12,10 @@ export function measuredNarrationIssue(project, script, timings) {
   if (!timings || timings.estimated) return "no measured narration timings are available";
   const lexicon = { ...(project.config.lexicon ?? {}), ...(script.lexicon ?? {}) };
   for (const scene of script.scenes) {
-    if (!sceneSpeech(scene, project.config, lexicon).lines.length) continue;
     const take = timings.scenes?.[scene.id];
-    if (!take?.lines?.length || !Number.isFinite(take.duration) || take.duration <= 0 ||
+    if (!take) return `scene "${scene.id}" has incomplete measured narration timings`;
+    if (!sceneSpeech(scene, project.config, lexicon).lines.length) continue;
+    if (!take.lines?.length || !Number.isFinite(take.duration) || take.duration <= 0 ||
       take.lines.some(({ start, end }) => !Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start)) {
       return `scene "${scene.id}" has incomplete measured narration timings`;
     }
