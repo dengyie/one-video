@@ -151,11 +151,12 @@ test("archiveProject uploads, verifies by read-back, skips unchanged, prunes old
 test("archive pruning removes the bundle only for the pruned render", async (t) => {
   const p = project();
   t.after(() => rmSync(p.root, { recursive: true, force: true }));
-  for (const v of [1, 2]) p.w(`out/versions/v${v}.mp4.stems/stems.json`, "{}");
+  for (const v of [1, 2, 3]) p.w(`out/versions/v${v}.mp4.stems/stems.json`, "{}");
   const result = await archiveProject(p, { drive: fakeDrive(), prune: true, keep: 2 });
   assert.deepEqual(result.pruned, ["out/versions/v1.mp4"]);
   assert.equal(existsSync(join(p.root, "out/versions/v1.mp4.stems")), false);
   assert.equal(existsSync(join(p.root, "out/versions/v2.mp4.stems")), true);
+  assert.equal(existsSync(join(p.root, "out/versions/v3.mp4.stems")), true);
 });
 
 test("archive stems are opt-in and a stem rejected by the gateway does not stop the archive", async (t) => {
@@ -186,6 +187,30 @@ test("archive stems are opt-in and a stem rejected by the gateway does not stop 
   assert.equal(existsSync(join(p.root, `${version}/voice.wav`)), true);
   assert.equal(existsSync(join(p.root, "out/versions/v1.mp4")), true);
   assert.equal(loadArchive(p.root).files[`${version}/stems.json`], undefined);
+});
+
+test("restore only installs variants' stems when the recorded SHA-256 matches the restored MP4", async (t) => {
+  const p = project();
+  const root = mkdtempSync(join(tmpdir(), "ov-stems-restore-"));
+  t.after(() => { for (const dir of [p.root, root]) rmSync(dir, { recursive: true, force: true }); });
+  const variant = "out/demo.9x16.mp4";
+  const other = "out/demo.4x5.mp4";
+  p.w(other, "portrait");
+  for (const file of [variant, other]) {
+    p.w(`${file}.stems/stems.json`, JSON.stringify({ videoSha256: sha(readFileSync(join(p.root, file))) }));
+    p.w(`${file}.stems/voice.wav`, "voice");
+  }
+  const drive = fakeDrive();
+  await archiveProject(p, { drive, stems: true });
+  p.w(variant, "a new video for a subsequent default archive");
+  await archiveProject(p, { drive });
+  const warnings = [];
+  const result = await restoreProject({ root, name: "demo", drive, warn: (msg) => warnings.push(msg) });
+  assert.equal(readFileSync(join(root, variant), "utf8"), "a new video for a subsequent default archive");
+  assert.equal(existsSync(join(root, `${variant}.stems`)), false);
+  assert.match(warnings.join("\n"), /demo\.9x16\.mp4\.stems: stems do not match the local MP4/);
+  assert.ok(result.restored.includes(`${other}.stems/stems.json`));
+  assert.equal(readFileSync(join(root, `${other}.stems/voice.wav`), "utf8"), "voice");
 });
 
 test("forced restore keeps a newer local cost ledger", async (t) => {

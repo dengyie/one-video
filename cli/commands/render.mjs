@@ -11,7 +11,7 @@ import { checkProject, printIssues } from "../lib/review/check.mjs";
 import { REMOTION_BIN, TEMPLATE_DIR, requireRemotion, run, ffmpeg, ffprobe } from "../lib/core/ffmpeg.mjs";
 import { qcSampleStep, runQc } from "../lib/vision/qc.mjs";
 import { qcBoundsPath, readQcBounds, writeQcBounds } from "../lib/core/qc-bounds.mjs";
-import { DELIVERY_AUDIO_BITRATE, muxDeliveryAudio, readDeliveryStems } from "../lib/audio/mux.mjs";
+import { DELIVERY_AUDIO_BITRATE, muxDeliveryAudio, readDeliveryStems, regenerateDeliveryStems } from "../lib/audio/mux.mjs";
 import { readWav } from "../lib/audio/wav.mjs";
 import { aspectTag, DIMENSIONS, withAspect } from "../lib/timeline/index.mjs";
 import { recordAudioManifest } from "../lib/timeline/audio-manifest.mjs";
@@ -406,10 +406,19 @@ async function publishFormats(project, dir, spec) {
 export async function stems(args = {}) {
   const project = withAspect(loadProject(), args.aspect);
   const main = project.aspect ? project.p("out", `${project.config.name}.${aspectTag(project.aspect)}.mp4`) : videoPath(project);
-  const version = !project.aspect && mainVersion(project, main);
+  const version = !project.aspect && (existsSync(main) ? mainVersion(project, main)
+    : readRenders(project).findLast((r) => !r.draft && !r.part && !r.pruned && existsSync(project.p(r.file)))?.file);
   const video = args.video ? resolveVideo(project, args.video, main).file : version ? project.p(version) : main;
   if (existsSync(video)) {
-    const bundle = await readDeliveryStems(video);
+    let bundle = await readDeliveryStems(video);
+    const snapshot = !bundle && readQcBounds(video)?.audio;
+    if (snapshot) {
+      const timeline = readJson(project.paths.timeline, null);
+      if (!timeline) throw new UserError("cannot regenerate stems without the compiled timeline; render the requested cut again");
+      const cutId = project.aspect ? `main-${aspectTag(project.aspect)}` : "main";
+      await regenerateDeliveryStems({ video, project, cutId, timeline, snapshot, frames: snapshot.frames });
+      bundle = await readDeliveryStems(video);
+    }
     if (bundle) {
       const groups = args.only ? String(args.only).split(",") : null;
       const dir = args.publish ? project.p("out", "publish", "stems") : bundle.dir;
@@ -424,7 +433,7 @@ export async function stems(args = {}) {
       return;
     }
   }
-  if ((args.video && !args.publish) || project.aspect) throw new UserError("this MP4 has no external PCM stems; render it with external audio first");
+  if (!args.publish || project.aspect) throw new UserError("no matching stems or verified render manifest; render the requested cut again");
   requireProjectRenderer(project);
   if (!existsSync(project.paths.timeline)) throw new UserError("no timeline yet; run: onevideo timeline");
   const tl = readJson(project.paths.timeline);

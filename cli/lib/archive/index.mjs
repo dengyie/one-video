@@ -221,9 +221,27 @@ async function fetchTo(d, remotePath, abs, sha256, { keepExisting = false } = {}
   }
 }
 
+async function restorableStemBundle(root, remote, d, bundle, files, replaceManifest) {
+  const manifest = join(bundle, "stems.json").split(sep).join("/");
+  if (!files[manifest]) return false;
+  const video = bundle === join("out", "publish", "stems")
+    ? readJson(join(root, "plan", "publish.json"), null)?.video : bundle.slice(0, -".stems".length);
+  if (typeof video !== "string" || isAbsolute(video) || !within(relative(root, resolve(root, video))) || !existsSync(join(root, video))) return false;
+  const dir = mkdtempSync(join(root, ".restore-stems-"));
+  try {
+    const file = join(dir, "stems.json");
+    await fetchTo(d, joinRemote(remote, manifest), file, files[manifest].sha256);
+    const { sha256 } = await sha256File(join(root, video));
+    const local = !replaceManifest && readJson(join(root, manifest), null);
+    return readJson(file)?.videoSha256 === sha256 && (!local || local.videoSha256 === sha256);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 // Bring archived files back: into a project (what plan/archive.json lists and is missing here, or
 // `only` paths/prefixes), or a whole project from the drive into `into` when there is none here.
-export async function restoreProject({ root, name, only = [], force = false, drive, log = () => {} }) {
+export async function restoreProject({ root, name, only = [], force = false, drive, log = () => {}, warn = () => {} }) {
   const cfg = drive?.cfg ?? driveConfig();
   if (!cfg) throw new Error("no archive configured: set ONEVIDEO_DRIVE_URL, ONEVIDEO_DRIVE_USER, ONEVIDEO_DRIVE_PASS");
   const d = drive ?? new Drive(cfg);
@@ -237,18 +255,34 @@ export async function restoreProject({ root, name, only = [], force = false, dri
     record = loadArchive(root);
   }
   const restored = [];
-  for (const [rel, r] of Object.entries(record.files)) {
+  const restoreFile = async (rel, r) => {
     const abs = join(root, rel);
     const keepExisting = abs === costLedgerPath(root);
-    if (!wanted(rel) || (existsSync(abs) && !force)) continue;
     if ((keepExisting && existsSync(abs)) || !(await fetchTo(d, joinRemote(remote, rel), abs, r.sha256, { keepExisting }))) {
       log(`keeping live ${rel}`);
-      continue;
+      return;
     }
     const { pruned: _p, ...kept } = r;
     record.files[rel] = { ...kept, mtimeMs: Math.round(statSync(abs).mtimeMs) };
     restored.push(rel);
     log(`✓ ${rel}`);
+  };
+  const bundles = new Map();
+  for (const [rel, r] of Object.entries(record.files)) {
+    if (!wanted(rel) || (existsSync(join(root, rel)) && !force)) continue;
+    const bundle = stemBundle(rel);
+    if (!bundle) await restoreFile(rel, r);
+    else {
+      if (!bundles.has(bundle)) bundles.set(bundle, []);
+      bundles.get(bundle).push([rel, r]);
+    }
+  }
+  for (const [bundle, entries] of bundles) {
+    if (!(await restorableStemBundle(root, remote, d, bundle, record.files, entries.some(([rel]) => rel.endsWith("/stems.json"))))) {
+      warn(`${bundle}: stems do not match the local MP4 or cannot be verified; bundle skipped`);
+      continue;
+    }
+    for (const [rel, r] of entries) await restoreFile(rel, r);
   }
   writeJson(join(root, ARCHIVE), record);
   return { restored, remote };

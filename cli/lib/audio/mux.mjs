@@ -16,10 +16,10 @@ async function fileHash(file) {
   return hash.digest("hex");
 }
 
-async function videoHash(file) {
-  const { stdout } = await mixFfmpeg(["-v", "error", "-i", file, "-map", "0:v", "-c:v", "copy",
+async function streamHash(file, kind) {
+  const { stdout } = await mixFfmpeg(["-v", "error", "-i", file, "-map", `0:${kind}`, "-c", "copy",
     "-f", "streamhash", "-hash", "sha256", "-"]);
-  if (!stdout.trim()) throw new UserError("cannot hash copied video stream");
+  if (!stdout.trim()) throw new UserError(`cannot hash copied ${kind === "v" ? "video" : "audio"} stream`);
   return stdout.trim();
 }
 
@@ -30,14 +30,18 @@ const stemSources = { voice: "master-voice", music: "master-music", sfx: "master
 export async function readDeliveryStems(video) {
   const dir = deliveryStemsPath(video);
   const report = readJson(join(dir, "stems.json"), null);
-  if (!report) return null;
-  if (report.videoSha256 !== await fileHash(video)) throw new UserError("stems do not match this MP4; render it again");
+  if (!report || report.videoSha256 !== await fileHash(video) || !Array.isArray(report.tracks) || !report.tracks.every(({ role, file }) =>
+    Object.hasOwn(stemSources, role) && file === `${role}.wav` && existsSync(join(dir, file)))) return null;
   return { dir, report };
 }
 
-export async function muxDeliveryAudio({ video, project, cutId, timeline, snapshot, frames, legacy = false, audioIssue }) {
+export function regenerateDeliveryStems(options) {
+  return writeDeliveryAudio({ ...options, regenerate: true });
+}
+
+async function writeDeliveryAudio({ video, project, cutId, timeline, snapshot, frames, regenerate = false, legacy = false, audioIssue }) {
   try {
-    removeDeliveryStems(video);
+    if (!regenerate) removeDeliveryStems(video);
     if (legacy) return null;
     if (audioIssue) throw new UserError(audioIssue);
     if (!snapshot) throw new UserError("render did not record an audio manifest");
@@ -75,7 +79,7 @@ export async function muxDeliveryAudio({ video, project, cutId, timeline, snapsh
         "-c:v", "copy", "-c:a", "aac", "-b:a", DELIVERY_AUDIO_BITRATE, "-ar", String(sampleRate),
         "-movie_timescale", String(sampleRate), "-movflags", "+faststart", candidate]);
       const [beforeHash, afterHash, before, after] = await Promise.all([
-        videoHash(video), videoHash(candidate), ffprobe(video), ffprobe(candidate),
+        streamHash(video, "v"), streamHash(candidate, "v"), ffprobe(video), ffprobe(candidate),
       ]);
       const beforeVideo = streamsOf(before, "video"), afterVideo = streamsOf(after, "video");
       const [aac] = streamsOf(after, "audio");
@@ -87,20 +91,29 @@ export async function muxDeliveryAudio({ video, project, cutId, timeline, snapsh
         || aac.time_base !== `1/${sampleRate}` || Number(aac.start_pts) !== 0 || Number(aac.duration_ts) !== sampleCount) {
         throw new UserError("muxed AAC does not match the render sample rate and duration");
       }
+      if (regenerate) {
+        const original = streamsOf(before, "audio");
+        if (original.length !== 1 || original[0].time_base !== aac.time_base || original[0].start_pts !== aac.start_pts
+          || original[0].duration_ts !== aac.duration_ts || await streamHash(video, "a") !== await streamHash(candidate, "a")) {
+          throw new UserError("the current mix does not match the MP4 audio");
+        }
+      }
       const settings = { rate: sampleRate, ...report.master };
       const tracks = await Promise.all(roles.map(async ([role]) => {
         const file = `${role}.wav`, path = join(stems, file);
         const [sha256, loudness] = await Promise.all([fileHash(path), measureMix(path, settings)]);
         return { role, file, sha256, sampleCount, loudness };
       }));
-      const [loudness, videoSha256] = await Promise.all([measureMix(candidate, settings), fileHash(candidate)]);
+      const delivered = regenerate ? video : candidate;
+      const [loudness, videoSha256] = await Promise.all([measureMix(delivered, settings), fileHash(delivered)]);
       writeJson(join(stems, "stems.json"), { version: 1, cutId, frames, sampleRate, startSample: start, sampleCount,
         manifestSha256: input.digest, normalization: report.master, tracks, videoSha256,
         mux: { mode: "external-audio", videoStream: "copy", videoStreamHash: afterHash, audioCodec: "aac",
           bitrate: DELIVERY_AUDIO_BITRATE, loudness } });
+      if (regenerate) removeDeliveryStems(video);
       renameSync(stems, output);
       try {
-        renameSync(candidate, video);
+        if (!regenerate) renameSync(candidate, video);
       } catch (error) {
         removeDeliveryStems(video);
         throw error;
@@ -110,7 +123,12 @@ export async function muxDeliveryAudio({ video, project, cutId, timeline, snapsh
       rmSync(work, { recursive: true, force: true });
     }
   } catch (error) {
+    if (regenerate) throw new UserError(`cannot regenerate stems: ${error.message}; render the requested cut again`);
     warn(`external audio: ${error.message}; keeping Remotion audio`);
     return null;
   }
+}
+
+export function muxDeliveryAudio(options) {
+  return writeDeliveryAudio(options);
 }

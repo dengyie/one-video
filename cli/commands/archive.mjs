@@ -38,7 +38,7 @@ export async function restore(args = {}) {
     if (!name) throw new UserError("usage: onevideo restore <project-name> [--into dir]   (outside a project) · onevideo restore [paths…] [--force]   (inside one)");
     root = resolve(args.into ?? name);
   }
-  const res = await restoreProject({ root, name, only, force: Boolean(args.force), log });
+  const res = await restoreProject({ root, name, only, force: Boolean(args.force), log, warn });
   log(`${res.restored.length} file(s) restored from ${res.remote} → ${root}`);
 }
 
