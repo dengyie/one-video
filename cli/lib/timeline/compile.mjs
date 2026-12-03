@@ -113,7 +113,7 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
   } catch (error) {
     errors.push(error.message);
   }
-  const bgm = resolveMusic(config.music, { root, cut, script, duration: cutDuration, catalogMusic, dryHits: () => {
+  const bgm = resolveMusic(config.music, { root, cut, script, duration: cutDuration, fps, catalogMusic, dryHits: () => {
     const dry = compileTimeline({ config: { ...config, music: { ...config.music, offset: 0 }, beats: { ...config.beats, snap: false } }, script, storyboard, timings, assets, research, root, musicCatalog });
     return dry.timeline ? hardCuts(dry.timeline) : [];
   } });

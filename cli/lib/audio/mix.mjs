@@ -72,7 +72,7 @@ async function renderStems(dir, manifest, tracks) {
       let volume = `volume=${gain}`;
       let trim = `atrim=start_sample=${sourceInSample}:end_sample=${Math.min(samples, sourceInSample + endSample - startSample)}`;
       if (role === "music") {
-        if (sourceInSample === 0) {
+        if (sourceInSample === 0 && event.sourceOutSample === undefined) {
           const probe = await ffprobe(file);
           const delay = Number(probe.streams.find(({ codec_type }) => codec_type === "audio")?.start_time);
           if (delay > 0 && probe.format?.format_name !== "mp3") {
@@ -83,7 +83,7 @@ async function renderStems(dir, manifest, tracks) {
         }
         source = join(dir, "bed-source.wav");
         await ffmpeg(["-v", "error", "-i", file, "-map", "0:a:0", "-af",
-          `${format(rate)},atrim=start_sample=${sourceInSample}:end_sample=${samples}`, "-ac", "2", "-c:a", "pcm_s16le", source]);
+          `${format(rate)},atrim=start_sample=${sourceInSample}:end_sample=${event.sourceOutSample ?? samples}`, "-ac", "2", "-c:a", "pcm_s16le", source]);
         args.push("-stream_loop", "-1");
         trim = `atrim=end_sample=${endSample - startSample}`;
         volume = musicGain(event, manifest);

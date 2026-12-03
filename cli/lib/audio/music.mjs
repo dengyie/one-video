@@ -7,9 +7,11 @@ import { beatsFile, ensureBeats, everyFourth, gridBeats } from "./beats.mjs";
 import { writeMusic, MUSIC_PRESETS } from "./synth.mjs";
 import { STORY_BPM, storyArc, writeStory } from "./story.mjs";
 import { MUSIC_INGEST_VERSION, catalogMusicSrc, musicHash, normalizeMusicFile } from "./music-ingest.mjs";
+import { readWav } from "./wav.mjs";
 
 const DEFAULT_MUSIC_SRC = "music/bgm.wav";
 const r3 = (n) => Math.round(n * 1000) / 1000;
+const playbackStart = (offset, fps) => Math.round(offset * fps) / fps;
 
 function normalizedProvidedSrc(config, root) {
   const source = join(root, "public", config.file);
@@ -29,13 +31,19 @@ export async function prepareProvidedPlayback(root, config, { force = false } = 
 }
 
 // A track start within one bar that best aligns weighted visual hits to downbeats.
-export function bestOffset(hits, downbeats) {
+export function bestOffset(hits, downbeats, { start = 0, end, duration, fps } = {}) {
   if (!hits.length || downbeats.length < 2) return 0;
   const bar = downbeats[1] - downbeats[0];
-  const near = (t) => downbeats.reduce((m, d) => Math.min(m, Math.abs(d - t)), Infinity);
+  const distance = (grid, time) => grid.reduce((m, beat) => Math.min(m, Math.abs(beat - time)), Infinity);
   let best = { off: 0, score: Infinity };
-  for (let off = 0; off < bar; off = r3(off + 0.01)) {
-    const score = hits.reduce((s, h) => s + h.w * Math.min(0.3, near(h.at + off)), 0);
+  const looping = end > start && duration > 0;
+  const step = looping ? 1 / fps : 0.01;
+  for (let i = 0; i * step < bar; i++) {
+    const off = looping ? i / fps : r3(i * step);
+    const candidateStart = looping ? playbackStart(start + off, fps) : 0;
+    if (looping && candidateStart >= end) break;
+    const grid = looping ? repeatGrid(downbeats, candidateStart, end, duration) : downbeats;
+    const score = hits.reduce((s, h) => s + h.w * Math.min(0.3, distance(grid, h.at + (looping ? 0 : off))), 0);
     if (score < best.score - 1e-6) best = { off, score };
   }
   return best.off;
@@ -174,13 +182,13 @@ export function prepareCutMusic(root, config, timeline, script) {
   return true;
 }
 
-export function compileMusic(config, { root, offset, grid, scenes, script, duration, warnings, catalogMusic,
+export function compileMusic(config, { root, offset, trimAfter, grid, scenes, script, duration, warnings, catalogMusic,
   score = cutStory(config, { offset, grid, scenes, script, duration }) }) {
   if (config?.track && !catalogMusic) return null;
   const useScore = score && root && existsSync(join(root, "public", score.src));
   const musicSrc = useScore ? score.src : sourcePath(config, root);
   const music = config?.enabled === false ? null : root && existsSync(join(root, "public", musicSrc))
-    ? { src: musicSrc, offset, volume: config?.volume ?? 0.22, duckTo: config?.duckTo ?? 0.07, fade: 1.2,
+    ? { src: musicSrc, offset, ...(trimAfter !== undefined && { trimAfter }), volume: config?.volume ?? 0.22, duckTo: config?.duckTo ?? 0.07, fade: 1.2,
       credit: catalogMusic ? `${catalogMusic.entry.attribution} · ${catalogMusic.entry.source_url} · loudness adjusted` : musicProvider(config).credit(config) }
     : null;
   if (config?.enabled !== false && !music) warnings.push(`no background music (public/${musicSrc})${config?.file ? "" : "; run: onevideo music"}`);
@@ -200,28 +208,64 @@ export function compileMusic(config, { root, offset, grid, scenes, script, durat
 // Manifest-only metadata from the same compile pass, not part of the legacy timeline JSON.
 const musicMetadata = new WeakMap();
 
-export function resolveMusic(config, { root, cut, script, duration, dryHits, catalogMusic }) {
+function playbackDuration(root, config, grid, catalogMusic) {
+  if (catalogMusic) return catalogMusic.duration;
+  if (!root || grid.scored || !grid.beats?.length) return;
+  const src = sourcePath(config, root);
+  if (/\.wav$/iu.test(src)) {
+    try { return readWav(join(root, "public", src)).duration; } catch { /* Unknown source duration. */ }
+  }
+}
+
+function repeatGrid(list = [], start, end, duration) {
+  const times = list.filter((beat) => beat >= r3(start) && beat < end).map((beat) => Math.max(0, beat - start));
+  if (!times.length || !(end > start) || !(duration > 0)) return [];
+  const span = end - start, result = new Set();
+  for (let iteration = 0; iteration * span <= duration; iteration++) {
+    for (const beat of times) {
+      const time = r3(iteration * span + beat);
+      if (time <= duration) result.add(time);
+    }
+  }
+  return [...result].sort((a, b) => a - b);
+}
+
+export function resolveMusic(config, { root, cut, script, duration, fps = 30, dryHits, catalogMusic }) {
   const grid = config?.track && !catalogMusic ? {} : loadMusicGrid(root, config);
+  const sourceDuration = playbackDuration(root, config, grid, catalogMusic);
+  const points = catalogMusic?.entry.loop_points;
+  const frameEpsilon = 1e-9;
+  const loopStart = points ? Math.ceil(points.start * fps - frameEpsilon) / fps : 0;
+  const loopEnd = points ? Math.floor(Math.min(points.end, sourceDuration) * fps + frameEpsilon) / fps : undefined;
+  const trimAfter = loopEnd > loopStart ? loopEnd : undefined;
+  const start = trimAfter === undefined ? 0 : loopStart;
+  const effectiveEnd = trimAfter ?? sourceDuration;
   let offset = typeof config?.offset === "number" ? config.offset : 0;
   if (config?.offset === "auto" && grid.downbeats?.length && !grid.scored) {
-    offset = bestOffset(dryHits(), grid.downbeats);
+    const downbeats = grid.downbeats.filter((beat) => beat >= r3(start) && (effectiveEnd === undefined || beat < effectiveEnd));
+    offset = start + bestOffset(dryHits(), downbeats, { start, end: effectiveEnd, duration, fps });
   }
+  if (trimAfter !== undefined && (offset < start || Math.round(offset * fps) >= Math.round(trimAfter * fps))) offset = start;
   const score = cutStory(config, { offset, grid, scenes: cut, script, duration });
   const beatGrid = score ? storyBeatGrid(score.duration) : grid;
   const shift = (list) => (list ?? []).map((b) => r3(b - offset)).filter((b) => b >= 0);
-  const beats = shift(beatGrid.beats);
-  const downbeats = shift(beatGrid.downbeats);
+  const effectiveStart = playbackStart(offset, fps);
+  const mapGrid = !score && effectiveEnd > effectiveStart
+    ? (list) => repeatGrid(list, effectiveStart, effectiveEnd, duration)
+    : shift;
+  const beats = mapGrid(beatGrid.beats);
+  const downbeats = mapGrid(beatGrid.downbeats);
   return {
     beats, downbeats,
-    compile: (scenes, warnings) => compileMusic(config, { root, offset, grid, scenes, score, warnings, catalogMusic }),
+    compile: (scenes, warnings) => compileMusic(config, { root, offset, trimAfter, grid, scenes, score, warnings, catalogMusic }),
     recordMetadata(timeline) {
       if (!timeline.music) return;
       const generated = timeline.music.src === score?.src;
       const sourceGrid = generated ? beatGrid : grid;
       musicMetadata.set(timeline, {
         sections: generated ? score.sections : grid.scored && Array.isArray(grid.sections) ? grid.sections : undefined,
-        beats: shift(sourceGrid.beats),
-        downbeats: shift(sourceGrid.downbeats),
+        beats: score ? shift(sourceGrid.beats) : beats,
+        downbeats: score ? shift(sourceGrid.downbeats) : downbeats,
         pendingScore: Boolean(score && !generated),
         catalogMusic,
       });
@@ -233,6 +277,10 @@ export function hasPendingStoryScore(timeline) {
   return musicMetadata.get(timeline)?.pendingScore === true;
 }
 
+export function timelineMusicEntry(timeline) {
+  return musicMetadata.get(timeline)?.catalogMusic?.entry;
+}
+
 export async function recordMusicTrack(project, timeline, { sampleRate, sampleAtFrame, totalSamples, track }) {
   const { music, fps, totalFrames, beats = [] } = timeline;
   if (!music) return {};
@@ -241,13 +289,17 @@ export async function recordMusicTrack(project, timeline, { sampleRate, sampleAt
   const metadata = musicMetadata.get(timeline);
   await track("music", [{
     src: music.src, id: placementIds[0], start: 0, end: totalFrames, gain: music.volume,
-    sourceInSample, loop: true, fadeSamples: Math.round(music.fade * sampleRate),
+    sourceInSample, ...(music.trimAfter !== undefined && { sourceOutSample: sampleAtFrame(Math.round(music.trimAfter * fps)) }),
+    loop: true, fadeSamples: Math.round(music.fade * sampleRate),
   }], (asset) => {
     const selected = metadata?.catalogMusic;
     if (selected && asset.sha256 === selected.audioSha256) {
       const entry = selected.entry;
       return { provenance: { kind: "catalog-match", catalogId: entry.id, sourceUrl: entry.source_url,
-        sourceSha256: entry.sha256, licenseUrl: entry.license_url, commercialOk: entry.commercial_ok,
+        sourceSha256: entry.sha256, commercialOk: entry.commercial_ok,
+        ...(entry.license_url && { licenseUrl: entry.license_url }),
+        ...(entry.generation && { provider: "musicgen", model: entry.generation.model, revision: entry.generation.revision,
+          weightsLicense: entry.generation.weights_license, weightsLicenseUrl: entry.generation.weights_license_url }),
         redistributable: entry.redistributable }, license: entry.license, credit: music.credit };
     }
     const config = project.config.music;
