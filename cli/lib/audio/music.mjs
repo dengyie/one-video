@@ -37,9 +37,15 @@ async function prepareProvided(project, { force }) {
   log(`using provided music file ${music.file}${music.credit ? ` (${music.credit})` : ""}${b ? `, ~${b.bpm} BPM, ${b.beats.length} beats` : ""}`);
 }
 
+function proceduralSettings(config, args = {}) {
+  const preset = args.preset ?? config?.preset ?? "ambient";
+  return { preset, seed: config?.seed ?? 7, ...(preset === "story" && { arc: config?.arc ?? [] }) };
+}
+
 function prepareProcedural(project, args, pre) {
   const { config, paths } = project;
-  const preset = args.preset ?? config.music?.preset ?? "ambient";
+  const synthesis = proceduralSettings(config.music, args);
+  const { preset, seed, arc } = synthesis;
   if (!MUSIC_PRESETS[preset] && preset !== "story") throw new UserError(`unknown preset "${preset}" (${[...Object.keys(MUSIC_PRESETS), "story"].join(", ")})`);
   const duration = args.duration ? Number(args.duration) : pre.timeline ? pre.timeline.duration + 2 : null;
   if (!duration) throw new UserError("need timings to size the music; run: onevideo tts (or pass --duration <sec>)");
@@ -50,18 +56,18 @@ function prepareProcedural(project, args, pre) {
     const beatOf = new Map((pre.plan.script?.scenes ?? []).map((s) => [s.id, s.beat]));
     const scenes = (pre.timeline?.scenes ?? []).map((s) => ({ id: s.id, start: s.start, beat: beatOf.get(s.id) }));
     let sections;
-    try { sections = storyArc(scenes, duration, config.music?.arc); } catch (e) { throw new UserError(e.message); }
-    writeStory(bgm, duration, { seed: config.music?.seed ?? 7, sections });
+    try { sections = storyArc(scenes, duration, arc); } catch (e) { throw new UserError(e.message); }
+    writeStory(bgm, duration, { seed, sections });
     const grid = gridBeats(STORY_BPM, duration);
     const cut = Object.fromEntries(scenes.map((s) => [s.id, s.start]));
-    writeFileSync(beatsFile(bgm), JSON.stringify({ bpm: STORY_BPM, beats: grid, downbeats: everyFourth(grid), source: "synth:story", scored: true, sections, cut }));
+    writeFileSync(beatsFile(bgm), JSON.stringify({ bpm: STORY_BPM, beats: grid, downbeats: everyFourth(grid), source: "synth:story", scored: true, sections, cut, synthesis }));
     log(`music: story, ${duration.toFixed(1)}s — ${sections.map((s) => `${s.mood} ${s.start.toFixed(1)}s`).join(" → ")} → public/music/bgm.wav`);
     return;
   }
-  writeMusic(bgm, duration, { preset, seed: config.music?.seed ?? 7 });
+  writeMusic(bgm, duration, { preset, seed });
   // The synth knows its own tempo: the beat grid is exact, no detection needed.
   const grid = gridBeats(MUSIC_PRESETS[preset].bpm, duration);
-  writeFileSync(beatsFile(bgm), JSON.stringify({ bpm: MUSIC_PRESETS[preset].bpm, beats: grid, downbeats: everyFourth(grid), source: `synth:${preset}` }));
+  writeFileSync(beatsFile(bgm), JSON.stringify({ bpm: MUSIC_PRESETS[preset].bpm, beats: grid, downbeats: everyFourth(grid), source: `synth:${preset}`, synthesis }));
   log(`music: ${preset}, ${duration.toFixed(1)}s → public/music/bgm.wav`);
 }
 
@@ -76,7 +82,10 @@ const sourcePath = (config) => musicProvider(config).src(config);
 export async function prepareMusic(project, args, pre, { reuseExisting = false } = {}) {
   const config = project.config.music;
   if (config?.enabled === false) return log("music disabled in onevideo.json");
-  if (reuseExisting && !config?.file && existsSync(project.p("public", sourcePath(config)))) return;
+  if (reuseExisting && !config?.file && existsSync(project.p("public", sourcePath(config)))) {
+    const { synthesis } = loadMusicGrid(project.root, config);
+    if (JSON.stringify(synthesis) === JSON.stringify(proceduralSettings(config, args))) return;
+  }
   return musicProvider(config).prepare(project, args, pre);
 }
 

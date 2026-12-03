@@ -62,6 +62,25 @@ test("BGM preserves the last manifest after a narration edit and can prepare wit
   assert.equal(readFileSync(manifest, "utf8"), before);
 });
 
+test("alternate BGM regenerates a procedural bed when the preset or seed changes", async (t) => {
+  const { path, config, save, time, run } = fixture(t);
+  save();
+  await time();
+  run("bgm", "--duration", "1");
+  const assetHash = () => createHash("sha256").update(readFileSync(path("public", "music", "bgm.wav"))).digest("hex");
+  const first = assetHash();
+  config.music.preset = "bright";
+  save();
+  assert.match(run("bgm", "--aspect", "9:16").stdout, /music: bright,/);
+  const second = assetHash();
+  assert.notEqual(second, first);
+  config.music.seed = 22;
+  save();
+  assert.match(run("bgm", "--aspect", "9:16").stdout, /music: bright,/);
+  assert.notEqual(assetHash(), second);
+  assert.equal(readJson(path("public", "music", "bgm.wav.beats.json")).synthesis.seed, 22);
+});
+
 test("BGM warns about a missing voice WAV but still prepares without timings", async (t) => {
   const { path, config, save, time, run } = fixture(t);
   await time();
