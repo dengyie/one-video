@@ -1,0 +1,51 @@
+import { pool, request } from "../core/http.mjs";
+import { parseWav } from "../audio/wav.mjs";
+
+export const FISH_PROVIDER = "fish-s3";
+export const FISH_MODEL = "s3-pro-free";
+export const FISH_MODELS = [FISH_MODEL, "s3-pro"];
+export const FISH_VOICE = "6ce7ea8ada884bf3889fa7c7fb206691";
+const ENDPOINT = "https://api.fish.audio/v1/tts";
+const STREAM_RIFF_SIZE = 0xffffff24;
+const STREAM_DATA_SIZE = 0xffffff00;
+
+function fishWav(body) {
+  if (body.length >= 12 && body.toString("ascii", 0, 4) === "RIFF" &&
+      body.toString("ascii", 8, 12) === "WAVE" && body.readUInt32LE(4) === STREAM_RIFF_SIZE) {
+    for (let off = 12; off + 8 <= body.length;) {
+      const size = body.readUInt32LE(off + 4);
+      if (body.toString("ascii", off, off + 4) === "data") {
+        if (size === STREAM_DATA_SIZE) {
+          body = Buffer.from(body);
+          body.writeUInt32LE(body.length - 8, 4);
+          body.writeUInt32LE(body.length - off - 8, off + 4);
+        }
+        break;
+      }
+      off += 8 + size + (size % 2);
+    }
+  }
+  const { samples, sampleRate, channels } = parseWav(body, { strict: true });
+  if (!samples.length || !sampleRate || !channels || samples.length % channels) {
+    throw new Error("Fish Audio returned empty or incomplete WAV audio");
+  }
+  return body;
+}
+
+export async function synthesizeFish(texts, t, send = request) {
+  const key = process.env.FISH_AUDIO_API_KEY;
+  if (!key?.trim()) throw new Error("Fish Audio API key missing: set FISH_AUDIO_API_KEY");
+  return pool(texts, t.concurrency, async (text) => {
+    let response;
+    try {
+      response = await send(ENDPOINT, {
+        method: "POST", key, timeoutSec: 60, retries: 1, headers: { model: t.model },
+        json: { text, reference_id: t.referenceId, format: "wav", sample_rate: t.sampleRate, latency: "normal",
+          ...(t.speed !== undefined && { prosody: { speed: t.speed } }) },
+      });
+    } catch (error) {
+      throw new Error(error.status ? `Fish Audio TTS failed (HTTP ${error.status})` : "Fish Audio TTS request failed");
+    }
+    return fishWav(response.body);
+  });
+}

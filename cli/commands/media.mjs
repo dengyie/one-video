@@ -63,7 +63,8 @@ export async function tts(args) {
 // description), so the chosen voice costs nothing more when the batch runs.
 async function audition(project, script, args) {
   const { config, paths } = project;
-  if (ttsConfig(config).provider !== "mango") throw new UserError("tts --audition designs voices with Mango; use --sample for a Qwen3 reference");
+  const voice = ttsConfig(config);
+  if (voice.provider !== "mango" && !voice.legacy) throw new UserError("tts --audition designs voices with Mango; use --sample for the configured provider");
   const takes = auditionTakes(args.audition, config);
   const dir = join(paths.out, "audition");
   mkdirSync(dir, { recursive: true });
@@ -74,7 +75,8 @@ async function audition(project, script, args) {
   for (const [i, take] of takes.entries()) {
     const k = i + 1;
     const { ref: _ref, auditions: _a, fallbacks: _f, ...base } = config.tts ?? {};
-    const tts = { ...base, protocol: "chat", design: take.design, ...(take.style !== undefined && { style: take.style }), ...(take.designText !== undefined && { designText: take.designText }) };
+    const tts = { ...base, provider: "mango", model: base.model === voice.legacy?.model || !voice.legacy ? base.model : undefined,
+      protocol: "chat", design: take.design, ...(take.style !== undefined && { style: take.style }), ...(take.designText !== undefined && { designText: take.designText }) };
     log(`take ${k}/${takes.length}: ${take.design}`);
     const res = await runTts({ ...project, config: { ...config, tts } }, { ...script, scenes: [sample] }, { force: Boolean(args.force) });
     const s = res.scenes._sample;

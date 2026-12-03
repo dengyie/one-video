@@ -13,6 +13,7 @@ import { sceneLines } from "../captions/lines.mjs";
 import { log, warn, UserError } from "../core/project.mjs";
 import { integratedLoudness, normalizeLoudness } from "../audio/loudness.mjs";
 import { synthesize, TtsUnavailable, VOICE_PROVIDERS } from "./providers.mjs";
+import { FISH_MODEL, FISH_MODELS, FISH_PROVIDER, FISH_VOICE } from "./fish.mjs";
 import { QWEN3_MODEL, QWEN3_PROVIDER, QWEN3_REVISION } from "./qwen3.mjs";
 
 export { chatRequest } from "./providers.mjs";
@@ -66,14 +67,16 @@ const sha = (...parts) => createHash("sha1").update(parts.join("\u0001")).digest
 const referenceHash = (wav) => createHash("sha256").update(wav).digest("hex");
 
 export function ttsConfig(config) {
-  const t = { ...TTS_DEFAULTS, ...(config.tts ?? {}) };
-  t.provider ??= "mango";
+  const raw = config.tts ?? {};
+  const t = { ...TTS_DEFAULTS, ...raw };
+  t.provider ??= FISH_PROVIDER;
   if (!Object.hasOwn(VOICE_PROVIDERS, t.provider)) throw new UserError(`tts.provider: unknown provider "${t.provider}"`);
   t.pause = { ...TTS_DEFAULTS.pause, ...(config.tts?.pause ?? {}) };
   if (t.fallbacks !== undefined && (!Array.isArray(t.fallbacks) || t.fallbacks.some((f) => f?.provider !== QWEN3_PROVIDER))) {
     throw new UserError(`tts.fallbacks: expected an array of ${QWEN3_PROVIDER} configurations`);
   }
-  if (t.fallbackVoice !== undefined && (t.provider !== "mango" || !(t.design || t.ref) || typeof t.fallbackVoice !== "string" || !t.fallbackVoice.trim())) {
+  if (t.fallbackVoice !== undefined && t.provider !== FISH_PROVIDER &&
+      (t.provider !== "mango" || !(t.design || t.ref) || typeof t.fallbackVoice !== "string" || !t.fallbackVoice.trim())) {
     throw new UserError("tts.fallbackVoice: set a nonempty stock voice name with tts.design or tts.ref");
   }
   if (t.tempo !== undefined && t.tempo !== "auto" && !(typeof t.tempo === "number" && t.tempo >= TEMPO_RANGE[0] && t.tempo <= TEMPO_RANGE[1])) {
@@ -81,7 +84,29 @@ export function ttsConfig(config) {
   }
   // A cloned voice: the clone model speaks, and the voice is named by its reference so changing
   // the description (or pointing at another recording) re-synthesizes every scene.
-  if (t.provider === QWEN3_PROVIDER) {
+  if (t.provider === FISH_PROVIDER) {
+    const selectFishModel = raw.provider === FISH_PROVIDER || FISH_MODELS.includes(raw.model);
+    const model = (selectFishModel ? raw.model : undefined) ?? FISH_MODEL;
+    const referenceId = raw.referenceId ?? FISH_VOICE;
+    if (!FISH_MODELS.includes(model)) throw new UserError(`Fish Audio tts.model: use ${FISH_MODELS.join(" or ")}`);
+    if (typeof referenceId !== "string" || !/^[a-f\d]{32}$/i.test(referenceId)) {
+      throw new UserError("Fish Audio tts.referenceId: expected a 32-character voice ID");
+    }
+    if (t.speed !== undefined && !(typeof t.speed === "number" && t.speed >= 0.5 && t.speed <= 2)) {
+      throw new UserError("Fish Audio tts.speed: expected a number from 0.5 to 2");
+    }
+    const hasQwenRef = typeof t.ref === "string" && t.ref.trim() && typeof t.refText === "string" && t.refText.trim();
+    if (!raw.provider) {
+      const { model: legacyModel, ...legacy } = raw;
+      t.legacy = ttsConfig({ tts: { ...legacy, ...(legacyModel !== undefined && !selectFishModel && { model: legacyModel }), provider: "mango",
+        ref: hasQwenRef && raw.design ? undefined : raw.ref } });
+    } else if (t.fallbackVoice !== undefined) {
+      throw new UserError("tts.fallbackVoice: use with a Mango design or reference");
+    }
+    Object.assign(t, { model, voice: referenceId, referenceId, protocol: "fish", design: undefined,
+      voiceTag: undefined, fallbackVoice: undefined, style: undefined, instructions: undefined });
+    if (!t.fallbacks?.length && hasQwenRef) t.fallbacks = [{ provider: QWEN3_PROVIDER, device: t.device }];
+  } else if (t.provider === QWEN3_PROVIDER) {
     if (t.design || typeof t.ref !== "string" || !t.ref.trim() || typeof t.refText !== "string" || !t.refText.trim()) {
       throw new UserError("Qwen3 TTS requires tts.ref (WAV) and tts.refText (exact transcript), not tts.design");
     }
@@ -102,6 +127,9 @@ export function ttsConfig(config) {
 }
 
 export function lineHash(speak, t) {
+  if (t.provider === FISH_PROVIDER) {
+    return createHash("sha1").update(JSON.stringify([t.provider, t.model, t.referenceId, t.speed, t.sampleRate, speak])).digest("hex").slice(0, 16);
+  }
   if (t.provider === QWEN3_PROVIDER) {
     return createHash("sha1").update(JSON.stringify([t.provider, t.model, t.revision, t.referenceSha256, t.refText, t.device, speak])).digest("hex").slice(0, 16);
   }
@@ -146,7 +174,16 @@ function configuredFallbacks(t) {
   return (t.fallbacks ?? []).map((f) => ttsConfig({ tts: { ...t,
     provider: f.provider, ref: f.ref ?? t.ref, refText: f.refText ?? t.refText, device: f.device,
     model: undefined, design: undefined, voiceTag: undefined, fallbackVoice: undefined, fallbacks: undefined,
+    referenceId: undefined, legacy: undefined,
   } }));
+}
+
+function fallbackCandidates(t) {
+  const chain = configuredFallbacks(t).map((config) => ({ config }));
+  const mango = t.legacy ?? t;
+  const stock = mango.voiceTag && mango.fallbackVoice
+    ? [{ config: stockFallback(mango), stock: true, needsUnavailable: Boolean(t.legacy) || !chain.length }] : [];
+  return t.legacy ? [{ config: mango }, ...stock, ...chain] : [...chain, ...stock];
 }
 
 const matchesVoice = (t, voice) => (voice.provider ?? "mango") === t.provider &&
@@ -154,14 +191,16 @@ const matchesVoice = (t, voice) => (voice.provider ?? "mango") === t.provider &&
 
 export function timingVoice(config, voice, root = process.cwd()) {
   const t = ttsConfig(config);
-  if (!voice?.fallbackFor) return localReference(t, root);
-  if (!matchesVoice(t, voice.fallbackFor)) return null;
-  const candidates = [...configuredFallbacks(t), ...(t.voiceTag && t.fallbackVoice ? [stockFallback(t)] : [])];
-  for (const candidate of candidates) {
+  const recordedPrimary = voice?.fallbackFor ?? voice;
+  const primary = t.legacy && t.model === FISH_MODEL && t.referenceId === FISH_VOICE &&
+    recordedPrimary && matchesVoice(t.legacy, recordedPrimary) ? t.legacy : t;
+  if (!voice?.fallbackFor) return localReference(primary, root);
+  if (!matchesVoice(primary, voice.fallbackFor)) return null;
+  for (const { config: candidate } of fallbackCandidates(primary)) {
     if (!matchesVoice(candidate, voice)) continue;
     const selected = localReference(candidate, root);
-    if (selected.referenceSha256 === voice.reference?.sha256 && selected.device === voice.device &&
-      (!selected.referenceSha256 || referenceHash(selected.refText) === voice.reference?.transcriptSha256)) return selected;
+    if (!selected.referenceSha256 || (selected.referenceSha256 === voice.reference?.sha256 &&
+      selected.device === voice.device && referenceHash(selected.refText) === voice.reference?.transcriptSha256)) return selected;
   }
   return null;
 }
@@ -255,27 +294,30 @@ export function alignLines(weights, duration, pauses, kinds = []) {
 // instead of synthesizing when some unit is not cached yet (no key needed).
 export async function runTts(project, script, options = {}) {
   const t = ttsConfig(project.config);
-  const chain = configuredFallbacks(t);
+  const chain = fallbackCandidates(t);
+  const failures = [];
   let previous;
-  for (const candidate of [t, ...chain, ...(t.voiceTag && t.fallbackVoice ? [stockFallback(t)] : [])]) {
+  for (const { config: candidate, stock, needsUnavailable } of [{ config: t }, ...chain]) {
     const fallback = candidate !== t;
-    const stock = fallback && candidate.provider === "mango";
-    if (stock && !chain.length && !(previous instanceof TtsUnavailable)) break;
+    if (needsUnavailable && !(previous instanceof TtsUnavailable)) continue;
     try {
       const result = await synthesizeNarration(project, script, candidate,
         fallback ? { ...options, force: stock ? false : options.force } : options,
         fallback ? { provider: t.provider, model: t.model, voice: t.voice, revision: t.revision,
+          ...(t.referenceId && { referenceId: t.referenceId }),
           ...(previous instanceof TtsUnavailable && { unavailableModel: previous.model }) } : undefined);
       if (fallback) warn(`using ${candidate.provider} (${candidate.model}) for all narration instead of ${t.provider} (${t.model})`);
       return result;
     } catch (error) {
       if (!(error instanceof ProviderFailure)) throw error;
       previous = error.cause;
-      if (options.only?.length && (chain.length || t.fallbackVoice)) {
+      failures.push(`${candidate.provider}: ${previous.message}`);
+      if (options.only?.length && chain.length) {
         throw new UserError(`${previous.message}; rerun without --only to use a fallback for all narration`);
       }
     }
   }
+  if (t.provider === FISH_PROVIDER) throw new UserError(`no usable narration provider: ${failures.join("; ")}`);
   if (previous instanceof TtsUnavailable) {
     const advice = !t.voiceTag ? "retry later or choose another TTS model"
       : !t.fallbackVoice && !chain.length ? "retry later or explicitly set tts.fallbackVoice or tts.fallbacks"
@@ -339,9 +381,10 @@ async function synthesizeNarration(project, script, t, { force = false, only = [
   if (uncached.length) throw new UserError(`${uncached.length} ${t.unit}(s) outside --only are not synthesized yet (first: scene "${uncached[0].scene}"); run: onevideo tts`);
 
   const out = { sampleRate: t.sampleRate, voice: { provider: t.provider, model: t.model, voice: t.voice, protocol: t.protocol, unit: t.unit,
+    ...(t.provider === FISH_PROVIDER && { referenceId: t.referenceId }),
     ...(t.revision && { revision: t.revision, device: t.device }),
     ...(t.referenceSha256 && { reference: { file: t.ref, sha256: t.referenceSha256, transcriptSha256: referenceHash(t.refText) } }),
-    ...(t.design && !fallbackFor && { design: t.design }), ...(fallbackFor && { fallbackFor }) }, scenes: {} };
+    ...(t.design && { design: t.design }), ...(fallbackFor && { fallbackFor }) }, scenes: {} };
   const prepared = {};
   const maxTempo = t.tempo === "auto" ? AUTO_TEMPO[1] : Math.max(1, t.tempo ?? 1);
   const minSpan = Math.ceil(1000 / (config.fps ?? 30)) / 1000 * maxTempo;

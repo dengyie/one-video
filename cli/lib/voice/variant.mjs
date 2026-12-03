@@ -8,6 +8,7 @@ import { relative } from "node:path";
 import { log, readJson, writeJson } from "../core/project.mjs";
 import { normalizeForMatch, spokenLength } from "../core/text.mjs";
 import { runTts, sceneSpeech, timingHashes, timingLinesMatch, timingVoice } from "./tts.mjs";
+import { FISH_PROVIDER } from "./fish.mjs";
 import { QWEN3_PROVIDER } from "./qwen3.mjs";
 
 const round = (x) => Math.round(x * 1000) / 1000;
@@ -91,7 +92,8 @@ export async function ensureVariantTimings(project) {
   const main = project.main && existsSync(project.main.timings) ? readJson(project.main.timings) : null;
   const mainFresh = main && timingsFresh(script, main, project.main.config, project.root);
   const to = relative(project.root, project.paths.timings);
-  if (mainFresh && main.voice?.fallbackFor && main.voice.provider === QWEN3_PROVIDER) {
+  if (mainFresh && main.voice?.fallbackFor &&
+      (main.voice.provider === QWEN3_PROVIDER || main.voice.fallbackFor.provider === FISH_PROVIDER)) {
     const derived = variantTimings(script, main, project.main.config, project.config, project.root);
     if (derived) {
       log(`caption timings for ${project.aspect} from the main cut's voice fallback → ${to}`);

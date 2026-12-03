@@ -17,6 +17,7 @@ import { buildPublishKit, posterTime, stemGroups } from "../lib/publish/kit.mjs"
 import { webRenditions } from "../lib/publish/web.mjs";
 import { toSrt, toVtt } from "../lib/captions/index.mjs";
 import { resolveApiKey, trustedKeyHost } from "../lib/core/http.mjs";
+import { FISH_PROVIDER } from "../lib/voice/fish.mjs";
 import { ttsConfig } from "../lib/voice/tts.mjs";
 import { ensureVariantTimings } from "../lib/voice/variant.mjs";
 import { overlayProbeFrames, probeIssues, saveProbe } from "../lib/review/probe.mjs";
@@ -446,7 +447,12 @@ export async function doctor() {
   let cfg = {};
   try { cfg = loadProject().config; add(true, "project", cfg.name); } catch { add(true, "project", "not inside a project (ok)"); }
   const t = ttsConfig(cfg);
-  if (t.provider === "mango") {
+  if (t.provider === FISH_PROVIDER) {
+    const key = Boolean(process.env.FISH_AUDIO_API_KEY?.trim());
+    const fallback = Boolean(t.legacy && resolveApiKey(t.legacy.keyEnv, t.legacy.baseUrl)) || Boolean(t.fallbacks?.length);
+    add(key || fallback, "tts key", key ? `${t.model}: found via env FISH_AUDIO_API_KEY`
+      : "Fish Audio key missing: set FISH_AUDIO_API_KEY" + (fallback ? "; fallback configured (not tested)" : ""));
+  } else if (t.provider === "mango") {
     const key = resolveApiKey(t.keyEnv, t.baseUrl);
     add(Boolean(key), "tts key", key ? `found via ${key.source}` : trustedKeyHost(t.baseUrl) ? `missing: set ${t.keyEnv}` : `missing: ${new URL(t.baseUrl).host} needs its own keyEnv variable`);
   } else add(true, "tts provider", `${t.provider} on ${t.device}; run: onevideo tts --sample to check synthesis`);

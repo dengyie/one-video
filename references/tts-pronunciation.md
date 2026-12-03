@@ -1,5 +1,15 @@
 # TTS 读音与发音修正
 
+## Fish Audio S3 Pro（默认）
+
+未指定 `tts.provider` 时，旁白优先使用 `fish-s3`，模型 `s3-pro-free`，音色「御女茉莉」(`6ce7ea8ada884bf3889fa7c7fb206691`)。只从环境变量 `FISH_AUDIO_API_KEY` 读取密钥，不使用 Mango 或项目内配置的 key。用 `tts.referenceId` 自选音色；只有显式设置 `tts.model: "s3-pro"` 才会调用付费模型，不会从免费档自动升级。现有 Mango 模型名仍用于原有 Mango 回退。Fish 支持 `tts.speed`（0.5–2），不把 Mango 的 `style` / `instructions` 发给 Fish。
+
+该默认社区音色在平台标记为 **`licensed=false`**。公开可调用不等于有商用或再分发权；上线前应核对声源授权和 [Fish Audio 条款](https://fish.audio/terms/)。免费档受[公平使用限制](https://docs.fish.audio/developer-guide/models-pricing/models/s3-pro#free-tier-s3-pro-free)，不保证容量、生产服务等级或商用授权。
+
+Fish 缺 key、请求失败或返回无效音频时，先用项目原有的 Mango 配音（包括现有音色设计）；配置了 Qwen3 参考 WAV 与逐字稿时，再尝试独立本地复刻。没有可用回退时会明确报错。显式选择 `"provider": "fish-s3"` 则只尝试 Fish 和已配置的 Qwen3，不加隐式 Mango。要保留 Mango 主渠道，显式指定 `"provider": "mango"`。完整配音不会跨 provider 拼接，`--only` 不会切换 provider。Fish 缓存与记录包含模型和参考音色 ID。
+
+已有、仍与原配置匹配的 Mango timings 可继续渲染；下次运行完整 `onevideo tts` 才尝试新的首选音色。
+
 ## 本地 Qwen3 音色复刻 / Local Qwen3 voice cloning
 
 `qwen3-tts-local` independently runs Qwen3-TTS 0.6B Base at the pinned Hugging Face revision. It needs neither a Mango API key nor a Mango channel. Python is optional and is not installed by the OneVideo setup or CI. To install in a dedicated Python 3.10+ environment, from the OneVideo checkout:
@@ -26,7 +36,7 @@ In the film's `onevideo.json`, select Qwen3 for the storyboard with an authorize
 }
 ```
 
-To keep Mango as the primary, omit `provider` (or set it to `mango`) and add `"fallbacks": [{ "provider": "qwen3-tts-local" }]` to the same `tts` block. Each entry can override `ref`, `refText` and `device`. For a Mango `design` primary, supply an existing WAV and transcript on the fallback entry: an outage cannot be allowed to block creation of the fallback's reference. Put the independent take before any legacy `fallbackVoice` stock take. If a primary synthesis request fails, the CLI switches for the entire take; it does not mix primary and fallback clips, and `--only` will not switch providers. Re-running full TTS tries the primary again. On Qwen3, changing the WAV bytes or transcript invalidates its cached clips; use `tempo` for pace, since Mango `style`/instructions do not apply to Qwen3 Base.
+To configure a local fallback, set `"fallbacks": [{ "provider": "qwen3-tts-local", "ref": "voice.wav", "refText": "这是参考音频里实际说的话。" }]`. Each entry can inherit or override the top-level `ref` and `refText`, and can select a device. With Fish, providing both top-level fields also enables Qwen3 automatically. Supply an existing authorized WAV; a Fish or Mango outage must not block creation of the fallback reference. With an explicit Mango primary, the ordered independent fallbacks are tried before a legacy `fallbackVoice` stock take. Re-running full TTS tries the primary again. Changing the local WAV bytes or transcript invalidates Qwen3's cached clips; use `tempo` for pace, since Mango `style`/instructions do not apply to Qwen3 Base.
 
 The actual voice is recorded in `plan/timings.json`, versioned render logs, a sidecar tied to the rendered MP4 (including custom outputs), and the QC JSON. QC warns only if a fallback was actually used.
 
@@ -77,4 +87,4 @@ The actual voice is recorded in `plan/timings.json`, versioned render logs, a si
 
 ## 密钥
 
-TTS 和图片生成使用 OpenAI 兼容接口（默认 `https://api.mangoqwq.com/v1`；环境变量 `ONEVIDEO_API_BASE` 可把它换成同一中继的其他入口，例如内网地址）。key 的读取顺序：环境变量 `tts.keyEnv`（默认 `MANGO_API_KEY`），然后是本机 provider 配置（仅当显式导出 `ONEVIDEO_ZCODE_PROVIDER=1` 时读取 `~/.zcode`）。脚本从不打印 key；`onevideo doctor` 只显示它来自哪里。
+Fish Audio 只使用 `FISH_AUDIO_API_KEY`，不经中继。Mango 配音和图片生成使用 OpenAI 兼容接口（默认 `https://api.mangoqwq.com/v1`；环境变量 `ONEVIDEO_API_BASE` 可把它换成同一中继的其他入口，例如内网地址）。Mango key 优先读取环境变量 `tts.keyEnv`（默认 `MANGO_API_KEY`）；仅当显式导出 `ONEVIDEO_ZCODE_PROVIDER=1` 时才查找 `~/.zcode`。脚本不打印 key。

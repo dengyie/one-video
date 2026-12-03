@@ -1,0 +1,156 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { encodeWav } from "../cli/lib/audio/wav.mjs";
+import { schemaGate, timingsGate } from "../cli/lib/review/gates.mjs";
+import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
+import { FISH_MODEL, FISH_PROVIDER, FISH_VOICE, synthesizeFish } from "../cli/lib/voice/fish.mjs";
+import { VOICE_PROVIDERS } from "../cli/lib/voice/providers.mjs";
+import { QWEN3_PROVIDER } from "../cli/lib/voice/qwen3.mjs";
+import { lineHash, runTts, ttsConfig } from "../cli/lib/voice/tts.mjs";
+
+const script = { scenes: [{ id: "a", narration: "开始。" }, { id: "b", narration: "继续。" }] };
+const texts = script.scenes.map((s) => s.narration);
+const clip = (seconds) => encodeWav({ samples: new Int16Array(seconds * 24000).fill(2000), sampleRate: 24000, channels: 1 });
+
+function envKey(ctx, key) {
+  const saved = process.env.FISH_AUDIO_API_KEY;
+  ctx.after(() => {
+    if (saved === undefined) delete process.env.FISH_AUDIO_API_KEY;
+    else process.env.FISH_AUDIO_API_KEY = saved;
+  });
+  if (key === undefined) delete process.env.FISH_AUDIO_API_KEY;
+  else process.env.FISH_AUDIO_API_KEY = key;
+}
+
+function project(ctx, tts) {
+  const root = mkdtempSync(join(tmpdir(), "ov-fish-"));
+  ctx.after(() => rmSync(root, { recursive: true, force: true }));
+  return {
+    root, config: { name: "demo", title: "Demo", aspect: "16:9", pipeline: "graphics", style: "vector-flow", tts },
+    paths: { linesDir: join(root, "lines"), audioDir: join(root, "audio") },
+  };
+}
+
+test("Fish is the default, paid mode is explicit, and defaults do not change a legacy Mango configuration", () => {
+  const config = { tts: { design: "沉稳的讲述者", model: "custom-mango-clone", keyEnv: "LEGACY_KEY" } };
+  const fish = ttsConfig(config);
+  assert.equal(fish.provider, FISH_PROVIDER);
+  assert.equal(fish.model, FISH_MODEL);
+  assert.equal(fish.referenceId, FISH_VOICE);
+  assert.equal(fish.legacy.model, "custom-mango-clone");
+  assert.equal(fish.legacy.design, config.tts.design);
+  assert.equal(fish.legacy.keyEnv, "LEGACY_KEY");
+  const paid = ttsConfig({ tts: { ...config.tts, model: "s3-pro" } });
+  assert.equal(paid.model, "s3-pro");
+  assert.equal(paid.legacy.model, "mimo-v2.5-tts-voiceclone");
+  assert.throws(() => ttsConfig({ tts: { provider: FISH_PROVIDER, model: "s1" } }), /Fish Audio tts.model/);
+  assert.throws(() => ttsConfig({ tts: { referenceId: "unknown" } }), /tts.referenceId/);
+  for (const changed of [{ model: "s3-pro" }, { referenceId: "1".repeat(32) }, { speed: 1.1 }, { sampleRate: 44100 }]) {
+    assert.notEqual(lineHash(texts[0], fish), lineHash(texts[0], { ...fish, ...changed }));
+  }
+  assert.notEqual(lineHash(texts[0], fish), lineHash(texts[1], fish));
+});
+
+test("Fish sends the dedicated header and fixes only its streaming WAV without exposing errors", async (ctx) => {
+  envKey(ctx, "fixture-value");
+  const wav = clip(1);
+  const streamed = Buffer.from(wav);
+  streamed.writeUInt32LE(0xffffff24, 4);
+  streamed.writeUInt32LE(0xffffff00, 40);
+  const t = ttsConfig({ tts: { baseUrl: "https://other.example", keyEnv: "UNRELATED", speed: 1.1 } });
+  assert.deepEqual(await synthesizeFish([texts[0]], t, async (url, opts) => {
+    assert.equal(url, "https://api.fish.audio/v1/tts");
+    assert.equal(opts.key, "fixture-value");
+    assert.deepEqual(opts.headers, { model: FISH_MODEL });
+    assert.deepEqual(opts.json, {
+      text: texts[0], reference_id: FISH_VOICE, format: "wav", sample_rate: 24000, latency: "normal", prosody: { speed: 1.1 },
+    });
+    return { body: streamed };
+  }), [wav]);
+  assert.equal(streamed.readUInt32LE(40), 0xffffff00);
+  await assert.rejects(synthesizeFish(texts, t, async () => ({ body: wav.subarray(0, -4) })), /wav truncated/);
+  await assert.rejects(synthesizeFish(texts, t, async () => ({ body: clip(0) })), /empty or incomplete/);
+  await assert.rejects(synthesizeFish(texts, t, async () => {
+    throw Object.assign(new Error("contains fixture-value"), { status: 402 });
+  }), { message: "Fish Audio TTS failed (HTTP 402)" });
+});
+
+test("Fish primary provenance goes through the cache, timings gate and timeline", async (ctx) => {
+  const p = project(ctx, { provider: FISH_PROVIDER, referenceId: FISH_VOICE });
+  assert.deepEqual(schemaGate("project", p.config), []);
+  const mocked = ctx.mock.method(VOICE_PROVIDERS, FISH_PROVIDER, async (lines) => lines.map(() => clip(1)));
+  const out = await runTts(p, script);
+  assert.deepEqual(mocked.mock.calls[0].arguments[0], texts);
+  assert.equal(out.voice.provider, FISH_PROVIDER);
+  assert.equal(out.voice.model, FISH_MODEL);
+  assert.equal(out.voice.referenceId, FISH_VOICE);
+  assert.equal(out.voice.fallbackFor, undefined);
+  assert.deepEqual(timingsGate(script, out, p.config, p.root), []);
+  const storyboard = { scenes: script.scenes.map(({ id }) => ({ id, type: "tableau", elements: [] })) };
+  const { timeline } = compileTimeline({ config: p.config, script, storyboard, timings: out, root: p.root });
+  assert.deepEqual(timeline.voice, out.voice);
+  assert.ok(await runTts(p, script, { cachedOnly: true }));
+  assert.equal(mocked.mock.callCount(), 1);
+});
+
+test("existing legacy timings remain usable without presenting them as a Fish fallback", async (ctx) => {
+  const p = project(ctx, { design: "沉稳的讲述者" });
+  ctx.mock.method(VOICE_PROVIDERS, "mango", async (lines) => lines.map(() => clip(1)));
+  const legacy = await runTts({ ...p, config: { ...p.config, tts: { ...p.config.tts, provider: "mango" } } }, script);
+  assert.equal(legacy.voice.fallbackFor, undefined);
+  assert.deepEqual(timingsGate(script, legacy, p.config, p.root), []);
+  assert.equal(timingsGate(script, legacy, { ...p.config, tts: { ...p.config.tts, model: "s3-pro" } }, p.root).length, 2);
+  assert.equal(await runTts(p, script, { cachedOnly: true }), null, "legacy audio is not a Fish cache hit");
+});
+
+test("one Fish scene failure discards the partial take and tries the old voice, then configured Qwen3", async (ctx) => {
+  envKey(ctx, "fixture-value");
+  const p = project(ctx, { design: "沉稳的讲述者", ref: "voice.wav", refText: "参考音。", concurrency: 1, loudness: false });
+  assert.deepEqual(schemaGate("project", p.config), []);
+  writeFileSync(join(p.root, "voice.wav"), clip(1));
+  const calls = [];
+  let mangoFails = false;
+  ctx.mock.method(VOICE_PROVIDERS, FISH_PROVIDER, (lines, t) => synthesizeFish(lines, t, async (_url, { json }) => {
+    calls.push(["fish", json.text]);
+    if (json.text === texts[1]) throw Object.assign(new Error(), { status: 400 });
+    return { body: clip(2) };
+  }));
+  ctx.mock.method(VOICE_PROVIDERS, "mango", async (lines, t) => {
+    calls.push(["mango", ...lines]);
+    assert.equal(t.design, p.config.tts.design);
+    assert.equal(t.ref, undefined);
+    if (mangoFails) throw new Error("legacy unavailable");
+    return lines.map(() => clip(1));
+  });
+  ctx.mock.method(VOICE_PROVIDERS, QWEN3_PROVIDER, async (lines) => {
+    calls.push(["qwen", ...lines]);
+    return lines.map(() => clip(3));
+  });
+  await assert.rejects(runTts(p, script, { only: ["b"] }), /rerun without --only/);
+  assert.deepEqual(calls.splice(0), [["fish", texts[1]]]);
+  const mango = await runTts(p, script);
+  assert.deepEqual(calls.splice(0), [["fish", texts[0]], ["fish", texts[1]], ["mango", ...texts]]);
+  assert.equal(mango.voice.provider, "mango");
+  assert.equal(mango.voice.design, p.config.tts.design);
+  assert.equal(mango.voice.fallbackFor.referenceId, FISH_VOICE);
+  assert.equal(mango.scenes.a.duration, mango.scenes.b.duration);
+  assert.equal(readdirSync(p.paths.linesDir).length, 2, "partial Fish output was not cached");
+  assert.deepEqual(timingsGate(script, mango, p.config, p.root), []);
+  mangoFails = true;
+  const qwen = await runTts(p, script, { force: true });
+  assert.deepEqual(calls, [["fish", texts[0]], ["fish", texts[1]], ["mango", ...texts], ["qwen", ...texts]]);
+  assert.equal(qwen.voice.provider, QWEN3_PROVIDER);
+  assert.equal(qwen.voice.referenceId, undefined);
+  assert.equal(qwen.voice.reference.file, "voice.wav");
+  assert.equal(qwen.scenes.a.duration, qwen.scenes.b.duration);
+  assert.deepEqual(timingsGate(script, qwen, p.config, p.root), []);
+});
+
+test("a missing Fish key does not use another key and an unusable chain fails clearly", async (ctx) => {
+  envKey(ctx);
+  const p = project(ctx, { provider: FISH_PROVIDER, keyEnv: "OTHER_KEY" });
+  await assert.rejects(runTts(p, script), /no usable narration provider: fish-s3: Fish Audio API key missing: set FISH_AUDIO_API_KEY/);
+});
