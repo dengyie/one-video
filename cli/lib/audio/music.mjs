@@ -11,6 +11,7 @@ import { readWav } from "./wav.mjs";
 
 const DEFAULT_MUSIC_SRC = "music/bgm.wav";
 const r3 = (n) => Math.round(n * 1000) / 1000;
+const playbackStart = (offset, fps) => Math.round(offset * fps) / fps;
 
 function normalizedProvidedSrc(config, root) {
   const source = join(root, "public", config.file);
@@ -39,8 +40,9 @@ export function bestOffset(hits, downbeats, { start = 0, end, duration, fps } = 
   const step = looping ? 1 / fps : 0.01;
   for (let i = 0; i * step < bar; i++) {
     const off = looping ? i / fps : r3(i * step);
-    if (looping && start + off >= end) break;
-    const grid = looping ? repeatGrid(downbeats, start + off, end, duration) : downbeats;
+    const candidateStart = looping ? playbackStart(start + off, fps) : 0;
+    if (looping && candidateStart >= end) break;
+    const grid = looping ? repeatGrid(downbeats, candidateStart, end, duration) : downbeats;
     const score = hits.reduce((s, h) => s + h.w * Math.min(0.3, distance(grid, h.at + (looping ? 0 : off))), 0);
     if (score < best.score - 1e-6) best = { off, score };
   }
@@ -247,7 +249,7 @@ export function resolveMusic(config, { root, cut, script, duration, fps = 30, dr
   const score = cutStory(config, { offset, grid, scenes: cut, script, duration });
   const beatGrid = score ? storyBeatGrid(score.duration) : grid;
   const shift = (list) => (list ?? []).map((b) => r3(b - offset)).filter((b) => b >= 0);
-  const effectiveStart = Math.round(offset * fps) / fps;
+  const effectiveStart = playbackStart(offset, fps);
   const mapGrid = !score && effectiveEnd > effectiveStart
     ? (list) => repeatGrid(list, effectiveStart, effectiveEnd, duration)
     : shift;

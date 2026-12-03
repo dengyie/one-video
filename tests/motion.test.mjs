@@ -294,6 +294,20 @@ test("aligned catalog loop endpoints are not shifted by floating-point frame rou
   assert.equal(loop.trimAfter, 4.1);
 });
 
+test("auto offset keeps the downbeat on the first playback frame of a nonzero loop", (t) => {
+  const media = "music/catalog/fixture.wav";
+  const { root } = example({ media: [media] });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const downbeats = [0.3, 2.3, 4.3];
+  writeFileSync(beatsFile(join(root, "public", media)), JSON.stringify({ beats: downbeats, downbeats }));
+  const catalogMusic = { entry: { attribution: "Fixture", loop_points: { start: 0.1, end: 5.3 } }, duration: 6 };
+  const config = { track: "fixture", offset: "auto" };
+  const hits = [{ at: 0, w: 1 }, { at: 5, w: 1 }];
+  const loop = resolveMusic(config, { root, duration: 7, fps: 30, dryHits: () => hits, catalogMusic });
+  assert.equal(Math.round(loop.compile([], []).offset * 30), 9);
+  assert.deepEqual(loop.downbeats, [0, 2, 4, 5, 7]);
+});
+
 test("text over media: words dodge the depth subject, scrims follow contrast, captions read the shot", () => {
   const w = 64, h = 36, px = new Uint8Array(w * h).fill(40);
   for (let y = 10; y < 26; y++) for (let x = 26; x < 38; x++) px[y * w + x] = 230;
