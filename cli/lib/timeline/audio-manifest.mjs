@@ -105,7 +105,8 @@ export async function collectAudioManifest(project, timeline, { catalog = loadCa
     src: s.audio, id: `voice:${s.id}`, sceneId: s.id, start: s.from, end: s.from + s.durationInFrames, gain: 1,
   })), (asset, { sceneId }) => {
     const take = timings?.scenes?.[sceneId];
-    const requestFingerprint = asset.path && take?.file === asset.path.slice("public/".length) ? synthesisFingerprint(take, voice?.unit) : undefined;
+    const requestFingerprint = asset.path && take?.file === asset.path.slice("public/".length)
+      ? synthesisFingerprint(take, timings?.voice?.unit) : undefined;
     return { provenance: voiceSource(voice),
       ...(requestFingerprint && { requestFingerprint }) };
   });

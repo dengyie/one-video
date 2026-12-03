@@ -176,6 +176,23 @@ test("request fingerprints ignore caption reflow and post-processing, but keep t
   assert.equal(await fingerprint(["legacy"], "line"), undefined);
 });
 
+test("legacy timings can identify the synthesis request without inferring a voice provider", async (t) => {
+  const { project, timeline, wave } = fixture(t);
+  const legacy = { model: "mimo-v2.5-tts", unit: "scene" };
+  const audio = timeline.scenes[0].audio;
+  writeJson(project.paths.timings, { voice: legacy, scenes: {
+    s1: { file: audio, lines: [{ hash: "bae3a83073168715~t132.0" }, { hash: "bae3a83073168715~t132.1" }] },
+  } });
+  delete timeline.voice;
+  delete timeline.voiceFallback;
+  const legacyAsset = (await collectAudioManifest(project, timeline)).tracks[0].assets[0];
+  assert.deepEqual(legacyAsset.provenance, { kind: "unknown" });
+  assert.equal(legacyAsset.requestFingerprint, sha('["bae3a83073168715"]'));
+  timeline.scenes[0].audio = "audio/replacement.wav";
+  wave(timeline.scenes[0].audio, 4);
+  assert.equal((await collectAudioManifest(project, timeline)).tracks[0].assets[0].requestFingerprint, undefined);
+});
+
 test("the contract accepts future lossless stems, sectioned music, linear mastering, and video stream copy", async (t) => {
   const { project, timeline } = fixture(t);
   const manifest = JSON.parse(JSON.stringify(await collectAudioManifest(project, timeline)));
