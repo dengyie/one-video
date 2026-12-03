@@ -6,7 +6,10 @@ const wordSegmenter = new Intl.Segmenter("zh", { granularity: "word" });
 const PAUSE_MARK = /[，,、；;：:。！？!?…]["'”’」』）】\s]*$/u;
 
 function betterMatch(a, b) {
-  if (!b || a.marked !== b.marked) return !b || a.marked > b.marked;
+  if (!b || a.longCount !== b.longCount) return !b || a.longCount > b.longCount;
+  if (a.longMarked !== b.longMarked) return a.longMarked > b.longMarked;
+  if (a.longError !== b.longError) return a.longError < b.longError;
+  if (a.marked !== b.marked) return a.marked > b.marked;
   if (a.markedError !== b.markedError) return a.markedError < b.markedError;
   return a.count > b.count || (a.count === b.count && a.error < b.error);
 }
@@ -68,15 +71,21 @@ function matchPauses(runs, start, end, pauses, cardCuts, clock) {
     for (const { lo, hi, before, after } of anchors) {
       if (before < cut || length - after < runs.length - cut) continue;
       const distance = Math.max(before - estimate, estimate - after, 0);
-      if (marked ? distance >= 450 : hi - lo < CARD_PAUSE_MS || distance > CARD_PAUSE_MS) continue;
+      const longCount = Number(Boolean(cardCuts) && hi - lo >= CARD_PAUSE_MS);
+      const plausibleMark = Number(Boolean(marked) && distance < 450);
+      if (!longCount && !plausibleMark) continue;
       const error = Math.abs((before + after) / 2 - estimate);
-      const markedError = marked * error;
-      let match = { cut, before, after, count: 1, error, marked, markedError, previous: null };
+      const longMarked = longCount * plausibleMark;
+      const longError = longCount * error;
+      const markedError = plausibleMark * error;
+      let match = { cut, before, after, count: 1, error, longCount, longMarked, longError,
+        marked: plausibleMark, markedError, previous: null };
       for (let i = 0; i < previousMatches; i++) {
         const prior = candidates[i];
         if (before - prior.after < cut - prior.cut) continue;
         const combined = { cut, before, after, count: prior.count + 1, error: prior.error + error,
-          marked: prior.marked + marked, markedError: prior.markedError + markedError, previous: prior };
+          longCount: prior.longCount + longCount, longMarked: prior.longMarked + longMarked, longError: prior.longError + longError,
+          marked: prior.marked + plausibleMark, markedError: prior.markedError + markedError, previous: prior };
         if (betterMatch(combined, match)) match = combined;
       }
       candidates.push(match);
