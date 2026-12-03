@@ -253,17 +253,16 @@ export async function sampleGrayFrames(video, step, select = (index) => index % 
 }
 
 export async function verifyBlackRuns({ video, candidates, fps, step, frameCount, luma, maxRun, boxesAt, transitions = [], read = sampleGrayFrames }) {
-  const stride = Math.max(1, Math.round(fps / 8));
   const windows = candidates.map(([from, to]) => {
     const first = Math.round(from * fps), end = Math.min(frameCount, Math.round(to * fps));
     const left = Math.max(0, first - step), right = Math.min(frameCount - 1, end + step);
-    const indices = Array.from({ length: Math.floor((right - left) / stride) + 1 }, (_, i) => left + i * stride);
-    return { first, end, indices: [...new Set([...indices, first, end, right].filter((i) => i < frameCount))].sort((a, b) => a - b) };
+    const indices = Array.from({ length: right - left + 1 }, (_, i) => left + i);
+    return { first, end, indices };
   });
   const wanted = [...new Set(windows.flatMap((w) => w.indices))].sort((a, b) => a - b);
   if (!wanted.length) return [];
   const keys = new Set(wanted);
-  const frames = await read(video, stride, (index) => keys.has(index));
+  const frames = await read(video, 1, (index) => keys.has(index));
   const byFrame = new Map(wanted.map((f, i) => [f, frames[i]]));
   return windows.map(({ first, end, indices }) => {
     const sample = (f) => byFrame.get(f);
@@ -278,7 +277,7 @@ export async function verifyBlackRuns({ video, candidates, fps, step, frameCount
       if (black(f)) start ??= f;
       else if (start !== undefined) { groups.push([start, f]); start = undefined; }
     }
-    if (start !== undefined) groups.push([start, Math.min(frameCount, indices.at(-1) + stride)]);
+    if (start !== undefined) groups.push([start, indices.at(-1) + 1]);
     const found = groups.filter(([a, b]) => a < end && b > first && (b - a) / fps > maxRun);
     if (found.length) return found.map(([from, to]) => {
       const previous = indices.findLast((f) => f < from), after = indices.find((f) => f >= to);
@@ -420,7 +419,7 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
     ...(bounds?.audio && { audio: bounds.audio }),
     checks,
     visual: { findings: visual, blackAudit, sampleStep: step, sampleFps: timeline.fps / step,
-      auditFps: timeline.fps / Math.max(1, Math.round(timeline.fps / 8)), pictureCoverage: fa.pictureCoverage },
+      auditFps: timeline.fps, pictureCoverage: fa.pictureCoverage },
     frames: samples.map(({ scene, type, at, file }) => ({ scene, type, at: Math.round((at + offset) * 100) / 100, file })),
   };
 }

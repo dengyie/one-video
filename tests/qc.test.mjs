@@ -88,6 +88,15 @@ test("black recheck refines actual frame bounds and rejects a coarse-grid alias"
     60, 108, 12), { scenes: ["a", "b"], fromFrame: 60, toFrameExclusive: 108, fileFrame: 48 });
 });
 
+test("black recheck retains a 19-frame blackout at 30 fps", async () => {
+  const picture = (f) => frame(f >= 28 && f < 47 ? 0 : 120);
+  const candidates = analyzeFrames(Array.from({ length: 8 }, (_, i) => picture(i * 15)), 2).black;
+  assert.deepEqual(candidates, [[1, 2]]);
+  const found = await verifyBlackRuns({ candidates, fps: 30, step: 15, frameCount: 120, luma: 10, maxRun: 0.6,
+    boxesAt: () => [], read: async (_, __, pick) => Array.from({ length: 120 }, (_, i) => i).filter(pick).map(picture) });
+  assert.deepEqual(found, [{ from: 28, to: 47, confirmed: true }]);
+});
+
 test("only moving overlays are masked from freeze checks, with explicit missing-probe fallback", () => {
   const pictures = Array.from({ length: 24 }, (_, i) => {
     const pixels = frame(80, 64 * 36);
