@@ -2,9 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readJson, writeJson } from "../cli/lib/core/project.mjs";
+import { loadCatalog } from "../cli/lib/library/catalog.mjs";
+import { createSfxCuePlan } from "../cli/lib/timeline/sfx.mjs";
 import { estimatedTimings, example, ROOT } from "./helpers.mjs";
 
 function projectWithTimings(t) {
@@ -90,6 +92,51 @@ test("edited narration warms unresolved SFX without overwriting the last manifes
   const timeline = run("timeline", "--force");
   assert.doesNotMatch(timeline, /sfx "synth:tick" missing/);
   assert.equal(readJson(manifest).tracks.find((track) => track.role === "sfx").placements.length, 1);
+});
+
+test("prepared cues lock id and hash, restore copies, and reject a missing locked external file", async (t) => {
+  const { path, run, root, storyboard, save, time } = projectWithTimings(t);
+  storyboard.scenes[0].sfx = [{ sound: "click", at: 0 }];
+  save();
+  await time();
+  const lockPath = path("plan", "sfx-lock.json");
+  const wav = path("public", "sfx", "click.wav");
+  run("sfx");
+  const lock = readJson(lockPath);
+  const [repo, ext] = ["click-01", "click-05"].map((id) => loadCatalog().entries.find((e) => e.id === id));
+  assert.equal(ext.store, "ext");
+  assert.deepEqual(lock.sounds.click, { kind: "catalog", id: repo.id, sha256: repo.sha256 });
+  assert.equal(createHash("sha256").update(readFileSync(wav)).digest("hex"), repo.sha256);
+  writeFileSync(wav, "stale cached copy");
+  run("sfx");
+  assert.equal(createHash("sha256").update(readFileSync(wav)).digest("hex"), repo.sha256);
+  assert.deepEqual(readJson(lockPath), lock);
+  lock.sounds.click = { kind: "catalog", id: repo.id, sha256: "0".repeat(64) };
+  writeJson(lockPath, lock);
+  const invoke = (...args) => spawnSync(process.execPath, [join(ROOT, "cli/onevideo.mjs"), ...args], {
+    cwd: root, encoding: "utf8", env: { ...process.env, ONEVIDEO_LIBRARY_EXT: path("missing-external-store") },
+  });
+  const drift = invoke("sfx", "--force");
+  assert.equal(drift.status, 1);
+  assert.match(drift.stderr, /no longer matches click-01 in plan\/sfx-lock\.json/);
+  lock.sounds.click = { kind: "catalog", id: ext.id, sha256: ext.sha256 };
+  writeJson(lockPath, lock);
+  const missing = invoke("sfx", "--force");
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /click-05.*external file.*missing/);
+  assert.equal(createHash("sha256").update(readFileSync(wav)).digest("hex"), repo.sha256);
+});
+
+test("auto motion keeps the locked rotation on a host without any catalog variants", (t) => {
+  const { path, root } = projectWithTimings(t);
+  writeJson(path("plan", "sfx-lock.json"), {
+    version: 1, motion: { tick: ["tick-05", "tick-01"] },
+    sounds: { "tick-05": { kind: "catalog", id: "tick-05", sha256: "a".repeat(64) } },
+  });
+  const scene = { type: "match-cut", start: 0, props: { items: [{ t: 0 }, { t: 1 }, { t: 2 }, { t: 3 }] } };
+  const cues = createSfxCuePlan({ motion: "auto" }, 30).resolve([scene], { root, errors: [], catalog: { entries: [] } });
+  assert.deepEqual(cues.map((c) => c.sound), ["tick-05", "tick-01", "tick-05"]);
+  assert.equal(cues[0].resolvedSound, "tick-05");
 });
 
 test("first alternate-aspect SFX prepares a manifest from reusable main narration", async (t) => {

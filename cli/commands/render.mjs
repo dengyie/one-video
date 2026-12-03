@@ -16,6 +16,7 @@ import { DELIVERY_AUDIO_BITRATE, muxDeliveryAudio, readDeliveryStems, regenerate
 import { readWav } from "../lib/audio/wav.mjs";
 import { aspectTag, DIMENSIONS, withAspect } from "../lib/timeline/index.mjs";
 import { recordAudioManifest } from "../lib/timeline/audio-manifest.mjs";
+import { prepareSfx } from "../lib/timeline/sfx.mjs";
 import { buildPublishKit, posterTime, stemGroups } from "../lib/publish/kit.mjs";
 import { webRenditions } from "../lib/publish/web.mjs";
 import { toSrt, toVtt } from "../lib/captions/index.mjs";
@@ -70,8 +71,12 @@ async function prepareRenderBeats(project) {
 }
 
 // Compile + gate the timeline; renders never start from a stale or failing plan.
-function freshTimeline(project, { force = false, onCheck } = {}) {
+function freshTimeline(project, { force = false, onCheck, prepareSounds = false } = {}) {
   let res = checkProject(project, { needTimings: true });
+  if (prepareSounds && res.timeline?.sfx.length) {
+    prepareSfx(project, { allowLocal: true }, res);
+    res = checkProject(project, { needTimings: true, plan: res.plan });
+  }
   if ((!res.errors.length || force) && prepareCutMusic(project.root, project.config.music, res.timeline, res.plan.script)) {
     res = checkProject(project, { needTimings: true, plan: res.plan });
   }
@@ -124,7 +129,7 @@ export async function render(args) {
   await prepareRenderBeats(project);
   await ensureVariantTimings(project);
   let audioIssue;
-  const tl = freshTimeline(project, { force: Boolean(args.force), onCheck({ errors }) {
+  const tl = freshTimeline(project, { force: Boolean(args.force), prepareSounds: true, onCheck({ errors }) {
     audioIssue = errors.find(({ gate }) => gate === "timings" || gate === "timeline")?.msg;
   } });
   mkdirSync(join(project.paths.out, "versions"), { recursive: true });

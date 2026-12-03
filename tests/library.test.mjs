@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { processSfx, resolveSfx, mergeCatalogs, searchCatalog, verifyCatalog, loadCatalog } from "../cli/lib/library/catalog.mjs";
+import { processSfx, resolveSfx, mergeCatalogs, searchCatalog, verifyCatalog, loadCatalog, entryPath } from "../cli/lib/library/catalog.mjs";
+import { auditionSfx } from "../cli/lib/library/audition.mjs";
+import { readWav } from "../cli/lib/audio/wav.mjs";
 import { integratedLoudness } from "../cli/lib/audio/loudness.mjs";
 import { transitionSfx, sfxFile, AUTO_TRANSITION_SFX } from "../cli/lib/timeline/index.mjs";
 
@@ -57,6 +59,51 @@ test("committed catalog: every repo entry exists and matches its hash", () => {
   const res = verifyCatalog(loadCatalog());
   assert.ok(res.length > 0);
   assert.deepEqual(res.filter((r) => r.status === "missing" || r.status === "mismatch"), []);
+  assert.deepEqual(res.filter((r) => r.errors?.length), []);
+});
+
+test("SFX have five distinct repo variants per category and searchable structured tags", () => {
+  const catalog = loadCatalog();
+  const variants = new Map();
+  for (const e of catalog.entries.filter((entry) => entry.kind === "sfx")) {
+    const hashes = variants.get(e.category) ?? new Set();
+    if (e.store === "repo") hashes.add(e.sha256);
+    else assert.equal(e.provenance.redistributable, false);
+    variants.set(e.category, hashes);
+  }
+  for (const [category, hashes] of variants) assert.ok(hashes.size >= 5, category);
+  assert.ok(searchCatalog("anticipation", catalog).some((e) => e.category === "swell"));
+  const e = structuredClone(catalog.entries.find((e) => e.kind === "sfx"));
+  e.intensity = 0;
+  e.pair = e.id;
+  e.store = "repo";
+  const [invalid] = verifyCatalog({ entries: [e] });
+  assert.equal(invalid.status, "invalid");
+  assert.match(invalid.errors.join("; "), /intensity.*redistributable.*invalid pair/);
+});
+
+test("SFX audition numbers the matched clips and preserves their samples", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ov-audition-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const a = loadCatalog().entries.find((e) => e.id === "click-01");
+  const b = loadCatalog().entries.find((e) => e.id === "click-02");
+  const c = { ...a, id: "click-99", store: "ext", file: "sfx/missing/click-99.wav" };
+  const catalog = { entries: [a, b, c] };
+  const result = auditionSfx("click", { catalog, output: join(dir, "preview.wav") });
+  assert.deepEqual(result.entries.map((e) => e.id), ["click-01", "click-02"]);
+  assert.deepEqual(result.unavailable, ["click-99"]);
+  const wav = readWav(result.output);
+  assert.deepEqual([wav.sampleRate, wav.channels], [48000, 2]);
+  const aSamples = readWav(entryPath(a)).samples;
+  const bSamples = readWav(entryPath(b)).samples;
+  const first = 48000 * 2 * 0.32;
+  const markerB = first + aSamples.length + 48000 * 2 * 0.28;
+  const second = markerB + 48000 * 2 * 0.4;
+  assert.ok(wav.samples.slice(0, first).some((value) => value > 4000));
+  assert.ok(wav.samples.slice(markerB + 48000 * 2 * 0.08, second).some((value) => value > 4000));
+  assert.deepEqual(wav.samples.slice(first, first + aSamples.length), aSamples);
+  assert.deepEqual(wav.samples.slice(second, second + bSamples.length), bSamples);
+  assert.throws(() => auditionSfx("no-such-effect", { catalog }), /no SFX matches/);
 });
 
 test("transition sfx: auto map, per-type map, synth: names map to safe files", () => {
