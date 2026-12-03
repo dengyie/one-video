@@ -8,7 +8,7 @@ import { encodeWav } from "../cli/lib/audio/wav.mjs";
 import { resolveApiKey } from "../cli/lib/core/http.mjs";
 import { schemaGate, timingsGate } from "../cli/lib/review/gates.mjs";
 import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
-import { FISH_MODEL, FISH_PROVIDER, FISH_VOICE, FISH_VOICE_PRESETS, synthesizeFish } from "../cli/lib/voice/fish.mjs";
+import { FISH_MODEL, FISH_PROVIDER, FISH_VOICE, synthesizeFish } from "../cli/lib/voice/fish.mjs";
 import { VOICE_PROVIDERS } from "../cli/lib/voice/providers.mjs";
 import { QWEN3_PROVIDER } from "../cli/lib/voice/qwen3.mjs";
 import { lineHash, runTts, ttsConfig } from "../cli/lib/voice/tts.mjs";
@@ -62,7 +62,7 @@ test("Fish defaults to 金 and named presets resolve to reference IDs without ch
   const previous = "6ce7ea8ada884bf3889fa7c7fb206691";
   assert.equal(ttsConfig({}).referenceId, female);
   for (const [voice, id] of Object.entries({
-    female, "female-backup": FISH_VOICE_PRESETS["female-backup"],
+    female, "female-backup": "a6919549875543e5ad584e9860a63623",
     male: "09f2e5951ea543319af82e7d2219a92c", "male-backup": "830a0ce606794c01bfff33971aeab632",
   })) {
     assert.match(id, /^[a-f0-9]{32}$/);
