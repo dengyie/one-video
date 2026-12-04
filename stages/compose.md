@@ -17,7 +17,7 @@ onevideo render       # 正式渲染 h264 + aac（需要 preview 已审批且没
 
 ## 预览审批（preview）
 
-整片渲染之前，先让用户看画面：`onevideo preview` 记录当前 `timeline.json` 的哈希。之后时间轴编译结果变了（改分镜、重跑 tts…），preview 变 stale，正式渲染被拦，需重新 preview 并审批。`render --draft`、`--scenes`、`--from/--to` 和其他画幅不受限制，用来迭代。`plan/preview.json` 里的 `layout` 列出当时的 layout / rhythm 问题，给用户看之前先处理掉。
+整片渲染之前，先让用户看画面：`onevideo preview` 记录当前时间线、引用媒体和审片证据的内容哈希。时间线改动、同路径替换素材或审片图、删除引用文件都会使预览过期，正式渲染被拦，需重新 preview 并审批；旧预览也必须重做。`render --draft`、`--scenes`、`--from/--to` 和其他画幅不受限制，用来迭代。`plan/preview.json` 里的 `layout` 列出当时的 layout / rhythm 问题，给用户看之前先处理掉。
 
 ## 水印（`watermark`）
 
