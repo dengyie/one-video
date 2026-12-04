@@ -97,6 +97,24 @@ test("aggregation decodes A/B, keeps disagreements and never treats empty answer
   assert.throws(() => aggregateBlindReviews(key, { R1, R2 }), /needs a valid rating\/status and evidence/);
 });
 
+test("blank answers leave the rest of the ballot intact", () => {
+  const { key, sheets } = makeBlindSheets(manifest, { ...selection, pairs: pairs.slice(0, 1) });
+  const [trial] = sheets.R1.trials;
+  const variant = key.R1[trial.id].assignments.A;
+  trial.preference = "";
+  trial.sides.A.scores.script = { score: "", evidence: "" };
+  trial.sides.A.scores.captions = "";
+  trial.sides.A.scores.image = { evidence: "" };
+  trial.sides.A.scores.pacing = { score: 4, evidence: "0:06: first reveal lands with the narration." };
+  trial.sides.A.hard.facts = { status: " ", evidence: "" };
+  const [result] = aggregateBlindReviews(key, { R1: sheets.R1 });
+  const { dimensions, hard } = result.variants[variant];
+  for (const entry of [result.preference, dimensions.script, dimensions.captions, dimensions.image, hard.facts]) {
+    assert.deepEqual(entry.values[0], { status: "not_covered" });
+  }
+  assert.equal(dimensions.pacing.values[0].score, 4);
+});
+
 test("evidence joins verified QC, scoped used assets, real metrics and independent viewer records", () => {
   const timeline = { duration: 3, fps: 30, width: 1920, height: 1080,
     scenes: [{ id: "intro", start: 0, duration: 3, props: { asset: "show" } }],

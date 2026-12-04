@@ -16,6 +16,7 @@ const sides = ["A", "B"];
 const reviewers = ["R1", "R2"];
 const preferences = [...sides, "no_preference", "not_covered"];
 export const present = (value) => typeof value === "string" && !!value.trim();
+const blank = (value) => value == null || (typeof value === "string" && !value.trim());
 export const sha256 = (value) => createHash("sha256").update(value).digest("hex");
 export const isSha256 = (value) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
 export const hasCredit = (record) => present(record?.license) &&
@@ -91,7 +92,7 @@ export function makeBlindSheets(manifest, { split, seed, pairs, clearances = [] 
 }
 
 function evidenceEntry(entry, valid, isMissing) {
-  if (entry == null || isMissing(entry)) return { status: "not_covered" };
+  if (blank(entry) || isMissing(entry)) return { status: "not_covered" };
   if (!valid(entry) || !present(entry.evidence)) throw new UserError("A ballot observation needs a valid rating/status and evidence.");
   return entry;
 }
@@ -124,13 +125,13 @@ export function aggregateBlindReviews(key, submissions) {
       const { assignments, media } = key[reviewer][id];
       const preference = trial?.preference ?? "not_covered";
       const pick = evidenceEntry({ status: assignments[preference] ?? preference, evidence: trial?.preferenceEvidence },
-        () => preferences.includes(preference), (entry) => entry.status === "not_covered");
+        () => preferences.includes(preference), ({ status }) => blank(status) || status === "not_covered");
       const byVariant = Object.fromEntries(sides.map((side) => {
         const ballot = trial?.sides?.[side];
         return [assignments[side], { media: media[side], dimensions: Object.fromEntries(Object.keys(dimensions).map((d) => [d,
-          evidenceEntry(ballot?.scores?.[d], ({ score }) => Number.isInteger(score) && score >= 1 && score <= 5, ({ score }) => score === null)])),
+          evidenceEntry(ballot?.scores?.[d], ({ score }) => Number.isInteger(score) && score >= 1 && score <= 5, ({ score }) => blank(score))])),
         hard: Object.fromEntries(hardGates.map((gate) => [gate, evidenceEntry(ballot?.hard?.[gate],
-          ({ status }) => ["pass", "fail"].includes(status), ({ status }) => status === "not_covered")])) }];
+          ({ status }) => ["pass", "fail"].includes(status), ({ status }) => blank(status) || status === "not_covered")])) }];
       }));
       return { reviewer, pick, byVariant };
     });
