@@ -82,6 +82,14 @@ export function mergeBenchmarkEvidence({
   technical.push(uncovered("caption-overflow", scope, "The delivery QC input has no rendered-caption bounds measurement."));
   if (!matchesAudioSnapshot) technical.push(uncovered("audio-asset-inventory", scope,
     "Need the exact audio manifest snapshot recorded by QC for this delivery and timeline."));
+  for (const { id, type, props } of timeline?.scenes ?? []) {
+    const asset = timeline.assets?.[props?.asset];
+    if (type === "media" && props?.muted === false && asset?.kind === "video" && !(asset.seq && asset.frames)) {
+      technical.push({ ...uncovered("audio-asset-inventory", { scene: id },
+        "Unmuted embedded media audio is not tracked in the audio manifest."),
+      evidence: [{ assetId: props.asset, path: asset.src }] });
+    }
+  }
   for (const [id, inputs, detector] of [["dialogue-dominance", speechWindows, dialogueDominance], ["shot-reference", shotBindings, boundShot]]) {
     if (!inputs.length) technical.push(detector({ scope }));
     else for (const input of inputs) {

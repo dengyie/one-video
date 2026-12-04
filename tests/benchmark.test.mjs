@@ -164,3 +164,24 @@ test("evidence joins verified QC, scoped used assets, real metrics and independe
     assert.equal(staleAudio.technical.find(({ id }) => id === "audio-asset-inventory").status, "not_covered");
   }
 });
+
+test("unmuted media outside the stems manifest leaves a scene-scoped audio inventory gap", () => {
+  const timeline = { duration: 4, scenes: [
+    { id: "unmuted", type: "media", props: { asset: "clip", muted: false } },
+    { id: "muted", type: "media", props: { asset: "clip" } },
+    { id: "sequence", type: "media", props: { asset: "sequence", muted: false } },
+    { id: "footage", type: "footage", props: { asset: "clip", muted: false } },
+  ], assets: { clip: { kind: "video", src: "clip.mp4" },
+    sequence: { kind: "video", src: "sequence.mp4", seq: "frames", frames: 12 } } };
+  const audioManifest = { cutHash: sha256(JSON.stringify(timeline)), tracks: [] };
+  const timelineSha256 = sha256("timeline"), videoSha256 = sha256("delivery");
+  const audioManifestSha256 = sha256(JSON.stringify(audioManifest, null, 2) + "\n");
+  const review = { subject: { sha256: videoSha256, timeline: timelineSha256 },
+    evidence: { timelineMatches: true }, audio: { sha256: audioManifestSha256 } };
+  const { technical } = mergeBenchmarkEvidence({ timeline, timelineSha256, videoSha256,
+    audioManifest, audioManifestSha256, review });
+  const gaps = technical.filter(({ id }) => id === "audio-asset-inventory");
+  assert.deepEqual(gaps.map(({ status, scope, evidence }) => ({ status, scope, evidence })), [
+    { status: "not_covered", scope: { scene: "unmuted" }, evidence: [{ assetId: "clip", path: "clip.mp4" }] },
+  ]);
+});
