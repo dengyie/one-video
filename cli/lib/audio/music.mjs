@@ -30,15 +30,19 @@ export async function prepareProvidedPlayback(root, config, { force = false } = 
   }
 }
 
-// A track start within one bar that best aligns weighted visual hits to downbeats.
+// A track start that best aligns weighted visual hits without shrinking the loop to a short tail.
 export function bestOffset(hits, downbeats, { start = 0, end, duration, fps } = {}) {
-  if (!hits.length || downbeats.length < 2) return 0;
-  const bar = downbeats[1] - downbeats[0];
+  const looping = end > start && duration > 0;
+  if (!hits.length || downbeats.length < (looping ? 1 : 2)) return 0;
+  const bar = downbeats.length === 1 ? end - start : downbeats[1] - downbeats[0];
+  const loopFrames = looping ? Math.floor((end - playbackStart(start, fps)) * fps + 1e-9) : 0;
+  const minLoopFrames = Math.max(2, Math.ceil(loopFrames / 2));
+  const cutFrames = Math.max(1, Math.round(duration * fps));
+  const maxShiftFrames = looping ? Math.max(0, loopFrames - Math.min(cutFrames, minLoopFrames)) : Infinity;
   const distance = (grid, time) => grid.reduce((m, beat) => Math.min(m, Math.abs(beat - time)), Infinity);
   let best = { off: 0, score: Infinity };
-  const looping = end > start && duration > 0;
   const step = looping ? 1 / fps : 0.01;
-  for (let i = 0; i * step < bar; i++) {
+  for (let i = 0; i * step < bar && i <= maxShiftFrames; i++) {
     const off = looping ? i / fps : r3(i * step);
     const candidateStart = looping ? playbackStart(start + off, fps) : 0;
     if (looping && candidateStart >= end) break;
@@ -187,9 +191,10 @@ export function compileMusic(config, { root, offset, trimAfter, grid, scenes, sc
   if (config?.track && !catalogMusic) return null;
   const useScore = score && root && existsSync(join(root, "public", score.src));
   const musicSrc = useScore ? score.src : sourcePath(config, root);
+  const volume = config?.volume ?? 0.22;
   const music = config?.enabled === false ? null : root && existsSync(join(root, "public", musicSrc))
-    ? { src: musicSrc, offset, ...(trimAfter !== undefined && { trimAfter }), volume: config?.volume ?? 0.22, duckTo: config?.duckTo ?? 0.07, fade: 1.2,
-      credit: catalogMusic ? `${catalogMusic.entry.attribution} · loudness adjusted` : musicProvider(config).credit(config) }
+    ? { src: musicSrc, offset, ...(trimAfter !== undefined && { trimAfter }), volume, duckTo: Math.min(volume, config?.duckTo ?? 0.07), fade: 1.2,
+      credit: catalogMusic ? `${catalogMusic.entry.attribution} · ${catalogMusic.entry.source_url} · loudness adjusted` : musicProvider(config).credit(config) }
     : null;
   if (config?.enabled !== false && !music) warnings.push(`no background music (public/${musicSrc})${config?.file ? "" : "; run: onevideo music"}`);
   // The story score turns where its scenes started when it was written; a re-timed cut drifts off it.

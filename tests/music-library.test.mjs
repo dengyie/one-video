@@ -117,6 +117,15 @@ test("music import checks raw hashes, normalizes, detects beats, and records the
   const { timeline } = compile();
   assert.equal(timeline.music.src, "music/catalog/fixture-pulse.wav");
   assert.match(timeline.music.credit, /loudness adjusted/);
+  assert.ok(timeline.music.credit.includes(entry.source_url));
+  const atOffset = (offset, musicCatalog = catalog) => compileTimeline({ ...fixture, config: { ...config, music: { ...config.music, offset } },
+    assets: fixture.fetchedAssets, musicCatalog });
+  assert.ok(!atOffset(entry.audio.duration - 1 / config.fps).errors.some((error) => /music\.offset/.test(error)));
+  assert.ok(atOffset(entry.audio.duration - 0.01).errors.some((error) => /music\.offset .* beyond the end/.test(error)));
+  const loopCatalog = { ...catalog, entries: [{ ...entry, loop_points: { start: 1, end: 3 } }] };
+  assert.equal(atOffset(3.5, loopCatalog).timeline.music.offset, 1);
+  assert.ok(!atOffset(3.5, loopCatalog).errors.some((error) => /music\.offset/.test(error)));
+  assert.ok(atOffset(entry.audio.duration - 0.01, loopCatalog).errors.some((error) => /music\.offset .* beyond the end/.test(error)));
   const manifest = await collectAudioManifest(project, timeline);
   assert.deepEqual(validateNamed("audio-manifest", manifest), []);
   const [asset] = manifest.tracks.find((track) => track.role === "music").assets;
@@ -182,6 +191,15 @@ test("MusicGen verifies canonical bytes and only registers mismatches under a se
   assert.equal((await fetchMusic(entry)).file, cached.file);
   appendFileSync(cached.source, "changed");
   assert.equal(musicCacheStatus(entry), "mismatch");
+  await assert.rejects(fetchMusic(entry), /MusicGen original SHA-256 mismatch/);
+  await generateMusic(entry, { source });
+  assert.equal(musicCacheStatus(entry), "ok");
+  rmSync(cached.source);
+  assert.equal(musicCacheStatus(entry), "ok (original missing)");
+  assert.equal((await fetchMusic(entry)).file, cached.file);
+  appendFileSync(beatsFile(cached.file), "\n");
+  assert.equal(musicCacheStatus(entry), "mismatch");
+  await assert.rejects(fetchMusic(entry), /onevideo lib generate musicgen-fixture/);
   await generateMusic(entry, { source });
   assert.equal(musicCacheStatus(entry), "ok");
   const fixture = example();

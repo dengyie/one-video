@@ -113,6 +113,8 @@ Output files:
 - Inspection frames: `out/qc/frames/`
 - Publishing bundle: `out/publish/`
 
+Browse sound effects with `onevideo lib list --kind sfx` and audition them with `onevideo lib audition "whoosh-soft"`. Use an effect ID or category in the storyboard. For music, list tracks with `onevideo lib list --kind music`, set `music.track` to an ID in `onevideo.json`, then run `onevideo bgm`. To download and verify a track without preparing a project, run `onevideo lib fetch <track-id> --kind music`. See [SFX](library/SFX.md) and [licensing](references/licensing.md) before sharing a render.
+
 ---
 
 ## Using as a Coding Agent Skill

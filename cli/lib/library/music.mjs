@@ -75,11 +75,13 @@ const cacheMetadata = (file, sourceSha256) => {
 export function musicCacheStatus(entry) {
   const file = cachedPath(entry.sha256);
   if (!existsSync(dirname(file))) return "not fetched";
+  if (!cacheMetadata(file, entry.sha256)) return "mismatch";
   if (entry.generation) {
-    const raw = generatedSourcePath(entry);
-    if (!existsSync(raw) || musicHash(raw) !== entry.sha256) return "mismatch";
+    const original = generatedOriginalStatus(entry);
+    if (original === "missing") return "ok (original missing)";
+    if (original === "mismatch") return "mismatch";
   }
-  return cacheMetadata(file, entry.sha256) ? "ok" : "mismatch";
+  return "ok";
 }
 
 async function prepareCachedMusic(bytes, sha, { force = false } = {}) {
@@ -117,7 +119,12 @@ async function verifiedDownload(url, expected, fetchBytes) {
 export async function fetchMusic(entry, { force = false, fetchBytes = download } = {}) {
   const file = cachedPath(entry.sha256);
   const receipt = !force && cacheMetadata(file, entry.sha256);
-  if (receipt) return { file, ...receipt };
+  if (receipt) {
+    if (entry.generation && generatedOriginalStatus(entry) === "mismatch") {
+      throw new UserError(`MusicGen original SHA-256 mismatch or unreadable for "${entry.id}"; run: onevideo lib generate ${entry.id}`);
+    }
+    return { file, ...receipt };
+  }
   if (entry.generation) {
     const raw = generatedSourcePath(entry);
     if (existsSync(raw)) return cacheGeneratedSource(entry, raw, { force });
@@ -128,6 +135,14 @@ export async function fetchMusic(entry, { force = false, fetchBytes = download }
 }
 
 const generatedSourcePath = (entry) => join(dirname(cachedPath(entry.sha256)), "source.wav");
+
+function generatedOriginalStatus(entry) {
+  try {
+    return musicHash(generatedSourcePath(entry)) === entry.sha256 ? "ok" : "mismatch";
+  } catch (error) {
+    return error.code === "ENOENT" ? "missing" : "mismatch";
+  }
+}
 
 async function cacheGeneratedSource(entry, source, { force } = {}) {
   const bytes = readFileSync(source);

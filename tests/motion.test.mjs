@@ -12,6 +12,7 @@ import { openingGate, rhythmGate, schemaGate } from "../cli/lib/review/gates.mjs
 import { coverPoint, dodgeX, hexLuminance, nearCentroid, rampTime, scrimFor, subjectFocus } from "../cli/lib/vision/subject.mjs";
 import { example } from "./helpers.mjs";
 import { dipOpacity, whipBlur, zoomScale } from "../shared/transition.mjs";
+import { musicVolumeProps } from "../shared/music-envelope.mjs";
 
 test("dip phases do not bleed across the scene boundary at even or odd durations", () => {
   for (const frames of [2, 15, 16, 21]) {
@@ -278,6 +279,18 @@ test("music offset: hits land on downbeats; auto compiles the track start and sh
   assert.ok(schemaGate("project", { ...ex.config, music: { ...ex.config.music, offset: "late" } }).length);
 });
 
+test("new timelines never boost a quiet or muted music bed when ducking", (t) => {
+  const ex = example();
+  t.after(() => rmSync(ex.root, { recursive: true, force: true }));
+  for (const level of [0, 0.04]) {
+    const config = { ...ex.config, music: { volume: level, duckTo: 0.07 } };
+    const { timeline } = compileTimeline({ ...ex, config, assets: ex.fetchedAssets });
+    assert.equal(timeline.music.duckTo, level);
+    const { volume } = musicVolumeProps(30, 12, timeline.music, [[7, 8]]);
+    for (const frame of [150, 204, 225]) assert.equal(volume(frame), level);
+  }
+});
+
 test("automatic music offset scores hard cuts against the loop for each candidate offset", () => {
   const hits = [{ at: 8, w: 1 }, { at: 12.5, w: 1 }];
   const downbeats = [0, 2, 4];
@@ -306,6 +319,39 @@ test("auto offset keeps the downbeat on the first playback frame of a nonzero lo
   const loop = resolveMusic(config, { root, duration: 7, fps: 30, dryHits: () => hits, catalogMusic });
   assert.equal(Math.round(loop.compile([], []).offset * 30), 9);
   assert.deepEqual(loop.downbeats, [0, 2, 4, 5, 7]);
+});
+
+test("automatic offset aligns cuts when only one downbeat is inside the catalog loop", (t) => {
+  const media = "music/catalog/fixture.wav";
+  const { root } = example({ media: [media] });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const downbeats = [0, 3, 6];
+  writeFileSync(beatsFile(join(root, "public", media)), JSON.stringify({ beats: downbeats, downbeats }));
+  const catalogMusic = { entry: { loop_points: { start: 1, end: 5 } }, duration: 7 };
+  const loop = resolveMusic({ track: "fixture", offset: "auto" }, { root, duration: 8, fps: 30,
+    dryHits: () => [{ at: 1, w: 1 }, { at: 4, w: 1 }], catalogMusic });
+  assert.equal(loop.compile([], []).offset, 2);
+  assert.deepEqual(loop.downbeats, [1, 4, 7]);
+});
+
+test("automatic offset does not use a one-frame tail to align a catalog loop", (t) => {
+  const media = "music/catalog/fixture.wav";
+  const { root } = example({ media: [media] });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const downbeats = [3.967];
+  writeFileSync(beatsFile(join(root, "public", media)), JSON.stringify({ beats: downbeats, downbeats }));
+  const catalogMusic = { entry: { loop_points: { start: 0, end: 4 } }, duration: 6 };
+  const cuts = [1, 2, 3];
+  const loop = resolveMusic({ track: "fixture", offset: "auto" }, { root, duration: 4, fps: 30,
+    dryHits: () => cuts.map((at) => ({ at, w: 1 })), catalogMusic });
+  const { offset, trimAfter } = loop.compile([], []);
+  assert.ok(trimAfter - offset >= 2);
+  assert.ok(cuts.some((at) => loop.downbeats.includes(at)), "a cut still lands on the retained downbeat");
+});
+
+test("automatic offset can use a late downbeat when the remaining audio covers the whole cut", () => {
+  const offset = bestOffset([{ at: 0.5, w: 1 }], [3.5], { start: 0, end: 4, duration: 1, fps: 30 });
+  assert.equal(offset, 3);
 });
 
 test("a grid beat rounded down to milliseconds still lands on the loop's first frame", (t) => {

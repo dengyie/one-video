@@ -54,9 +54,12 @@ async function musicLibrary(sub, rest, args) {
   }
   if (sub === "verify") {
     const results = catalog.entries.map((entry) => ({ id: entry.id, status: musicCacheStatus(entry) }));
-    for (const { id, status } of results) if (status === "mismatch") warn(`${id}: cache mismatch`);
+    for (const { id, status } of results) {
+      if (status === "mismatch") warn(`${id}: cache mismatch`);
+      if (status === "ok (original missing)") warn(`${id}: playback cache verified; original WAV missing (regenerate with: onevideo lib generate ${id})`);
+    }
     const count = (status) => results.filter((r) => r.status === status).length;
-    log(`music verify: ${count("ok")} ok, ${count("not fetched")} not fetched, ${count("mismatch")} mismatch`);
+    log(`music verify: ${count("ok") + count("ok (original missing)")} ok, ${count("not fetched")} not fetched, ${count("mismatch")} mismatch`);
     if (count("mismatch")) process.exitCode = 1;
     return;
   }
