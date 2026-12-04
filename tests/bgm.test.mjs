@@ -161,7 +161,10 @@ test("alternate BGM uses the existing grid for a looping track and does not publ
   const music = cut.tracks.find(({ role }) => role === "music");
   assert.ok(music.assets[0].samples < cut.totalSamples);
   assert.equal(music.placements[0].loop, true);
-  assert.deepEqual(cut.beatGrid, { beatSamples: [0, 24000, 48000, 72000], downbeatSamples: [0] });
+  assert.deepEqual(cut.beatGrid, {
+    beatSamples: Array.from({ length: Math.floor(cut.totalSamples / 24000) + 1 }, (_, i) => i * 24000),
+    downbeatSamples: Array.from({ length: Math.floor(cut.totalSamples / 96000) + 1 }, (_, i) => i * 96000),
+  });
   rmSync(grid);
   assert.match(run("bgm", "--aspect", "9:16").stderr, /prepared track has no beat cache/);
   assert.equal(readFileSync(manifest, "utf8"), before);

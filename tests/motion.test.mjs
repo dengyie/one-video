@@ -1,17 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { AUTO_SHOTS, GENTLE_ZOOM, MOTION_SFX, compileShots, compileTimeline, hardCuts, motionCues, rampShots, resolveWhen, screenEvents, sfxVariants, stillShots } from "../cli/lib/timeline/index.mjs";
 import { captionBand } from "../cli/lib/captions/index.mjs";
 import { beatsFile, detectBeats, everyFourth, gridBeats, snapToBar, snapToBeat } from "../cli/lib/audio/beats.mjs";
-import { bestOffset } from "../cli/lib/audio/music.mjs";
+import { bestOffset, resolveMusic } from "../cli/lib/audio/music.mjs";
 import { openingGate, rhythmGate, schemaGate } from "../cli/lib/review/gates.mjs";
 import { coverPoint, dodgeX, hexLuminance, nearCentroid, rampTime, scrimFor, subjectFocus } from "../cli/lib/vision/subject.mjs";
 import { example } from "./helpers.mjs";
 import { dipOpacity, whipBlur, zoomScale } from "../shared/transition.mjs";
+import { musicVolumeProps } from "../shared/music-envelope.mjs";
 
 test("dip phases do not bleed across the scene boundary at even or odd durations", () => {
   for (const frames of [2, 15, 16, 21]) {
@@ -276,6 +277,95 @@ test("music offset: hits land on downbeats; auto compiles the track start and sh
   assert.equal(timeline.beats[0], Math.round(((Math.ceil(off / 0.5 - 1e-9) * 0.5) - off) * 1000) / 1000);
   assert.deepEqual(schemaGate("project", { ...ex.config, music: { ...ex.config.music, offset: "auto" } }), []);
   assert.ok(schemaGate("project", { ...ex.config, music: { ...ex.config.music, offset: "late" } }).length);
+});
+
+test("new timelines never boost a quiet or muted music bed when ducking", (t) => {
+  const ex = example();
+  t.after(() => rmSync(ex.root, { recursive: true, force: true }));
+  for (const level of [0, 0.04]) {
+    const config = { ...ex.config, music: { volume: level, duckTo: 0.07 } };
+    const { timeline } = compileTimeline({ ...ex, config, assets: ex.fetchedAssets });
+    assert.equal(timeline.music.duckTo, level);
+    const { volume } = musicVolumeProps(30, 12, timeline.music, [[7, 8]]);
+    for (const frame of [150, 204, 225]) assert.equal(volume(frame), level);
+  }
+});
+
+test("automatic music offset scores hard cuts against the loop for each candidate offset", () => {
+  const hits = [{ at: 8, w: 1 }, { at: 12.5, w: 1 }];
+  const downbeats = [0, 2, 4];
+  assert.equal(bestOffset(hits, downbeats), 0);
+  assert.equal(bestOffset(hits, downbeats, { end: 5, duration: 13, fps: 30 }), 0.5);
+});
+
+test("aligned catalog loop endpoints are not shifted by floating-point frame rounding", (t) => {
+  const { root } = example({ media: ["music/catalog/fixture.wav"] });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const config = { track: "fixture" };
+  const catalogMusic = { entry: { attribution: "Fixture", loop_points: { start: 0, end: 4.1 } }, duration: 5 };
+  const loop = resolveMusic(config, { root, duration: 9, fps: 30, catalogMusic }).compile([], []);
+  assert.equal(loop.trimAfter, 4.1);
+});
+
+test("auto offset keeps the downbeat on the first playback frame of a nonzero loop", (t) => {
+  const media = "music/catalog/fixture.wav";
+  const { root } = example({ media: [media] });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const downbeats = [0.3, 2.3, 4.3];
+  writeFileSync(beatsFile(join(root, "public", media)), JSON.stringify({ beats: downbeats, downbeats }));
+  const catalogMusic = { entry: { attribution: "Fixture", loop_points: { start: 0.1, end: 5.3 } }, duration: 6 };
+  const config = { track: "fixture", offset: "auto" };
+  const hits = [{ at: 0, w: 1 }, { at: 5, w: 1 }];
+  const loop = resolveMusic(config, { root, duration: 7, fps: 30, dryHits: () => hits, catalogMusic });
+  assert.equal(Math.round(loop.compile([], []).offset * 30), 9);
+  assert.deepEqual(loop.downbeats, [0, 2, 4, 5, 7]);
+});
+
+test("automatic offset aligns cuts when only one downbeat is inside the catalog loop", (t) => {
+  const media = "music/catalog/fixture.wav";
+  const { root } = example({ media: [media] });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const downbeats = [0, 3, 6];
+  writeFileSync(beatsFile(join(root, "public", media)), JSON.stringify({ beats: downbeats, downbeats }));
+  const catalogMusic = { entry: { loop_points: { start: 1, end: 5 } }, duration: 7 };
+  const loop = resolveMusic({ track: "fixture", offset: "auto" }, { root, duration: 8, fps: 30,
+    dryHits: () => [{ at: 1, w: 1 }, { at: 4, w: 1 }], catalogMusic });
+  assert.equal(loop.compile([], []).offset, 2);
+  assert.deepEqual(loop.downbeats, [1, 4, 7]);
+});
+
+test("automatic offset does not use a one-frame tail to align a catalog loop", (t) => {
+  const media = "music/catalog/fixture.wav";
+  const { root } = example({ media: [media] });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const downbeats = [3.967];
+  writeFileSync(beatsFile(join(root, "public", media)), JSON.stringify({ beats: downbeats, downbeats }));
+  const catalogMusic = { entry: { loop_points: { start: 0, end: 4 } }, duration: 6 };
+  const cuts = [1, 2, 3];
+  const loop = resolveMusic({ track: "fixture", offset: "auto" }, { root, duration: 4, fps: 30,
+    dryHits: () => cuts.map((at) => ({ at, w: 1 })), catalogMusic });
+  const { offset, trimAfter } = loop.compile([], []);
+  assert.ok(trimAfter - offset >= 2);
+  assert.ok(cuts.some((at) => loop.downbeats.includes(at)), "a cut still lands on the retained downbeat");
+});
+
+test("automatic offset can use a late downbeat when the remaining audio covers the whole cut", () => {
+  const offset = bestOffset([{ at: 0.5, w: 1 }], [3.5], { start: 0, end: 4, duration: 1, fps: 30 });
+  assert.equal(offset, 3);
+});
+
+test("a grid beat rounded down to milliseconds still lands on the loop's first frame", (t) => {
+  const media = "music/catalog/fixture.wav";
+  const { root } = example({ media: [media] });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const start = 4 / 30;
+  const downbeats = gridBeats(30, 4, start);
+  assert.ok(downbeats[0] < start);
+  writeFileSync(beatsFile(join(root, "public", media)), JSON.stringify({ beats: [0.132, ...downbeats], downbeats }));
+  const catalogMusic = { entry: { loop_points: { start, end: start + 4 } }, duration: 6 };
+  const loop = resolveMusic({ track: "fixture" }, { root, duration: 5, fps: 30, catalogMusic });
+  assert.deepEqual(loop.beats, [0, 2, 4]);
+  assert.deepEqual(loop.downbeats, loop.beats);
 });
 
 test("text over media: words dodge the depth subject, scrims follow contrast, captions read the shot", () => {

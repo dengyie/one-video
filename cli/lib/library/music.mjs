@@ -1,8 +1,10 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { beatsFile, ensureBeats } from "../audio/beats.mjs";
 import { MUSIC_INGEST_VERSION, catalogMusicSrc, musicBytesHash, musicHash, normalizeMusicFile } from "../audio/music-ingest.mjs";
+import { run } from "../core/ffmpeg.mjs";
 import { download, pool } from "../core/http.mjs";
 import { ONEVIDEO_ROOT, UserError, readJson, writeJson } from "../core/project.mjs";
 import { requireFreeRoute } from "../core/production.mjs";
@@ -21,7 +23,7 @@ export function validateMusicCatalog(catalog) {
   for (const entry of catalog.entries) {
     if (ids.has(entry.id)) throw new UserError(`duplicate music track id: ${entry.id}`);
     ids.add(entry.id);
-    if (entry.commercial_ok !== !entry.license.includes("-NC-")) {
+    if (!entry.generation && entry.commercial_ok !== !entry.license.includes("-NC-")) {
       throw new UserError(`music track "${entry.id}": commercial_ok contradicts ${entry.license}`);
     }
     if ([...entry.sections, ...(entry.loop_points ? [entry.loop_points] : [])].some(({ start, end }) =>
@@ -33,11 +35,29 @@ export function validateMusicCatalog(catalog) {
 export const loadMusicCatalog = () => validateMusicCatalog(readJson(MUSIC_CATALOG, empty));
 export const saveMusicCatalog = (catalog) => writeJson(MUSIC_CATALOG, validateMusicCatalog(catalog));
 
+export async function mergeMusicCatalog(incoming, { force = false, path = MUSIC_CATALOG } = {}) {
+  if (!incoming.length) return;
+  const lock = `${path}.lock`;
+  for (let attempt = 0; ; attempt++) {
+    try { mkdirSync(lock); break; } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      if (attempt === 39) throw new UserError(`${lock} is busy; remove the stale lock only if no OneVideo process is using it`);
+      await setTimeout(25);
+    }
+  }
+  try {
+    const catalog = validateMusicCatalog(readJson(path, empty));
+    const entries = new Map(catalog.entries.map((entry) => [entry.id, entry]));
+    for (const entry of incoming) if (force || !entries.has(entry.id)) entries.set(entry.id, entry);
+    writeJson(path, validateMusicCatalog({ ...catalog, entries: [...entries.values()].sort((a, b) => a.id.localeCompare(b.id, "en")) }));
+  } finally { rmdirSync(lock); }
+}
+
 export function searchMusic(query, catalog = loadMusicCatalog()) {
   const terms = String(query ?? "").toLowerCase().trim().split(/\s+/).filter(Boolean);
   return catalog.entries.filter((entry) => {
     const searchable = [entry.id, entry.title, entry.artist, entry.source, entry.license, entry.genre, entry.description,
-      ...entry.mood, ...entry.instrumentation].join(" ").toLowerCase();
+      ...entry.mood, ...entry.instrumentation, entry.generation?.model, entry.generation?.prompt].join(" ").toLowerCase();
     return terms.every((term) => searchable.includes(term));
   });
 }
@@ -55,7 +75,14 @@ const cacheMetadata = (file, sourceSha256) => {
 
 export function musicCacheStatus(entry) {
   const file = cachedPath(entry.sha256);
-  return !existsSync(dirname(file)) ? "not fetched" : cacheMetadata(file, entry.sha256) ? "ok" : "mismatch";
+  if (!existsSync(dirname(file))) return "not fetched";
+  if (!cacheMetadata(file, entry.sha256)) return "mismatch";
+  if (entry.generation) {
+    const original = generatedOriginalStatus(entry);
+    if (original === "missing") return "ok (original missing)";
+    if (original === "mismatch") return "mismatch";
+  }
+  return "ok";
 }
 
 async function prepareCachedMusic(bytes, sha, { force = false } = {}) {
@@ -93,10 +120,78 @@ async function verifiedDownload(url, expected, fetchBytes) {
 export async function fetchMusic(entry, { force = false, fetchBytes = download, context } = {}) {
   const file = cachedPath(entry.sha256);
   const receipt = !force && cacheMetadata(file, entry.sha256);
-  if (receipt) return { file, ...receipt };
+  if (receipt) {
+    if (entry.generation && generatedOriginalStatus(entry) === "mismatch") {
+      throw new UserError(`MusicGen original SHA-256 mismatch or unreadable for "${entry.id}"; run: onevideo lib generate ${entry.id}`);
+    }
+    return { file, ...receipt };
+  }
+  if (entry.generation) {
+    const raw = generatedSourcePath(entry);
+    if (existsSync(raw)) return cacheGeneratedSource(entry, raw, { force });
+    throw new UserError(`AI-generated music "${entry.id}" is not cached; run: onevideo lib generate ${entry.id}`);
+  }
   requireFreeRoute(context, "unknown", `music catalog ${entry.id} download`);
   const { bytes, sha } = await verifiedDownload(entry.download_url, entry.sha256, fetchBytes);
   return prepareCachedMusic(bytes, sha, { force });
+}
+
+const generatedSourcePath = (entry) => join(dirname(cachedPath(entry.sha256)), "source.wav");
+
+function generatedOriginalStatus(entry) {
+  try {
+    return musicHash(generatedSourcePath(entry)) === entry.sha256 ? "ok" : "mismatch";
+  } catch (error) {
+    return error.code === "ENOENT" ? "missing" : "mismatch";
+  }
+}
+
+async function cacheGeneratedSource(entry, source, { force } = {}) {
+  const bytes = readFileSync(source);
+  const sha = musicBytesHash(bytes);
+  if (sha !== entry.sha256) {
+    throw new UserError(`MusicGen output SHA-256 mismatch for "${entry.id}": expected ${entry.sha256}, got ${sha}. No cache updated; use --source with the original WAV.`);
+  }
+  const cached = await prepareCachedMusic(bytes, sha, { force });
+  const dest = generatedSourcePath(entry);
+  if (resolve(source) !== dest && (!existsSync(dest) || musicHash(dest) !== sha)) writeFileSync(dest, bytes);
+  return { ...cached, source: dest };
+}
+
+export async function registerGeneratedMusic(candidate, source) {
+  const sha256 = musicHash(source);
+  const { bpm, audio } = await cacheGeneratedSource({ ...candidate, sha256 }, source);
+  const entry = { ...candidate, sha256, bpm, audio };
+  validateMusicCatalog({ version: 1, entries: [entry] });
+  return entry;
+}
+
+async function runMusicGen(entry, staging) {
+  const configured = process.env.ONEVIDEO_MUSICGEN_PYTHON;
+  if (!configured) throw new UserError("set ONEVIDEO_MUSICGEN_PYTHON to the MusicGen environment's Python (see stages/compose.md)");
+  const request = join(staging, "recipes.json");
+  writeJson(request, [{ id: entry.id, generation: entry.generation }]);
+  await run(resolve(configured), [join(ONEVIDEO_ROOT, "cli", "py", "musicgen.py"), request, staging], { stdio: "inherit" });
+}
+
+export async function generateMusic(entry, { force = false, source, acceptVariant = false, generate = runMusicGen } = {}) {
+  if (!entry.generation) throw new UserError(`"${entry.id}" is not an AI-generated track; use onevideo lib fetch ${entry.id}`);
+  if (source) return cacheGeneratedSource(entry, source, { force });
+  const raw = generatedSourcePath(entry);
+  if (!force && existsSync(raw) && musicHash(raw) === entry.sha256) return cacheGeneratedSource(entry, raw);
+  const staging = mkdtempSync(join(tmpdir(), "onevideo-musicgen-"));
+  try {
+    await generate(entry, staging);
+    const output = join(staging, `${entry.id}.wav`);
+    const sha = musicHash(output);
+    if (acceptVariant && sha !== entry.sha256) {
+      const variant = await registerGeneratedMusic({ ...entry, id: `${entry.id}-local-${sha.slice(0, 12)}` }, output);
+      return { ...await fetchMusic(variant), variant };
+    }
+    return await cacheGeneratedSource(entry, output, { force });
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
 }
 
 export async function importMusic(candidates, { catalog = loadMusicCatalog(), force = false,
@@ -150,7 +245,7 @@ export function selectedMusicEntry(config, catalog, env = process.env) {
 export function preparedCatalogMusic(root, entry) {
   const src = catalogMusicSrc(entry.id);
   const receipt = cacheMetadata(join(root, "public", src), entry.sha256);
-  return receipt ? { src, audioSha256: receipt.audioSha256, entry } : null;
+  return receipt ? { src, audioSha256: receipt.audioSha256, duration: receipt.audio?.duration ?? entry.audio.duration, entry } : null;
 }
 
 export async function prepareCatalogMusic(project, { force = false, catalog, fetchBytes, context } = {}) {

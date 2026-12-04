@@ -45,7 +45,7 @@ const COMMANDS = {
   publish: [render.publish, "publish [--force] [--stems] [--formats 9:16,1:1] [--no-web | --web-only] [--no-archive]  SRT/VTT, chapters, description, web renditions 1080p/720p/480p for the player site (+ stems, + other sizes with their captions) → out/publish/ (needs approved review); then archive when ONEVIDEO_DRIVE_URL is set; --web-only only encodes the renditions of the cut already published (no review needed)"],
   stems: [render.stems, "stems [--video v3|file] [--aspect 9:16] [--only voice,music,sfx,master]  locate the render's PCM stems"],
   build: [render.build, "build [--mode draft|preview|release | --draft] [--allow-paid] [--plan [--json]] [--concurrency N]   prepare inputs, then draft render, preview, or approved release render → qc"],
-  lib: [library.lib, "lib list [--kind sfx|lottie|music] [--category c] | search <words> | import <listing.json> | verify (add --kind music for BGM) | audition <query> [--out preview.wav] | fetch <music-track-id> | merge <catalog.json> | recipe [<name> --id x --set k=v]"],
+  lib: [library.lib, "lib list [--kind sfx|lottie|music] [--category c] | search <words> | import <listing.json> | verify (add --kind music for BGM) | audition <query> [--out preview.wav] | fetch <music-track-id> | generate <music-track-id> | merge <catalog.json> | recipe [<name> --id x --set k=v]"],
   archive: [archive.archive, "archive [--dry] [--stems] [--prune [--keep 2]] [--settle s] [--takeover] | archive --all [--in dir]   renders, publish kit, plan, voice, source media → MangoDrive (sha256 read-back) + plan/archive.json; --prune drops older renders here; --all: every project under dir (skips files written in the last 600s); a project archived from another machine is skipped unless --takeover"],
   restore: [archive.restore, "restore [paths…] [--force] | restore <project> [--into dir]   bring archived files back from MangoDrive"],
   handoff: [director.handoff, "handoff [--lock …] [--next …]   where the project stands → plan/handoff.md (read it when taking over)"],
@@ -70,7 +70,7 @@ else if (!COMMANDS[cmd]) {
 } else {
   try {
     // render / build / depth / stills / preview / publish --formats go to a worker when ONEVIDEO_WORKERS is set (--local: run here).
-    const args = parseArgs(rest, { booleans: ["force", "dry", "sample", "draft", "strict", "json", "stems", "full", "dark", "local", "write", "noLlm", "prune", "noArchive", "noWeb", "webOnly", "all", "noGenerate", "legacyAudio", "plan"] });
+    const args = parseArgs(rest, { booleans: ["force", "dry", "sample", "draft", "strict", "json", "stems", "full", "dark", "local", "write", "noLlm", "prune", "noArchive", "noWeb", "webOnly", "all", "noGenerate", "legacyAudio", "plan", "acceptVariant"] });
     const localBuild = cmd === "build" && (args.plan || productionProfile(loadProject().config, args).spendPolicy === "free-only");
     if (localBuild || !(await dispatch(cmd, rest, { jobEnv: workerMusicEnv }))) await COMMANDS[cmd][0](args);
   } catch (e) {

@@ -6,7 +6,7 @@ import { shadowNormalization } from "../core/audio-settings.mjs";
 import { ffmpeg, ffprobe } from "../core/ffmpeg.mjs";
 import { warn, writeJson } from "../core/project.mjs";
 import { loadCatalog } from "../library/catalog.mjs";
-import { recordMusicTrack } from "../audio/music.mjs";
+import { recordMusicTrack, timelineMusicEntry } from "../audio/music.mjs";
 import { mixInputHashes } from "../audio/mix-inputs.mjs";
 import { recordSfxTrack } from "./sfx.mjs";
 import { recordNarrationTrack } from "../audio/narration.mjs";
@@ -95,7 +95,7 @@ export async function collectAudioManifest(project, timeline, { catalog = loadCa
   await recordSfxTrack(timeline, catalog, fallbacks, track);
 
   return { version: 1, profile: "legacy-shadow", cutId, cutHash: jsonHash(timeline), fps, totalFrames, sampleRate: SAMPLE_RATE,
-    ...(project.paths.config && { inputHashes: mixInputHashes(project), shadowNormalization: shadowNormalization(project.config) }),
+    ...(project.paths.config && { inputHashes: mixInputHashes(project, timelineMusicEntry(timeline)), shadowNormalization: shadowNormalization(project.config) }),
     totalSamples, speechWindows: (narration ?? []).map(([start, end]) => ({ startSample: sampleAtTime(start), endSample: sampleAtTime(end) })),
     tracks, fallbacks,
     mix: { engine: "remotion", dspPresetId: "legacy-v1",

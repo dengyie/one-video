@@ -2921,6 +2921,1006 @@
         "source_lufs": -25.5,
         "source_true_peak_dbtp": -7.75
       }
+    },
+    {
+      "id": "musicgen-after-hours",
+      "title": "After Hours",
+      "artist": "OneVideo (AI-generated with MusicGen)",
+      "source": "AI-generated using Meta MusicGen Small",
+      "source_url": "https://huggingface.co/facebook/musicgen-small/tree/4c8334b02c6ec4e8664a91979669a501ec497792",
+      "license": "AI-GENERATED",
+      "attribution": "After Hours · AI-generated with Meta MusicGen Small · personal non-commercial use only",
+      "commercial_ok": false,
+      "redistributable": false,
+      "key": null,
+      "mood": [
+        "tense"
+      ],
+      "energy": 3,
+      "genre": "Investigative underscore",
+      "instrumentation": [],
+      "vocals": null,
+      "sections": [],
+      "loop_points": null,
+      "description": "Prompt-targeted narration underscore; instrumentation and vocal status are unverified.",
+      "generation": {
+        "model": "facebook/musicgen-small",
+        "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "weights_license": "CC-BY-NC-4.0",
+        "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "prompt": "Minimal marimba ostinato and dark rounded bass clarinet, quiet newsroom suspense, simple unchanging arrangement, no dramatic accents or voices.",
+        "seed": 3414,
+        "params": {
+          "max_new_tokens": 1500,
+          "do_sample": true,
+          "guidance_scale": 2.5,
+          "temperature": 1,
+          "top_k": 250,
+          "top_p": 1
+        }
+      },
+      "sha256": "0584cab82384f8adce7b70dee414baad64ffa99cb234dba8710838ee07c1dcca",
+      "bpm": 120,
+      "audio": {
+        "duration": 29.94,
+        "sample_rate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "true_peak_dbtp": -13.65,
+        "source_lufs": -7.7,
+        "source_true_peak_dbtp": -1.35
+      }
+    },
+    {
+      "id": "musicgen-blind-corner",
+      "title": "Blind Corner",
+      "artist": "OneVideo (AI-generated with MusicGen)",
+      "source": "AI-generated using Meta MusicGen Small",
+      "source_url": "https://huggingface.co/facebook/musicgen-small/tree/4c8334b02c6ec4e8664a91979669a501ec497792",
+      "license": "AI-GENERATED",
+      "attribution": "Blind Corner · AI-generated with Meta MusicGen Small · personal non-commercial use only",
+      "commercial_ok": false,
+      "redistributable": false,
+      "key": null,
+      "mood": [
+        "tense"
+      ],
+      "energy": 3,
+      "genre": "Investigative underscore",
+      "instrumentation": [],
+      "vocals": null,
+      "sections": [],
+      "loop_points": null,
+      "description": "Prompt-targeted narration underscore; instrumentation and vocal status are unverified.",
+      "generation": {
+        "model": "facebook/musicgen-small",
+        "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "weights_license": "CC-BY-NC-4.0",
+        "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "prompt": "Quiet electronic investigative underscore, filtered hissing texture, damped syncopated sub bass and soft rim clicks, level and sparse, instrumental without voices.",
+        "seed": 3415,
+        "params": {
+          "max_new_tokens": 1500,
+          "do_sample": true,
+          "guidance_scale": 2.5,
+          "temperature": 1,
+          "top_k": 250,
+          "top_p": 1
+        }
+      },
+      "sha256": "6f9c44e65662e3cedcb87e94c0b5808d30f7141b9e409ebe9f4a7dc2d33f8303",
+      "bpm": 103.4,
+      "audio": {
+        "duration": 29.94,
+        "sample_rate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "true_peak_dbtp": -13.35,
+        "source_lufs": -8.72,
+        "source_true_peak_dbtp": -2.07
+      }
+    },
+    {
+      "id": "musicgen-blue-notebook",
+      "title": "Blue Notebook",
+      "artist": "OneVideo (AI-generated with MusicGen)",
+      "source": "AI-generated using Meta MusicGen Small",
+      "source_url": "https://huggingface.co/facebook/musicgen-small/tree/4c8334b02c6ec4e8664a91979669a501ec497792",
+      "license": "AI-GENERATED",
+      "attribution": "Blue Notebook · AI-generated with Meta MusicGen Small · personal non-commercial use only",
+      "commercial_ok": false,
+      "redistributable": false,
+      "key": null,
+      "mood": [
+        "lo-fi"
+      ],
+      "energy": 2,
+      "genre": "Lo-fi",
+      "instrumentation": [],
+      "vocals": null,
+      "sections": [],
+      "loop_points": null,
+      "description": "Prompt-targeted narration underscore; instrumentation and vocal status are unverified.",
+      "generation": {
+        "model": "facebook/musicgen-small",
+        "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "weights_license": "CC-BY-NC-4.0",
+        "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "prompt": "Slow lo-fi instrumental groove, distant Rhodes and understated shaker with a round bass, few high frequencies, light focus music under narration, no vocals.",
+        "seed": 3425,
+        "params": {
+          "max_new_tokens": 1500,
+          "do_sample": true,
+          "guidance_scale": 2.5,
+          "temperature": 1,
+          "top_k": 250,
+          "top_p": 1
+        }
+      },
+      "sha256": "7ae41a3f1715a412a5861ec64f0f32043b6ed2147a48998efbf8274fdcdb9ab7",
+      "bpm": 90.75,
+      "audio": {
+        "duration": 29.94,
+        "sample_rate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "true_peak_dbtp": -12.81,
+        "source_lufs": -8.81,
+        "source_true_peak_dbtp": -1.62
+      }
+    },
+    {
+      "id": "musicgen-desk-lamp",
+      "title": "Desk Lamp",
+      "artist": "OneVideo (AI-generated with MusicGen)",
+      "source": "AI-generated using Meta MusicGen Small",
+      "source_url": "https://huggingface.co/facebook/musicgen-small/tree/4c8334b02c6ec4e8664a91979669a501ec497792",
+      "license": "AI-GENERATED",
+      "attribution": "Desk Lamp · AI-generated with Meta MusicGen Small · personal non-commercial use only",
+      "commercial_ok": false,
+      "redistributable": false,
+      "key": null,
+      "mood": [
+        "lo-fi"
+      ],
+      "energy": 2,
+      "genre": "Lo-fi",
+      "instrumentation": [],
+      "vocals": null,
+      "sections": [],
+      "loop_points": null,
+      "description": "Prompt-targeted narration underscore; instrumentation and vocal status are unverified.",
+      "generation": {
+        "model": "facebook/musicgen-small",
+        "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "weights_license": "CC-BY-NC-4.0",
+        "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "prompt": "Cozy downtempo lo-fi beat with muffled jazz piano and gentle kick, no prominent lead, consistent background dynamics, no vocal chops and no voices.",
+        "seed": 3422,
+        "params": {
+          "max_new_tokens": 1500,
+          "do_sample": true,
+          "guidance_scale": 2.5,
+          "temperature": 1,
+          "top_k": 250,
+          "top_p": 1
+        }
+      },
+      "sha256": "d1bcea1047dfd4320c3cb69a041dbd61581d09e5fbea3703dbbd91bc71cbf008",
+      "bpm": 115,
+      "audio": {
+        "duration": 29.94,
+        "sample_rate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "true_peak_dbtp": -12.42,
+        "source_lufs": -9.27,
+        "source_true_peak_dbtp": -1.69
+      }
+    },
+    {
+      "id": "musicgen-first-light",
+      "title": "First Light",
+      "artist": "OneVideo (AI-generated with MusicGen)",
+      "source": "AI-generated using Meta MusicGen Small",
+      "source_url": "https://huggingface.co/facebook/musicgen-small/tree/4c8334b02c6ec4e8664a91979669a501ec497792",
+      "license": "AI-GENERATED",
+      "attribution": "First Light · AI-generated with Meta MusicGen Small · personal non-commercial use only",
+      "commercial_ok": false,
+      "redistributable": false,
+      "key": null,
+      "mood": [
+        "orchestral"
+      ],
+      "energy": 2,
+      "genre": "Chamber orchestral",
+      "instrumentation": [],
+      "vocals": null,
+      "sections": [],
+      "loop_points": null,
+      "description": "Prompt-targeted narration underscore; instrumentation and vocal status are unverified.",
+      "generation": {
+        "model": "facebook/musicgen-small",
+        "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "weights_license": "CC-BY-NC-4.0",
+        "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "prompt": "Soft intimate classical string quartet with delicate pizzicato, reflective and quietly optimistic, understated instrumental soundtrack for narration, no vocals or accents.",
+        "seed": 3420,
+        "params": {
+          "max_new_tokens": 1500,
+          "do_sample": true,
+          "guidance_scale": 2.5,
+          "temperature": 1,
+          "top_k": 250,
+          "top_p": 1
+        }
+      },
+      "sha256": "c5d2ea64906adc3879cf09c932aff48a98f08e2b688548e368296c2633c35917",
+      "bpm": 103,
+      "audio": {
+        "duration": 29.94,
+        "sample_rate": 48000,
+        "channels": 2,
+        "lufs": -19.99,
+        "true_peak_dbtp": -10.35,
+        "source_lufs": -9.02,
+        "source_true_peak_dbtp": 0.49
+      }
+    },
+    {
+      "id": "musicgen-front-porch",
+      "title": "Front Porch",
+      "artist": "OneVideo (AI-generated with MusicGen)",
+      "source": "AI-generated using Meta MusicGen Small",
+      "source_url": "https://huggingface.co/facebook/musicgen-small/tree/4c8334b02c6ec4e8664a91979669a501ec497792",
+      "license": "AI-GENERATED",
+      "attribution": "Front Porch · AI-generated with Meta MusicGen Small · personal non-commercial use only",
+      "commercial_ok": false,
+      "redistributable": false,
+      "key": null,
+      "mood": [
+        "warm narrative"
+      ],
+      "energy": 2,
+      "genre": "Acoustic soundtrack",
+      "instrumentation": [],
+      "vocals": null,
+      "sections": [],
+      "loop_points": null,
+      "description": "Prompt-targeted narration underscore; instrumentation and vocal status are unverified.",
+      "generation": {
+        "model": "facebook/musicgen-small",
+        "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "weights_license": "CC-BY-NC-4.0",
+        "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "prompt": "Quiet acoustic documentary backdrop, sparse upright piano and softly fingerpicked guitar, hopeful and nostalgic, steady and unshowy, no vocals.",
+        "seed": 3429,
+        "params": {
+          "max_new_tokens": 1500,
+          "do_sample": true,
+          "guidance_scale": 2.5,
+          "temperature": 1,
+          "top_k": 250,
+          "top_p": 1
+        }
+      },
+      "sha256": "c53100c510ce5dab98ca2b35b9dfdefb204784f5da85173c37ab83150a2f7008",
+      "bpm": 86.7,
+      "audio": {
+        "duration": 29.94,
+        "sample_rate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "true_peak_dbtp": -11.65,
+        "source_lufs": -9.17,
+        "source_true_peak_dbtp": -0.82
+      }
+    },
+    {
+      "id": "musicgen-kitchen-light",
+      "title": "Kitchen Light",
+      "artist": "OneVideo (AI-generated with MusicGen)",
+      "source": "AI-generated using Meta MusicGen Small",
+      "source_url": "https://huggingface.co/facebook/musicgen-small/tree/4c8334b02c6ec4e8664a91979669a501ec497792",
+      "license": "AI-GENERATED",
+      "attribution": "Kitchen Light · AI-generated with Meta MusicGen Small · personal non-commercial use only",
+      "commercial_ok": false,
+      "redistributable": false,
+      "key": null,
+      "mood": [
+        "warm narrative"
+      ],
+      "energy": 2,
+      "genre": "Acoustic soundtrack",
+      "instrumentation": [],
+      "vocals": null,
+      "sections": [],
+      "loop_points": null,
+      "description": "Prompt-targeted narration underscore; instrumentation and vocal status are unverified.",
+      "generation": {
+        "model": "facebook/musicgen-small",
+        "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "weights_license": "CC-BY-NC-4.0",
+        "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "prompt": "Warm understated acoustic documentary music. Fingerpicked nylon guitar and occasional soft felt piano, close and human, minimal changes, no vocals or drums.",
+        "seed": 3426,
+        "params": {
+          "max_new_tokens": 1500,
+          "do_sample": true,
+          "guidance_scale": 2.5,
+          "temperature": 1,
+          "top_k": 250,
+          "top_p": 1
+        }
+      },
+      "sha256": "5978c3c6a032b8bad1e51d5ad3fc2990f87b864025861cc742a3a3c6162bf136",
+      "bpm": 98.55,
+      "audio": {
+        "duration": 29.94,
+        "sample_rate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "true_peak_dbtp": -10.6,
+        "source_lufs": -9.81,
+        "source_true_peak_dbtp": -0.41
+      }
+    },
+    {
+      "id": "musicgen-late-notes",
+      "title": "Late Notes",
+      "artist": "OneVideo (AI-generated with MusicGen)",
+      "source": "AI-generated using Meta MusicGen Small",
+      "source_url": "https://huggingface.co/facebook/musicgen-small/tree/4c8334b02c6ec4e8664a91979669a501ec497792",
+      "license": "AI-GENERATED",
+      "attribution": "Late Notes · AI-generated with Meta MusicGen Small · personal non-commercial use only",
+      "commercial_ok": false,
+      "redistributable": false,
+      "key": null,
+      "mood": [
+        "lo-fi"
+      ],
+      "energy": 2,
+      "genre": "Lo-fi",
+      "instrumentation": [],
+      "vocals": null,
+      "sections": [],
+      "loop_points": null,
+      "description": "Prompt-targeted narration underscore; instrumentation and vocal status are unverified.",
+      "generation": {
+        "model": "facebook/musicgen-small",
+        "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "weights_license": "CC-BY-NC-4.0",
+        "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "prompt": "Mellow lo-fi hip-hop instrumental, dusty Rhodes chords, warm bass and a soft brushed beat, round transients, sparse and steady under narration, no samples of speech or vocals.",
+        "seed": 3421,
+        "params": {
+          "max_new_tokens": 1500,
+          "do_sample": true,
+          "guidance_scale": 2.5,
+          "temperature": 1,
+          "top_k": 250,
+          "top_p": 1
+        }
+      },
+      "sha256": "be108b9c448f7f76974c9398379fab32e0d72caf9c49052029b957cae7934f7c",
+      "bpm": 88.05,
+      "audio": {
+        "duration": 29.94,
+        "sample_rate": 48000,
+        "channels": 2,
+        "lufs": -19.99,
+        "true_peak_dbtp": -9.6,
+        "source_lufs": -12.85,
+        "source_true_peak_dbtp": -2.45
+      }
+    },
+    {
+      "id": "musicgen-light-through-glass",
+      "title": "Light Through Glass",
+      "artist": "OneVideo (AI-generated with MusicGen)",
+      "source": "AI-generated using Meta MusicGen Small",
+      "source_url": "https://huggingface.co/facebook/musicgen-small/tree/4c8334b02c6ec4e8664a91979669a501ec497792",
+      "license": "AI-GENERATED",
+      "attribution": "Light Through Glass · AI-generated with Meta MusicGen Small · personal non-commercial use only",
+      "commercial_ok": false,
+      "redistributable": false,
+      "key": null,
+      "mood": [
+        "orchestral"
+      ],
+      "energy": 2,
+      "genre": "Chamber orchestral",
+      "instrumentation": [],
+      "vocals": null,
+      "sections": [],
+      "loop_points": null,
+      "description": "Prompt-targeted narration underscore; instrumentation and vocal status are unverified.",
+      "generation": {
+        "model": "facebook/musicgen-small",
+        "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "weights_license": "CC-BY-NC-4.0",
+        "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "prompt": "Small orchestral ensemble with lightly bowed strings and sparse celesta accents, gentle wonder and steady low dynamics, instrumental documentary bed, no voices.",
+        "seed": 3418,
+        "params": {
+          "max_new_tokens": 1500,
+          "do_sample": true,
+          "guidance_scale": 2.5,
+          "temperature": 1,
+          "top_k": 250,
+          "top_p": 1
+        }
+      },
+      "sha256": "79960134cfabc51b9ac26c0e34bb19f2fcbf0d210f262319d4583fc21b41ea7d",
+      "bpm": 126.55,
+      "audio": {
+        "duration": 29.94,
+        "sample_rate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "true_peak_dbtp": -12.55,
+        "source_lufs": -8.82,
+        "source_true_peak_dbtp": -1.37
+      }
+    },
+    {
+      "id": "musicgen-low-pressure",
+      "title": "Low Pressure",
+      "artist": "OneVideo (AI-generated with MusicGen)",
+      "source": "AI-generated using Meta MusicGen Small",
+      "source_url": "https://huggingface.co/facebook/musicgen-small/tree/4c8334b02c6ec4e8664a91979669a501ec497792",
+      "license": "AI-GENERATED",
+      "attribution": "Low Pressure · AI-generated with Meta MusicGen Small · personal non-commercial use only",
+      "commercial_ok": false,
+      "redistributable": false,
+      "key": null,
+      "mood": [
+        "tense"
+      ],
+      "energy": 3,
+      "genre": "Investigative underscore",
+      "instrumentation": [],
+      "vocals": null,
+      "sections": [],
+      "loop_points": null,
+      "description": "Prompt-targeted narration underscore; instrumentation and vocal status are unverified.",
+      "generation": {
+        "model": "facebook/musicgen-small",
+        "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "weights_license": "CC-BY-NC-4.0",
+        "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "prompt": "Low synth heartbeat and softly brushed toms with distant detuned piano. Subtle pressure under spoken narration, understated, no cinematic impacts, no vocals.",
+        "seed": 3413,
+        "params": {
+          "max_new_tokens": 1500,
+          "do_sample": true,
+          "guidance_scale": 2.5,
+          "temperature": 1,
+          "top_k": 250,
+          "top_p": 1
+        }
+      },
+      "sha256": "62bb3a99a36a41f8eb38cf9fd3d7b230b1111226a6e0053050d8913d82da613b",
+      "bpm": 99.9,
+      "audio": {
+        "duration": 29.94,
+        "sample_rate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "true_peak_dbtp": -12.88,
+        "source_lufs": -8.31,
+        "source_true_peak_dbtp": -1.19
+      }
+    },
+    {
+      "id": "musicgen-paper-sky",
+      "title": "Paper Sky",
+      "artist": "OneVideo (AI-generated with MusicGen)",
+      "source": "AI-generated using Meta MusicGen Small",
+      "source_url": "https://huggingface.co/facebook/musicgen-small/tree/4c8334b02c6ec4e8664a91979669a501ec497792",
+      "license": "AI-GENERATED",
+      "attribution": "Paper Sky · AI-generated with Meta MusicGen Small · personal non-commercial use only",
+      "commercial_ok": false,
+      "redistributable": false,
+      "key": null,
+      "mood": [
+        "orchestral"
+      ],
+      "energy": 2,
+      "genre": "Chamber orchestral",
+      "instrumentation": [],
+      "vocals": null,
+      "sections": [],
+      "loop_points": null,
+      "description": "Prompt-targeted narration underscore; instrumentation and vocal status are unverified.",
+      "generation": {
+        "model": "facebook/musicgen-small",
+        "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "weights_license": "CC-BY-NC-4.0",
+        "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "prompt": "Intimate chamber orchestra, soft sustained violas and cello with airy clarinet, restrained hopeful documentary underscore, no brass swells, no solo feature, no vocals.",
+        "seed": 3416,
+        "params": {
+          "max_new_tokens": 1500,
+          "do_sample": true,
+          "guidance_scale": 2.5,
+          "temperature": 1,
+          "top_k": 250,
+          "top_p": 1
+        }
+      },
+      "sha256": "8b1f34b453ea9b72f5761e3981cca13c06d5121abfb161a350e055cacf997a16",
+      "bpm": 125,
+      "audio": {
+        "duration": 29.94,
+        "sample_rate": 48000,
+        "channels": 2,
+        "lufs": -19.99,
+        "true_peak_dbtp": -11.59,
+        "source_lufs": -7.85,
+        "source_true_peak_dbtp": 0.38
+      }
+    },
+    {
+      "id": "musicgen-quiet-clock",
+      "title": "Quiet Clock",
+      "artist": "OneVideo (AI-generated with MusicGen)",
+      "source": "AI-generated using Meta MusicGen Small",
+      "source_url": "https://huggingface.co/facebook/musicgen-small/tree/4c8334b02c6ec4e8664a91979669a501ec497792",
+      "license": "AI-GENERATED",
+      "attribution": "Quiet Clock · AI-generated with Meta MusicGen Small · personal non-commercial use only",
+      "commercial_ok": false,
+      "redistributable": false,
+      "key": null,
+      "mood": [
+        "tense"
+      ],
+      "energy": 3,
+      "genre": "Investigative underscore",
+      "instrumentation": [],
+      "vocals": null,
+      "sections": [],
+      "loop_points": null,
+      "description": "Prompt-targeted narration underscore; instrumentation and vocal status are unverified.",
+      "generation": {
+        "model": "facebook/musicgen-small",
+        "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "weights_license": "CC-BY-NC-4.0",
+        "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "prompt": "Muted electronic bass pulse, soft analog ticks and low felt-piano notes. Restrained investigative documentary underscore, sparse steady motion, no vocals, no stabs.",
+        "seed": 3411,
+        "params": {
+          "max_new_tokens": 1500,
+          "do_sample": true,
+          "guidance_scale": 2.5,
+          "temperature": 1,
+          "top_k": 250,
+          "top_p": 1
+        }
+      },
+      "sha256": "8c63c84810bd89605801e45c458751525871452be6bff1a4d1e1650900d9bd6c",
+      "bpm": 94.1,
+      "audio": {
+        "duration": 29.94,
+        "sample_rate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "true_peak_dbtp": -13.32,
+        "source_lufs": -8.37,
+        "source_true_peak_dbtp": -1.69
+      }
+    },
+    {
+      "id": "musicgen-rain-on-vinyl",
+      "title": "Rain on Vinyl",
+      "artist": "OneVideo (AI-generated with MusicGen)",
+      "source": "AI-generated using Meta MusicGen Small",
+      "source_url": "https://huggingface.co/facebook/musicgen-small/tree/4c8334b02c6ec4e8664a91979669a501ec497792",
+      "license": "AI-GENERATED",
+      "attribution": "Rain on Vinyl · AI-generated with Meta MusicGen Small · personal non-commercial use only",
+      "commercial_ok": false,
+      "redistributable": false,
+      "key": null,
+      "mood": [
+        "lo-fi"
+      ],
+      "energy": 2,
+      "genre": "Lo-fi",
+      "instrumentation": [],
+      "vocals": null,
+      "sections": [],
+      "loop_points": null,
+      "description": "Prompt-targeted narration underscore; instrumentation and vocal status are unverified.",
+      "generation": {
+        "model": "facebook/musicgen-small",
+        "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "weights_license": "CC-BY-NC-4.0",
+        "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "prompt": "Minimal lo-fi instrumental with muted electric piano chords, soft drums and warm bass, reflective rainy evening mood, smooth steady texture, no speech and no vocals.",
+        "seed": 3423,
+        "params": {
+          "max_new_tokens": 1500,
+          "do_sample": true,
+          "guidance_scale": 2.5,
+          "temperature": 1,
+          "top_k": 250,
+          "top_p": 1
+        }
+      },
+      "sha256": "c4224d523dc5f70849e7eaa6e83b5de149ec08e575c910df3fa0a18d06b2f490",
+      "bpm": 79.95,
+      "audio": {
+        "duration": 29.94,
+        "sample_rate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "true_peak_dbtp": -12.98,
+        "source_lufs": -8.19,
+        "source_true_peak_dbtp": -1.17
+      }
+    },
+    {
+      "id": "musicgen-seams-of-light",
+      "title": "Seams of Light",
+      "artist": "OneVideo (AI-generated with MusicGen)",
+      "source": "AI-generated using Meta MusicGen Small",
+      "source_url": "https://huggingface.co/facebook/musicgen-small/tree/4c8334b02c6ec4e8664a91979669a501ec497792",
+      "license": "AI-GENERATED",
+      "attribution": "Seams of Light · AI-generated with Meta MusicGen Small · personal non-commercial use only",
+      "commercial_ok": false,
+      "redistributable": false,
+      "key": null,
+      "mood": [
+        "warm narrative"
+      ],
+      "energy": 2,
+      "genre": "Acoustic soundtrack",
+      "instrumentation": [],
+      "vocals": null,
+      "sections": [],
+      "loop_points": null,
+      "description": "Prompt-targeted narration underscore; instrumentation and vocal status are unverified.",
+      "generation": {
+        "model": "facebook/musicgen-small",
+        "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "weights_license": "CC-BY-NC-4.0",
+        "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "prompt": "Tender narrative bed with mellow felt piano chords and soft sustained strings, fluid warm harmonies, quiet and even, instrumental, no vocals or climactic swells.",
+        "seed": 3430,
+        "params": {
+          "max_new_tokens": 1500,
+          "do_sample": true,
+          "guidance_scale": 2.5,
+          "temperature": 1,
+          "top_k": 250,
+          "top_p": 1
+        }
+      },
+      "sha256": "2c2c2969647a793e1718bf70dd363f044ebd3b05678982fcb2759c8bc5474bf0",
+      "bpm": 125.15,
+      "audio": {
+        "duration": 29.94,
+        "sample_rate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "true_peak_dbtp": -14.37,
+        "source_lufs": -7.24,
+        "source_true_peak_dbtp": -1.61
+      }
+    },
+    {
+      "id": "musicgen-slow-orbit",
+      "title": "Slow Orbit",
+      "artist": "OneVideo (AI-generated with MusicGen)",
+      "source": "AI-generated using Meta MusicGen Small",
+      "source_url": "https://huggingface.co/facebook/musicgen-small/tree/4c8334b02c6ec4e8664a91979669a501ec497792",
+      "license": "AI-GENERATED",
+      "attribution": "Slow Orbit · AI-generated with Meta MusicGen Small · personal non-commercial use only",
+      "commercial_ok": false,
+      "redistributable": false,
+      "key": null,
+      "mood": [
+        "orchestral"
+      ],
+      "energy": 2,
+      "genre": "Chamber orchestral",
+      "instrumentation": [],
+      "vocals": null,
+      "sections": [],
+      "loop_points": null,
+      "description": "Prompt-targeted narration underscore; instrumentation and vocal status are unverified.",
+      "generation": {
+        "model": "facebook/musicgen-small",
+        "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "weights_license": "CC-BY-NC-4.0",
+        "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "prompt": "A quiet orchestral bed with long warm string harmonies, muted horn chords and gentle pizzicato pulse, spacious voiceover underscore, no big crescendos, no vocals.",
+        "seed": 3417,
+        "params": {
+          "max_new_tokens": 1500,
+          "do_sample": true,
+          "guidance_scale": 2.5,
+          "temperature": 1,
+          "top_k": 250,
+          "top_p": 1
+        }
+      },
+      "sha256": "6c9fd08abd7475334012b41a155ffc7058f4df92ba509f5f9a5bf93599edcd54",
+      "bpm": 125,
+      "audio": {
+        "duration": 29.94,
+        "sample_rate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "true_peak_dbtp": -14.14,
+        "source_lufs": -5.13,
+        "source_true_peak_dbtp": 0.48
+      }
+    },
+    {
+      "id": "musicgen-small-kindness",
+      "title": "Small Kindness",
+      "artist": "OneVideo (AI-generated with MusicGen)",
+      "source": "AI-generated using Meta MusicGen Small",
+      "source_url": "https://huggingface.co/facebook/musicgen-small/tree/4c8334b02c6ec4e8664a91979669a501ec497792",
+      "license": "AI-GENERATED",
+      "attribution": "Small Kindness · AI-generated with Meta MusicGen Small · personal non-commercial use only",
+      "commercial_ok": false,
+      "redistributable": false,
+      "key": null,
+      "mood": [
+        "warm narrative"
+      ],
+      "energy": 2,
+      "genre": "Acoustic soundtrack",
+      "instrumentation": [],
+      "vocals": null,
+      "sections": [],
+      "loop_points": null,
+      "description": "Prompt-targeted narration underscore; instrumentation and vocal status are unverified.",
+      "generation": {
+        "model": "facebook/musicgen-small",
+        "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "weights_license": "CC-BY-NC-4.0",
+        "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "prompt": "Intimate instrumental with gently plucked acoustic guitar, soft electric piano chords and a quiet brushed shaker. Comforting, sparse under a spoken story, no voices.",
+        "seed": 3428,
+        "params": {
+          "max_new_tokens": 1500,
+          "do_sample": true,
+          "guidance_scale": 2.5,
+          "temperature": 1,
+          "top_k": 250,
+          "top_p": 1
+        }
+      },
+      "sha256": "f9dee91483f2bda59b7fe4226d44789544757a60c2faf658d7381a3319ac554b",
+      "bpm": 117.2,
+      "audio": {
+        "duration": 29.94,
+        "sample_rate": 48000,
+        "channels": 2,
+        "lufs": -20.01,
+        "true_peak_dbtp": -12.54,
+        "source_lufs": -8.89,
+        "source_true_peak_dbtp": -1.43
+      }
+    },
+    {
+      "id": "musicgen-soft-return",
+      "title": "Soft Return",
+      "artist": "OneVideo (AI-generated with MusicGen)",
+      "source": "AI-generated using Meta MusicGen Small",
+      "source_url": "https://huggingface.co/facebook/musicgen-small/tree/4c8334b02c6ec4e8664a91979669a501ec497792",
+      "license": "AI-GENERATED",
+      "attribution": "Soft Return · AI-generated with Meta MusicGen Small · personal non-commercial use only",
+      "commercial_ok": false,
+      "redistributable": false,
+      "key": null,
+      "mood": [
+        "warm narrative"
+      ],
+      "energy": 2,
+      "genre": "Acoustic soundtrack",
+      "instrumentation": [],
+      "vocals": null,
+      "sections": [],
+      "loop_points": null,
+      "description": "Prompt-targeted narration underscore; instrumentation and vocal status are unverified.",
+      "generation": {
+        "model": "facebook/musicgen-small",
+        "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "weights_license": "CC-BY-NC-4.0",
+        "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "prompt": "Gentle felt piano, low sustained warm cello and subtle room sound, personal storytelling underscore, slow and restrained, instrumental with no singing.",
+        "seed": 3427,
+        "params": {
+          "max_new_tokens": 1500,
+          "do_sample": true,
+          "guidance_scale": 2.5,
+          "temperature": 1,
+          "top_k": 250,
+          "top_p": 1
+        }
+      },
+      "sha256": "163590119a0afe779aa70146cc7ab96a1b72f99afe314b2b7250fe5abc91cec7",
+      "bpm": 125,
+      "audio": {
+        "duration": 29.94,
+        "sample_rate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "true_peak_dbtp": -12.19,
+        "source_lufs": -8.89,
+        "source_true_peak_dbtp": -1.08
+      }
+    },
+    {
+      "id": "musicgen-tape-window",
+      "title": "Tape Window",
+      "artist": "OneVideo (AI-generated with MusicGen)",
+      "source": "AI-generated using Meta MusicGen Small",
+      "source_url": "https://huggingface.co/facebook/musicgen-small/tree/4c8334b02c6ec4e8664a91979669a501ec497792",
+      "license": "AI-GENERATED",
+      "attribution": "Tape Window · AI-generated with Meta MusicGen Small · personal non-commercial use only",
+      "commercial_ok": false,
+      "redistributable": false,
+      "key": null,
+      "mood": [
+        "lo-fi"
+      ],
+      "energy": 2,
+      "genre": "Lo-fi",
+      "instrumentation": [],
+      "vocals": null,
+      "sections": [],
+      "loop_points": null,
+      "description": "Prompt-targeted narration underscore; instrumentation and vocal status are unverified.",
+      "generation": {
+        "model": "facebook/musicgen-small",
+        "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "weights_license": "CC-BY-NC-4.0",
+        "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "prompt": "Airy lo-fi beat, clean mellow guitar chords with subtle cassette texture and a soft sparse drum groove, low even dynamics for narration, no vocals.",
+        "seed": 3424,
+        "params": {
+          "max_new_tokens": 1500,
+          "do_sample": true,
+          "guidance_scale": 2.5,
+          "temperature": 1,
+          "top_k": 250,
+          "top_p": 1
+        }
+      },
+      "sha256": "a5e8c4a2fa3684934e5a5f1822e7b10c274fc32b3bf2672e49cb83d9b922e7ed",
+      "bpm": 107.9,
+      "audio": {
+        "duration": 29.94,
+        "sample_rate": 48000,
+        "channels": 2,
+        "lufs": -20.01,
+        "true_peak_dbtp": -11.79,
+        "source_lufs": -9.48,
+        "source_true_peak_dbtp": -1.27
+      }
+    },
+    {
+      "id": "musicgen-thin-wire",
+      "title": "Thin Wire",
+      "artist": "OneVideo (AI-generated with MusicGen)",
+      "source": "AI-generated using Meta MusicGen Small",
+      "source_url": "https://huggingface.co/facebook/musicgen-small/tree/4c8334b02c6ec4e8664a91979669a501ec497792",
+      "license": "AI-GENERATED",
+      "attribution": "Thin Wire · AI-generated with Meta MusicGen Small · personal non-commercial use only",
+      "commercial_ok": false,
+      "redistributable": false,
+      "key": null,
+      "mood": [
+        "tense"
+      ],
+      "energy": 3,
+      "genre": "Investigative underscore",
+      "instrumentation": [],
+      "vocals": null,
+      "sections": [],
+      "loop_points": null,
+      "description": "Prompt-targeted narration underscore; instrumentation and vocal status are unverified.",
+      "generation": {
+        "model": "facebook/musicgen-small",
+        "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "weights_license": "CC-BY-NC-4.0",
+        "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "prompt": "Sparse muted tremolo strings and low cello harmonics, still and uneasy investigative documentary bed, no percussion hits, no voice, keep a fixed quiet intensity.",
+        "seed": 3412,
+        "params": {
+          "max_new_tokens": 1500,
+          "do_sample": true,
+          "guidance_scale": 2.5,
+          "temperature": 1,
+          "top_k": 250,
+          "top_p": 1
+        }
+      },
+      "sha256": "14886fff86949836b837094399c2ee6d286a5ded5eae87211ab22fdc474160c2",
+      "bpm": 122.5,
+      "audio": {
+        "duration": 29.94,
+        "sample_rate": 48000,
+        "channels": 2,
+        "lufs": -20.01,
+        "true_peak_dbtp": -11.97,
+        "source_lufs": -9.53,
+        "source_true_peak_dbtp": -1.49
+      }
+    },
+    {
+      "id": "musicgen-tide-chart",
+      "title": "Tide Chart",
+      "artist": "OneVideo (AI-generated with MusicGen)",
+      "source": "AI-generated using Meta MusicGen Small",
+      "source_url": "https://huggingface.co/facebook/musicgen-small/tree/4c8334b02c6ec4e8664a91979669a501ec497792",
+      "license": "AI-GENERATED",
+      "attribution": "Tide Chart · AI-generated with Meta MusicGen Small · personal non-commercial use only",
+      "commercial_ok": false,
+      "redistributable": false,
+      "key": null,
+      "mood": [
+        "orchestral"
+      ],
+      "energy": 2,
+      "genre": "Chamber orchestral",
+      "instrumentation": [],
+      "vocals": null,
+      "sections": [],
+      "loop_points": null,
+      "description": "Prompt-targeted narration underscore; instrumentation and vocal status are unverified.",
+      "generation": {
+        "model": "facebook/musicgen-small",
+        "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "weights_license": "CC-BY-NC-4.0",
+        "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
+        "prompt": "Warm chamber strings and sparse bassoon, gently moving minor to major harmonies, thoughtful orchestral narration background, no drums, no vocals, no showy melody.",
+        "seed": 3419,
+        "params": {
+          "max_new_tokens": 1500,
+          "do_sample": true,
+          "guidance_scale": 2.5,
+          "temperature": 1,
+          "top_k": 250,
+          "top_p": 1
+        }
+      },
+      "sha256": "a3623a76218431c8b27ab811441ff6b61bc4c1277e2eac19eb29b32f8f53fc47",
+      "bpm": 95.75,
+      "audio": {
+        "duration": 29.94,
+        "sample_rate": 48000,
+        "channels": 2,
+        "lufs": -20,
+        "true_peak_dbtp": -14.74,
+        "source_lufs": -4.57,
+        "source_true_peak_dbtp": 0.54
+      }
     }
   ]
 }

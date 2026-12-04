@@ -109,6 +109,8 @@ onevideo approve review
 onevideo publish
 ```
 
+运行 `onevideo lib list --kind sfx` 查看音效，用 `onevideo lib audition "whoosh-soft"` 试听，并在分镜中填入音效 ID 或类别。背景音乐用 `onevideo lib list --kind music` 查找曲目，把 ID 填入 `onevideo.json` 的 `music.track`，再运行 `onevideo bgm`。只下载并校验曲目时，运行 `onevideo lib fetch <track-id> --kind music`。分享成片前请查看 [音效说明](library/SFX.md)和[授权说明](references/licensing.md)。
+
 ---
 
 ## 作为 Claude Code / ZCode Skill 使用

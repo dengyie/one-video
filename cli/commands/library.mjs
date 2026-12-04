@@ -4,7 +4,7 @@ import { UserError, log, warn } from "../lib/core/project.mjs";
 import { download } from "../lib/core/http.mjs";
 import { CATALOG, extRoot, fillRecipe, importCandidates, loadCatalog, loadRecipes, mergeCatalogs, recipeSlots, saveCatalog, searchCatalog, verifyCatalog, entryAvailable } from "../lib/library/catalog.mjs";
 import { auditionSfx } from "../lib/library/audition.mjs";
-import { fetchMusic, importMusic, loadMusicCatalog, musicCacheStatus, saveMusicCatalog, searchMusic } from "../lib/library/music.mjs";
+import { fetchMusic, generateMusic, importMusic, loadMusicCatalog, mergeMusicCatalog, musicCacheStatus, searchMusic } from "../lib/library/music.mjs";
 
 const row = (e) => `${e.id.padEnd(24)} ${(e.store === "ext" ? "ext " : "repo")} ${entryAvailable(e) ? "✓" : "·"} ${String(e.audio?.duration ?? e.lottie?.duration ?? "").padStart(6)}s  ${e.provenance?.source ?? ""}${e.note ? ` — ${e.note}` : ""}`;
 
@@ -24,7 +24,7 @@ async function musicLibrary(sub, rest, args) {
       if (status === "added") log(`+ ${id}`);
       if (status === "failed") warn(`${id}: ${error}`);
     } });
-    saveMusicCatalog(result.catalog);
+    await mergeMusicCatalog(result.results.flatMap(({ entry }) => entry ? [entry] : []), { force: Boolean(args.force) });
     const count = (status) => result.results.filter((r) => r.status === status).length;
     log(`music import: ${count("added")} added, ${count("kept")} kept, ${count("failed")} failed`);
     if (count("failed")) process.exitCode = 1;
@@ -37,20 +37,38 @@ async function musicLibrary(sub, rest, args) {
     const { file } = await fetchMusic(entry, { force: Boolean(args.force) });
     return log(`${entry.id} → ${file}`);
   }
+  if (sub === "generate") {
+    if (rest.length !== 1 || args.source === true || (args.source && args.acceptVariant)) {
+      throw new UserError("usage: onevideo lib generate <music-track-id> [--source original.wav | --accept-variant] [--force]");
+    }
+    const entry = catalog.entries.find((e) => e.id === rest[0]);
+    if (!entry) throw new UserError(`unknown music track "${rest[0]}"`);
+    const { file, source, variant } = await generateMusic(entry, {
+      force: Boolean(args.force), source: args.source, acceptVariant: Boolean(args.acceptVariant),
+    });
+    if (variant) {
+      await mergeMusicCatalog([variant]);
+      warn(`MusicGen output differed from the original SHA-256; recorded ${variant.id} with its own hash (${variant.sha256}).`);
+    }
+    return log(`${variant?.id ?? entry.id} → ${file} (source: ${source ?? file})`);
+  }
   if (sub === "verify") {
     const results = catalog.entries.map((entry) => ({ id: entry.id, status: musicCacheStatus(entry) }));
-    for (const { id, status } of results) if (status === "mismatch") warn(`${id}: cache mismatch`);
+    for (const { id, status } of results) {
+      if (status === "mismatch") warn(`${id}: cache mismatch`);
+      if (status === "ok (original missing)") warn(`${id}: playback cache verified; original WAV missing (regenerate with: onevideo lib generate ${id})`);
+    }
     const count = (status) => results.filter((r) => r.status === status).length;
-    log(`music verify: ${count("ok")} ok, ${count("not fetched")} not fetched, ${count("mismatch")} mismatch`);
+    log(`music verify: ${count("ok") + count("ok (original missing)")} ok, ${count("not fetched")} not fetched, ${count("mismatch")} mismatch`);
     if (count("mismatch")) process.exitCode = 1;
     return;
   }
-  throw new UserError(`unknown music lib subcommand "${sub}" (list, search, import, fetch, verify)`);
+  throw new UserError(`unknown music lib subcommand "${sub}" (list, search, import, fetch, generate, verify)`);
 }
 
 export async function lib(args) {
   const [sub, ...rest] = args._;
-  if (args.kind === "music" || sub === "fetch") return musicLibrary(sub, rest, args);
+  if (args.kind === "music" || sub === "fetch" || sub === "generate") return musicLibrary(sub, rest, args);
   const catalog = loadCatalog();
   if (!sub || sub === "list") {
     const entries = catalog.entries.filter((e) => (!args.category || e.category === args.category) && (!args.kind || e.kind === args.kind));
