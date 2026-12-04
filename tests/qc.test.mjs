@@ -5,7 +5,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
-import { ffmpeg } from "../cli/lib/core/ffmpeg.mjs";
+import { ffmpeg, ffprobe } from "../cli/lib/core/ffmpeg.mjs";
 import { readQcBounds, writeQcBounds } from "../cli/lib/core/qc-bounds.mjs";
 import { decodeGrayPng, runs, analyzeFrames, QC_DEFAULTS, repeatedSfx, runQc, sampleGrayFrames, verifyBlackRuns, voiceGaps } from "../cli/lib/vision/qc.mjs";
 import { frameLocation } from "../cli/lib/review/evidence.mjs";
@@ -278,6 +278,27 @@ test("bundled FFmpeg QC samples the same frames as the PNG pipeline", async () =
     assert.deepEqual(readdirSync(outDir).sort(), ["findings", "frames"]);
     assert.deepEqual(report.visual.findings[0].files.map((f) => f.frame), [8, 11, 15]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("dense blackout verification uses the decoded frame count for variable-rate video", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ov-qc-vfr-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const video = join(dir, "cut.mp4");
+  for (const [name, luma] of [["black", 0], ["light", 120]]) {
+    writeFileSync(join(dir, `${name}.png`), grayPng(64, 36, frame(luma, 64 * 36)));
+  }
+  const list = join(dir, "frames.ffconcat");
+  writeFileSync(list, Array.from({ length: 35 }, (_, i) =>
+    `file ${i >= 14 && i < 22 ? "black" : "light"}.png\noption framerate 10\nduration ${i === 7 ? 2.1 : 0.1}\n`).join(""));
+  await ffmpeg(["-f", "concat", "-safe", "0", "-i", list,
+    "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", video]);
+  const { streams, format } = await ffprobe(video);
+  assert.equal(Number(streams[0].nb_frames), 35);
+  assert.deepEqual(analyzeFrames(await sampleGrayFrames(video, 5), 2).black, [[3.5, 4.5]]);
+  const timeline = { width: 64, height: 36, fps: 10, duration: Number(format.duration), scenes: [] };
+  const report = await runQc({ video, timeline, outDir: join(dir, "qc"), bounds: { step: 5, samples: [[]] } });
+  assert.equal(report.checks.find(({ id }) => id === "black-frames").status, "fail");
+  assert.deepEqual(report.visual.blackAudit, [{ from: 34, to: 42, confirmed: true }]);
 });
 
 test("black segments warn only when no overlay probes were recorded", async () => {

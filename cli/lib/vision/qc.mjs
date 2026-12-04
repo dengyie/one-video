@@ -280,7 +280,7 @@ export function voiceGaps(timeline, { readVoice, offset = 0, span = timeline.dur
   return gaps;
 }
 
-export async function sampleGrayFrames(video, step, select = (index) => index % step === 0) {
+async function readGrayFrames(video, step, select = (index) => index % step === 0) {
   const bytesPerFrame = SAMPLE_SIZE;
   const frames = [];
   let pending = Buffer.alloc(0), index = 0;
@@ -296,7 +296,11 @@ export async function sampleGrayFrames(video, step, select = (index) => index % 
     },
   });
   if (pending.length) throw new Error("FFmpeg returned an incomplete grayscale frame");
-  return frames;
+  return { frames, frameCount: index };
+}
+
+export async function sampleGrayFrames(video, step, select) {
+  return (await readGrayFrames(video, step, select)).frames;
 }
 
 export async function verifyBlackRuns({ video, candidates, fps, step, frameCount, luma, maxRun, boxesAt, transitions = [],
@@ -419,11 +423,10 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
     : scheduled.length ? "no gaps in the voice stem" : "no narration scheduled");
 
   const step = qcSampleStep(fps, t);
-  const frames = await sampleGrayFrames(video, step);
+  const { frames, frameCount } = await readGrayFrames(video, step);
   const boxesAt = (frame) => bounds && frame % bounds.step === 0 ? bounds.samples[frame / bounds.step] : undefined;
   const overlaySamples = frames.map((_, i) => boxesAt(i * step));
   const fa = analyzeFrames(frames, fps / step, t, overlaySamples);
-  const frameCount = Number(v?.nb_frames) || Math.round(duration * fps);
   const linkedTimeline = trustTransitions && fps === timeline.fps ? timeline : undefined;
   const offsetFrame = Math.round(offset * fps);
   const transitions = linkedTimeline ? blackTransitionWindows(linkedTimeline, offsetFrame, frameCount) : [];
