@@ -123,7 +123,9 @@ test("evidence joins verified QC, scoped used assets, real metrics and independe
     tracks: [{ role: "sfx", assets: [{ assetId: "sfx-1", path: "public/hit.wav" }, { assetId: "unused" }],
       placements: [{ sourceId: "sfx-1", startSample: 0, endSample: 24000, gain: 0.25 }] }] };
   const timelineSha256 = sha256(JSON.stringify(timeline)), videoSha256 = sha256("cut");
+  const audioManifestSha256 = sha256(JSON.stringify(audioManifest, null, 2) + "\n");
   const review = { subject: { timeline: timelineSha256, sha256: videoSha256 }, probe: { fps: 30, audioCodec: "aac" },
+    audio: { sha256: audioManifestSha256 },
     loudness: { integrated: -16, truePeak: -1.5 },
     checks: [{ id: "fps", status: "pass", detail: "30 fps" }, { id: "silence-in-narration", status: "pass", detail: "no narration scheduled" },
       { id: "black-frames", status: "fail", detail: "1–2s" }],
@@ -132,7 +134,7 @@ test("evidence joins verified QC, scoped used assets, real metrics and independe
   const assets = { items: [{ id: "show", file: "media/show.png", license: "CC BY-NC 4.0", author: "Creator" },
     { id: "planned-only", file: "media/not-used.png", license: "CC0", author: "Creator" }] };
   const observations = [{ id: "hard:legibility", reviewer: "R1", scope: { scene: "intro" }, status: "fail", evidence: "Chart text hidden." }];
-  const input = { timeline, timelineSha256, videoSha256, review, assets, audioManifest, observations };
+  const input = { timeline, timelineSha256, videoSha256, review, assets, audioManifest, audioManifestSha256, observations };
   const merged = mergeBenchmarkEvidence(input);
   const item = (ledger, id) => merged[ledger].find((entry) => entry.id === id);
   assert.equal(merged.subject.matches, true);
@@ -152,4 +154,13 @@ test("evidence joins verified QC, scoped used assets, real metrics and independe
   assert.equal(mismatched.probe, null);
   assert.equal(mismatched.technical.find(({ id }) => id === "fps").status, "not_covered");
   assert.deepEqual(mismatched.usedAssets.map(({ id }) => id), ["show"]);
+
+  const laterManifest = structuredClone(audioManifest);
+  laterManifest.tracks[0].assets[0].path = "public/replacement.wav";
+  for (const digest of [undefined, sha256(JSON.stringify(laterManifest, null, 2) + "\n")]) {
+    const staleAudio = mergeBenchmarkEvidence({ ...input, audioManifest: laterManifest, audioManifestSha256: digest });
+    assert.equal(staleAudio.audio.manifestMatchesTimeline, true);
+    assert.deepEqual(staleAudio.usedAssets.map(({ id }) => id), ["show"]);
+    assert.equal(staleAudio.technical.find(({ id }) => id === "audio-asset-inventory").status, "not_covered");
+  }
 });

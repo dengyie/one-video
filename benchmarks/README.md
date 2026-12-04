@@ -31,7 +31,7 @@ node cli/onevideo.mjs benchmark merge --timeline plan/timeline.json --video out/
   --input observations.json
 ```
 
-Supply only available artifacts. The tool reads local files and emits JSON to stdout. QC contributes technical results only when the byte hashes and existing QC timeline binding match; an unmatched QC is `not_covered`, not an approval. Audio asset placements come from the timeline-bound manifest; visual assets come from the compiled used-asset map, not unused candidates in the plan. Credits prove only metadata was recorded. Inputs in `observations.json` can include:
+Supply only available artifacts. The tool reads local files and emits JSON to stdout. QC contributes technical results only when the byte hashes and existing QC timeline binding match; an unmatched QC is `not_covered`, not an approval. For audio placements use the exact snapshot at `review.audio.path`: both its byte hash and timeline hash must match. Visual assets come from the compiled used-asset map, not unused candidates in the plan. Credits prove only metadata was recorded. Inputs in `observations.json` can include:
 
 - `observations`: entries with `id` (rubric dimension, `hard:<gate>`, `dialogue-intelligibility` or `shot-claim-support`), `reviewer`, `scope` (`scene` or `fromSec`/`toSec`) and `evidence` (timestamped note). For hard gates include `status` (`pass` or `fail`).
 - `speechWindows`: entries with interval `scope`, `voiceRmsDbfs`, `backingRmsDbfs` and `source` pointing at aligned post-gain stem measurements. The 12 dB backing-over-voice detection flags extreme level dominance, not actual intelligibility. A passing level proxy does not substitute for blind listening.

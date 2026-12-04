@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileSha256 } from "../lib/core/content-hash.mjs";
 import { UserError } from "../lib/core/project.mjs";
-import { aggregateBlindReviews, inventory, makeBlindSheets } from "../lib/review/benchmark-ballots.mjs";
+import { aggregateBlindReviews, inventory, makeBlindSheets, sha256 } from "../lib/review/benchmark-ballots.mjs";
 import { mergeBenchmarkEvidence } from "../lib/review/benchmark-evidence.mjs";
 
 const samples = new URL("../../benchmarks/samples.json", import.meta.url);
@@ -25,6 +25,7 @@ export function benchmark(args) {
     const { key, submissions } = json(args.input);
     output = aggregateBlindReviews(key, submissions);
   } else if (mode === "merge") {
+    const audioManifest = args.audioManifest ? readFileSync(args.audioManifest) : undefined;
     output = mergeBenchmarkEvidence({
       ...(read(args.input) ?? {}),
       timeline: read(args.timeline),
@@ -32,7 +33,8 @@ export function benchmark(args) {
       videoSha256: args.video ? fileSha256(args.video) : undefined,
       review: read(args.review),
       assets: read(args.assets),
-      audioManifest: read(args.audioManifest),
+      audioManifest: audioManifest && JSON.parse(audioManifest),
+      audioManifestSha256: audioManifest && sha256(audioManifest),
     });
   } else {
     throw new UserError("Specify benchmark inventory, sheets, aggregate, or merge.");

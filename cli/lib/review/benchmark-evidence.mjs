@@ -59,14 +59,17 @@ function usedAudio(manifest, scope) {
 }
 
 export function mergeBenchmarkEvidence({
-  timeline, timelineSha256, videoSha256, review, assets, audioManifest, speechWindows = [], shotBindings = [], observations = [],
+  timeline, timelineSha256, videoSha256, review, assets, audioManifest, audioManifestSha256,
+  speechWindows = [], shotBindings = [], observations = [],
 } = {}) {
   const scope = timeline?.duration > 0 ? { fromSec: 0, toSec: timeline.duration } : null;
   const subjectMatches = Boolean(scope && isSha256(timelineSha256) && isSha256(videoSha256) &&
     review?.subject?.sha256 === videoSha256 && review?.subject?.timeline === timelineSha256 &&
     review?.evidence?.timelineMatches === true);
-  const hasTrace = timeline && audioManifest?.cutHash === sha256(JSON.stringify(timeline));
-  const inventory = [...usedVisuals(timeline, assets, scope), ...usedAudio(hasTrace ? audioManifest : null, scope)];
+  const hasTrace = Boolean(timeline && audioManifest?.cutHash === sha256(JSON.stringify(timeline)));
+  const matchesAudioSnapshot = subjectMatches && hasTrace && isSha256(audioManifestSha256) &&
+    review.audio?.sha256 === audioManifestSha256;
+  const inventory = [...usedVisuals(timeline, assets, scope), ...usedAudio(matchesAudioSnapshot ? audioManifest : null, scope)];
   const compatibleScope = (entry) => Boolean(scope && scoped(entry) &&
     (!entry.scene || timeline.scenes?.some(({ id }) => id === entry.scene)) &&
     (!(entry.fromSec !== undefined || entry.toSec !== undefined) || (interval(entry) && entry.toSec <= scope.toSec)));
@@ -77,7 +80,8 @@ export function mergeBenchmarkEvidence({
     { ...uncovered("asset-rights", scope, "No license and attribution recorded for this used asset."), evidence: [asset] })));
   technical.push(uncovered("rights-verification", scope, "Asset metadata is not authorization; independently verify use, audio rights and inventory completeness."));
   technical.push(uncovered("caption-overflow", scope, "The delivery QC input has no rendered-caption bounds measurement."));
-  if (!hasTrace) technical.push(uncovered("audio-asset-inventory", scope, "No audio manifest bound to the supplied timeline."));
+  if (!matchesAudioSnapshot) technical.push(uncovered("audio-asset-inventory", scope,
+    "Need the exact audio manifest snapshot recorded by QC for this delivery and timeline."));
   for (const [id, inputs, detector] of [["dialogue-dominance", speechWindows, dialogueDominance], ["shot-reference", shotBindings, boundShot]]) {
     if (!inputs.length) technical.push(detector({ scope }));
     else for (const input of inputs) {
@@ -100,6 +104,7 @@ export function mergeBenchmarkEvidence({
     timeline: timeline ? { fps: timeline.fps, width: timeline.width, height: timeline.height, scenes: (timeline.scenes ?? []).map(
       ({ id, start, duration, from, durationInFrames }) => ({ id, start, duration, from, durationInFrames })) } : null,
     probe: subjectMatches ? review.probe ?? null : null,
-    audio: { measurements: subjectMatches ? review.loudness ?? null : null, manifestMatchesTimeline: Boolean(hasTrace) },
+    audio: { measurements: subjectMatches ? review.loudness ?? null : null, manifestMatchesTimeline: hasTrace,
+      manifestMatchesDelivery: matchesAudioSnapshot },
     usedAssets: inventory, technical, human };
 }
