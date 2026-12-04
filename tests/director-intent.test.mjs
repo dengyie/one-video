@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -58,7 +58,7 @@ test("production requires approval of the current brief and its research, not ju
   assert.equal(report(), "blocked");
 });
 
-test("publish cannot render a missing format after the proposal goes stale", (t) => {
+test("publish neither renders a missing format nor changes the kit after the proposal goes stale", (t) => {
   const { run, edit, root } = example(t);
   assert.equal(run("approve", "proposal").status, 0);
   mkdirSync(join(root, "out", "versions"), { recursive: true });
@@ -72,12 +72,17 @@ test("publish cannot render a missing format after the proposal goes stale", (t)
   }));
   assert.equal(run("approve", "review").status, 0);
   edit("plan/intent.json", (brief) => { brief.tone = "轻松。"; });
+  const kit = join(root, "out", "publish");
+  mkdirSync(kit);
+  writeFileSync(join(kit, "captions.srt"), "published captions");
 
   // Tripwire at the first renderer operation: a regression must not actually start a render.
   writeFileSync(join(root, "plan", "render-runtime.json"), JSON.stringify({ runtime: "test-tripwire" }));
   const result = run("publish", "--formats", "9:16", "--no-web", "--no-archive");
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stderr, /director intent needs a current approval/);
+  assert.equal(readFileSync(join(kit, "captions.srt"), "utf8"), "published captions");
+  assert.deepEqual(readdirSync(kit), ["captions.srt"]);
 });
 
 test("a declared claim must have scoped research, a script reference, and evidence on a shot in that scene", (t) => {
