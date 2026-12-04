@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, linkSync, rmSync } from "node:fs";
+import { linkSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pipelineDef, readJson, UserError, writeJson } from "./project.mjs";
 import { previewOutdated, stageStatus } from "./state.mjs";
@@ -47,10 +47,7 @@ export function requireFreeRoute(context, cost, subject) {
 
 export function reusablePreview(project) {
   const manifest = readJson(project.p("plan", "preview.json"), null);
-  if (!manifest || previewOutdated(project)) return false;
-  const files = [...(manifest?.sheets ?? []), ...(manifest?.scenes ?? []).flatMap((s) => s.stills ?? [])];
-  return Boolean(manifest?.sheets?.length && manifest?.scenes?.length && manifest.scenes.every((s) => s.stills?.length) &&
-    files.every((file) => existsSync(project.p(file))));
+  return Boolean(manifest && !previewOutdated(project));
 }
 
 export function buildPlan(project, profile) {

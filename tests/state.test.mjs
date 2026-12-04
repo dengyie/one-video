@@ -5,6 +5,8 @@ import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { approveStage, previewOutdated, productsHash, reviewOutdated, reviewSubject, stageStatus } from "../cli/lib/core/state.mjs";
+import { reusablePreview } from "../cli/lib/core/production.mjs";
+import { previewEvidence, previewInputs } from "../cli/lib/core/preview-inputs.mjs";
 
 test("productsHash: missing or empty (dotfiles only) products are not done", () => {
   const root = mkdtempSync(join(tmpdir(), "ov-state-"));
@@ -111,7 +113,9 @@ test("an approved preview goes stale when the timeline compiles differently", ()
   const pipeline = { name: "p", stages: [{ id: "preview", produces: ["plan/preview.json"], approval: true }] };
   writeFileSync(join(root, "plan", "timeline.json"), "{}");
   assert.equal(stageStatus(project, pipeline)[0].status, "pending");
-  writeFileSync(join(root, "plan", "preview.json"), JSON.stringify({ timeline: productsHash(root, ["plan/timeline.json"]) }));
+  writeFileSync(join(root, "still.jpg"), "preview");
+  const preview = { timeline: productsHash(root, ["plan/timeline.json"]), sheets: ["still.jpg"], scenes: [{ stills: ["still.jpg"] }], inputs: previewInputs(root, {}) };
+  writeFileSync(join(root, "plan", "preview.json"), JSON.stringify({ ...preview, evidence: previewEvidence(root, preview) }));
   assert.equal(stageStatus(project, pipeline)[0].status, "awaiting-approval");
   approveStage(project, pipeline, "preview");
   assert.equal(stageStatus(project, pipeline)[0].status, "approved");
@@ -119,6 +123,36 @@ test("an approved preview goes stale when the timeline compiles differently", ()
   assert.match(previewOutdated(project), /changed after the preview/);
   assert.equal(stageStatus(project, pipeline)[0].status, "stale");
   assert.throws(() => approveStage(project, pipeline, "preview"), /onevideo preview/);
+});
+
+test("preview reuse and sign-off require unchanged asset and review-image bytes", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ov-state-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const p = (...parts) => join(root, ...parts);
+  for (const dir of ["plan", "out", "public"]) mkdirSync(p(dir));
+  const project = { root, p, config: { name: "test" }, paths: { state: p("plan/state.json") } };
+  const pipeline = { stages: [{ id: "preview", produces: ["plan/preview.json"], approval: true }] };
+  const timeline = { assets: { cover: { src: "cover.png" } } };
+  writeFileSync(p("plan/timeline.json"), JSON.stringify(timeline));
+  for (const file of ["public/cover.png", "out/still.jpg", "out/sheet.jpg"]) writeFileSync(p(file), "first");
+  const preview = { timeline: productsHash(root, ["plan/timeline.json"]), sheets: ["out/sheet.jpg"], scenes: [{ stills: ["out/still.jpg"] }] };
+  const save = (value) => writeFileSync(p("plan/preview.json"), JSON.stringify(value));
+  save(preview);
+  assert.match(previewOutdated(project), /does not record input and evidence hashes/);
+  assert.throws(() => approveStage(project, pipeline, "preview"), /onevideo preview/);
+  save({ ...preview, inputs: previewInputs(root, timeline), evidence: previewEvidence(root, preview) });
+  approveStage(project, pipeline, "preview");
+  assert.equal(reusablePreview(project), true);
+  for (const [file, reason] of [["public/cover.png", /render inputs changed/], ["out/still.jpg", /review images changed/], ["out/sheet.jpg", /review images changed/]]) {
+    writeFileSync(p(file), "other");
+    assert.equal(reusablePreview(project), false, file);
+    const row = stageStatus(project, pipeline)[0];
+    assert.equal(row.status, "stale", file);
+    assert.match(row.reason, reason, file);
+    assert.throws(() => approveStage(project, pipeline, "preview"), reason);
+    writeFileSync(p(file), "first");
+    assert.equal(reusablePreview(project), true, file);
+  }
 });
 
 test("fiction: research is optional and numbersGate stays quiet without it", async () => {

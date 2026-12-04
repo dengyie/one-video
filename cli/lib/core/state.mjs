@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
+import { previewEvidence, previewInputs } from "./preview-inputs.mjs";
 import { UserError, readJson, writeJson } from "./project.mjs";
 import { fileSha256 } from "./content-hash.mjs";
 
@@ -58,7 +59,16 @@ const PREVIEW = "plan/preview.json";
 export function previewOutdated(project) {
   const preview = readJson(join(project.root, PREVIEW), null);
   if (!preview) return null;
+  const rerun = "; run: onevideo preview";
+  if (!preview.inputs || !preview.evidence) return `the preview does not record input and evidence hashes${rerun}`;
   if (preview.timeline !== productsHash(project.root, ["plan/timeline.json"])) return "plan/timeline.json changed after the preview; run: onevideo preview";
+  try {
+    const timeline = readJson(join(project.root, "plan", "timeline.json"));
+    if (JSON.stringify(preview.inputs) !== JSON.stringify(previewInputs(project.root, timeline))) return `render inputs changed after the preview${rerun}`;
+    if (JSON.stringify(preview.evidence) !== JSON.stringify(previewEvidence(project.root, preview))) return `review images changed after the preview${rerun}`;
+  } catch {
+    return `render inputs or review images are missing or unreadable${rerun}`;
+  }
   return null;
 }
 const outdatedFor = (project, products) => (products.includes(REVIEW) ? reviewOutdated(project) : products.includes(PREVIEW) ? previewOutdated(project) : null);

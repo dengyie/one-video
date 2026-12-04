@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { loadProject, readJson, writeJson } from "../cli/lib/core/project.mjs";
 import { previewOutdated, productsHash } from "../cli/lib/core/state.mjs";
+import { previewEvidence, previewInputs } from "../cli/lib/core/preview-inputs.mjs";
 import { prepareCutTimeline } from "../cli/commands/render.mjs";
 import { loadCatalog } from "../cli/lib/library/catalog.mjs";
 import { createSfxCuePlan } from "../cli/lib/timeline/sfx.mjs";
@@ -198,7 +199,11 @@ test("preparing a cut before preview leaves its timeline unchanged at full rende
   const preview = prepareCutTimeline(project, { force: true });
   assert.equal(preview.sfx[0].resolvedSound, "click-01");
   assert.ok(existsSync(path("plan", "sfx-lock.json")));
-  writeJson(path("plan", "preview.json"), { timeline: productsHash(root, ["plan/timeline.json"]) });
+  mkdirSync(path("public", "audio"), { recursive: true });
+  for (const scene of preview.scenes) if (scene.audio) writeFileSync(path("public", scene.audio), "");
+  writeFileSync(path("plan", "fixture.jpg"), "preview");
+  const manifest = { timeline: productsHash(root, ["plan/timeline.json"]), sheets: ["plan/fixture.jpg"], scenes: [{ stills: ["plan/fixture.jpg"] }] };
+  writeJson(path("plan", "preview.json"), { ...manifest, inputs: previewInputs(root, preview), evidence: previewEvidence(root, manifest) });
   assert.deepEqual(prepareCutTimeline(project, { force: true }), preview);
   assert.equal(previewOutdated(project), null);
 });
