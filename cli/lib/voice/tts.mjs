@@ -12,6 +12,7 @@ import { speakable, spokenLength } from "../core/text.mjs";
 import { sceneLines } from "../captions/lines.mjs";
 import { log, readJson, warn, UserError } from "../core/project.mjs";
 import { meteredRequest, projectCosts } from "../core/costs.mjs";
+import { requireFreeRoute } from "../core/production.mjs";
 import { request } from "../core/http.mjs";
 import { integratedLoudness, normalizeLoudness } from "../audio/loudness.mjs";
 import { synthesize, TtsUnavailable, voiceProviders } from "./providers.mjs";
@@ -320,6 +321,23 @@ export async function runTts(project, script, options = {}) {
   }
   const t = ttsConfig(project.config);
   const chain = fallbackCandidates(t);
+  const fallbackFor = (previous, stock) => ({ provider: t.provider, model: t.model, voice: t.voice, revision: t.revision,
+    ...(t.referenceId && { referenceId: t.referenceId }),
+    ...(stock && t.legacy && { mangoClone: { provider: t.legacy.provider, model: t.legacy.model, voice: t.legacy.voice } }),
+    ...(previous instanceof TtsUnavailable && { unavailableModel: previous.model }) });
+  if (options.context && !options.force && !options.dry && !options.only?.length) {
+    const stockTake = options.context.spendPolicy === "free-only" && project.paths.timings
+      ? readJson(project.paths.timings, null)?.voice : null;
+    for (const { config: candidate, stock } of [{ config: t }, ...chain]) {
+      if (stock && (!stockTake?.fallbackFor || !matchesVoice(candidate, stockTake) ||
+        stockTake.design !== candidate.design || !timingVoice(project.config, stockTake, project.root) ||
+        (t.legacy && Object.hasOwn(stockTake.fallbackFor, "mangoClone") &&
+          !matchesVoice(t.legacy, stockTake.fallbackFor.mangoClone ?? {})))) continue;
+      const result = await synthesizeNarration(project, script, candidate, { ...options, cachedOnly: true },
+        stock ? stockTake.fallbackFor : candidate === t ? undefined : fallbackFor());
+      if (result) return result;
+    }
+  }
   const failures = [];
   let previous;
   for (const { config: candidate, stock, needsUnavailable } of [{ config: t }, ...chain]) {
@@ -328,9 +346,7 @@ export async function runTts(project, script, options = {}) {
     try {
       const result = await synthesizeNarration(project, script, candidate,
         fallback ? { ...options, force: stock ? false : options.force } : options,
-        fallback ? { provider: t.provider, model: t.model, voice: t.voice, revision: t.revision,
-          ...(t.referenceId && { referenceId: t.referenceId }),
-          ...(previous instanceof TtsUnavailable && { unavailableModel: previous.model }) } : undefined);
+        fallback ? fallbackFor(previous, stock) : undefined);
       if (fallback) warn(`using ${candidate.provider} (${candidate.model}) for all narration instead of ${t.provider} (${t.model})`);
       return result;
     } catch (error) {
@@ -354,7 +370,7 @@ export async function runTts(project, script, options = {}) {
 
 class ProviderFailure extends Error {}
 
-async function synthesizeNarration(project, script, t, { force = false, only = [], dry = false, cachedOnly = false }, fallbackFor) {
+async function synthesizeNarration(project, script, t, { force = false, only = [], dry = false, cachedOnly = false, context }, fallbackFor) {
   const { config, paths } = project;
   try {
     t = localReference(t, project.root);
@@ -394,6 +410,7 @@ async function synthesizeNarration(project, script, t, { force = false, only = [
     try {
       const [provider] = voiceProviders.candidates("tts", t, { preferred: [t.provider] });
       if (!provider) throw new UserError(`no ${t.provider} adapter supports this narration request`);
+      requireFreeRoute(context, provider.cost?.(t) ?? "unknown", `narration ${t.provider}/${t.model} (${jobs.length} missing or forced clips)`);
       const costs = projectCosts(project);
       clips = await provider.run(jobs.map((job) => job.speak), t,
         (key) => voiceRef(t, { root: project.root, linesDir: paths.linesDir }, key, costs), costs,

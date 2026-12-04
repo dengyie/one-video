@@ -37,7 +37,7 @@ import { ensureMusicBeats, prepareCutMusic, prepareProvidedPlayback } from "../l
 import { prepareCatalogMusic } from "../lib/library/music.mjs";
 import { writeImageSheets } from "../lib/vision/sheet.mjs";
 import { workerHosts } from "../lib/core/worker.mjs";
-import { buildMode, lockedRenderRuntime } from "../lib/core/production.mjs";
+import { buildPlan, lockedRenderRuntime, productionProfile, reusablePreview } from "../lib/core/production.mjs";
 import { adoptLegacy, frameRange, localStamp, mainVersion, publishedVersion, readRenders, recordRender, resolveVideo, sameFile, timelineHash, versionFile } from "../lib/publish/renders.mjs";
 
 const ENTRY = "src/index.ts";
@@ -68,8 +68,8 @@ async function ensureClipFrames(project) {
 }
 
 // Beat grid for shot snapping; synthesized music writes its own, a provided track is analysed once.
-async function prepareRenderBeats(project) {
-  if (await prepareCatalogMusic(project)) return;
+async function prepareRenderBeats(project, context) {
+  if (await prepareCatalogMusic(project, { context })) return;
   await prepareProvidedPlayback(project.root, project.config.music);
   const b = await ensureMusicBeats(project.root, project.config.music);
   if (b) log(`beats: ~${b.bpm} BPM (${b.source})`);
@@ -148,6 +148,10 @@ export async function render(args) {
   const tl = prepareCutTimeline(project, { force: Boolean(args.force), onCheck({ errors }) {
     audioIssue = errors.find(({ gate }) => gate === "timings" || gate === "timeline")?.msg;
   } });
+  return renderCut(project, tl, args, audioIssue);
+}
+
+async function renderCut(project, tl, args, audioIssue) {
   mkdirSync(join(project.paths.out, "versions"), { recursive: true });
   const draft = Boolean(args.draft);
   // A part (--scenes / --from / --to / --frames) is the 15-second sample: iterate on one stretch
@@ -304,6 +308,10 @@ export async function preview(args) {
   await ensureClipFrames(project);
   await prepareRenderBeats(project);
   const tl = prepareCutTimeline(project, { force: Boolean(args.force) });
+  await writePreview(project, tl, args);
+}
+
+async function writePreview(project, tl, args = {}) {
   const dir = join(project.paths.out, "preview");
   rmSync(dir, { recursive: true, force: true });
   const manifest = project.p("plan", "preview.json");
@@ -562,18 +570,16 @@ export async function stems(args = {}) {
 
 // Missing licensed files are fetched, clips get their frame sequences, and depth / luma maps are
 // made when the depth tools exist: subject-aware dives, word dodging and scrims all read them.
-async function prepareMedia(project) {
+async function prepareMedia(project, context) {
   if (!existsSync(project.paths.assets)) return;
   const items = readJson(project.paths.assets).items ?? [];
-  if (items.some((a) => !assetFileExists(project.p("public"), a))) await media.assets({ _: ["fetch"] });
+  if (items.some((a) => !assetFileExists(project.p("public"), a))) await media.assets({ _: ["fetch"], context });
   await ensureClipFrames(project);
   const { missing } = media.depthTools();
   if (missing) warn(`depth skipped: ${missing}; text dodging, scrims and subject dives fall back to defaults`);
   else await media.depth({ _: [] });
 }
 
-// Full non-creative pass: voice → music → timeline → render → qc. Publishing waits for the
-// human review sign-off, so build stops at the QC report.
 // Why the full render must wait for the preview, or null when it is approved for this timeline.
 export function previewGate(project) {
   const row = stageStatus(project, pipelineDef(project.config.pipeline)).find((s) => s.id === "preview");
@@ -585,19 +591,32 @@ export function previewGate(project) {
 
 export async function build(args) {
   const project = loadProject();
-  const mode = buildMode(project.config, args);
-  requireProjectRenderer(project);
-  await media.tts({ _: [], force: args.forceTts });
-  await media.music({ _: [] });
-  await prepareMedia(loadProject());
-  await media.timeline({ _: [] });
-  // Without an approved preview, build stops at it: the full render waits for the user's sign-off.
-  if (mode === "preview" || (mode === "release" && previewGate(project))) {
-    await preview({ _: [] });
+  const profile = productionProfile(project.config, args);
+  const { output } = profile;
+  if (args.plan) {
+    const plan = buildPlan(project, profile);
+    if (args.json) log(JSON.stringify(plan, null, 2));
+    else {
+      log(`${plan.pipeline} · ${plan.mode} · ${plan.runtime} · ${plan.spendPolicy}`);
+      for (const { id, action, reason } of plan.stages) log(`${id}: ${action} — ${reason}`);
+    }
     return;
   }
-  await render({ _: [], draft: mode === "draft", concurrency: args.concurrency, legacyAudio: args.legacyAudio });
-  if (mode === "draft") return;
+  requireProjectRenderer(project);
+  await media.tts({ _: [], force: args.forceTts, context: profile });
+  await media.music({ _: [], context: profile });
+  await prepareMedia(loadProject(), profile);
+  await prepareRenderBeats(project, profile);
+  const tl = prepareCutTimeline(project);
+  const previewCurrent = output !== "draft" && reusablePreview(project);
+  if (output === "preview" || (output === "release" && (!previewCurrent || previewGate(project)))) {
+    await recordAudioManifest(project, tl);
+    if (!previewCurrent) await writePreview(project, tl);
+    else log(`reusing current preview: ${previewGate(project) ?? "already approved"}`);
+    return;
+  }
+  await renderCut(project, tl, { draft: output === "draft", concurrency: args.concurrency, legacyAudio: args.legacyAudio });
+  if (output === "draft") return;
   const review = await qc({ _: [] });
   if (review.verdict !== "fail") log("next: review out/qc/frames/, then: onevideo approve review && onevideo publish");
 }

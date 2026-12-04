@@ -189,6 +189,8 @@ test("MusicGen verifies canonical bytes and only registers mismatches under a se
   assert.equal(musicHash(cached.source), entry.sha256);
   assert.equal(musicCacheStatus(entry), "ok");
   assert.equal((await fetchMusic(entry)).file, cached.file);
+  const freeOnly = { context: { mode: "draft", spendPolicy: "free-only" } };
+  assert.equal((await fetchMusic(entry, { ...freeOnly, force: true })).file, cached.file);
   appendFileSync(cached.source, "changed");
   assert.equal(musicCacheStatus(entry), "mismatch");
   await assert.rejects(fetchMusic(entry), /MusicGen original SHA-256 mismatch/);

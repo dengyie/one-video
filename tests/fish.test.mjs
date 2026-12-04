@@ -9,7 +9,7 @@ import { resolveApiKey } from "../cli/lib/core/http.mjs";
 import { schemaGate, timingsGate } from "../cli/lib/review/gates.mjs";
 import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
 import { FISH_MODEL, FISH_PROVIDER, FISH_VOICE, synthesizeFish } from "../cli/lib/voice/fish.mjs";
-import { VOICE_PROVIDERS } from "../cli/lib/voice/providers.mjs";
+import { TtsUnavailable, VOICE_PROVIDERS } from "../cli/lib/voice/providers.mjs";
 import { QWEN3_PROVIDER } from "../cli/lib/voice/qwen3.mjs";
 import { lineHash, runTts, ttsConfig } from "../cli/lib/voice/tts.mjs";
 import { ensureVariantTimings } from "../cli/lib/voice/variant.mjs";
@@ -96,6 +96,28 @@ test("a budget-blocked paid Fish request can fall back to configured local Qwen3
   assert.equal(result.voice.fallbackFor.model, "s3-pro");
 });
 
+test("production narration blocks paid routes, honors budget with opt-in, and reuses a cached fallback", async (ctx) => {
+  envKey(ctx, "fixture-value");
+  const p = project(ctx, { provider: FISH_PROVIDER, model: "s3-pro", ref: "voice.wav", refText: "参考音。", loudness: false });
+  const context = { mode: "draft", spendPolicy: "free-only" };
+  p.config.cost = { budgetUsd: 0, ratesUsd: { "tts/s3-pro": 0.1 } };
+  writeFileSync(join(p.root, "voice.wav"), clip(1));
+  const fish = VOICE_PROVIDERS[FISH_PROVIDER];
+  const paid = ctx.mock.method(VOICE_PROVIDERS, FISH_PROVIDER, (...args) => fish(...args));
+  const local = ctx.mock.method(VOICE_PROVIDERS, QWEN3_PROVIDER, async (lines) => lines.map(() => clip(1)));
+  const draft = await runTts(p, script, { context });
+  assert.equal(draft.voice.provider, QWEN3_PROVIDER);
+  assert.equal(paid.mock.callCount(), 0);
+  const release = await runTts(p, script, { context: { mode: "release", spendPolicy: "standard" } });
+  assert.deepEqual(release, draft);
+  assert.equal(paid.mock.callCount(), 0);
+  assert.equal(local.mock.callCount(), 1);
+  const onlyPaid = { ...p, config: { ...p.config, tts: { provider: FISH_PROVIDER, model: "s3-pro" } } };
+  await assert.rejects(runTts(onlyPaid, script, { context }), /paid cost is blocked/);
+  await assert.rejects(runTts(onlyPaid, script, { context: { ...context, spendPolicy: "standard" } }), /remaining project budget/);
+  assert.equal(paid.mock.callCount(), 1);
+});
+
 test("Fish sends the dedicated header and fixes only its streaming WAV without exposing errors", async (ctx) => {
   envKey(ctx, "fixture-value");
   const wav = clip(1);
@@ -145,6 +167,37 @@ test("Fish primary provenance goes through the cache, timings gate and timeline"
   assert.deepEqual(timeline.voice, out.voice);
   assert.ok(await runTts(p, script, { cachedOnly: true }));
   assert.equal(mocked.mock.callCount(), 1);
+});
+
+test("free-only builds reuse cached Mango stock narration only with the same implicit clone reference", async (ctx) => {
+  const p = project(ctx, { ref: "voice.wav", fallbackVoice: "白桦", loudness: false });
+  writeFileSync(join(p.root, "voice.wav"), clip(1));
+  writeFileSync(join(p.root, "new-voice.wav"), clip(2));
+  const fish = ctx.mock.method(VOICE_PROVIDERS, FISH_PROVIDER, async () => { throw new Error("Fish unavailable"); });
+  const mango = ctx.mock.method(VOICE_PROVIDERS, "mango", async (lines, voice) => {
+    if (voice.voiceTag) throw new TtsUnavailable(voice.model);
+    return lines.map(() => clip(1));
+  });
+  const original = await runTts(p, script);
+  assert.equal(original.voice.voice, "白桦");
+  assert.equal(original.voice.fallbackFor.provider, FISH_PROVIDER);
+  writeFileSync(p.paths.timings, JSON.stringify(original));
+
+  const freeOnly = { context: { mode: "draft", spendPolicy: "free-only" } };
+  assert.equal((await runTts(p, script, freeOnly)).voice.voice, "白桦");
+  assert.equal(fish.mock.callCount(), 1);
+  assert.equal(mango.mock.callCount(), 2);
+
+  const changed = { ...p, config: { ...p.config, tts: { ...p.config.tts, ref: "new-voice.wav" } } };
+  await assert.rejects(runTts(changed, script, freeOnly), /paid cost is blocked/);
+  assert.equal(fish.mock.callCount(), 2);
+  assert.equal(mango.mock.callCount(), 2);
+
+  delete original.voice.fallbackFor.mangoClone;
+  writeFileSync(p.paths.timings, JSON.stringify(original));
+  assert.equal((await runTts(p, script, freeOnly)).voice.voice, "白桦");
+  assert.equal(fish.mock.callCount(), 2);
+  assert.equal(mango.mock.callCount(), 2);
 });
 
 test("existing legacy timings remain usable without presenting them as a Fish fallback", async (ctx) => {

@@ -81,9 +81,9 @@ export const VOICE_PROVIDERS = {
 };
 
 export const voiceProviders = providerRegistry([
-  { id: FISH_PROVIDER, supports: (t) => FISH_MODELS.includes(t.model) },
-  { id: "mango", supports: () => true },
-  { id: QWEN3_PROVIDER, supports: (t) => Boolean(t.referenceWav) },
+  { id: FISH_PROVIDER, supports: (t) => FISH_MODELS.includes(t.model), cost: (t) => t.model === FISH_MODEL ? "free" : "paid" },
+  { id: "mango", supports: () => true, cost: () => "paid" },
+  { id: QWEN3_PROVIDER, supports: (t) => Boolean(t.referenceWav), cost: () => "free" },
 ].map((provider) => ({
   ...provider,
   capability: "tts",

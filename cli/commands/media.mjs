@@ -13,6 +13,7 @@ import { search, fetchAsset, scoreCandidate, sceneQueries, sceneCandidates, cand
 import { run } from "../lib/core/ffmpeg.mjs";
 import { ask } from "../lib/llm/client.mjs";
 import { projectCosts } from "../lib/core/costs.mjs";
+import { requireFreeRoute } from "../lib/core/production.mjs";
 import { DIMENSIONS } from "../lib/timeline/index.mjs";
 import { prepareSfx } from "../lib/timeline/sfx.mjs";
 import { recordAudioManifest } from "../lib/timeline/audio-manifest.mjs";
@@ -53,7 +54,7 @@ export async function tts(args) {
     log(`voice ${res.voice.voice}; listen, then run: onevideo tts`);
     return;
   }
-  const res = await prepareNarration(project, script, { force: Boolean(args.force), only: list(args.only), dry: Boolean(args.dry) });
+  const res = await prepareNarration(project, script, { force: Boolean(args.force), only: list(args.only), dry: Boolean(args.dry), context: args.context });
   if (!res) return;
   const n = Object.values(res.scenes).reduce((k, s) => k + s.lines.length, 0);
   log(`timings: ${Object.keys(res.scenes).length} scenes, ${n} lines, narration ${res.totalNarration.toFixed(1)}s → plan/timings.json`);
@@ -103,10 +104,16 @@ async function audition(project, script, args) {
 
 export async function music(args) {
   const project = loadProject();
+  const { music } = project.config;
   const pre = checkProject(project);
   prepareSfx(project, { names: args.sfx, force: args.force, reserve: true }, pre);
-  if (project.config.music?.track && project.config.music.enabled !== false) await prepareCatalogMusic(project, args);
-  else await prepareMusic(project, args, pre);
+  if (music?.track && music.enabled !== false) await prepareCatalogMusic(project, args);
+  else {
+    if (music?.enabled !== false && music?.file && music.url && (args.force || !existsSync(project.p("public", music.file)))) {
+      requireFreeRoute(args.context, "unknown", `music ${music.file} download`);
+    }
+    await prepareMusic(project, args, pre);
+  }
 }
 
 export async function timeline(args) {
@@ -148,12 +155,12 @@ export async function assets(args) {
     // a generated still come in a second round, after the stills.
     const todo = manifest.items.map((_, i) => i).filter((i) => {
       const item = manifest.items[i];
-      return (!only.length || only.includes(item.id)) && (!assetFileExists(project.p("public"), item) || args.force || item.fallback);
+      return (!only.length || only.includes(item.id)) && (!assetFileExists(project.p("public"), item) || args.force || (!args.context && item.fallback));
     });
     const one = async (i) => {
       const item = manifest.items[i];
       try {
-        const updated = await fetchAsset(item, { publicDir: project.p("public"), aspect: w / h, gen });
+        const updated = await fetchAsset(item, { publicDir: project.p("public"), aspect: w / h, gen, context: args.context });
         manifest.items[i] = updated;
         changed++;
         log(`✓ ${item.id}: ${updated.file} · ${updated.license}${updated.author ? ` · ${updated.author.slice(0, 40)}` : ""}`);
@@ -166,6 +173,7 @@ export async function assets(args) {
     const jobs = Math.max(1, Number(args.jobs ?? 3) || 1);
     for (const round of [false, true]) await pool(todo.filter((i) => Boolean(manifest.items[i].generate?.from) === round), jobs, one);
     log(`${changed} fetched, ${failed} failed`);
+    if (failed && args.context) throw new UserError(`${failed} required asset(s) could not be prepared; see asset messages above`);
     if (failed) process.exitCode = 1;
     return;
   }

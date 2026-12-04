@@ -1,17 +1,21 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import { fetchAsset } from "../cli/lib/assets/fetch.mjs";
+import { writeWav } from "../cli/lib/audio/wav.mjs";
 import { costLedgerPath, meteredRequest, projectCosts } from "../cli/lib/core/costs.mjs";
+import { REMOTION_BIN, ffprobe } from "../cli/lib/core/ffmpeg.mjs";
 import { request } from "../cli/lib/core/http.mjs";
 import { buildMode } from "../cli/lib/core/production.mjs";
 import { readJson, writeJson } from "../cli/lib/core/project.mjs";
 import { providerRegistry } from "../cli/lib/core/providers.mjs";
 import { hasLocalCostPolicy } from "../cli/lib/core/worker.mjs";
+import { lineHash, sceneSpeech, ttsConfig } from "../cli/lib/voice/tts.mjs";
 import { ROOT } from "./helpers.mjs";
 
 function workspace(t) {
@@ -33,6 +37,114 @@ test("build mode overrides are explicit and keep the legacy draft flag", () => {
   assert.equal(buildMode({ productionMode: "preview" }, { draft: true }), "draft");
   assert.throws(() => buildMode({}, { draft: true, mode: "release" }), /cannot be combined/);
   assert.throws(() => buildMode({}, { mode: "offline" }), /production mode/);
+});
+
+test("build plans all content pipelines without writing or dispatching", (t) => {
+  const root = workspace(t);
+  const config = join(root, "onevideo.json");
+  const marker = join(root, "ssh-called");
+  writeFileSync(join(root, "ssh"), '#!/bin/sh\ntouch "$OV_SSH_MARKER"\nexit 1\n', { mode: 0o700 });
+  writeFileSync(join(root, "curl"), '#!/bin/sh\ntouch "$OV_SSH_MARKER"\nexit 1\n', { mode: 0o700 });
+  const env = { ...process.env, PATH: `${root}:${process.env.PATH}`, ONEVIDEO_ON_WORKER: "", ONEVIDEO_WORKERS: "example", OV_SSH_MARKER: marker };
+  for (const pipeline of ["data-explainer", "documentary", "graphics", "promo", "shorts"]) {
+    writeJson(config, { pipeline, productionMode: "draft" });
+    const result = spawnSync(process.execPath, [join(ROOT, "cli", "onevideo.mjs"), "build", "--plan", "--json"], { cwd: root, encoding: "utf8", env });
+    assert.equal(result.status, 0, result.stderr);
+    const plan = JSON.parse(result.stdout);
+    assert.deepEqual([plan.version, plan.pipeline, plan.mode, plan.runtime, plan.spendPolicy], [1, pipeline, "draft", "remotion", "free-only"]);
+    assert.equal(plan.stages.find((s) => s.id === "voice").action, "blocked");
+    assert.equal(plan.stages.find((s) => s.id === "render").action, "run");
+    assert.deepEqual(readdirSync(root).sort(), ["curl", "onevideo.json", "ssh"]);
+  }
+  assert.equal(ov(root, "build", "--plan", "--mode", "release").stdout.includes("preview: conditional"), true);
+  assert.equal(JSON.parse(ov(root, "build", "--plan", "--json", "--allow-paid").stdout).spendPolicy, "standard");
+  assert.match(ov(root, "build", "--plan", "--mode", "release", "--allow-paid").stderr, /only for draft or preview/);
+});
+
+test("free-only asset preparation blocks unknown URLs and generated requests without transport", async (t) => {
+  const publicDir = workspace(t);
+  const opts = { publicDir, context: { mode: "preview", spendPolicy: "free-only" } };
+  await assert.rejects(fetchAsset({ id: "clip", url: "http://127.0.0.1:1/clip.mp4" }, opts), /clip URL: unknown cost is blocked/);
+  await assert.rejects(fetchAsset({ id: "still", generate: { prompt: "a house" } }, opts), /still generate: paid cost is blocked/);
+});
+
+test("allow-paid parses explicit boolean values without treating false as opt-in", (t) => {
+  const root = workspace(t);
+  writeJson(join(root, "onevideo.json"), { pipeline: "graphics" });
+  for (const [flags, policy] of [
+    [["--allow-paid=false"], "free-only"],
+    [["--allow-paid", "0"], "free-only"],
+    [["--allow-paid=true"], "standard"],
+    [["--allow-paid", "1"], "standard"],
+  ]) {
+    const result = ov(root, "build", "--plan", "--json", "--mode", "preview", ...flags);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).spendPolicy, policy);
+  }
+  assert.equal(ov(root, "build", "--plan", "--allow-paid=false").status, 0);
+  const invalid = ov(root, "build", "--plan", "--mode", "draft", "--allow-paid=maybe");
+  assert.equal(invalid.status, 1);
+  assert.match(invalid.stderr, /--allow-paid expects true, false, 1, or 0/);
+});
+
+test("build fixture: draft and preview stop, release requires current approval and runs QC", { skip: !existsSync(REMOTION_BIN) && "needs template dependencies" }, async (t) => {
+  const root = workspace(t);
+  const project = (...p) => join(root, ...p);
+  const config = {
+    name: "mode-fixture", title: "Mode fixture", pipeline: "graphics", style: "vector-flow", fiction: true,
+    aspect: "16:9", drawn: true, width: 640, height: 360, fps: 24, music: { enabled: false }, captions: { enabled: false },
+    gates: { minAssetsPerMinute: 0, goodAssetsPerMinute: 0 },
+    tts: { provider: "fish-s3", model: "s3-pro", tempo: 1 }, cost: { budgetUsd: 0, ratesUsd: { "tts/s3-pro": 1 } },
+    qc: { silence: { noiseDb: -1 } },
+  };
+  const scene = { id: "hook", beat: "hook", question: "What happens?", narration: "The hills are green." };
+  const storyboard = { scenes: [{ id: scene.id, type: "tableau", duration: 2, enter: "cut", props: { elements: [
+    { id: "sky", type: "sky", tone: "day" }, { id: "hills", type: "hills", y: 0.6, layers: 3 },
+  ] } }] };
+  writeJson(project("onevideo.json"), config);
+  writeJson(project("plan", "script.json"), { title: config.title, scenes: [scene] });
+  writeJson(project("plan", "storyboard.json"), storyboard);
+  const voice = ttsConfig(config);
+  const raw = project("public", "audio", "lines", `${lineHash(sceneSpeech(scene, config).speak, voice)}.wav`);
+  writeWav(raw, { samples: Int16Array.from({ length: 24000 }, (_, i) => 6000 * Math.sin(i / 10)), sampleRate: 24000, channels: 1 });
+  const draft = project("out", "mode-fixture.draft.mp4"), main = project("out", "mode-fixture.mp4");
+  const manifest = project("plan", "preview.json"), review = project("plan", "review.json");
+  const run = (...args) => {
+    const r = ov(root, ...args);
+    assert.equal(r.status, 0, r.stdout.slice(-2600) + r.stderr);
+    return r.stdout;
+  };
+  const build = (mode) => run("build", "--mode", mode, "--concurrency", "1");
+  const dims = async (path) => {
+    const v = (await ffprobe(path)).streams.find((s) => s.codec_type === "video");
+    return [v.width, v.height, Number(v.nb_frames)];
+  };
+  build("draft");
+  assert.deepEqual(await dims(draft), [320, 180, 48]);
+  assert.equal(existsSync(manifest) || existsSync(review) || existsSync(main), false);
+  build("preview");
+  const preview = readJson(manifest);
+  assert.equal(preview.scenes[0].stills.length, 2);
+  for (const file of [...preview.sheets, ...preview.scenes[0].stills]) assert.ok(existsSync(project(file)));
+  assert.match(build("release"), /reusing current preview/);
+  assert.deepEqual(readJson(manifest), preview);
+  assert.equal(existsSync(main) || existsSync(review), false);
+  run("approve", "preview");
+  assert.match(build("preview"), /already approved/);
+  storyboard.scenes[0].duration = 2.5;
+  writeJson(project("plan", "storyboard.json"), storyboard);
+  build("release");
+  assert.notEqual(readJson(manifest).timeline, preview.timeline);
+  assert.equal(existsSync(main) || existsSync(review), false);
+  run("approve", "preview");
+  const failedQc = ov(root, "build", "--mode", "release", "--concurrency", "1");
+  assert.equal(failedQc.status, 1, failedQc.stdout.slice(-2600) + failedQc.stderr);
+  assert.equal(readJson(review).verdict, "fail");
+  assert.equal(readJson(review).checks.find((c) => c.id === "silence-in-mix-narration").status, "fail");
+  assert.deepEqual(await dims(main), [640, 360, 60]);
+  assert.equal(existsSync(project("plan", "publish.json")), false);
+  assert.equal(existsSync(costLedgerPath(root)), false);
+  t.diagnostic("draft 320×180 / 48 frames; preview 2 stills and sheet; approved release 640×360 / 60 frames, expected QC failure");
 });
 
 test("init records mode and runtime; build/render check the lock before touching inputs", (t) => {

@@ -3,6 +3,8 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { download } from "../core/http.mjs";
+import { normalizeLicense } from "../core/license.mjs";
+import { requireFreeRoute } from "../core/production.mjs";
 import { providerRegistry } from "../core/providers.mjs";
 import { generateImage, generateVideo } from "../generate/index.mjs";
 import { DEFAULT_PROVIDER_ORDER, DEFAULT_VIDEO_PROVIDERS, fullUrl, scoreCandidate, search } from "./sources.mjs";
@@ -52,7 +54,7 @@ const VISUAL_SOURCES = providerRegistry([
 // Resolve one manifest item to a local file; returns the updated item.
 // `gen` carries generation settings and the project cost ledger (`ask` also picks where a long
 // film is cut). Failed generation can fall back to stock search when the item also has a query.
-export async function fetchAsset(item, { publicDir, aspect = 16 / 9, gen = {} }) {
+export async function fetchAsset(item, { publicDir, aspect = 16 / 9, gen = {}, context }) {
   const dir = join(publicDir, "assets");
   mkdirSync(dir, { recursive: true });
 
@@ -60,18 +62,27 @@ export async function fetchAsset(item, { publicDir, aspect = 16 / 9, gen = {} })
   if (item.fallback) { const { fallback: _f, file: _file, ...rest } = item; item = { ...rest, kind: "video" }; }
 
   for (const source of VISUAL_SOURCES.candidates("asset", item, { preferred: ["capture", "generate"], fallback: ["existing"] })) {
-    const resolved = await source.run(item, { dir, publicDir, aspect, gen });
+    if (context?.spendPolicy === "free-only" && source.id !== "existing") {
+      if (item.query || item.url) continue;
+      requireFreeRoute(context, source.id === "generate" ? "paid" : "unknown", `asset ${item.id} ${source.id}`);
+    }
+    const resolved = await source.run(item, { dir, publicDir, aspect, gen, context });
     if (resolved) return resolved;
   }
 }
 
-async function fetchExisting(item, { dir, publicDir, aspect, gen }) {
+async function fetchExisting(item, { dir, publicDir, aspect, gen, context }) {
   let chosen = null;
   let ranked = [];
-  if (item.url) chosen = { url: item.url, license: item.license, author: item.author, title: item.title, source: item.source ?? item.url, provider: "url", kind: item.kind ?? "image" };
+  if (item.url) {
+    const license = normalizeLicense(item.license);
+    requireFreeRoute(context, license && license !== "generated" ? "free" : "unknown", `asset ${item.id} URL`);
+    chosen = { url: item.url, license: item.license, author: item.author, title: item.title, source: item.source ?? item.url, provider: "url", kind: item.kind ?? "image" };
+  }
   else {
     if (!item.query) throw new Error(`asset "${item.id}" needs one of: url, query, generate`);
     const providers = item.provider ? [].concat(item.provider) : item.kind === "video" ? DEFAULT_VIDEO_PROVIDERS() : DEFAULT_PROVIDER_ORDER;
+    requireFreeRoute(context, providers.every((p) => ["nasa", "wikimedia", "openverse", "archive", "pexels"].includes(p)) ? "free" : "unknown", `asset ${item.id} stock search`);
     const { results, errors } = await search(item.query, { providers, kind: item.kind ?? "image" });
     ranked = results.filter((c) => c.kind === (item.kind ?? "image")).sort((a, b) => scoreCandidate(a, aspect) - scoreCandidate(b, aspect));
     chosen = ranked[item.pick ?? 0];
@@ -83,6 +94,7 @@ async function fetchExisting(item, { dir, publicDir, aspect, gen }) {
   let films = 0;
   let file;
   for (const [n, c] of tries.entries()) {
+    if (!item.url && context?.spendPolicy === "free-only" && !normalizeLicense(c.license)) continue;
     c.url ??= await resolve(c);
     if (!c.url) continue;
     chosen = c;
@@ -99,7 +111,7 @@ async function fetchExisting(item, { dir, publicDir, aspect, gen }) {
     try {
       // No window given: one is picked once and kept with the film's url, so a refetch cuts the same.
       if (!item.clip) {
-        const w = await pickClipWindow(raw, { brief: item.query, llm: gen.llm, askFn: gen.ask, onWarn: (m) => (gen.onWarn ?? (() => {}))(`${item.id}: ${m}`) });
+        const w = await pickClipWindow(raw, { brief: item.query, llm: gen.llm, askFn: context?.spendPolicy === "free-only" ? undefined : gen.ask, onWarn: (m) => (gen.onWarn ?? (() => {}))(`${item.id}: ${m}`) });
         if (w) cut = { ...item, clip: w.clip, ...(w.pick ? { clipPick: w.pick } : {}), ...(c.provider !== "url" ? { url: c.url } : {}) };
         if (w?.pick?.fits === false && ++films < 3 && (await nextReadable(tries.slice(n + 1)))) { (gen.onWarn ?? (() => {}))(`${item.id}: trying the next hit`); continue; }
       }
