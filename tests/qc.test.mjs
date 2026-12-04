@@ -31,6 +31,25 @@ test("QC does not apply the loudness target to a linked, intentionally silent cr
   assert.equal((await check(false)).status, "fail");
 });
 
+test("QC recognizes a linked silent ending after narration, but not overlapping narration", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ov-qc-silent-ending-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { timeline } = compileTimeline({
+    config: { fps: 8, width: 64, height: 36, soundDirection: true, music: { enabled: false } },
+    script: { scenes: [{ id: "ending", beat: "landing", narration: "The end." }] },
+    storyboard: { scenes: [{ id: "ending", type: "title", duration: 5, props: { title: "The end" }, cues: { resolve: 0.5 } }] },
+    timings: { scenes: { ending: { file: "narrator.wav", duration: 1, lines: [{ start: 0, end: 1, text: "The end." }] } } },
+  });
+  assert.equal(timeline.scenes[0].audio, "narrator.wav");
+  const video = join(dir, "ending.mp4"), outDir = join(dir, "qc");
+  await mixFfmpeg(["-f", "lavfi", "-i", "testsrc2=size=64x36:rate=8", "-f", "lavfi", "-i", "anullsrc=r=48000",
+    "-t", "3", "-c:v", "libx264", "-c:a", "aac", video]);
+  const check = async (offset) => (await runQc({ video, timeline, outDir, offset, partFrameCount: 24 })).checks
+    .find(({ id }) => id === "loudness").status;
+  assert.equal(await check(0.5), "fail");
+  assert.equal(await check(1), "not_checked");
+});
+
 test("voice QC catches silent lines at the edges and confines findings to the rendered part", () => {
   const dir = mkdtempSync(join(tmpdir(), "ov-voice-qc-"));
   try {

@@ -253,8 +253,13 @@ function plannedAudioSilence(timeline, from, to) {
   if (!timeline.soundDirection || !(to > from)) return false;
   if (timeline.scenes.some((scene) => {
     const asset = timeline.assets?.[scene.props?.asset];
-    return (scene.audio && scene.from < to && scene.from + scene.durationInFrames > from)
-      || (scene.props?.muted === false && asset?.kind === "video" && !(asset.seq && asset.frames));
+    if (scene.props?.muted === false && asset?.kind === "video" && !(asset.seq && asset.frames)) return true;
+    const end = scene.from + scene.durationInFrames;
+    if (!scene.audio || scene.from >= to || end <= from) return false;
+    if (!scene.lines?.length) return true;
+    const { fps } = timeline;
+    return scene.lines.some((line) =>
+      Math.min(end, to, scene.from + line.end * fps) > Math.max(scene.from, from, scene.from + line.start * fps));
   })) return false;
   return ["music", "sfx"].every((role) => {
     let current = from;
