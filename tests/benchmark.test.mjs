@@ -185,3 +185,13 @@ test("unmuted media outside the stems manifest leaves a scene-scoped audio inven
     { status: "not_covered", scope: { scene: "unmuted" }, evidence: [{ assetId: "clip", path: "clip.mp4" }] },
   ]);
 });
+
+test("a scene asset reused as a watermark is scoped to the full cut", () => {
+  const timeline = { duration: 9, watermark: { logo: "brand" },
+    scenes: [{ id: "intro", overlays: [{ asset: "brand" }, { asset: "picture" }] }, { id: "outro" }],
+    assets: { brand: { src: "brand.png" }, picture: { src: "picture.png" } } };
+  const { usedAssets, technical } = mergeBenchmarkEvidence({ timeline });
+  assert.deepEqual(usedAssets.map(({ scopes }) => scopes), [[{ fromSec: 0, toSec: 9 }], [{ scene: "intro" }]]);
+  assert.deepEqual(technical.filter(({ id }) => id === "asset-rights").map(({ scope }) => scope),
+    [{ fromSec: 0, toSec: 9 }, { scene: "intro" }]);
+});

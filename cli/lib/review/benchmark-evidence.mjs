@@ -41,7 +41,7 @@ function usedVisuals(timeline, assets, scope) {
     const scenes = (timeline.scenes ?? []).filter((scene) => assetRefs(scene).has(id));
     return { id, role: "visual", path: used.src, license: authored?.license ?? null,
       attribution: authored?.author ?? used.credit ?? null, source: authored?.source ?? null,
-      scopes: scenes.length ? scenes.map(({ id }) => ({ scene: id })) : [scope] };
+      scopes: id !== timeline.watermark?.logo && scenes.length ? scenes.map(({ id }) => ({ scene: id })) : [scope] };
   });
 }
 
