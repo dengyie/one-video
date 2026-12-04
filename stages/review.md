@@ -18,6 +18,8 @@
 
 阈值可在 `onevideo.json` → `qc` 覆盖，见 `references/qc-thresholds.md`。
 
+主片报告绑定渲染版本 MP4 和当前时间线的 SHA-256。版本、成片字节或渲染时使用的时间线不能验证时，QC 仅作诊断，不能签核发布。旧版没有内容记录时，请重新渲染、QC 和签核。
+
 ## 人工检查（必须做）
 
 逐张查看 `out/qc/frames/`（每场景 60% 处一帧）：
@@ -40,7 +42,7 @@
 
 ## 版本和对比（`onevideo versions` / `sheet --vs`）
 
-- 每次 `render` 都存成 `out/versions/v<N>.mp4`（draft、part 带后缀），记在 `out/renders.json`：时间、范围、时间轴哈希、`--note`。`out/<name>.mp4` 等常用文件名总是指向最新一版。默认保留最近 8 版的文件（`render.keepVersions`），更早的只留记录。
+- 每次 `render` 都存成 `out/versions/v<N>.mp4`（draft、part 带后缀），记在 `out/renders.json`：时间、范围、时间轴哈希、`--note`。`out/<name>.mp4` 等常用文件名总是指向最新一版。默认保留最近 8 版的文件（`render.keepVersions`），另保留当前主片的版本文件；其余旧版只留记录。
 - `onevideo versions` 列出所有版本；`sheet` / `look` / `qc` 都可以用 `--video v3`、`--video prev` 指定看哪一版。
 - `onevideo sheet --vs prev`：联系表每格上面是旧版、下面是新版，同一时刻对齐（局部渲染按它在时间轴上的起点对齐），改了什么、改好没有一眼可见。
 - 不确定新版是不是更好时，用对比表说话，不要凭记忆判断。

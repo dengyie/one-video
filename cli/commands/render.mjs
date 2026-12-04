@@ -7,6 +7,7 @@ import { randomUUID } from "node:crypto";
 import { UserError, loadProject, pipelineDef, readJson, writeJson, log, warn, ONEVIDEO_ROOT } from "../lib/core/project.mjs";
 import { archiveProject, driveConfig, sha256File } from "../lib/archive/index.mjs";
 import { productsHash, reviewSubject, stageStatus } from "../lib/core/state.mjs";
+import { fileSha256 } from "../lib/core/content-hash.mjs";
 import { checkProject, printIssues } from "../lib/review/check.mjs";
 import { REMOTION_BIN, TEMPLATE_DIR, requireRemotion, run, ffmpeg, ffprobe } from "../lib/core/ffmpeg.mjs";
 import { qcSampleStep, repeatedSfx, runQc } from "../lib/vision/qc.mjs";
@@ -39,7 +40,7 @@ import { writeImageSheets } from "../lib/vision/sheet.mjs";
 import { workerHosts } from "../lib/core/worker.mjs";
 import { buildPlan, lockedRenderRuntime, productionProfile, reusablePreview } from "../lib/core/production.mjs";
 import { previewEvidence, previewInputs } from "../lib/core/preview-inputs.mjs";
-import { adoptLegacy, frameRange, localStamp, mainVersion, publishedVersion, readRenders, recordRender, resolveVideo, sameFile, timelineHash, versionFile } from "../lib/publish/renders.mjs";
+import { adoptLegacy, frameRange, localStamp, mainVersion, readRenders, recordRender, resolveVideo, sameFile, timelineHash, versionFile } from "../lib/publish/renders.mjs";
 
 const ENTRY = "src/index.ts";
 const COMPOSITION = "OneVideo";
@@ -208,7 +209,7 @@ async function renderCut(project, tl, args, audioIssue) {
   const rec = recordRender(project, {
     v, file, at: new Date().toISOString(), draft, part, offset: range ? +(range[0] / tl.fps).toFixed(3) : 0,
     frames: range ?? [0, Math.round(tl.duration * tl.fps) - 1], ...(args.scenes ? { scenes: String(args.scenes).split(",") } : {}),
-    timeline: hash, seconds: secs, ...(tl.voice && { voice: tl.voice }), ...(typeof args.note === "string" ? { note: args.note } : {}),
+    timeline: hash, ...(!draft && !part && { sha256: fileSha256(file) }), seconds: secs, ...(tl.voice && { voice: tl.voice }), ...(typeof args.note === "string" ? { note: args.note } : {}),
     ...(manifest && { audio: { ...manifest, frames: range ?? [0, tl.totalFrames - 1] } }),
   }, { alias });
   log(`rendered v${v} in ${secs}s → ${rec.file} (${rec.alias})${prev && prev.timeline === hash ? `; timeline unchanged since v${prev.v}` : ""}`);
@@ -379,7 +380,7 @@ export async function qc(args) {
   if (!existsSync(video)) throw new UserError(`no video at ${video}; run: onevideo render`);
   let { entry } = selected;
   if (!entry) {
-    const logged = readRenders(project).findLast((r) => r.alias === relative(project.root, video));
+    const logged = readRenders(project).findLast((r) => r.alias && project.p(r.alias) === video);
     if (logged && !logged.pruned) {
       const version = project.p(logged.file);
       if (existsSync(version) && statSync(video).size === statSync(version).size) {
@@ -389,13 +390,16 @@ export async function qc(args) {
     }
   }
   const offset = entry?.offset ?? 0;
-  const tl = readJson(project.paths.timeline);
   // Only the main cut's report is the review stage's product (and records which render it was);
   // another version's report goes beside its own frames, so it can never be approved for publishing.
   const isMain = video === main || sameFile(video, main);
   const subject = isMain ? reviewSubject(project) : null;
+  const tl = readJson(project.paths.timeline);
   const outDir = isMain ? join(project.paths.out, "qc") : join(project.paths.out, "qc", entry ? `v${entry.v}` : basename(video, ".mp4"));
-  const timelineMatches = entry?.timeline === timelineHash(tl);
+  const version = isMain && !entry?.part && !entry?.draft && /^out\/versions\/v\d+\.mp4$/.test(entry?.file) && project.p(entry.file);
+  const verifiedVersion = version && subject?.sha256 && subject.sha256 === entry.sha256 && existsSync(version) &&
+    (sameFile(main, version) || fileSha256(version) === subject.sha256);
+  const timelineMatches = entry?.timeline === timelineHash(tl) && (!isMain || Boolean(verifiedVersion));
   const partFrames = entry?.part ? entry.frames : null;
   const offsetFrame = timelineMatches && partFrames ? partFrames[0] : Math.round(offset * tl.fps);
   const review = await runQc({ video, timeline: tl, outDir, bounds: readQcBounds(video),
@@ -413,13 +417,18 @@ export async function qc(args) {
   })), { aspect: tl.aspect, fps, timeline: productsHash(project.root, ["plan/timeline.json"]),
     timelineMatches, ...(!timelineMatches && { limitation: "Render is not linked to this timeline; finding frames are file-local." }), sampling });
   const reportPath = isMain ? project.paths.review : join(outDir, "review.json");
-  writeJson(reportPath, isMain ? { ...review, subject } : review);
+  if (isMain && (JSON.stringify(reviewSubject(project)) !== JSON.stringify(subject) ||
+      (verifiedVersion && !sameFile(main, version) && (!existsSync(version) || fileSha256(version) !== subject.sha256)))) {
+    throw new UserError("the main cut, its version, or the timeline changed during QC; run: onevideo qc");
+  }
+  writeJson(reportPath, isMain ? { ...review, subject: { ...subject, ...(verifiedVersion && { version: entry.file }) } } : review);
   const icon = { pass: "✓", warn: "⚠", fail: "✗" };
   for (const c of review.checks) log(`${icon[c.status]} ${c.id.padEnd(22)} ${c.detail}`);
   for (const finding of review.evidence.findings) log(`${icon[finding.status]} ${finding.id} · ${finding.scene ?? finding.scenes?.join(", ") ?? "file"} · frame ${finding.fromFrame ?? finding.fileFrame} → ${finding.evidence[0]?.file}`);
   const framesRel = relative(project.root, join(outDir, "frames"));
   log(`verdict: ${review.verdict.toUpperCase()} · ${review.frames.length} review frames in ${framesRel}/ → ${relative(project.root, reportPath)}`);
-  if (isMain) log(`next: look at every frame in ${framesRel}/ before approving review`);
+  if (isMain && timelineMatches) log(`next: look at every frame in ${framesRel}/ before approving review`);
+  else if (isMain) warn("this report is diagnostic only: the main cut is not linked to this timeline and a verified version; render, then run QC again");
   else log(`not the main cut (${relative(project.root, main)}): this report is for comparison and does not count as the review`);
   if (review.verdict === "fail") process.exitCode = 1;
   return review;
@@ -436,10 +445,9 @@ export async function publish(args = {}) {
   if (!review) throw new UserError("no QC review yet; run: onevideo qc");
   if (review.verdict === "fail") throw new UserError("QC verdict is FAIL; fix and re-render before publishing");
   const reviewStage = stageStatus(project, pipelineDef(project.config.pipeline)).find((s) => s.id === "review");
-  if (reviewStage && reviewStage.status !== "approved") {
-    const why = reviewStage.reason ? ` (${reviewStage.reason})` : "";
-    if (!args.force) throw new UserError(`review stage is ${reviewStage.status}${why}; look at out/qc/frames/, then: onevideo approve review (or publish --force)`);
-    warn(`publishing without review approval (review stage is ${reviewStage.status}${why})`);
+  if (reviewStage?.status !== "approved") {
+    const why = reviewStage?.reason ? ` (${reviewStage.reason})` : "";
+    throw new UserError(`review stage is ${reviewStage?.status ?? "missing"}${why}; look at out/qc/frames/, then: onevideo approve review`);
   }
   const kit = buildPublishKit({ timeline: tl, research, config: project.config, script });
   const dir = join(project.paths.out, "publish");
@@ -448,12 +456,10 @@ export async function publish(args = {}) {
   kit.publish.formats = await publishFormats(project, dir, args.formats);
   // The cut being published (as the version file the archive holds) and a poster frame from it:
   // the player site reads both from the drive.
-  const main = videoPath(project);
-  if (!existsSync(main)) throw new UserError(`no video at ${relative(project.root, main)}; run: onevideo render`);
-  kit.publish.video = publishedVersion(project, main);
-  kit.publish.rendered = (readRenders(project).find((r) => r.file === kit.publish.video)?.at) ?? statSync(main).mtime.toISOString();
-  if (!kit.publish.video) warn(`${relative(project.root, main)} is not a logged render version (a version since rendered over it, or pruned); the player site cannot find it on the drive (render again)`);
-  const cut = kit.publish.video ? join(project.root, kit.publish.video) : main;
+  kit.publish.video = review.subject.version;
+  kit.publish.videoSha256 = review.subject.sha256;
+  const cut = project.p(kit.publish.video);
+  kit.publish.rendered = readRenders(project).find((r) => r.file === kit.publish.video)?.at ?? statSync(cut).mtime.toISOString();
   try {
     await ffmpeg(["-v", "error", "-y", "-ss", posterTime(kit.publish).toFixed(2), "-i", cut, "-frames:v", "1", "-vf", "scale=1280:-2", "-q:v", "3", join(dir, "poster.jpg")]);
     kit.publish.poster = "out/publish/poster.jpg";
@@ -465,6 +471,7 @@ export async function publish(args = {}) {
     try { kit.publish.renditions = await webRenditions({ root: project.root, main: cut, dir, probe: ffprobe, encode: ffmpeg, log }); }
     catch (e) { warn(`no web renditions (${String(e.message).split("\n")[0]}); the player site plays the full cut only`); }
   }
+  requirePublishedBytes(cut, kit.publish.videoSha256);
   writeJson(project.paths.publish, kit.publish);
   for (const w of kit.publish.warnings) warn(w);
   log(`publish kit → ${dir} (${[...Object.keys(kit.files), ...(kit.publish.poster ? ["poster.jpg"] : [])].join(", ")})${kit.publish.video ? ` · cut ${kit.publish.video}` : ""}`);
@@ -477,22 +484,29 @@ export async function publish(args = {}) {
 }
 
 // --web-only: the web renditions of the cut already published (publish.json `video`), nothing else
-// rebuilt; no review is needed since no new content goes out. For projects published before
-// renditions existed, or whose tiers were lost.
+// rebuilt; an existing verified publication does not need a second review.
 async function publishWeb(project, args) {
   if (!existsSync(project.paths.publish)) throw new UserError("nothing published yet; run: onevideo publish");
   const pub = readJson(project.paths.publish);
   if (!pub.video) throw new UserError("plan/publish.json names no cut; run: onevideo publish");
   const main = join(project.root, pub.video);
   if (!existsSync(main)) throw new UserError(`${pub.video} is not here; run: onevideo restore ${pub.video}`);
+  requirePublishedBytes(main, pub.videoSha256);
   const dir = join(project.paths.out, "publish");
   mkdirSync(dir, { recursive: true });
   pub.renditions = await webRenditions({ root: project.root, main, dir, probe: ffprobe, encode: ffmpeg, log });
+  requirePublishedBytes(main, pub.videoSha256);
   writeJson(project.paths.publish, pub);
   log(`web renditions of ${pub.video}: ${pub.renditions.map((r) => r.q).join(", ") || "none (the cut is under 480p)"}`);
   if (driveConfig() && !args.noArchive) {
     try { await archiveProject(project, { log, warn }); }
     catch (e) { warn(`archive: ${e.message}; run onevideo archive again`); }
+  }
+}
+
+function requirePublishedBytes(file, sha256) {
+  if (!sha256 || !existsSync(file) || fileSha256(file) !== sha256) {
+    throw new UserError("the published cut is missing, lacks a verified hash, or no longer matches the QC-approved bytes; restore it or rerun QC and publish");
   }
 }
 

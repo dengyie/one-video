@@ -5,6 +5,7 @@ import { existsSync, readFileSync, statSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { previewEvidence, previewInputs } from "./preview-inputs.mjs";
 import { UserError, readJson, writeJson } from "./project.mjs";
+import { fileSha256 } from "./content-hash.mjs";
 
 // Paths enter the hash relative to the project root, so a moved or copied project keeps its approvals.
 function hasProduct(root, path, h) {
@@ -27,27 +28,28 @@ export function productsHash(root, products) {
 // Pipeline products may name the project's video: "out/{name}.mp4".
 export const stageProducts = (project, stage) => (stage.produces ?? []).map((p) => p.replaceAll("{name}", project.config.name));
 
-// The QC report (plan/review.json) is about one render, not about its own bytes: it records the
-// main cut it checked (size + mtime; hashing a long render on every status call is too slow) and
-// the timeline it checked against, and stops covering the cut when either changes.
 const REVIEW = "plan/review.json";
 export function reviewSubject(project) {
   const video = `out/${project.config.name}.mp4`, file = join(project.root, video);
   if (!existsSync(file)) return null;
-  const st = statSync(file);
-  // Whole seconds: renders synced back from a worker may lose sub-second mtime precision.
-  return { video, bytes: st.size, mtime: Math.floor(st.mtimeMs / 1000), timeline: productsHash(project.root, ["plan/timeline.json"]) };
+  const timeline = join(project.root, "plan", "timeline.json");
+  return { video, sha256: fileSha256(file), timeline: existsSync(timeline) ? fileSha256(timeline) : null };
 }
 
 // Why the QC report no longer covers the main cut, or null when it does (or there is none).
 export function reviewOutdated(project) {
   const review = readJson(join(project.root, REVIEW), null);
   if (!review) return null;
-  const was = review.subject, now = reviewSubject(project);
-  if (!was) return "the QC report does not record which render it checked; run: onevideo qc";
+  const was = review.subject;
+  if (!was?.sha256) return "the QC report does not record which render it checked by content hash; run: onevideo qc";
+  if (review.evidence?.timelineMatches !== true || !was.timeline) return "the QC report is not linked to the current render timeline; run: onevideo render, then: onevideo qc";
+  const now = reviewSubject(project);
   if (!now) return `${was.video} is gone; render, then: onevideo qc`;
-  if (now.video !== was.video || now.bytes !== was.bytes || now.mtime !== was.mtime) return `${now.video} was rendered again after QC; run: onevideo qc`;
+  if (now.video !== was.video || now.sha256 !== was.sha256) return `${now.video} was rendered again after QC or its bytes changed; run: onevideo qc`;
   if (now.timeline !== was.timeline) return "plan/timeline.json changed after QC; render, then: onevideo qc";
+  if (!/^out\/versions\/v\d+\.mp4$/.test(was.version)) return "the QC report does not name a delivered version; run: onevideo render, then: onevideo qc";
+  const version = join(project.root, was.version);
+  if (!existsSync(version) || fileSha256(version) !== was.sha256) return `${was.version} is missing or has different bytes than the QC-approved cut; restore it or render, then: onevideo qc`;
   return null;
 }
 

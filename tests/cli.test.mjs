@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, cpSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, cpSync, statSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ROOT, estimatedTimings, example } from "./helpers.mjs";
@@ -16,6 +16,7 @@ import { authoredCaptionBox } from "../shared/safe-layout.mjs";
 import { bandDepth, bandFor, boxOnScreen, cameraAt, elementAt, elementGeometry, horizonAt, lampLevel, onScreen, ridgeDepth, ridgeTop, stageOf, stateAt, waveY } from "../shared/tableau.mjs";
 import { resolveApiKey, viaApiBase, requireApiKey } from "../cli/lib/core/http.mjs";
 import { reviewSubject } from "../cli/lib/core/state.mjs";
+import { recordRender } from "../cli/lib/publish/renders.mjs";
 import { fixPlan } from "../cli/lib/review/fixes.mjs";
 
 const CLI = join(ROOT, "cli", "onevideo.mjs");
@@ -1021,21 +1022,44 @@ test("publish requires the review stage to be approved", () => {
   const read = (f) => json(join(dir, "plan", f));
   const { timeline } = compileTimeline({ config: json(join(dir, "onevideo.json")), script: read("script.json"), storyboard: read("storyboard.json"), timings: json(join(ROOT, "tests", "fixtures", "spacex-timings.json")), research: read("research.json") });
   writeFileSync(join(dir, "plan", "timeline.json"), JSON.stringify(timeline));
-  const project = { root: dir, config: json(join(dir, "onevideo.json")) };
+  const project = { root: dir, config: json(join(dir, "onevideo.json")), paths: { out: join(dir, "out") } };
   const video = join(dir, "out", `${project.config.name}.mp4`);
-  writeFileSync(video, "cut 1");
-  writeFileSync(join(dir, "plan", "review.json"), JSON.stringify({ verdict: "pass", checks: [], frames: [], subject: reviewSubject(project) }));
+  const file = join(dir, "out", "versions", "v1.mp4");
+  mkdirSync(join(dir, "out", "versions"));
+  writeFileSync(file, "cut 1");
+  recordRender(project, { v: 1, file }, { alias: video });
+  const subject = { ...reviewSubject(project), version: "out/versions/v1.mp4" };
+  writeFileSync(join(dir, "plan", "review.json"), JSON.stringify({ verdict: "pass", checks: [], frames: [], subject, evidence: { timelineMatches: true } }));
   const denied = ov(dir, "publish");
   assert.equal(denied.status, 1);
   assert.match(denied.stderr, /review stage is awaiting-approval/);
+  assert.equal(ov(dir, "publish", "--force").status, 1);
   assert.equal(ov(dir, "approve", "review").status, 0);
   const ok = ov(dir, "publish");
   assert.equal(ok.status, 0, ok.stderr);
   assert.ok(readFileSync(join(dir, "out", "publish", "captions.srt"), "utf8").length > 0);
-  // The player site finds the cut on the drive as its version file (a pre-versioning cut is adopted).
+  // The player site receives exactly the QC-approved version, not the mutable alias.
   const pub = json(join(dir, "plan", "publish.json"));
   assert.equal(pub.video, "out/versions/v1.mp4");
+  assert.equal(pub.videoSha256, subject.sha256);
   assert.match(pub.rendered, /^\d{4}-\d\d-\d\dT/);
+  // A replacement version of the same size and mtime still cannot be published.
+  rmSync(video);
+  cpSync(file, video);
+  const fixedTime = 1_700_000_000;
+  utimesSync(file, fixedTime, fixedTime);
+  const before = statSync(file);
+  writeFileSync(file, "cut B");
+  utimesSync(file, fixedTime, fixedTime);
+  assert.equal(statSync(file).mtimeMs, before.mtimeMs);
+  assert.equal(statSync(file).size, before.size);
+  assert.match(ov(dir, "publish", "--force").stderr, /v1\.mp4 is missing or has different bytes/);
+  assert.match(ov(dir, "publish", "--web-only").stderr, /no longer matches the QC-approved bytes/);
+  writeFileSync(file, "cut 1");
+  utimesSync(video, fixedTime, fixedTime);
+  writeFileSync(video, "cut A");
+  utimesSync(video, fixedTime, fixedTime);
+  assert.match(ov(dir, "publish").stderr, /was rendered again after QC or its bytes changed/);
   // A new render after sign-off is not the cut that was reviewed.
   writeFileSync(video, "cut 2, longer");
   const again = ov(dir, "publish");
@@ -1058,7 +1082,7 @@ test("<command> --help prints its usage instead of running it", () => {
   for (const flag of ["--help", "-h"]) {
     const r = ov(dir, "publish", "--force", flag);
     assert.equal(r.status, 0, r.stderr);
-    assert.match(r.stdout, /^onevideo publish \[--force\]/);
+    assert.match(r.stdout, /^onevideo publish \[--stems\]/);
   }
   assert.ok(!existsSync(join(dir, "out", "publish")));
 });

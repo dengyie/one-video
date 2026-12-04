@@ -10,7 +10,13 @@ import { moveDeliveryStems, removeDeliveryStems } from "../core/render-stems.mjs
 
 export const KEEP_VERSIONS = 8;
 const logPath = (project) => join(project.paths.out, "renders.json");
-export const readRenders = (project) => readJson(logPath(project), { renders: [] }).renders ?? [];
+const renderPath = (project, file) => relative(project.root, file).split(sep).join("/");
+export const readRenders = (project) => (readJson(logPath(project), { renders: [] }).renders ?? []).map((entry) => {
+  // Only the generated version path can distinguish an old Windows log from a literal POSIX alias.
+  if (!/^out\\versions\\v\d+(?:-draft)?(?:-part)?\.mp4$/.test(entry.file)) return entry;
+  const portablePath = (path) => path.replaceAll("\\", "/");
+  return { ...entry, file: portablePath(entry.file), ...(entry.alias && { alias: portablePath(entry.alias) }) };
+});
 
 // --frames a-b, --scenes a,b (first to last named scene) or --from/--to seconds → an inclusive frame range.
 export function frameRange(timeline, { scenes, from, to, frames } = {}) {
@@ -72,11 +78,13 @@ export function recordRender(project, entry, { alias, keep = project.config.rend
     if (bounds) writeQcBounds(alias, bounds);
     else rmSync(qcBoundsPath(alias), { force: true });
   }
-  const rel = (f) => relative(project.root, f);
+  const rel = (f) => renderPath(project, f);
   const renders = [...readRenders(project), { ...entry, file: rel(entry.file), ...(alias ? { alias: rel(alias) } : {}), bytes: statSync(entry.file).size }];
-  // Old versions beyond `keep` lose their file but keep their log line.
+  // Keep the current full cut even if the recent versions are all drafts or partial renders.
   const live = renders.filter((r) => !r.pruned);
+  const main = live.findLast((r) => !r.draft && !r.part && r.alias === `out/${project.config.name}.mp4`);
   for (const r of live.slice(0, Math.max(0, live.length - keep))) {
+    if (r === main) continue;
     rmSync(join(project.root, r.file), { force: true });
     rmSync(qcBoundsPath(join(project.root, r.file)), { force: true });
     removeDeliveryStems(join(project.root, r.file));
@@ -93,7 +101,7 @@ export function recordRender(project, entry, { alias, keep = project.config.rend
 // version was pruned since.
 export function adoptLegacy(project, alias, { draft = false, part = false } = {}) {
   if (!alias || !existsSync(alias)) return null;
-  const renders = readRenders(project), rel = relative(project.root, alias);
+  const renders = readRenders(project), rel = renderPath(project, alias);
   if (renders.some((r) => r.alias === rel || (!r.pruned && sameFile(alias, join(project.root, r.file))))) return null;
   const { v, file } = versionFile(project, { draft, part });
   mkdirSync(join(project.paths.out, "versions"), { recursive: true });
@@ -135,11 +143,11 @@ export function resolveVideo(project, arg, fallback) {
 // links are not possible), relative to the project: what the archive holds the published cut as.
 export function mainVersion(project, main) {
   if (!existsSync(main)) return null;
-  const rel = relative(project.root, main), size = statSync(main).size;
+  const rel = renderPath(project, main), size = statSync(main).size;
   const live = readRenders(project).filter((r) => !r.pruned && existsSync(join(project.root, r.file))).reverse();
   const r = live.find((x) => sameFile(main, join(project.root, x.file)))
     ?? live.find((x) => x.alias === rel && statSync(join(project.root, x.file)).size === size);
-  return r ? r.file.split(sep).join("/") : null;
+  return r?.file ?? null;
 }
 
 // mainVersion for publishing: a cut rendered before versioning (no log line has ever named it) is
@@ -148,14 +156,14 @@ export function mainVersion(project, main) {
 export function publishedVersion(project, main) {
   const known = mainVersion(project, main);
   if (known || !existsSync(main)) return known;
-  const rel = relative(project.root, main);
+  const rel = renderPath(project, main);
   if (readRenders(project).some((r) => r.alias === rel)) return null; // rendered since, or its version pruned
   const { v, file } = versionFile(project, {});
   mkdirSync(join(project.paths.out, "versions"), { recursive: true });
   moveRender(main, file);
   const at = statSync(file).mtime.toISOString();
   const r = recordRender(project, { v, file, at, draft: false, part: false, offset: 0, timeline: null, legacy: true, note: "imported at publish: rendered before versioning" }, { alias: main });
-  return r.file.split(sep).join("/");
+  return r.file;
 }
 
 export function sameFile(a, b) {
