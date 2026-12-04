@@ -802,6 +802,20 @@
         "offset": {
           "type": "number",
           "description": "seconds added to a cue"
+        },
+        "evidence": {
+          "description": "Editorial bindings checked in the plan, not rendered",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["claim", "shows"],
+            "additionalProperties": false,
+            "properties": {
+              "claim": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+              "shows": { "type": "string", "pattern": "\\S" }
+            }
+          }
         }
       }
     }

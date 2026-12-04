@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { linkSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pipelineDef, readJson, UserError, writeJson } from "./project.mjs";
-import { previewOutdated, stageStatus } from "./state.mjs";
+import { directorIntentApprovalIssue, previewOutdated, stageStatus } from "./state.mjs";
 
 const PROFILES = {
   draft: { output: "draft", spendPolicy: "free-only" },
@@ -61,9 +61,13 @@ export function buildPlan(project, profile) {
   const approved = rows.find((s) => s.id === "preview")?.status === "approved" && current;
   const stage = (id, action, reason) => ({ id, action, reason });
   const blocked = lock && lock.runtime !== runtime;
+  const intentIssue = directorIntentApprovalIssue(project);
   const stages = [
+    ...(config.directorIntent === true ? [stage("proposal", intentIssue ? "blocked" : "reuse", intentIssue ?? "director intent approved")] : []),
     stage("runtime", blocked ? "blocked" : lock ? "reuse" : "run", blocked ? `locked to ${lock.runtime}` : lock ? "runtime already locked" : "lock runtime on execution"),
-    stage("voice", "run", "validate narration inputs and reuse matching clips"),
+    readJson(paths.script, null)
+      ? stage("voice", "run", "validate narration inputs and reuse matching clips")
+      : stage("voice", "blocked", "missing plan/script.json"),
     stage("music", "run", "prepare soundtrack using domain caches"),
     stage("assets", "conditional", "prepare missing media when an asset manifest exists"),
     stage("timeline", "run", "compile and validate project inputs"),
@@ -75,7 +79,6 @@ export function buildPlan(project, profile) {
     stage("qc", output === "release" ? "conditional" : "skip", "only for a release render"),
     stage("publish", "skip", "separate command and approval"),
   ];
-  if (!readJson(paths.script, null)) stages[1] = stage("voice", "blocked", "missing plan/script.json");
   return { version: 1, pipeline: config.pipeline, mode, runtime, spendPolicy, stages };
 }
 

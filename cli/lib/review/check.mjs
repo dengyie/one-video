@@ -5,12 +5,14 @@ import { schemaGate, numbersGate, captionGate, storyboardGate, rateGate, assetsG
 import { compileTimeline } from "../timeline/index.mjs";
 import { slideshowRisk } from "./gates-slideshow.mjs";
 import { issueEvidence, qcEvidence } from "./evidence.mjs";
+import { claimEvidenceGate, claimSourceGate } from "./gates-intent.mjs";
 
 export function loadPlan(project) {
   const { paths } = project;
   const opt = (p) => (existsSync(p) ? readJson(p) : null);
   return {
     research: opt(paths.research),
+    ...(project.config.directorIntent === true && { intent: readJson(paths.intent, null) }),
     script: opt(paths.script),
     storyboard: opt(paths.storyboard),
     assets: opt(paths.assets),
@@ -22,6 +24,10 @@ export function loadPlan(project) {
 export function checkProject(project, { needTimings = false, evidence = false, plan = loadPlan(project) } = {}) {
   const { config } = project;
   const issues = [...schemaGate("project", config)];
+  if (config.directorIntent === true) {
+    if (!plan.intent) issues.push({ level: "error", gate: "schema:intent", msg: "missing plan/intent.json (stage: proposal)" });
+    else issues.push(...schemaGate("intent", plan.intent));
+  }
   if (plan.research) issues.push(...schemaGate("research", plan.research));
   if (!plan.script) issues.push({ level: "error", gate: "files", msg: "missing plan/script.json (stage: script)" });
   else issues.push(...schemaGate("script", plan.script));
@@ -31,9 +37,14 @@ export function checkProject(project, { needTimings = false, evidence = false, p
   // Content gates need well-formed inputs; a missing later-stage file must not hide script-stage errors.
   const invalid = new Set(issues.filter((i) => i.level === "error" && i.gate.startsWith("schema:")).map((i) => i.gate.slice(7)));
   const scriptOk = plan.script && !invalid.has("script") && !invalid.has("research") && !invalid.has("project");
-  const boardOk = scriptOk && plan.storyboard && !invalid.has("storyboard") && !invalid.has("assets");
+  const boardSchemaOk = scriptOk && plan.storyboard && !invalid.has("storyboard");
+  const boardOk = boardSchemaOk && !invalid.has("assets");
 
   let timeline = null;
+  if (config.directorIntent === true && !invalid.has("intent")) {
+    if (!invalid.has("research")) issues.push(...claimSourceGate(plan.intent, plan.research, scriptOk ? plan.script : null));
+    if (boardSchemaOk) issues.push(...claimEvidenceGate(plan.intent, plan.script, plan.storyboard));
+  }
   if (scriptOk) {
     issues.push(...numbersGate(plan.script, plan.research, config));
     issues.push(...captionGate(plan.script, config));

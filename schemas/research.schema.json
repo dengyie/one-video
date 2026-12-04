@@ -19,7 +19,7 @@
       "type": "object",
       "required": ["title"],
       "additionalProperties": false,
-      "properties": { "title": { "type": "string" }, "url": { "type": "string", "pattern": "^https?://" }, "date": { "type": "string" }, "publisher": { "type": "string" } }
+      "properties": { "title": { "type": "string" }, "url": { "type": "string", "pattern": "^https?://" }, "date": { "type": "string" }, "publisher": { "type": "string" }, "locator": { "type": "string", "pattern": "\\S" } }
     },
     "fact": {
       "type": "object",
@@ -30,6 +30,7 @@
         "claim": { "type": "string", "minLength": 4 },
         "value": { "type": ["number", "string"] },
         "unit": { "type": "string" },
+        "scope": { "type": "string", "pattern": "\\S" },
         "quote": { "type": "string" },
         "confidence": { "enum": ["confirmed", "reported", "estimate"] },
         "source": { "$ref": "#/$defs/source" }

@@ -1,0 +1,20 @@
+{
+  "scenes": [
+    {
+      "id": "rule",
+      "type": "stat-cards",
+      "header": { "title": "公历 · 世纪年" },
+      "cues": { "rule": "能被四百整除" },
+      "props": {
+        "cards": [{ "label": "整除才闰", "value": 400, "cue": "rule" }]
+      },
+      "shots": [
+        {
+          "cue": "rule",
+          "zoom": 1.05,
+          "evidence": [{ "claim": "century-rule", "shows": "在「公历 · 世纪年」标题下揭示 400 和「整除才闰」判定卡。" }]
+        }
+      ]
+    }
+  ]
+}
