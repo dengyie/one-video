@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { adoptLegacy, frameRange, publishedVersion, readRenders, recordRender, resolveVideo, versionFile } from "../cli/lib/publish/renders.mjs";
 import { qcBoundsPath, readQcBounds, writeQcBounds } from "../cli/lib/core/qc-bounds.mjs";
 import { deliveryStemsPath } from "../cli/lib/core/render-stems.mjs";
-import { approveStage, reviewSubject } from "../cli/lib/core/state.mjs";
+import { approveStage, reviewSubject, stageStatus } from "../cli/lib/core/state.mjs";
 import { loadProject, pipelineDef } from "../cli/lib/core/project.mjs";
 import { ROOT } from "./helpers.mjs";
 
@@ -86,6 +86,29 @@ test("recordRender: numbered versions, alias to the newest, old ones pruned but 
   assert.ok(!existsSync(join(p.paths.out, "versions", "v1-draft.mp4")));
   assert.equal(log[2].file, "out/versions/v3-part.mp4");
   assert.equal(log[2].bytes, statSync(join(p.root, log[2].file)).size);
+});
+
+test("draft and partial renders do not prune the approved full cut", (t) => {
+  const p = project();
+  t.after(() => rmSync(p.root, { recursive: true, force: true }));
+  mkdirSync(join(p.root, "plan"));
+  p.paths.state = join(p.root, "plan", "state.json");
+  const pipeline = { stages: [{ id: "review", produces: ["plan/review.json"], approval: true }] };
+  writeFileSync(join(p.root, "plan", "timeline.json"), "{}");
+  const full = render(p);
+  writeFileSync(join(p.root, "plan", "review.json"), JSON.stringify({
+    subject: { ...reviewSubject(p), version: full.file }, evidence: { timelineMatches: true },
+  }));
+  approveStage(p, pipeline, "review");
+  const draft = render(p, { draft: true });
+  render(p, { part: true });
+  render(p, { draft: true });
+  assert.equal(existsSync(join(p.root, draft.file)), false);
+  assert.equal(existsSync(join(p.root, full.file)), true);
+  assert.equal(stageStatus(p, pipeline)[0].status, "approved");
+  render(p);
+  assert.equal(existsSync(join(p.root, full.file)), false);
+  assert.equal(stageStatus(p, pipeline)[0].status, "stale");
 });
 
 test("resolveVideo: newest, prev, vN, N, a path or an alias", () => {

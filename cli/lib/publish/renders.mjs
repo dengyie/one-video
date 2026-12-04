@@ -78,9 +78,11 @@ export function recordRender(project, entry, { alias, keep = project.config.rend
   }
   const rel = (f) => renderPath(project, f);
   const renders = [...readRenders(project), { ...entry, file: rel(entry.file), ...(alias ? { alias: rel(alias) } : {}), bytes: statSync(entry.file).size }];
-  // Old versions beyond `keep` lose their file but keep their log line.
+  // Keep the current full cut even if the recent versions are all drafts or partial renders.
   const live = renders.filter((r) => !r.pruned);
+  const main = live.findLast((r) => !r.draft && !r.part && r.alias === `out/${project.config.name}.mp4`);
   for (const r of live.slice(0, Math.max(0, live.length - keep))) {
+    if (r === main) continue;
     rmSync(join(project.root, r.file), { force: true });
     rmSync(qcBoundsPath(join(project.root, r.file)), { force: true });
     removeDeliveryStems(join(project.root, r.file));
