@@ -255,7 +255,9 @@ export function prepareSfx(project, { names: extra, force, reserve = false, allo
   const lock = readSfxLock(project.root);
   const before = JSON.stringify(lock);
   // Legacy callers warm variants for later cuts; early calls can prepare before any timings exist.
-  if (reserve || !timeline) for (const name of sfxInventory(project.config.sfx, plan.storyboard, catalog, lock.motion)) names.add(name);
+  if ((reserve && !timeline?.soundDirection) || !timeline) {
+    for (const name of sfxInventory(project.config.sfx, plan.storyboard, catalog, lock.motion)) names.add(name);
+  }
   const scheduled = new Set((timeline?.sfx ?? []).map((cue) => cue.sound));
   for (const name of scheduled) names.add(name);
   for (const cue of timeline?.sfx ?? []) if (cue.motion) {
