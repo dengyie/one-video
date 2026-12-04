@@ -1,0 +1,214 @@
+{
+  "schemaVersion": 1,
+  "cases": [
+    {
+      "id": "wrong-unit",
+      "label": "The narration keeps the magnitude but changes US dollars to yuan.",
+      "fixture": "unit",
+      "detector": "numbersGate",
+      "finding": "facts",
+      "severity": "error",
+      "scope": {
+        "scene": "claim"
+      },
+      "coverage": "required"
+    },
+    {
+      "id": "missing-sentence",
+      "label": "A scheduled narration sentence is absent from both narration stem and delivery mix.",
+      "fixture": "bad-delivery",
+      "detector": "runQc",
+      "finding": "silence-in-narration",
+      "severity": "fail",
+      "scope": {
+        "fromSec": 1,
+        "toSec": 2.5
+      },
+      "coverage": "required"
+    },
+    {
+      "id": "missing-sentence-mix",
+      "label": "The delivery mix drops scheduled speech even though other QC can still run.",
+      "fixture": "bad-delivery",
+      "detector": "runQc",
+      "finding": "silence-in-mix-narration",
+      "severity": "fail",
+      "scope": {
+        "fromSec": 1,
+        "toSec": 2.5
+      },
+      "coverage": "required"
+    },
+    {
+      "id": "fake-freeze",
+      "label": "A static picture is hidden by a changing caption strip.",
+      "fixture": "overlay-freeze",
+      "detector": "analyzeFrames",
+      "finding": "frozen",
+      "severity": "detected",
+      "scope": {
+        "fromSec": 1,
+        "toSec": 12
+      },
+      "coverage": "required"
+    },
+    {
+      "id": "dialogue-masked",
+      "label": "Combined BGM/SFX dominates narration in a labeled dialogue window.",
+      "fixture": "masked-dialogue",
+      "detector": "dialogueDominance",
+      "finding": "dialogue-dominance",
+      "severity": "fail",
+      "scope": {
+        "fromSec": 1,
+        "toSec": 2
+      },
+      "coverage": "required"
+    },
+    {
+      "id": "wrong-shot",
+      "label": "The observed shot differs from the approved reference for the claim.",
+      "fixture": "swapped-shot",
+      "detector": "boundShot",
+      "finding": "shot-reference",
+      "severity": "fail",
+      "scope": {
+        "scene": "claim"
+      },
+      "coverage": "required"
+    },
+    {
+      "id": "black-frames",
+      "label": "Interior blackout with overlay probes available.",
+      "fixture": "bad-delivery",
+      "detector": "runQc",
+      "finding": "black-frames",
+      "severity": "fail",
+      "scope": {
+        "fromSec": 1,
+        "toSec": 2.5
+      },
+      "coverage": "required"
+    },
+    {
+      "id": "loudness",
+      "label": "Delivery audio falls well below the default loudness target.",
+      "fixture": "bad-delivery",
+      "detector": "runQc",
+      "finding": "loudness",
+      "severity": "fail",
+      "scope": {
+        "fromSec": 0,
+        "toSec": 5
+      },
+      "coverage": "required"
+    },
+    {
+      "id": "caption-overflow",
+      "label": "An explicit portrait caption exceeds its width budget.",
+      "fixture": "wide-caption",
+      "detector": "captionGate",
+      "finding": "captions",
+      "severity": "warn",
+      "scope": {
+        "scene": "claim"
+      },
+      "coverage": "required"
+    },
+    {
+      "id": "wrong-aspect",
+      "label": "Encoded dimensions and aspect do not match the timeline.",
+      "fixture": "bad-delivery",
+      "detector": "runQc",
+      "finding": "resolution",
+      "severity": "fail",
+      "scope": {
+        "fromSec": 0,
+        "toSec": 5
+      },
+      "coverage": "required"
+    },
+    {
+      "id": "wrong-fps",
+      "label": "Encoded frame rate does not match the timeline.",
+      "fixture": "bad-delivery",
+      "detector": "runQc",
+      "finding": "fps",
+      "severity": "fail",
+      "scope": {
+        "fromSec": 0,
+        "toSec": 5
+      },
+      "coverage": "required"
+    },
+    {
+      "id": "wrong-duration",
+      "label": "Encoded video ends more than 0.5s before the expected end.",
+      "fixture": "bad-delivery",
+      "detector": "runQc",
+      "finding": "duration",
+      "severity": "fail",
+      "scope": {
+        "fromSec": 0,
+        "toSec": 5
+      },
+      "coverage": "required"
+    },
+    {
+      "id": "missing-audio",
+      "label": "The encoded container has no audio stream.",
+      "fixture": "no-audio",
+      "detector": "runQc",
+      "finding": "audio-stream",
+      "severity": "fail",
+      "scope": {
+        "fromSec": 0,
+        "toSec": 4
+      },
+      "coverage": "required"
+    },
+    {
+      "id": "missing-video",
+      "label": "The encoded container has no video stream.",
+      "fixture": "no-video",
+      "detector": "runQc",
+      "finding": "video-stream",
+      "severity": "fail",
+      "scope": {
+        "fromSec": 0,
+        "toSec": 4
+      },
+      "coverage": "required"
+    },
+    {
+      "id": "unlicensed-asset",
+      "label": "A used shot has no recorded license.",
+      "fixture": "unlicensed",
+      "detector": "assetsGate",
+      "finding": "licensing",
+      "severity": "error",
+      "scope": {
+        "scene": "claim"
+      },
+      "coverage": "required"
+    },
+    {
+      "id": "audible-wrong-unit",
+      "label": "The text is correct but spoken narration replaces the unit.",
+      "scope": {
+        "scene": "claim"
+      },
+      "coverage": "not_covered",
+      "reason": "Text validation cannot transcribe or verify the decoded voice; listen against the source."
+    },
+    {
+      "id": "semantically-wrong-shot",
+      "label": "The bound shot is the one used, but does not prove the claim.",
+      "scope": {
+        "scene": "claim"
+      },
+      "coverage": "not_covered",
+      "reason": "Reference identity cannot establish semantic support; a viewer must inspect both the claim and the picture."
+    }
+  ]
+}
