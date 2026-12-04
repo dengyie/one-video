@@ -334,7 +334,7 @@ test("black segments warn only when no overlay probes were recorded", async () =
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-async function withLoggedQcRender({ fps, frames, timeline, blackout, partial, copied }, check) {
+async function withLoggedQcRender({ fps, frames, timeline, blackout, partial, copied, windowsPaths }, check) {
   const root = mkdtempSync(join(tmpdir(), "ov-command-qc-"));
   try {
     const out = join(root, "out"), file = join(out, "versions", "v1.mp4");
@@ -348,10 +348,14 @@ async function withLoggedQcRender({ fps, frames, timeline, blackout, partial, co
     await ffmpeg(["-framerate", String(fps), "-i", join(root, "in%03d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", file]);
     const alias = join(out, partial ? "demo.part.mp4" : "demo.mp4");
     if (copied) writeFileSync(file, Buffer.concat([readFileSync(file), Buffer.from([0, 0, 0, 9, 102, 114, 101, 101, 0])]));
-    recordRender({ root, paths: { out }, config: {} }, {
+    const entry = recordRender({ root, paths: { out }, config: {} }, {
       v: 1, file, timeline: timelineHash(timeline), sha256: fileSha256(file), part: Boolean(partial), offset: partial ? partial[0] / fps : 0,
       frames: partial ?? [0, frames - 1],
     }, { alias });
+    if (windowsPaths) {
+      const windows = (path) => path.replaceAll("/", "\\");
+      writeFileSync(join(out, "renders.json"), JSON.stringify({ renders: [{ ...entry, file: windows(entry.file), alias: windows(entry.alias) }] }));
+    }
     if (copied) {
       rmSync(alias);
       copyFileSync(file, alias);
@@ -370,6 +374,15 @@ async function withLoggedQcRender({ fps, frames, timeline, blackout, partial, co
     });
   } finally { rmSync(root, { recursive: true, force: true }); }
 }
+
+test("main QC verifies a copied cut from a Windows render log", async () => {
+  const timeline = { width: 64, height: 36, fps: 10, duration: 1, totalFrames: 10, scenes: [] };
+  await withLoggedQcRender({ fps: 10, frames: 10, timeline, copied: true, windowsPaths: true }, (qc) => {
+    const review = qc(timeline);
+    assert.equal(review.evidence.timelineMatches, true);
+    assert.equal(review.subject.version, "out/versions/v1.mp4");
+  });
+});
 
 test("a recompiled main cut cannot borrow a dip exemption from the new timeline", async () => {
   const timeline = { width: 64, height: 36, fps: 10, duration: 4, totalFrames: 40, scenes: [

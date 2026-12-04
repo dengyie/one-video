@@ -359,7 +359,7 @@ export async function qc(args) {
   if (!existsSync(video)) throw new UserError(`no video at ${video}; run: onevideo render`);
   let { entry } = selected;
   if (!entry) {
-    const logged = readRenders(project).findLast((r) => r.alias === relative(project.root, video));
+    const logged = readRenders(project).findLast((r) => r.alias && project.p(r.alias) === video);
     if (logged && !logged.pruned) {
       const version = project.p(logged.file);
       if (existsSync(version) && statSync(video).size === statSync(version).size) {
