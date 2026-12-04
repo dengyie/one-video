@@ -1,0 +1,37 @@
+# 字幕模块 V2 开发设计
+
+## 现状与问题
+
+PR #70 已实现中英语义断行、数字保护、主体避让、可选词时间、读速补偿和卡拉 OK 高亮。当前版本通过 `voiceTake.speechPauses` 向字幕编译提供 WAV 的实测停顿；词时间仍是插值估算，不是 ASR 的实测结果。字幕行也是合成或暂停对齐的单位，不能为了换视觉风格而重新切 TTS 输入。上一轮实录中，横、竖版词起点平均绝对误差分别是 69、56 ms，最大 164、142 ms；本轮用相同音轨做可比回归，不把量测样本当作全语言的精度保证。
+
+现有 `line/karaoke/kinetic` 都以整行展示。较长行在小屏占据视线、快速旁白的焦点不够明确；卡拉 OK 从左到右累计染色，没有区分「当前词」与「已读词」。V2 增加独立可选的短词卡，保留默认样式。
+
+## 源码对照与取舍
+
+| 参考源码（固定到调研时的提交） | 已核对的实现与借鉴 |
+| --- | --- |
+| Remotion [caption.ts](https://github.com/remotion-dev/remotion/blob/ea1f5edfd1ed73817bf49fedf64eba0e7b9e8b40/packages/captions/src/caption.ts)、[create-tiktok-style-captions.ts](https://github.com/remotion-dev/remotion/blob/ea1f5edfd1ed73817bf49fedf64eba0e7b9e8b40/packages/captions/src/create-tiktok-style-captions.ts)、[parse-srt.ts](https://github.com/remotion-dev/remotion/blob/ea1f5edfd1ed73817bf49fedf64eba0e7b9e8b40/packages/captions/src/parse-srt.ts) | 毫秒 token → 有限时长页面；可按时长、暂停、显式断点分页。默认时间分页以 token 前置空格作为边界，不适合无空格中文；我们从分词数据组页，并按视觉宽度及标点约束，不引入依赖，也不伪造 confidence。SRT 的行时间不能用作对齐词时间。 |
+| VideoLingo [语义断句](https://github.com/Huanshere/VideoLingo/blob/d2d5a046d97526ae4950294cc5663ad520b22f52/core/_3_2_split_meaning.py)、[字幕宽度校验及拆分](https://github.com/Huanshere/VideoLingo/blob/d2d5a046d97526ae4950294cc5663ad520b22f52/core/_5_split_sub.py)、[WhisperX](https://github.com/Huanshere/VideoLingo/blob/d2d5a046d97526ae4950294cc5663ad520b22f52/core/asr_backend/whisperX_local.py) | 语义拆分失败降级、宽度超限才拆、对齐与展示分离。复用既有文字宽度和受保护词边界；不引入 LLM 断句或生产运行期强制对齐。 |
+| HyperFrames [caption-skin.html](https://github.com/heygen-com/hyperframes/blob/6f130ed9cbccab39731990815cb310b24f3cd8e9/skills/hyperframes/assets/frame-presets/capsule/caption-skin.html)、[authoring.md](https://github.com/heygen-com/hyperframes/blob/6f130ed9cbccab39731990815cb310b24f3cd8e9/skills/media-use/audio/references/captions/authoring.md) | 区分将读、当前、已读；当前词的底色和阴影不改变几何尺寸。借鉴状态与小组词数，不移植 GSAP、CSS 预设或另设安全区域；沿用已有遮挡带。 |
+| OpenMontage [subtitle_gen.py](https://github.com/OpenMontageInc/OpenMontage/blob/ba0f204eabf9e9e7ecbc7ad2f14a0c4988e39745/tools/subtitle/subtitle_gen.py)；MoneyPrinterTurbo [subtitle.py](https://github.com/harry0703/MoneyPrinterTurbo/blob/5c6f14f370ec2aa606c02ee8e0c38603f81aeced/app/services/subtitle.py)、[subtitle_writer.py](https://github.com/harry0703/MoneyPrinterTurbo/blob/5c6f14f370ec2aa606c02ee8e0c38603f81aeced/app/utils/subtitle_writer.py) | 前者从 segments 统一生成 SRT/VTT/JSON，限制 cue 的字/词数；后者分离转录、脚本匹配、产物写入。本项目的发布字幕继续直接取标准行，不从视觉词卡逆向生成。 |
+| Editly [subtitle.ts](https://github.com/mifi/editly/blob/dc46674052eacd15ef6e0f563a58eb378b3804ad/src/sources/subtitle.ts)；ShortGPT [captions.py](https://github.com/RayVentura/ShortGPT/blob/3df4e0f7a422bf7386565d498bf4521a2544c614/shortGPT/editing_utils/captions.py) | Editly 把样式封装成按帧读取的图层，按画幅短边调整字号及留白；ShortGPT 按词时间、词数与长度分块。采用两者的分离方式和长度上限，但不改已有画幅几何，也不靠插入空格拼接中文。 |
+| Motion Canvas [scheduling.ts](https://github.com/motion-canvas/motion-canvas/blob/7b91435c301d530351dcf5ebb91dd139c002e405/packages/core/src/flow/scheduling.ts)；Revideo [scheduling.ts](https://github.com/midrender/revideo/blob/b5de67a009a55aa2768a1e178b0446b2479a0b4e/packages/core/src/flow/scheduling.ts) | 调度层提供时间锚点/等待原语，不是自动字幕实现；只借鉴绝对时间驱动，逐帧跳转无需重放状态。 |
+
+## 契约与实现边界
+
+- 配置示例：`"captions": { "style": "word-cards" }`。现有样式和缺省配置输出保持不变。
+- 字幕行仍为 `{scene,text,start,end,words?,top?,y?}`。`start/end` 是全片秒数；`words` 是已有全片毫秒数据，保持原样。仅对词卡样式添加可选 `pages: [{text,startMs,endMs,words}]`，边界等于页首/末展示词的起/止时间。相邻页面拼接必须还原原行文字，不合并字幕行或场景。没有合法词时间时不生成页面，播放器退回普通行显示。
+- CLI 的 `captions/` 在词时间估算后派生页面。已有语言分词之上保护完整单词、数字组及其单位、成对标点的相邻内容；不拆不可分割的长 token。目标每页最多 5 个展示词，按画幅的原有宽度限制再收紧到横版 16、竖版 10；原 `maxChars` 更小时沿用更小值。实测停顿达到 180 ms 时切页；可在句、短语标点处分开，避免仅因词数提前切出极短页。连续页的切换跟随下一页首词，间隔内不高亮当前词；整行的显示窗口、淡入淡出、主体避让和横竖安全区不变。若单个不可拆 token 偏宽，保留文字，以原有底板宽度策略呈现。
+- 渲染层只读 timeline；以播放时间选择页与当前词，当前词底色不加内边距，不改变版式。保留场景禁显、设备字幕槽和已有缩放尺寸。发布 SRT/VTT 仍使用标准行，不读 `pages`；版式门禁仍按完整字幕行保守检查。
+
+词卡先排除行首、行尾及行内的实测停顿，再在同一发声时间轴上匹配锚点并分配词时间，不修改标准行的 `words`。匹配保持原顺序，依次优先保证行内长停顿（≥ 180 ms）的匹配数、全部停顿的匹配数、距估算边界小于 450 ms 的合法标点匹配数，最后选择总距离最小的方案。只有短停顿必须匹配到符合距离限制的合法标点边界。另存可选 `cardSilences: [[startMs, endMs], ...]`（全片毫秒，限于该行）；词区间可能跨越停顿，但该停顿内不高亮，无论是否换页。有效发声毫秒不足时保留普通整行。
+
+## 验收
+
+1. 现有风格编译结果不增加字段；词卡缺少时间时回退。混排中文、英文、带分组金额和标点能原样拼回；仅在合法词边界换页，不跨行、跨场景。覆盖停顿、宽度、句逗边界及竖/横版分页差异。
+2. 精确测试页切换、词头/词尾和静音间隙；同一行的 SRT/VTT 在新旧样式下逐字节相同。检查项目 schema 接受新预设、架构测试仍通过。
+3. 运行 `npm test`、`npm run typecheck`。同一套真实 Qwen3/Fish 旁白分别做横、竖版前后渲染，保存词首附近 PNG 和视频，检查高亮和底板；每个画幅报告 CTC 对齐的词起点平均/最大绝对偏差。标准词时间不得因换风格发生变化；单报帧量化、对齐误差及约 150 ms 之外的离群值。
+
+## 不在本轮
+
+不做 SRT/VTT 导入（外部 cue 的重叠处理和与场景/旁白的绑定需要另外定义）、双语、实际词时间导入及 ASR 生产依赖。离线对齐只做验收；以后应另议来源和覆盖不足时的降级，不能把估算标成实测。主题、画面风格、出片模式、质检、语音供应商及声音混音不改；见 [架构边界](architecture.md)。

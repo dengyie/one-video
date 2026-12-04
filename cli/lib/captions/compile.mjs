@@ -1,11 +1,61 @@
 import { normalizeForMatch, spokenLength } from "../core/text.mjs";
 import { placeCaptions } from "./layout.mjs";
+import { buildCaptionPages, captionCardWords, CARD_PAUSE_MS } from "./pages.mjs";
 
 const wordSegmenter = new Intl.Segmenter("zh", { granularity: "word" });
 const PAUSE_MARK = /[，,、；;：:。！？!?…]["'”’」』）】\s]*$/u;
 
-function matchPauses(runs, start, end, pauses) {
+function betterMatch(a, b) {
+  if (!b || a.longCount !== b.longCount) return !b || a.longCount > b.longCount;
+  if (a.count !== b.count) return a.count > b.count;
+  if (a.marked !== b.marked) return a.marked > b.marked;
+  return a.error < b.error;
+}
+
+function speechClock(start, end, pauses) {
+  const spans = [];
+  let from = start, length = 0;
+  function add(to) {
+    if (to <= from) return;
+    spans.push({ from, to, offset: length });
+    length += to - from;
+  }
+  for (const [lo, hi] of pauses) {
+    if (hi <= from) continue;
+    if (lo >= end) break;
+    add(lo);
+    from = Math.min(end, hi);
+  }
+  add(end);
+  return {
+    length,
+    before: (time) => spans.reduce((total, { from, to }) => total + Math.max(0, Math.min(time, to) - from), 0),
+    wallAt(offset, isEnd) {
+      const span = spans.find(({ from, to, offset: first }) => (
+        isEnd ? offset <= first + to - from : offset < first + to - from
+      ));
+      return span.from + offset - span.offset;
+    },
+  };
+}
+
+function clipPauses(pauses, start, end) {
+  const clipped = [];
+  for (const [lo, hi] of [...pauses].sort((a, b) => a[0] - b[0])) {
+    const from = Math.max(start, lo), to = Math.min(end, hi);
+    if (from >= to) continue;
+    const last = clipped.at(-1);
+    if (last && last[1] >= from) last[1] = Math.max(last[1], to);
+    else clipped.push([from, to]);
+  }
+  return clipped;
+}
+
+function matchPauses(runs, start, end, pauses, cardCuts, clock) {
   const linePauses = pauses.filter(([lo, hi]) => lo > start && hi < end);
+  const at = clock ? clock.before : (time) => time - start;
+  const length = clock ? clock.length : end - start;
+  const anchors = linePauses.map(([lo, hi]) => ({ lo, hi, before: at(lo), after: at(hi) }));
   const total = runs.reduce((sum, run) => sum + run.weight, 0);
   const candidates = [];
   let previousMatches = 0;
@@ -13,24 +63,26 @@ function matchPauses(runs, start, end, pauses) {
   let weight = 0;
   for (let cut = 1; cut < runs.length; cut++) {
     weight += runs[cut - 1].weight;
-    if (!PAUSE_MARK.test(runs[cut - 1].text)) continue;
-    const estimate = start + (end - start) * weight / total;
-    for (const [lo, hi] of linePauses) {
-      if (lo - start < cut || end - hi < runs.length - cut) continue;
-      if (Math.max(lo - estimate, estimate - hi, 0) >= 450) continue;
-      const error = Math.abs((lo + hi) / 2 - estimate);
-      const match = { cut, lo, hi, count: 1, error, previous: null };
+    const marked = Number(PAUSE_MARK.test(runs[cut - 1].text));
+    if (cardCuts ? !cardCuts.has(cut) : !marked) continue;
+    const estimate = length * weight / total;
+    for (const { lo, hi, before, after } of anchors) {
+      if (before < cut || length - after < runs.length - cut) continue;
+      const distance = Math.max(before - estimate, estimate - after, 0);
+      const longCount = Number(Boolean(cardCuts) && hi - lo >= CARD_PAUSE_MS);
+      const plausibleMark = Number(Boolean(marked) && distance < 450);
+      if (!longCount && !plausibleMark) continue;
+      const error = Math.abs((before + after) / 2 - estimate);
+      let match = { cut, before, after, count: 1, error, longCount, marked: plausibleMark, previous: null };
       for (let i = 0; i < previousMatches; i++) {
         const prior = candidates[i];
-        if (lo - prior.hi < cut - prior.cut) continue;
-        const count = prior.count + 1;
-        const cost = prior.error + error;
-        if (count > match.count || (count === match.count && cost < match.error)) {
-          Object.assign(match, { count, error: cost, previous: prior });
-        }
+        if (before - prior.after < cut - prior.cut) continue;
+        const combined = { cut, before, after, count: prior.count + 1, error: prior.error + error,
+          longCount: prior.longCount + longCount, marked: prior.marked + plausibleMark, previous: prior };
+        if (betterMatch(combined, match)) match = combined;
       }
       candidates.push(match);
-      if (!best || match.count > best.count || (match.count === best.count && match.error < best.error)) best = match;
+      if (betterMatch(match, best)) best = match;
     }
     previousMatches = candidates.length;
   }
@@ -39,7 +91,7 @@ function matchPauses(runs, start, end, pauses) {
   return matches.reverse();
 }
 
-function estimateWords(text, startMs, endMs, pauses) {
+function estimateWords(text, startMs, endMs, pauses, pageConfig) {
   const runs = [];
   let prefix = "";
   for (const { segment, isWordLike } of wordSegmenter.segment(text)) {
@@ -50,30 +102,34 @@ function estimateWords(text, startMs, endMs, pauses) {
     else prefix += segment;
   }
   if (!runs.length || endMs - startMs < runs.length) return undefined;
-  let start = pauses.find(([lo, hi]) => lo <= startMs && hi > startMs && hi - startMs <= 150
+  const start = pageConfig ? startMs : pauses.find(([lo, hi]) => lo <= startMs && hi > startMs && hi - startMs <= 150
     && endMs - hi >= runs.length)?.[1] ?? startMs;
+  const clock = speechClock(start, endMs, pageConfig ? pauses : []);
+  if (clock.length < runs.length) return undefined;
   const words = [];
-  function addGroup(first, last, end) {
+  function addGroup(first, last, from, to) {
     const count = last - first;
     const total = runs.slice(first, last).reduce((sum, run) => sum + run.weight, 0);
     let elapsed = 0;
-    let boundary = start;
+    let boundary = from;
     for (let i = first; i < last; i++) {
       const { text, weight } = runs[i];
-      const startMs = boundary;
+      const startMs = clock.wallAt(boundary, false);
       elapsed += weight;
-      boundary = start + i - first + 1 + Math.round(elapsed / total * (end - start - count));
-      words.push({ text, startMs, endMs: boundary });
+      boundary = from + i - first + 1 + Math.round(elapsed / total * (to - from - count));
+      words.push({ text, startMs, endMs: clock.wallAt(boundary, true) });
     }
   }
 
   let first = 0;
-  for (const { cut, lo, hi } of matchPauses(runs, start, endMs, pauses)) {
-    addGroup(first, cut, lo);
+  let from = 0;
+  const cardCuts = pageConfig && captionCardWords(text, runs, pageConfig).cuts;
+  for (const { cut, before, after } of matchPauses(runs, start, endMs, pauses, cardCuts, pageConfig && clock)) {
+    addGroup(first, cut, from, before);
     first = cut;
-    start = hi;
+    from = after;
   }
-  addGroup(first, runs.length, endMs);
+  addGroup(first, runs.length, from, clock.length);
   return words;
 }
 
@@ -85,6 +141,7 @@ export function sceneCaptions(scene, lines) {
 }
 
 export function compileCaptions(scenes, config, { place = placeCaptions, speechPauses, ...layout }) {
+  const pageConfig = config?.style === "word-cards" ? { width: layout.width, height: layout.height, captions: config } : undefined;
   const items = scenes.flatMap((scene) => {
     const offset = scene.from / layout.fps;
     const toMs = (t) => Math.round((offset + t) * 1000);
@@ -92,9 +149,14 @@ export function compileCaptions(scenes, config, { place = placeCaptions, speechP
     return scene.lines.map((line) => {
       const startMs = toMs(line.start), endMs = toMs(line.end);
       const words = estimateWords(line.text, startMs, endMs, pauses);
+      const cardSilences = pageConfig ? clipPauses(pauses, startMs, endMs) : [];
+      const cardWords = cardSilences.length ? estimateWords(line.text, startMs, endMs, cardSilences, pageConfig) : words;
+      const pages = pageConfig && buildCaptionPages(line.text, cardWords, pageConfig);
       return {
         scene: scene.id, text: line.text, start: startMs / 1000, end: endMs / 1000,
         ...(words && { words }),
+        ...(pages && { pages }),
+        ...(pages && cardSilences.length && { cardSilences }),
       };
     });
   });

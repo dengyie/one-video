@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { captionAt, captionSpokenCount, captionWindows } from "../shared/caption-timing.mjs";
+import { captionAt, captionPageAt, captionSpokenCount, captionWindows } from "../shared/caption-timing.mjs";
 import { closingFade } from "../shared/transition.mjs";
 import { musicVolumeProps } from "../shared/music-envelope.mjs";
 import { rightShotInset } from "../shared/camera.mjs";
@@ -56,6 +56,16 @@ test("karaoke advances whole timed words and supports timelines without word tim
   ] };
   assert.deepEqual([2.99, 3, 3.649, 3.65, 4].map((t) => captionSpokenCount(timed, t)), [0, 7, 7, 9, 9]);
   assert.equal(captionSpokenCount(cue, 3.5), 5);
+});
+
+test("word-cards switch at the next onset and do not highlight during pauses or holds", () => {
+  const page = (text, startMs, endMs) => ({ text, startMs, endMs, words: [{ text, startMs, endMs }] });
+  const pages = [page("市场", 3200, 3550), page("不是", 3800, 4150)];
+  assert.deepEqual([3.18, 3.2, 3.55, 3.79, 3.8, 4.15].map((t) => {
+    const { page: visible, active } = captionPageAt(pages, t);
+    return [visible.text, active];
+  }), [["市场", -1], ["市场", 0], ["市场", -1], ["市场", -1], ["不是", 0], ["不是", -1]]);
+  assert.equal(captionPageAt(undefined, 3.8), undefined);
 });
 
 test("closing fade covers the visual on the last encoded frame", () => {
