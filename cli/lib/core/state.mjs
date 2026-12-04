@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { previewEvidence, previewInputs } from "./preview-inputs.mjs";
-import { UserError, readJson, writeJson } from "./project.mjs";
+import { DIRECTOR_INTENT, UserError, pipelineDef, readJson, writeJson } from "./project.mjs";
 import { fileSha256 } from "./content-hash.mjs";
 
 // Paths enter the hash relative to the project root, so a moved or copied project keeps its approvals.
@@ -26,7 +26,19 @@ export function productsHash(root, products) {
 }
 
 // Pipeline products may name the project's video: "out/{name}.mp4".
-export const stageProducts = (project, stage) => (stage.produces ?? []).map((p) => p.replaceAll("{name}", project.config.name));
+export const stageProducts = (project, stage) => [
+  ...(stage.produces ?? []).map((p) => p.replaceAll("{name}", project.config.name)),
+  ...(stage.id === "proposal" && project.config.directorIntent === true ? [DIRECTOR_INTENT, "plan/research.json"] : []),
+];
+
+export function directorIntentApprovalIssue(project) {
+  if (project.config.directorIntent !== true) return null;
+  const proposal = pipelineDef(project.config.pipeline).stages.find((stage) => stage.id === "proposal");
+  if (!proposal?.approval) return "directorIntent requires a pipeline with proposal approval (for example, data-explainer or documentary)";
+  const hash = productsHash(project.root, stageProducts(project, proposal));
+  return hash && loadState(project).stages.proposal?.hash === hash ? null
+    : "director intent needs a current approval: review plan/proposal.md, plan/intent.json and plan/research.json, then run onevideo approve proposal";
+}
 
 const REVIEW = "plan/review.json";
 export function reviewSubject(project) {

@@ -3,6 +3,7 @@
 import { parseArgs } from "./lib/core/args.mjs";
 import { loadProject, UserError } from "./lib/core/project.mjs";
 import { productionProfile } from "./lib/core/production.mjs";
+import { directorIntentApprovalIssue } from "./lib/core/state.mjs";
 import * as plan from "./commands/plan.mjs";
 import * as media from "./commands/media.mjs";
 import { bgm } from "./commands/bgm.mjs";
@@ -71,6 +72,14 @@ else if (!COMMANDS[cmd]) {
   try {
     // render / build / depth / stills / preview / publish --formats go to a worker when ONEVIDEO_WORKERS is set (--local: run here).
     const args = parseArgs(rest, { booleans: ["force", "dry", "sample", "draft", "strict", "json", "stems", "full", "dark", "local", "write", "noLlm", "prune", "noArchive", "noWeb", "webOnly", "all", "noGenerate", "legacyAudio", "plan", "acceptVariant"] });
+    const needsIntent = ["timeline", "preview", "render", "stills"].includes(cmd)
+      || (cmd === "build" && !args.plan)
+      || (cmd === "tts" && (!args.dry || args.sample || args.audition))
+      || (cmd === "assets" && ["suggest", "fetch"].includes(args._[0]));
+    if (needsIntent) {
+      const reason = directorIntentApprovalIssue(loadProject());
+      if (reason) throw new UserError(reason);
+    }
     const localBuild = cmd === "build" && (args.plan || productionProfile(loadProject().config, args).spendPolicy === "free-only");
     if (localBuild || !(await dispatch(cmd, rest, { jobEnv: workerMusicEnv }))) await COMMANDS[cmd][0](args);
   } catch (e) {

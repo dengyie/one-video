@@ -29,6 +29,8 @@ export function readJson(path, fallback) {
   }
 }
 
+export const DIRECTOR_INTENT = "plan/intent.json";
+
 // Write via temp file + rename so an interrupted run never leaves half a JSON file.
 export function writeJson(path, data) {
   mkdirSync(dirname(path), { recursive: true });
@@ -49,6 +51,7 @@ export function loadProject(start) {
       config: p(CONFIG_FILE),
       state: p("state.json"),
       research: p("plan", "research.json"),
+      intent: p(DIRECTOR_INTENT),
       script: p("plan", "script.json"),
       storyboard: p("plan", "storyboard.json"),
       assets: p("plan", "assets.json"),

@@ -18,6 +18,7 @@
 - 没写 cue 的元素按默认节奏在场景前 55% 依次出现。
 - `enter`/`exit`：fade · slide · push · whip · zoom · punch · iris · wipe · clock · dip · through · cut；不写用风格默认。按语义选（见 motion-rules 的“转场”）。
 - `shots`：镜头轨。每个场景至少 `"auto"`，关键场景手写推近/硬切。图表和数字卡上 auto 只做 1.03 的居中呼吸，手写推镜不超过 1.1（再大边上的标签会出画），节奏靠 cue。
+  开启 `directorIntent` 后，本场景引用的每个关键主张至少要有一个手写镜头带 `"evidence": [{ "claim": "fact-id", "shows": "镜头展示哪一条证据" }]`。可以把同一主张标在多个镜头；不能引用另一个场景的主张或用自动镜头代替。未绑定或引用错场会报 `claim-evidence`；字段只供审稿，不进入画面。实际构图是否清楚、画面是否真的证明主张仍需人工确认。
 - `overlays`：叠层，钩子和结论每句配一个 `word` 关键词；不写 `x` 时编译器按深度图自动避开主体并按背景亮度加底。
 - `duration`（无旁白场景）、`minDuration`（数据动画需要的最短时间）、`hold`（旁白结束后额外停留秒数）。
 - `captions: false` 关闭本场景字幕（片尾来源页）。

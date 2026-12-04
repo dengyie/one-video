@@ -25,6 +25,9 @@
     "productionMode": {
       "enum": ["draft", "preview", "release"]
     },
+    "directorIntent": {
+      "type": "boolean"
+    },
     "renderRuntime": {
       "const": "remotion"
     },

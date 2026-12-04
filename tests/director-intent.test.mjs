@@ -1,0 +1,93 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { ROOT } from "./helpers.mjs";
+
+function example(t) {
+  const root = mkdtempSync(join(tmpdir(), "ov-intent-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  cpSync(join(ROOT, "examples", "leap-year-intent"), root, { recursive: true });
+  const run = (...args) => spawnSync(process.execPath, [join(ROOT, "cli", "onevideo.mjs"), ...args], {
+    cwd: root, encoding: "utf8", env: { ...process.env, ONEVIDEO_WORKERS: "" },
+  });
+  const edit = (path, apply) => {
+    const file = join(root, path);
+    const value = JSON.parse(readFileSync(file, "utf8"));
+    apply(value);
+    writeFileSync(file, JSON.stringify(value));
+  };
+  return { run, edit, root };
+}
+
+test("production requires approval of the current brief and its research, not just the proposal stage name", (t) => {
+  const { run, edit, root } = example(t);
+  const report = () => {
+    const r = run("build", "--plan", "--json");
+    assert.equal(r.status, 0, r.stderr);
+    return JSON.parse(r.stdout).stages.find((stage) => stage.id === "proposal").action;
+  };
+  const blocked = (...args) => {
+    const r = run(...args);
+    assert.equal(r.status, 1, r.stderr);
+    assert.match(r.stderr, /director intent needs a current approval/);
+  };
+  assert.equal(report(), "blocked");
+  blocked("build");
+  blocked("tts", "--sample", "--dry");
+  const intent = join(root, "plan", "intent.json");
+  const original = readFileSync(intent);
+  rmSync(intent);
+  const missing = run("approve", "proposal");
+  assert.equal(missing.status, 1);
+  assert.match(missing.stderr, /missing plan\/intent\.json/);
+  writeFileSync(intent, original);
+  assert.equal(run("approve", "proposal").status, 0);
+  assert.equal(report(), "reuse");
+  edit("plan/research.json", (research) => { research.facts[0].scope += " 世界通用口径。"; });
+  blocked("assets", "fetch");
+  assert.equal(run("approve", "proposal").status, 0);
+  edit("plan/intent.json", (brief) => { brief.tone = "轻松。"; });
+  blocked("preview");
+  assert.equal(report(), "blocked");
+});
+
+test("a declared claim must have scoped research, a script reference, and evidence on a shot in that scene", (t) => {
+  const { run, edit } = example(t);
+  const okay = (...args) => {
+    const r = run(...args);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+  };
+  const rejected = (stage, pattern) => {
+    const r = run("approve", stage);
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.match(r.stdout, pattern);
+  };
+  okay("validate");
+  edit("plan/research.json", (research) => { delete research.facts[0].scope; delete research.facts[0].source.locator; });
+  rejected("proposal", /claim-source.*scope[\s\S]*claim-source.*source title and locator/);
+  edit("plan/research.json", (research) => {
+    research.facts[0].scope = "公历世纪年";
+    research.facts[0].source.locator = "首段";
+  });
+  okay("approve", "proposal");
+  edit("plan/script.json", (script) => { delete script.scenes[0].claims; });
+  rejected("script", /claim-source.*century-rule.*not linked/);
+  edit("plan/script.json", (script) => { script.scenes[0].claims = ["century-rule"]; });
+  okay("approve", "script");
+  okay("approve", "storyboard");
+  edit("plan/storyboard.json", (board) => { board.scenes[0].shots[0].evidence[0].claim = "unrelated"; });
+  rejected("storyboard", /claim-evidence.*unrelated[\s\S]*claim-evidence.*century-rule.*needs evidence/);
+  edit("plan/storyboard.json", (board) => { board.scenes[0].shots = "auto"; });
+  rejected("storyboard", /claim-evidence.*century-rule.*needs evidence/);
+});
+
+test("projects that do not opt in can still approve a legacy proposal", (t) => {
+  const { run, edit, root } = example(t);
+  edit("onevideo.json", (config) => { delete config.directorIntent; });
+  rmSync(join(root, "plan", "intent.json"));
+  const r = run("approve", "proposal");
+  assert.equal(r.status, 0, r.stderr);
+});

@@ -1,0 +1,17 @@
+{
+  "topic": "公历世纪年闰年规则",
+  "asOf": "2026-01",
+  "facts": [
+    {
+      "id": "century-rule",
+      "claim": "公历的世纪年只有能被四百整除才是闰年。",
+      "scope": "公历世纪年；以公元年份能否整除作为规则，不适用于其他历法。",
+      "source": {
+        "title": "Leap Years",
+        "publisher": "U.S. Naval Observatory",
+        "url": "https://aa.usno.navy.mil/faq/leap_years",
+        "locator": "解释 Gregorian calendar 的段落：divisible by 100 / divisible by 400"
+      }
+    }
+  ]
+}

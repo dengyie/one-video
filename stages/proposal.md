@@ -4,6 +4,16 @@
 
 一页纸，让用户在花任何渲染成本之前确认“讲什么、怎么讲”。
 
+## 16:9 中文解释／纪录试点
+
+在 `onevideo.json` 开启 `"directorIntent": true`（使用有 proposal 审批的流水线，如 `data-explainer` 或 `documentary`）。除了下方提案，写一页 `plan/intent.json`（见 `schemas/intent.schema.json` 和 `examples/leap-year-intent`）：
+
+- `audience`：谁在看，已经知道什么；`promise`：看完能回答什么。
+- `thesis`：一句话给出结论和适用边界；`tone`：叙述语气。
+- `keyClaims`：支撑结论的 fact ID 清单。每个 ID 在 `plan/research.json` 对应唯一一项，填 `scope`（对象、时间、口径）和 `source.locator`（原文页码、段落或表格行）。
+
+用户用 `onevideo approve proposal` 一并签核提案、意图和事实底稿；改任一文件都要重新签核。未签核时 `build --plan` 显示停点；正式 `build`、素材 suggest/fetch、实际 TTS、timeline、preview、stills 和 render 会拒绝启动，`validate` 仍可检查草案。老项目不设置该开关即可沿用原流程。
+
 ## 模板
 
 ```markdown

@@ -1,0 +1,9 @@
+{
+  "name": "leap-year-intent",
+  "title": "为什么有的世纪年不闰？",
+  "pipeline": "data-explainer",
+  "style": "midnight-data",
+  "aspect": "16:9",
+  "language": "zh-CN",
+  "directorIntent": true
+}

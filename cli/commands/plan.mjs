@@ -2,10 +2,12 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve, basename } from "node:path";
 import { ONEVIDEO_ROOT, CONFIG_FILE, UserError, loadProject, pipelineDef, styleDef, writeJson, readJson, log } from "../lib/core/project.mjs";
-import { stageStatus, approveStage } from "../lib/core/state.mjs";
+import { stageStatus, approveStage, directorIntentApprovalIssue } from "../lib/core/state.mjs";
 import { checkProject, loadPlan, printIssues } from "../lib/review/check.mjs";
 import { describeFix, fixPlan } from "../lib/review/fixes.mjs";
 import { storedProbes } from "../lib/review/probe.mjs";
+import { schemaGate } from "../lib/review/gates.mjs";
+import { claimSourceGate } from "../lib/review/gates-intent.mjs";
 import { DIMENSIONS } from "../lib/timeline/index.mjs";
 import { buildMode, lockedRenderRuntime, renderRuntime } from "../lib/core/production.mjs";
 
@@ -113,9 +115,29 @@ export async function approve(args) {
   const project = loadProject();
   const pipeline = pipelineDef(project.config.pipeline);
   const stage = pipeline.stages.find((s) => s.id === id);
+  const tracked = project.config.directorIntent === true;
+  if (tracked && id === "proposal") {
+    const intent = readJson(project.paths.intent, null);
+    const research = readJson(project.paths.research, null);
+    if (!intent) throw new UserError("missing plan/intent.json (stage: proposal)");
+    const errors = [...schemaGate("intent", intent), ...(research ? schemaGate("research", research) : [])];
+    if (!errors.length) errors.push(...claimSourceGate(intent, research));
+    if (errors.length) {
+      printIssues(errors);
+      throw new UserError('fix the errors above before approving "proposal"');
+    }
+  }
+  if (tracked && ["script", "storyboard"].includes(id)) {
+    const reason = directorIntentApprovalIssue(project);
+    if (reason) throw new UserError(reason);
+  }
   if (stage?.schema) {
-    const { errors } = checkProject(project);
-    const relevant = errors.filter((e) => e.gate.startsWith(`schema:${stage.schema}`) || (id === "script" && e.gate === "facts"));
+    const { errors, plan } = checkProject(project);
+    if (tracked && id === "storyboard" && !plan.script) throw new UserError("missing plan/script.json (stage: script)");
+    const relevant = errors.filter((e) => e.gate.startsWith(`schema:${stage.schema}`)
+      || ((id === "script" || (tracked && id === "storyboard")) && e.gate === "facts")
+      || (tracked && ["script", "storyboard"].includes(id) && ["schema:research", "schema:intent", "claim-source"].includes(e.gate))
+      || (tracked && id === "storyboard" && ["schema:script", "claim-evidence"].includes(e.gate)));
     if (relevant.length) {
       printIssues(relevant);
       throw new UserError(`fix the errors above before approving "${id}"`);
