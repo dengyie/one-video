@@ -1,0 +1,253 @@
+{
+  "schemaVersion": 1,
+  "id": "one-video-blind-v1",
+  "projectSnapshot": "7c1535593371cadcb545e206df84795328131c90",
+  "sources": [
+    {
+      "id": "spacex-ipo-v3",
+      "project": "examples/spacex-ipo",
+      "split": "dev",
+      "track": "main",
+      "stratum": "data",
+      "group": "spacex-ipo",
+      "aspect": "16:9",
+      "locale": "zh-CN",
+      "source": "https://vedio.mangoqwq.com/v/spacex-ipo-v3/video.mp4?v=277814f17120&via=edge",
+      "creditsSource": "https://vedio.mangoqwq.com/w/spacex-ipo-v3",
+      "sha256": "277814f171201293e28ed4f82ff7acf40193ab64b92407bf9aa06e8662dd882a",
+      "videoEndSec": 94.067,
+      "ranges": [
+        [0, 18],
+        [18, 39.333],
+        [39.333, 57.4],
+        [57.4, 75],
+        [75, 94]
+      ],
+      "rights": [
+        {
+          "id": "starlink-10-35",
+          "license": "Public domain",
+          "attribution": "U.S. Space Force / Gwendolyn Kurzen"
+        },
+        {
+          "id": "nasdaq",
+          "license": "Public domain",
+          "attribution": "NASA / Emma Howells"
+        },
+        {
+          "id": "falcon-heavy-night",
+          "license": "CC0",
+          "attribution": "SpaceX"
+        },
+        {
+          "id": "falcon-heavy-ascent",
+          "license": "CC0",
+          "attribution": "SpaceX"
+        },
+        {
+          "id": "starlink-mission",
+          "license": "CC0",
+          "attribution": "Official SpaceX Photos"
+        },
+        {
+          "id": "booster-droneship",
+          "license": "CC0",
+          "attribution": "SpaceX"
+        },
+        {
+          "id": "falcon-heavy-side-boosters",
+          "license": "CC BY 2.0",
+          "attribution": "~Ealasaid~ (frames), BugWarp (video)"
+        },
+        {
+          "id": "noto-emoji-animation",
+          "license": "CC BY 4.0",
+          "attribution": "Google (Noto Emoji)"
+        },
+        {
+          "id": "inspired",
+          "license": "CC BY 4.0",
+          "attribution": "Inspired · Kevin MacLeod (incompetech.com)"
+        },
+        {
+          "id": "narration",
+          "license": null,
+          "attribution": null
+        },
+        {
+          "id": "sfx-inventory",
+          "license": null,
+          "attribution": null
+        }
+      ],
+      "eligibility": "not_covered",
+      "reason": "Published credits do not establish narration permissions or complete sound-effect provenance for these bytes."
+    },
+    {
+      "id": "spacex-ipo-v4-pilot",
+      "project": "examples/spacex-motion",
+      "split": "dev",
+      "track": "main",
+      "stratum": "data-live",
+      "group": "spacex-ipo",
+      "aspect": "16:9",
+      "locale": "zh-CN",
+      "source": "https://vedio.mangoqwq.com/v/spacex-ipo-v4-pilot/video.mp4?v=2844772490da&via=edge",
+      "creditsSource": "https://vedio.mangoqwq.com/w/spacex-ipo-v4-pilot",
+      "sha256": "2844772490dae0baf523c8fc425ec01226be4cd09ed3bf8d6b7c9a57d4517edb",
+      "videoEndSec": 37.267,
+      "ranges": [
+        [0, 18],
+        [18, 37]
+      ],
+      "rights": [
+        {
+          "id": "starlink-10-35",
+          "license": "Public domain",
+          "attribution": "U.S. Space Force / Gwendolyn Kurzen"
+        },
+        {
+          "id": "nasdaq",
+          "license": "Public domain",
+          "attribution": "NASA / Emma Howells"
+        },
+        {
+          "id": "starlink-6-98",
+          "license": "Public domain",
+          "attribution": "U.S. Space Force / Gwendolyn Kurzen"
+        },
+        {
+          "id": "inspired",
+          "license": "CC BY 4.0",
+          "attribution": "Inspired · Kevin MacLeod (incompetech.com)"
+        },
+        {
+          "id": "narration",
+          "license": null,
+          "attribution": null
+        },
+        {
+          "id": "sfx-inventory",
+          "license": null,
+          "attribution": null
+        }
+      ],
+      "eligibility": "not_covered",
+      "reason": "Published credits do not establish narration permissions or complete sound-effect provenance for these bytes."
+    },
+    {
+      "id": "keeper",
+      "project": "examples/keeper",
+      "split": "held-out",
+      "track": "stress",
+      "stratum": "story",
+      "group": "keeper",
+      "aspect": "16:9",
+      "locale": "zh-CN",
+      "source": "https://vedio.mangoqwq.com/v/keeper/video.mp4?v=daac377cb64b&via=edge",
+      "creditsSource": "https://vedio.mangoqwq.com/w/keeper",
+      "sha256": "daac377cb64bed81b1f5fd5fff7ebdb759282a28ab161f69e38938b64e3d8f21",
+      "videoEndSec": 70,
+      "ranges": [
+        [0, 18],
+        [18, 36],
+        [36, 52.3],
+        [52.3, 70]
+      ],
+      "rights": [
+        {
+          "id": "procedural-music",
+          "license": null,
+          "attribution": "OneVideo (procedural synthesis)"
+        },
+        {
+          "id": "narration",
+          "license": null,
+          "attribution": null
+        },
+        {
+          "id": "sfx-inventory",
+          "license": null,
+          "attribution": null
+        }
+      ],
+      "eligibility": "not_covered",
+      "reason": "Published credits do not establish narration permissions or complete sound-effect provenance for these bytes."
+    },
+    {
+      "id": "promo-demo",
+      "project": "examples/promo-demo",
+      "split": "held-out",
+      "track": "stress",
+      "stratum": "ui",
+      "group": "promo-demo",
+      "aspect": "16:9",
+      "locale": "zh-CN",
+      "source": "https://vedio.mangoqwq.com/v/promo-demo/video.mp4?v=c5b60241c0a8&via=edge",
+      "creditsSource": "https://vedio.mangoqwq.com/w/promo-demo",
+      "sha256": "c5b60241c0a8d402bd4f23440d89d71f572057fbfa5e335b86a6e49bbdf1a00f",
+      "videoEndSec": 15.433,
+      "ranges": [
+        [0, 15.4]
+      ],
+      "rights": [
+        {
+          "id": "phone-home",
+          "license": "own",
+          "attribution": "OneVideo"
+        },
+        {
+          "id": "phone-detail",
+          "license": "own",
+          "attribution": "OneVideo"
+        },
+        {
+          "id": "procedural-music",
+          "license": null,
+          "attribution": "OneVideo (procedural synthesis)"
+        },
+        {
+          "id": "narration",
+          "license": null,
+          "attribution": null
+        },
+        {
+          "id": "sfx-inventory",
+          "license": null,
+          "attribution": null
+        }
+      ],
+      "eligibility": "not_covered",
+      "reason": "Published credits do not establish narration permissions or complete sound-effect provenance for these bytes."
+    }
+  ],
+  "inputOnly": [
+    {
+      "project": "examples/mixed-source",
+      "split": "held-out",
+      "track": "main",
+      "stratum": "live",
+      "aspect": "16:9",
+      "eligibility": "not_covered",
+      "reason": "No matching existing picture-locked cut was located. The example plan records NASA footage / photograph as public domain; render-use inventory is absent."
+    },
+    {
+      "project": "examples/field-journal",
+      "split": "held-out",
+      "track": "stress",
+      "stratum": "portrait",
+      "aspect": "9:16",
+      "eligibility": "not_covered",
+      "reason": "The example documents a portrait variant, but no existing portrait clip was located."
+    },
+    {
+      "project": "examples/postman",
+      "split": "held-out",
+      "track": "stress",
+      "stratum": "story",
+      "aspect": "16:9",
+      "eligibility": "not_covered",
+      "reason": "The example project exists; no matching existing picture-locked cut was located."
+    }
+  ]
+}

@@ -6,6 +6,7 @@ import { productionProfile } from "./lib/core/production.mjs";
 import * as plan from "./commands/plan.mjs";
 import * as media from "./commands/media.mjs";
 import { bgm } from "./commands/bgm.mjs";
+import { benchmark } from "./commands/benchmark.mjs";
 import { mix } from "./commands/mix.mjs";
 import { narration } from "./commands/narration.mjs";
 import { sfx } from "./commands/sfx.mjs";
@@ -42,6 +43,7 @@ const COMMANDS = {
   look: [director.look, "look [--focus …] [--models a,b] [--passes 2] [--jobs 3] [--fps N] [--from s] [--to s] [--video v3|prev|file]   vision-model review of the render → out/qc/look.json"],
   studio: [render.studio, "studio [--port 3000]         Remotion Studio on this project"],
   qc: [render.qc, "qc [--video v3|prev|file]    post-render review → plan/review.json"],
+  benchmark: [benchmark, "benchmark inventory | sheets --input JSON [--reviewer R1|R2] | aggregate --input JSON | merge [--timeline JSON] [--video MP4] [--review JSON] [--assets JSON] [--audio-manifest JSON] [--input JSON]"],
   publish: [render.publish, "publish [--stems] [--formats 9:16,1:1] [--no-web | --web-only] [--no-archive]  SRT/VTT, chapters, description, web renditions 1080p/720p/480p for the player site (+ stems, + other sizes with their captions) → out/publish/ (needs approved review); then archive when ONEVIDEO_DRIVE_URL is set; --web-only only encodes the renditions of the verified cut already published"],
   stems: [render.stems, "stems [--video v3|file] [--aspect 9:16] [--only voice,music,sfx,master]  locate the render's PCM stems"],
   build: [render.build, "build [--mode draft|preview|release | --draft] [--allow-paid] [--plan [--json]] [--concurrency N]   prepare inputs, then draft render, preview, or approved release render → qc"],

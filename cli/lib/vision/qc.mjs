@@ -423,7 +423,7 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
     : scheduled.length ? "no gaps in the voice stem" : "no narration scheduled");
 
   const step = qcSampleStep(fps, t);
-  const { frames, frameCount } = await readGrayFrames(video, step);
+  const { frames, frameCount } = v ? await readGrayFrames(video, step) : { frames: [], frameCount: 0 };
   const boxesAt = (frame) => bounds && frame % bounds.step === 0 ? bounds.samples[frame / bounds.step] : undefined;
   const overlaySamples = frames.map((_, i) => boxesAt(i * step));
   const fa = analyzeFrames(frames, fps / step, t, overlaySamples);
@@ -435,16 +435,18 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
   const black = blackAudit.filter((r) => r.confirmed !== false && !r.expected);
   const blackReason = bounds?.samples?.some(Array.isArray) ? undefined : "no overlay probes";
   const blackStatus = blackReason ? "warn" : "fail";
-  add("black-frames", black.length ? blackStatus : "pass", black.length
-    ? fmt(black.map(({ from, to }) => [from / fps, to / fps])) + (blackReason ? ` (${blackReason})` : "") : "none");
-  add("frozen-segments", fa.frozen.length ? "warn" : "pass", fa.frozen.length ? `${fmt(fa.frozen)} (> ${t.frozen.maxRun}s without motion)` : "none");
-  add("static-ratio", fa.staticRatio <= t.staticRatioMax ? "pass" : "warn", `${(fa.staticRatio * 100).toFixed(0)}% of samples nearly static (max ${(t.staticRatioMax * 100).toFixed(0)}%)`);
+  if (v) {
+    add("black-frames", black.length ? blackStatus : "pass", black.length
+      ? fmt(black.map(({ from, to }) => [from / fps, to / fps])) + (blackReason ? ` (${blackReason})` : "") : "none");
+    add("frozen-segments", fa.frozen.length ? "warn" : "pass", fa.frozen.length ? `${fmt(fa.frozen)} (> ${t.frozen.maxRun}s without motion)` : "none");
+    add("static-ratio", fa.staticRatio <= t.staticRatioMax ? "pass" : "warn", `${(fa.staticRatio * 100).toFixed(0)}% of samples nearly static (max ${(t.staticRatioMax * 100).toFixed(0)}%)`);
+  }
 
   // One frame per scene at 60% of its length (after entrances settle) for visual review.
   const framesDir = join(outDir, "frames");
   rmSync(framesDir, { recursive: true, force: true });
   mkdirSync(framesDir, { recursive: true });
-  const samples = timeline.scenes.map((s, i) => ({ scene: s.id, type: s.type, at: Math.max(0, Math.min(duration - 0.05, s.start + s.duration * 0.6 - offset)), file: join(framesDir, `${String(i + 1).padStart(2, "0")}-${s.id}.jpg`), inFile: s.start + s.duration > offset && s.start < offset + duration }))
+  const samples = (v ? timeline.scenes : []).map((s, i) => ({ scene: s.id, type: s.type, at: Math.max(0, Math.min(duration - 0.05, s.start + s.duration * 0.6 - offset)), file: join(framesDir, `${String(i + 1).padStart(2, "0")}-${s.id}.jpg`), inFile: s.start + s.duration > offset && s.start < offset + duration }))
     .filter((x) => x.inFile);
   await pool(samples, 4, (s) => ffmpeg(["-ss", s.at.toFixed(3), "-i", video, "-frames:v", "1", "-vf", "scale=960:-2", "-c:v", "mjpeg", "-q:v", "4", "-y", s.file]));
 
