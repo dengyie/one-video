@@ -113,7 +113,7 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
   } catch (error) {
     errors.push(error.message);
   }
-  const bgm = resolveMusic(config.music, { root, cut, script, duration: cutDuration, catalogMusic, dryHits: () => {
+  const bgm = resolveMusic(config.music, { root, cut, script, duration: cutDuration, fps, catalogMusic, dryHits: () => {
     const dry = compileTimeline({ config: { ...config, music: { ...config.music, offset: 0 }, beats: { ...config.beats, snap: false } }, script, storyboard, timings, assets, research, root, musicCatalog });
     return dry.timeline ? hardCuts(dry.timeline) : [];
   } });
@@ -338,6 +338,10 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
   if (last) last.transitionOut = { type: normTransition(last.exit)?.type === "cut" ? "cut" : "fade", frames: normTransition(last.exit)?.type === "cut" ? 0 : Math.round(0.6 * fps), tail: 0, direction: "left", nextOpaque: false };
   const sfx = sfxPlan.resolve(scenes, { root, errors, catalog });
   const music = bgm.compile(scenes, warnings);
+  const requestedMusicOffset = typeof config.music?.offset === "number" ? config.music.offset : music?.offset;
+  if (music && catalogMusic && Math.round(requestedMusicOffset * fps) / fps >= catalogMusic.duration) {
+    errors.push(`music.offset ${requestedMusicOffset}s starts at or beyond the end of "${catalogMusic.entry.id}" (${catalogMusic.duration}s)`);
+  }
 
   const watermark = compileWatermark(config.watermark, { assetById, usedAssets, icons, errors, root });
 
