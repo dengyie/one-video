@@ -137,6 +137,18 @@ test("projects that do not opt in can still approve a legacy proposal", (t) => {
   assert.equal(r.status, 0, r.stderr);
 });
 
+test("an invalid directorIntent value cannot disable key-claim checks at approval", (t) => {
+  const { run, edit } = example(t);
+  assert.equal(run("approve", "proposal").status, 0);
+  edit("onevideo.json", (config) => { config.directorIntent = "true"; });
+  edit("plan/script.json", (script) => { delete script.scenes[0].claims; });
+  for (const stage of ["script", "storyboard"]) {
+    const result = run("approve", stage);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /schema:project.*directorIntent/);
+  }
+});
+
 test("an initialized leap-year example passes validation with the pipeline defaults applied", (t) => {
   const root = mkdtempSync(join(tmpdir(), "ov-intent-init-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));

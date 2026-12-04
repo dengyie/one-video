@@ -115,13 +115,20 @@ export async function approve(args) {
   const project = loadProject();
   const pipeline = pipelineDef(project.config.pipeline);
   const stage = pipeline.stages.find((s) => s.id === id);
+  if (stage && ["proposal", "script", "storyboard"].includes(id)) {
+    const errors = schemaGate("project", project.config);
+    if (errors.length) {
+      printIssues(errors);
+      throw new UserError(`fix the errors above before approving "${id}"`);
+    }
+  }
   const tracked = project.config.directorIntent === true;
   const trackedClaims = tracked && ["script", "storyboard"].includes(id);
   if (tracked && id === "proposal") {
     const intent = readJson(project.paths.intent, null);
     const research = readJson(project.paths.research, null);
     if (!intent) throw new UserError("missing plan/intent.json (stage: proposal)");
-    const errors = [...schemaGate("project", project.config), ...schemaGate("intent", intent), ...(research ? schemaGate("research", research) : [])];
+    const errors = [...schemaGate("intent", intent), ...(research ? schemaGate("research", research) : [])];
     if (!errors.length) errors.push(...claimSourceGate(intent, research));
     if (errors.length) {
       printIssues(errors);
@@ -137,7 +144,7 @@ export async function approve(args) {
     if (tracked && id === "storyboard" && !plan.script) throw new UserError("missing plan/script.json (stage: script)");
     const relevant = errors.filter((e) => e.gate.startsWith(`schema:${stage.schema}`)
       || ((id === "script" || (tracked && id === "storyboard")) && e.gate === "facts")
-      || (trackedClaims && ["schema:project", "schema:research", "schema:intent", "claim-source"].includes(e.gate))
+      || (trackedClaims && ["schema:research", "schema:intent", "claim-source"].includes(e.gate))
       || (tracked && id === "storyboard" && ["schema:script", "claim-evidence"].includes(e.gate)));
     if (relevant.length) {
       printIssues(relevant);
