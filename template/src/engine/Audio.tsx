@@ -4,7 +4,7 @@ import { useTimeline } from "./context";
 import type { Timeline } from "./types";
 import { musicVolumeProps } from "../../../shared/music-envelope.mjs";
 
-type AudioInput = Pick<Timeline, "scenes" | "music" | "sfx" | "duration" | "narration" | "stem" | "fps">;
+type AudioInput = Pick<Timeline, "scenes" | "music" | "sfx" | "duration" | "narration" | "stem" | "fps" | "soundDirection">;
 type AudioTrack = React.FC<AudioInput>;
 
 const AUDIO_TRACKS: Record<NonNullable<Timeline["stem"]>, AudioTrack> = {
@@ -13,26 +13,28 @@ const AUDIO_TRACKS: Record<NonNullable<Timeline["stem"]>, AudioTrack> = {
       <Html5Audio src={staticFile(scene.audio)} />
     </Sequence>
   )),
-  music: ({ music, fps, duration, narration }) => music && (
+  music: ({ music, fps, duration, narration, soundDirection }) => music && (
     <Html5Audio
       src={staticFile(music.src)}
       trimBefore={music.offset ? Math.round(music.offset * fps) : undefined}
       trimAfter={music.trimAfter === undefined ? undefined : Math.round(music.trimAfter * fps)}
       loop
-      {...musicVolumeProps(fps, duration, music, narration)}
+      {...musicVolumeProps(fps, duration, music, narration, undefined, soundDirection)}
     />
   ),
-  sfx: ({ sfx, fps }) => sfx.map((s, i) => (
-    <Sequence key={i} name={`sfx ${s.sound}`} from={Math.max(0, Math.round(s.at * fps))} durationInFrames={Math.round((s.duration ?? 3) * fps) + 2} layout="none">
+  sfx: ({ sfx, fps }) => sfx.map((s, i) => {
+    const from = Math.max(0, Math.round(s.at * fps));
+    const durationInFrames = Math.min((s.endFrame ?? Infinity) - from, Math.round((s.duration ?? 3) * fps) + 2);
+    return <Sequence key={i} name={`sfx ${s.sound}`} from={from} durationInFrames={durationInFrames} layout="none">
       <Html5Audio src={staticFile(s.src)} volume={s.volume} />
-    </Sequence>
-  )),
+    </Sequence>;
+  }),
 };
 
 export const AudioTracks: React.FC = () => {
-  const { scenes, duration, narration, music, sfx, stem } = useTimeline();
+  const { scenes, duration, narration, music, sfx, stem, soundDirection } = useTimeline();
   const { fps } = useVideoConfig();
   return Object.entries(AUDIO_TRACKS).map(([group, Track]) => (!stem || stem === group) &&
-    <Track key={group} {...{ scenes, duration, narration, music, sfx, fps }} />,
+    <Track key={group} {...{ scenes, duration, narration, music, sfx, fps, soundDirection }} />,
   );
 };

@@ -54,7 +54,9 @@ engine/Video                               只做合成，由 Root 引用
 
 主片交付以版本 MP4 为准：渲染日志在交付混音完成后记录 SHA-256，QC 验证同版成片与时间线并将内容摘要写进审片报告；发布只消费当前签核的版本并在发布清单中保留 SHA-256，不能用主片别名或大小/修改时间替代。
 
-开启 `directorIntent` 时，提案把导演意图和事实底稿纳入现有审批哈希。脚本的 fact ID 与分镜 shot evidence 由写稿阶段的 `review/gates-intent.mjs` 检查；来源与镜头证据元数据不进入模板、音轨或字幕管线。
+开启 `directorIntent` 时，提案把导演意图和事实底稿纳入现有审批哈希。脚本的 fact ID 与分镜 shot evidence 由写稿阶段的 `review/gates-intent.mjs` 检查；原始证据文本不进入模板、音轨或字幕管线。
+
+开启 `soundDirection` 时，时间线编排以已有脚本 beat、证据字段是否存在、场景类型、cue 帧和实测旁白调用纯函数 `audio/direction.mjs`。SFX 放置先使用计划筛选、压低和截断候选，之后才解析库音；Remotion 声音层和外部混音分别从时间线、音轨快照读取同一计划，经 `shared/music-envelope.mjs` 应用 BGM 包络。字幕、配音和画面不读取声音计划。
 
 ## 依赖方向
 
@@ -88,7 +90,7 @@ commands                     → 以上任意
 
 ## 字幕、声音、画面如何扩展
 
-三层通过 v1 时间线合成，不需要彼此调用渲染器。分镜与时间线格式没有改变。
+三层通过 v1 时间线合成，不需要彼此调用渲染器。声音导演计划是可选的时间线字段；分镜格式没有改变。
 
 - **字幕**：`captions/lines.mjs` 在宽度门限内优先按词组边界切分，显式编写的字幕行不变。`captions/compile.mjs` 用场景的实测行时间生成全片字幕（`start/end` 为秒）；项目可包含 `words: [{text, startMs, endMs}]`，使用全片毫秒时间、按朗读长度在该行的实测时间内估算，不是语音识别的实测词时间。时间轴编译可传入可用 WAV 的场景相对停顿，供字幕估算跳过前置静音和有标点的句中停顿；没有波形时继续在行内插值。各词的文本拼接为原行（保留标点与空格）。卡拉 OK 样式按词开始时间高亮；旧项目没有 `words` 时仍按行内字符推进。仅内嵌字幕的显示窗口有提前、短间隔衔接与限幅延长，且不跨场景；SRT/VTT 仍使用实测行时间。编译位置策略接收 `(scenes, items, layout)`，只标注字幕项目（默认 `layout.mjs` 的主体避让）；`engine/Captions.tsx` 的 `captionPosition` 把位置转为样式，`CAPTION_STYLES` 的每项接收字幕行、播放时间、朗读进度、淡入进度和主题，返回内容和可选底板样式。加新风格时同时登记 project schema 和播放器类型；加新位置时也需同步碰撞门禁使用的 `captionBand`。
 - **声音**：`voice/providers.mjs` 按 `tts.protocol` 选择适配器。新协议接收文本与 TTS 配置、返回 WAV，并在 project schema 登记；拼接、停顿对齐、变速与响度仍由 `voice/tts.mjs` 负责。`audio/music.mjs` 的音乐源提供 `prepare(project, args, pre)`、`src(config)`、`credit(config)`；新源将音频写入 `public/`，可在旁边写节拍缓存，编译和渲染无需知道来源。现有程序作曲和手动提供/下载的歌曲走同一轨道。`engine/Audio.tsx` 的 `AUDIO_TRACKS` 独立挂载旁白、音乐和音效，并保留分轨渲染。

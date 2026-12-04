@@ -101,6 +101,15 @@ test("storyboardGate: periodCues must reference defined cues", () => {
   assert.ok(msgs(storyboardGate(sb, ex.script, ex.config, null), "cues").some((x) => /"nope"/.test(x)));
 });
 
+test("storyboardGate: only the chosen sound direction cue counts as an audio-only use", () => {
+  const script = { scenes: [{ id: "turn", beat: "turn" }] };
+  const board = { scenes: [{ id: "turn", type: "chapter", duration: 3, cues: { turn: 1, reveal: 2, unused: 2.5 } }] };
+  const unused = (config) => storyboardGate(board, script, config).filter((i) => i.gate === "cues")
+    .map((i) => i.msg.match(/cue "([^"]+)"/)?.[1]);
+  assert.deepEqual(unused({ soundDirection: true }), ["reveal", "unused"]);
+  assert.deepEqual(unused({}), ["turn", "reveal", "unused"]);
+});
+
 test("storyboardGate: pointCues must reference defined cues", () => {
   const ex = example();
   const sb = structuredClone(ex.storyboard);

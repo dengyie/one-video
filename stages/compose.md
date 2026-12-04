@@ -39,6 +39,14 @@ onevideo render       # 正式渲染 h264 + aac（需要 preview 已审批且没
 - 转场音效（`sfx.transition`）放在每个场景开头。
 - `onevideo sfx [name,…] [--aspect 9:16] [--force]` 可另外准备指定音效；`music --sfx name,…` 和 `build` 保留原行为。已有可编译的实测时间时，`sfx` 刷新对应画幅的音轨清单；只记录实际放置的 cue，不把预准备的素材算作已播放。
 
+### 声音导演计划（可选）
+
+在 `onevideo.json` 加入 `"soundDirection": true`，重新运行 `onevideo timeline`。该开关独立于 `directorIntent`；未开启时编译和播放不变。计划用已有脚本的 `beat`、主张引用、镜头证据或数据场景、实测旁白和分镜 cue 决定何时播放、压低和静音，不生成新的音源。
+
+- 开场先给问题留白，转折在 `turn` / `reveal` cue（否则用首句或场景起点）附近暂收 BGM；结尾在 `landing` / `resolve` cue 后收掉 BGM 和 SFX，未标 cue 时取末句结束前约半秒。来源页和 credits 只保留原旁白及画面音轨，BGM 和 SFX 都留白。图表和证据场景在旁白下压得更低。
+- 自动 SFX 只在已有音效候选靠近叙事锚点时允许（`hook`、`turn`、`climax`、`reveal` 或章节开头，每场最多一个）；不会因开启本计划而新增音效。手写音效仍遵守静音窗口。旁白内起播的音效用较低增益，跨入静音窗口的尾音在边界截断。
+- `plan/timeline.json` 的 `soundDirection` 记录每场理由、锚点和 BGM/SFX 的绝对帧半开区间，`plan/audio/<cut-id>.json` 保存同一计划和实际音轨放置。Remotion 与外部混音用同一 BGM 包络；配音、字幕和画面编排不变。清单和 QC 将听感标作 `not_checked`：真实听感、对白遮蔽和音乐是否服务叙事仍需人工盲听，技术检测不能替代。
+
 ### 音轨溯源
 
 `timeline` 和 `render` 生成 `plan/audio/main.json`；指定其他画幅渲染时写 `main-9x16.json` 等。格式见 [audio-manifest.schema.json](../schemas/audio-manifest.schema.json)。它记录旁白、BGM、音效实际引用的项目内文件及 SHA-256、可读取的源音频规格、布局与旁白区间，以及文档能核实的来源。没有旁白或没有 BGM 的切版不会补出空轨。旧素材没有可信的来源记录时标为未知；当前的配乐配置不证明缓存字节的来源，音效库授权只在内容哈希匹配时记录，旁白回退沿用已落盘的整片记录。
@@ -47,7 +55,7 @@ onevideo render       # 正式渲染 h264 + aac（需要 preview 已审批且没
 
 编排时间使用 48 kHz 整数时钟：画面 cue 先沿用现有帧定位，再换算样本；旁白说话窗直接投影现有实测时间。区间为半开区间，旁白与音效的摆放时长指播放器的挂载窗口（不是有效发声时长）。源文件的样本数按 FFmpeg 解码后的 48 kHz PCM 计数，不使用码率估算时长；记录清单时不保存解码的 PCM。BGM 仍沿用现有 offset、循环、淡入淡出与 ducking。
 
-源清单将 BGM 记录为一个整片段落，并以 `legacy-v1` 描述 Remotion 内置混音。实际交付的外部母带和 mux 另记在成片旁的 `stems.json`。
+源清单将 BGM 的基础布局记录为整片段落或程序配乐的情绪段，并以 `legacy-v1` 描述 Remotion 内置混音的基础参数。开启声音导演时，另外按 `soundDirection` 应用分段增益。实际交付的外部母带和 mux 另记在成片旁的 `stems.json`。
 
 渲染时保存不可变快照 `plan/audio/snapshots/<sha256>.json`，在渲染日志与成片的 `.qc-bounds.json` 中记录其路径、SHA-256 及本次输出的闭区间帧范围（自定义输出也有 sidecar）。QC 只从与成片身份匹配的 sidecar 报告该引用，不拿当前清单替代历史成片的记录。归档保留清单和已归档画幅的 sidecar；记录本身不改变音源文件的授权或归档范围。
 

@@ -63,7 +63,7 @@ async function readAsset(project, src) {
 }
 
 export async function collectAudioManifest(project, timeline, { catalog = loadCatalog() } = {}) {
-  const { fps, totalFrames, narration, music } = timeline;
+  const { fps, totalFrames, narration, music, soundDirection } = timeline;
   const cutId = basename(project.paths.timeline, ".json").replace(/^timeline/, "main").replace(/\.(\d+x\d+)$/, "-$1");
   const sampleAtFrame = (frame) => Math.round(frame * SAMPLE_RATE / fps);
   const totalSamples = sampleAtFrame(totalFrames);
@@ -98,6 +98,7 @@ export async function collectAudioManifest(project, timeline, { catalog = loadCa
     ...(project.paths.config && { inputHashes: mixInputHashes(project, timelineMusicEntry(timeline)), shadowNormalization: shadowNormalization(project.config) }),
     totalSamples, speechWindows: (narration ?? []).map(([start, end]) => ({ startSample: sampleAtTime(start), endSample: sampleAtTime(end) })),
     tracks, fallbacks,
+    ...(soundDirection && { soundDirection }),
     mix: { engine: "remotion", dspPresetId: "legacy-v1",
       ducking: music ? { mode: "speech-windows", triggerRole: "voice", targetRole: "music", targetGain: music.duckTo,
         attackMs: LEGACY_DUCK_RAMP_SECONDS * 1000, releaseMs: LEGACY_DUCK_RAMP_SECONDS * 1000 } : { mode: "off" },

@@ -21,6 +21,7 @@
     "speechWindows": { "type": "array", "items": { "$ref": "#/$defs/window" } },
     "tracks": { "type": "array", "maxItems": 4, "items": { "$ref": "#/$defs/track" } },
     "fallbacks": { "type": "array", "items": { "$ref": "#/$defs/fallback" } },
+    "soundDirection": { "$ref": "#/$defs/soundDirection" },
     "mix": { "$ref": "#/$defs/mix" },
     "mux": { "$ref": "#/$defs/mux" },
     "musicSections": { "type": "array", "items": { "$ref": "#/$defs/musicSection" } },
@@ -37,6 +38,59 @@
   },
   "$defs": {
     "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "frame": { "type": "integer", "minimum": 0 },
+    "relativeGain": { "type": "number", "minimum": 0, "maximum": 1 },
+    "soundDirection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "listening", "scenes"],
+      "properties": {
+        "version": { "const": 1 },
+        "listening": { "const": "not_checked" },
+        "scenes": { "type": "array", "items": { "$ref": "#/$defs/soundScene" } }
+      }
+    },
+    "soundScene": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sceneId", "fromFrame", "toFrame", "reason", "music", "sfx"],
+      "properties": {
+        "sceneId": { "type": "string" },
+        "fromFrame": { "$ref": "#/$defs/frame" },
+        "toFrame": { "$ref": "#/$defs/frame" },
+        "reason": { "type": "string" },
+        "anchor": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "frame"],
+          "properties": {
+            "kind": { "type": "string" },
+            "frame": { "$ref": "#/$defs/frame" }
+          }
+        },
+        "music": { "type": "array", "items": { "$ref": "#/$defs/directedGainWindow" } },
+        "sfx": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["maxAutomatic", "windows"],
+          "properties": {
+            "maxAutomatic": { "type": "integer", "minimum": 0 },
+            "windows": { "type": "array", "items": { "$ref": "#/$defs/directedGainWindow" } }
+          }
+        }
+      }
+    },
+    "directedGainWindow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["fromFrame", "toFrame", "mode", "gain"],
+      "properties": {
+        "fromFrame": { "$ref": "#/$defs/frame" },
+        "toFrame": { "$ref": "#/$defs/frame" },
+        "mode": { "enum": ["play", "duck", "silent"] },
+        "gain": { "$ref": "#/$defs/relativeGain" }
+      }
+    },
     "sample": { "type": "integer", "minimum": 0 },
     "window": {
       "type": "object",

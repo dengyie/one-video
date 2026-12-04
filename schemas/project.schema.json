@@ -28,6 +28,10 @@
     "directorIntent": {
       "type": "boolean"
     },
+    "soundDirection": {
+      "type": "boolean",
+      "description": "Plan per-scene background music and sound effects from story beats, evidence and timed cues"
+    },
     "renderRuntime": {
       "const": "remotion"
     },

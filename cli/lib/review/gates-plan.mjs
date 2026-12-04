@@ -5,7 +5,7 @@ import { normalizeLicense } from "../core/license.mjs";
 import { extractNumbers, parseNumber, spokenLength } from "../core/text.mjs";
 import { timingHashes, timingLinesMatch, timingVoice } from "../voice/tts.mjs";
 import { sceneLines } from "../captions/lines.mjs";
-import { named, sameWorld } from "../timeline/index.mjs";
+import { named, sameWorld, soundDirectionCue } from "../timeline/index.mjs";
 import { GATE_DEFAULTS, STATIC_TYPES, issue } from "./issue.mjs";
 
 const DEFAULT_HOLD_EST = 0.5;
@@ -120,7 +120,8 @@ export function storyboardGate(storyboard, script, config, assets) {
     // A cue nothing names changes nothing on screen (unless something is pinned on its phrase
     // directly); one named after a side or block of the props (compare "left"/"right") was meant for it.
     const said = named({ ...sb, cues: undefined, id: undefined });
-    for (const [name] of Object.entries(sb.cues ?? {}).filter(([k, v]) => !said.has(k) && !said.has(v?.phrase ?? v))) {
+    const audioCue = config.soundDirection === true ? soundDirectionCue(sb.type, sc.beat, sb.cues) : undefined;
+    for (const [name] of Object.entries(sb.cues ?? {}).filter(([k, v]) => k !== audioCue && !said.has(k) && !said.has(v?.phrase ?? v))) {
       const own = sb.props?.[name] && typeof sb.props[name] === "object" && !Array.isArray(sb.props[name]) && !sb.props[name].cue;
       out.push(issue("warn", "cues", `scene "${sb.id}": cue "${name}" is not used by props, overlays, shots or sfx — nothing changes on screen there${own ? ` (set "cue": "${name}" on props.${name})` : ""}`, null, own ? { scene: sb.id, path: ["props", name, "cue"], value: name, add: true } : null));
     }

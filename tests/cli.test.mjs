@@ -23,6 +23,31 @@ const CLI = join(ROOT, "cli", "onevideo.mjs");
 const ov = (cwd, ...args) => spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: "utf8", env: { ...process.env, HOME: cwd, ONEVIDEO_WORKERS: "" } });
 const json = (p) => JSON.parse(readFileSync(p, "utf8"));
 
+test("onevideo music reserves sounds from the directed cut, not muted credits cues", (t) => {
+  const project = mkdtempSync(join(tmpdir(), "ov-music-reserve-"));
+  t.after(() => rmSync(project, { recursive: true, force: true }));
+  const config = { name: "reserve", title: "Reserve", pipeline: "data-explainer", style: "midnight-data", aspect: "16:9",
+    soundDirection: true, music: { enabled: false } };
+  const put = (path, value) => writeFileSync(join(project, path), JSON.stringify(value));
+  mkdirSync(join(project, "plan"));
+  put("onevideo.json", config);
+  put("plan/script.json", { title: "Reserve", scenes: [{ id: "chapter" }, { id: "credits", beat: "credits" }] });
+  put("plan/storyboard.json", { scenes: [
+    { id: "chapter", type: "chapter", props: { title: "Intro" }, duration: 2, sfx: [{ sound: "tick" }] },
+    { id: "credits", type: "sources", props: { auto: false }, duration: 2, sfx: [{ sound: "missing-credits-effect" }] },
+  ] });
+  put("plan/timings.json", { scenes: {} });
+  const result = ov(project, "music");
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(existsSync(join(project, "public/sfx/tick.wav")));
+  assert.equal(existsSync(join(project, "public/sfx/missing-credits-effect.wav")), false);
+
+  put("onevideo.json", { ...config, soundDirection: false });
+  const legacy = ov(project, "music");
+  assert.equal(legacy.status, 1);
+  assert.match(legacy.stderr, /unknown sfx "missing-credits-effect"/);
+});
+
 function exampleProject() {
   const dir = join(mkdtempSync(join(tmpdir(), "ov-cli-")), "demo");
   const r = ov(ROOT, "init", dir, "--example", "spacex-ipo");

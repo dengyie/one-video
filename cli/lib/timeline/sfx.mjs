@@ -110,6 +110,7 @@ function attributionText(entry) {
 export function createSfxCuePlan(config, fps) {
   const cfg = { transition: null, volume: 0.5, ...config };
   const cues = [];
+  const ownership = new WeakMap();
   const add = (sound, at, volume, extra) => cues.push({ sound, src: sfxFile(sound), at, volume, ...extra });
   return {
     scene(sb, lines, duration, start, errors) {
@@ -117,44 +118,59 @@ export function createSfxCuePlan(config, fps) {
         const res = resolveAt(fx.at ?? 0, lines, duration);
         if (res.error) { errors.push(`scene "${sb.id}" sfx "${fx.sound}": ${res.error}`); continue; }
         add(fx.sound, r3(start + clampT(res.t, duration)), fx.volume ?? cfg.volume);
+        ownership.set(cues.at(-1), { sceneId: sb.id, authored: true });
       }
     },
-    overlay(ov, start, t) {
+    overlay(ov, start, t, sceneId) {
       if (cfg.motion === "auto" && slamWord(ov) && ov.sfx === undefined) return;
       const snd = overlaySound(ov, cfg);
-      if (snd?.sound) add(snd.sound, r3(start + t), snd.volume ?? cfg.volume);
+      if (snd?.sound) {
+        add(snd.sound, r3(start + t), snd.volume ?? cfg.volume);
+        ownership.set(cues.at(-1), { sceneId, authored: ov.sfx !== undefined && ov.sfx !== "auto" && ov.sfx?.sound !== "auto" });
+      }
     },
-    boundary(b, from) {
+    boundary(b, from, sceneId) {
       const sound = b.sfx !== undefined ? b.sfx : transitionSfx(cfg.transition, b.type);
-      if (sound) add(sound, r3(Math.max(0, (from - b.lead) / fps - 0.06)), cfg.volume * 0.7);
+      if (sound) {
+        add(sound, r3(Math.max(0, (from - b.lead) / fps - 0.06)), cfg.volume * 0.7);
+        ownership.set(cues.at(-1), { sceneId, authored: b.sfx !== undefined, boundary: true });
+      }
     },
-    resolve(scenes, { root, errors, catalog }) {
-      const lock = root && (cues.length || cfg.motion === "auto") ? readSfxLock(root) : null;
+    resolve(scenes, { root, errors, catalog, soundDirection }) {
+      const direction = soundDirection && directedSfx(soundDirection, fps);
+      const scheduled = cues.filter((c) => !direction || ownership.get(c).authored && direction.apply(c, ownership.get(c)));
+      if (direction) for (const cue of cues) {
+        const owner = ownership.get(cue);
+        if (!owner.authored && !scheduled.some((s) => Math.abs(s.at - cue.at) < 0.2) && direction.apply(cue, owner)) scheduled.push(cue);
+      }
+      const lock = root && (scheduled.length || cfg.motion === "auto") ? readSfxLock(root) : null;
       if (cfg.motion === "auto") {
         catalog ??= loadCatalog();
         const locked = lock?.motion ?? {};
         const turn = {}, variants = {};
         let last = -Infinity;
-        for (const c of scenes.flatMap(motionCues)) {
-          if (c.at - last < 0.25 || cues.some((s) => Math.abs(s.at - c.at) < 0.2)) continue;
+        for (const c of scenes.flatMap((sc) => motionCues(sc).map((c) => ({ ...c, sceneId: sc.id })))) {
+          if (c.at - last < 0.25 || scheduled.some((s) => Math.abs(s.at - c.at) < 0.2)) continue;
+          const cue = { at: c.at, volume: r3(cfg.volume * MOTION_GAIN[c.role]) };
+          if (direction && !direction.apply(cue, c)) continue;
           const cat = MOTION_SFX[c.role];
           const v = (variants[cat] ??= Object.hasOwn(locked, cat) ? locked[cat] : sfxVariants(cat, catalog));
           const sound = v[(turn[cat] = (turn[cat] ?? -1) + 1) % v.length];
-          add(sound, c.at, r3(cfg.volume * MOTION_GAIN[c.role]), { motion: c.role });
+          scheduled.push({ sound, src: sfxFile(sound), ...cue, motion: c.role });
           last = c.at;
         }
       }
-      cues.sort((a, b) => a.at - b.at);
+      scheduled.sort((a, b) => a.at - b.at);
       const lengths = new Map();
       const credits = new Map();
       const missing = new Set();
-      if (root && cues.some(({ volume }) => volume !== 0)) catalog ??= loadCatalog();
+      if (root && scheduled.some(({ volume }) => volume !== 0)) catalog ??= loadCatalog();
       const credited = new Map();
       for (const entry of catalog?.entries ?? []) {
         const credit = (entry.kind ?? "sfx") === "sfx" && entry.provenance && attributionText(entry);
         if (credit) credited.set(entry.sha256, credit);
       }
-      if (root) for (const cue of cues) {
+      if (root) for (const cue of scheduled) {
         if (lock && Object.hasOwn(lock.sounds, cue.sound)) cue.resolvedSound = lock.sounds[cue.sound].id;
         if (!lengths.has(cue.src)) {
           const file = join(root, "public", cue.src);
@@ -176,11 +192,36 @@ export function createSfxCuePlan(config, fps) {
         if (cue.volume !== 0 && credits.has(cue.src)) cue.credit = credits.get(cue.src);
       }
       const names = new Set();
-      for (const cue of cues) if (missing.has(cue.src) && !names.has(cue.sound)) {
+      for (const cue of scheduled) if (missing.has(cue.src) && !names.has(cue.sound)) {
         names.add(cue.sound);
         errors.push(`sfx "${cue.sound}" missing: public/${cue.src}; run: onevideo sfx`);
       }
-      return cues;
+      return scheduled;
+    },
+  };
+}
+
+function directedSfx({ scenes }, fps) {
+  const byId = new Map(scenes.map((s) => [s.sceneId, s]));
+  const remaining = new Map(scenes.map((s) => [s.sceneId, s.sfx.maxAutomatic]));
+  const windows = scenes.flatMap((s) => s.sfx.windows);
+  const silence = windows.filter((w) => w.mode === "silent");
+  return {
+    apply(cue, { sceneId, authored, boundary }) {
+      const logical = byId.get(sceneId);
+      const frame = Math.max(0, Math.round(cue.at * fps));
+      if (!logical || (!boundary && (frame < logical.fromFrame || frame >= logical.toFrame))) return false;
+      const window = windows.find((w) => w.fromFrame <= frame && frame < w.toFrame);
+      if (!window || window.mode === "silent" || (boundary && logical.sfx.windows[0]?.mode === "silent")) return false;
+      if (!authored) {
+        const budget = remaining.get(sceneId);
+        if (!budget || !cue.volume || Math.abs(frame - logical.anchor.frame) > Math.round(fps * 0.65)) return false;
+        remaining.set(sceneId, budget - 1);
+      }
+      if (window.mode === "duck") cue.volume = r3(cue.volume * window.gain);
+      const nextSilence = silence.find((w) => w.fromFrame > frame);
+      if (nextSilence) cue.endFrame = nextSilence.fromFrame;
+      return true;
     },
   };
 }
@@ -214,7 +255,9 @@ export function prepareSfx(project, { names: extra, force, reserve = false, allo
   const lock = readSfxLock(project.root);
   const before = JSON.stringify(lock);
   // Legacy callers warm variants for later cuts; early calls can prepare before any timings exist.
-  if (reserve || !timeline) for (const name of sfxInventory(project.config.sfx, plan.storyboard, catalog, lock.motion)) names.add(name);
+  if ((reserve && !timeline?.soundDirection) || !timeline) {
+    for (const name of sfxInventory(project.config.sfx, plan.storyboard, catalog, lock.motion)) names.add(name);
+  }
   const scheduled = new Set((timeline?.sfx ?? []).map((cue) => cue.sound));
   for (const name of scheduled) names.add(name);
   for (const cue of timeline?.sfx ?? []) if (cue.motion) {
@@ -308,7 +351,8 @@ export function recordSfxTrack(timeline, catalog, fallbacks, track) {
   return track("sfx", (timeline.sfx ?? []).map((cue, i) => {
     const start = Math.max(0, Math.round(cue.at * fps));
     return { src: cue.src, id: `sfx:${i + 1}`, requestedSound: cue.sound, start,
-      end: start + Math.round((cue.duration ?? 3) * fps) + 2, gain: cue.volume, ...(cue.motion && { cue: cue.motion }) };
+      end: Math.min(cue.endFrame ?? Infinity, start + Math.round((cue.duration ?? 3) * fps) + 2),
+      gain: cue.volume, ...(cue.motion && { cue: cue.motion }) };
   }), (asset, { requestedSound }) => {
     const entry = asset.sha256 && catalog.entries.find((e) => matchesSfxName(e, requestedSound) && e.sha256 === asset.sha256);
     if (!entry) return { provenance: { kind: "unknown" } };
