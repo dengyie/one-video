@@ -92,9 +92,12 @@ export function makeBlindSheets(manifest, { split, seed, pairs, clearances = [] 
 }
 
 function evidenceEntry(entry, valid, isMissing) {
-  if (blank(entry) || isMissing(entry)) return { status: "not_covered" };
-  if (!valid(entry) || !present(entry.evidence)) throw new UserError("A ballot observation needs a valid rating/status and evidence.");
-  return entry;
+  if (blank(entry)) return { status: "not_covered" };
+  if (typeof entry === "object" && !Array.isArray(entry)) {
+    if (isMissing(entry)) return { status: "not_covered" };
+    if (valid(entry) && present(entry.evidence)) return entry;
+  }
+  throw new UserError("A ballot observation needs a valid rating/status and evidence.");
 }
 
 function ballots(trials, key) {

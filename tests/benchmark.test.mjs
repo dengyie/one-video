@@ -115,6 +115,15 @@ test("blank answers leave the rest of the ballot intact", () => {
   assert.equal(dimensions.pacing.values[0].score, 4);
 });
 
+test("malformed nonblank score and hard gate entries are rejected rather than treated as missing", () => {
+  const { key, sheets } = makeBlindSheets(manifest, { ...selection, pairs: pairs.slice(0, 1) });
+  for (const [section, field, invalid] of [["scores", "script", 4], ["hard", "facts", "fail"], ["scores", "image", []]]) {
+    const ballot = structuredClone(sheets.R1);
+    ballot.trials[0].sides.A[section][field] = invalid;
+    assert.throws(() => aggregateBlindReviews(key, { R1: ballot }), /needs a valid rating\/status and evidence/);
+  }
+});
+
 test("evidence joins verified QC, scoped used assets, real metrics and independent viewer records", () => {
   const timeline = { duration: 3, fps: 30, width: 1920, height: 1080,
     scenes: [{ id: "intro", start: 0, duration: 3, props: { asset: "show" } }],
