@@ -81,15 +81,23 @@ test("a QC review goes stale when the main render or the timeline changes", () =
   const root = mkdtempSync(join(tmpdir(), "ov-state-"));
   mkdirSync(join(root, "out"));
   mkdirSync(join(root, "plan"));
+  mkdirSync(join(root, "out", "versions"));
   const project = { root, config: { name: "demo" }, paths: { state: join(root, "state.json") } };
   assert.equal(reviewOutdated(project), null);
   writeFileSync(join(root, "plan", "timeline.json"), "{}");
   writeFileSync(join(root, "out", "demo.mp4"), "v1");
-  writeFileSync(join(root, "plan", "review.json"), JSON.stringify({ subject: reviewSubject(project) }));
+  const version = "out/versions/v1.mp4";
+  writeFileSync(join(root, version), "v1");
+  const save = (timelineMatches = true) => writeFileSync(join(root, "plan", "review.json"), JSON.stringify({
+    subject: { ...reviewSubject(project), version }, evidence: { timelineMatches },
+  }));
+  save();
   assert.equal(reviewOutdated(project), null);
   writeFileSync(join(root, "plan", "timeline.json"), '{"duration": 2}');
   assert.match(reviewOutdated(project), /timeline\.json changed after QC/);
-  writeFileSync(join(root, "plan", "review.json"), JSON.stringify({ subject: reviewSubject(project) }));
+  save(false);
+  assert.match(reviewOutdated(project), /not linked to the current render timeline/);
+  save();
   writeFileSync(join(root, "out", "demo.mp4"), "v2 longer");
   assert.match(reviewOutdated(project), /rendered again after QC/);
   writeFileSync(join(root, "plan", "review.json"), JSON.stringify({ issues: [] }));

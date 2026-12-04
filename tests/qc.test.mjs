@@ -10,6 +10,7 @@ import { readQcBounds, writeQcBounds } from "../cli/lib/core/qc-bounds.mjs";
 import { decodeGrayPng, runs, analyzeFrames, QC_DEFAULTS, repeatedSfx, runQc, sampleGrayFrames, verifyBlackRuns, voiceGaps } from "../cli/lib/vision/qc.mjs";
 import { frameLocation } from "../cli/lib/review/evidence.mjs";
 import { recordRender, timelineHash } from "../cli/lib/publish/renders.mjs";
+import { fileSha256 } from "../cli/lib/core/content-hash.mjs";
 import { readWav, writeWav } from "../cli/lib/audio/wav.mjs";
 
 test("voice QC catches silent lines at the edges and confines findings to the rendered part", () => {
@@ -348,7 +349,7 @@ async function withLoggedQcRender({ fps, frames, timeline, blackout, partial, co
     const alias = join(out, partial ? "demo.part.mp4" : "demo.mp4");
     if (copied) writeFileSync(file, Buffer.concat([readFileSync(file), Buffer.from([0, 0, 0, 9, 102, 114, 101, 101, 0])]));
     recordRender({ root, paths: { out }, config: {} }, {
-      v: 1, file, timeline: timelineHash(timeline), part: Boolean(partial), offset: partial ? partial[0] / fps : 0,
+      v: 1, file, timeline: timelineHash(timeline), sha256: fileSha256(file), part: Boolean(partial), offset: partial ? partial[0] / fps : 0,
       frames: partial ?? [0, frames - 1],
     }, { alias });
     if (copied) {

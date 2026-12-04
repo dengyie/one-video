@@ -8,6 +8,8 @@ import { join } from "node:path";
 import { adoptLegacy, frameRange, publishedVersion, readRenders, recordRender, resolveVideo, versionFile } from "../cli/lib/publish/renders.mjs";
 import { qcBoundsPath, readQcBounds, writeQcBounds } from "../cli/lib/core/qc-bounds.mjs";
 import { deliveryStemsPath } from "../cli/lib/core/render-stems.mjs";
+import { approveStage, reviewSubject } from "../cli/lib/core/state.mjs";
+import { loadProject, pipelineDef } from "../cli/lib/core/project.mjs";
 import { ROOT } from "./helpers.mjs";
 
 const TL = { fps: 30, duration: 10, scenes: [{ id: "a", from: 0, durationInFrames: 90 }, { id: "b", from: 90, durationInFrames: 120 }, { id: "c", from: 210, durationInFrames: 90 }] };
@@ -203,8 +205,14 @@ test("publish retries a format whose previous render failed AAC peak verificatio
   writeFileSync(configPath, JSON.stringify({ ...config, music: { enabled: false } }));
   execFileSync(process.execPath, [join(ROOT, ".github", "prepare-silent-voice.mjs"), p.root]);
   writeFileSync(join(p.root, "plan", "timeline.json"), JSON.stringify({ duration: 10, captions: { items: [] } }));
-  writeFileSync(join(p.root, "plan", "review.json"), '{"verdict":"pass"}');
-  writeFileSync(join(p.paths.out, "postman.mp4"), "main delivery");
+  const loaded = loadProject(p.root);
+  const file = join(p.paths.out, "versions", "v1.mp4");
+  writeFileSync(file, "main delivery");
+  recordRender(loaded, { v: 1, file }, { alias: join(p.paths.out, "postman.mp4") });
+  writeFileSync(loaded.paths.review, JSON.stringify({
+    verdict: "pass", subject: { ...reviewSubject(loaded), version: "out/versions/v1.mp4" }, evidence: { timelineMatches: true },
+  }));
+  approveStage(loaded, pipelineDef(loaded.config.pipeline), "review");
 
   const module = new URL("../cli/commands/render.mjs", import.meta.url);
   execFileSync(process.execPath, ["--input-type=module", "-e", `

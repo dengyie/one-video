@@ -52,6 +52,8 @@ engine/Video                               只做合成，由 Root 引用
 | `publish/` | 发布包（章节、致谢、简介）、交接页、渲染版本记录 | `kit` `handoff` `renders` |
 | `archive/` | 归档到 MangoDrive（OpenList REST）：上传、回读校验 sha256、`plan/archive.json` 记录、裁剪旧渲染、恢复；地址与账号只从环境变量读 | `index.mjs` `drive.mjs` |
 
+主片交付以版本 MP4 为准：渲染日志在交付混音完成后记录 SHA-256，QC 验证同版成片与时间线并将内容摘要写进审片报告；发布只消费当前签核的版本并在发布清单中保留 SHA-256，不能用主片别名或大小/修改时间替代。
+
 ## 依赖方向
 
 自下而上分层，只往下引用（实测 import 关系）：

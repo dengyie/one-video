@@ -141,6 +141,16 @@ test("build fixture: draft and preview stop, release requires current approval a
   assert.equal(failedQc.status, 1, failedQc.stdout.slice(-2600) + failedQc.stderr);
   assert.equal(readJson(review).verdict, "fail");
   assert.equal(readJson(review).checks.find((c) => c.id === "silence-in-mix-narration").status, "fail");
+  const subject = readJson(review).subject;
+  assert.match(subject.sha256, /^[a-f0-9]{64}$/);
+  assert.match(subject.version, /^out\/versions\/v\d+\.mp4$/);
+  assert.equal(readJson(review).evidence.timelineMatches, true);
+  const timelineFile = project("plan", "timeline.json");
+  const timeline = readJson(timelineFile);
+  writeJson(timelineFile, { ...timeline, width: timeline.width + 1 });
+  assert.match(ov(root, "qc").stderr, /report is diagnostic only/);
+  assert.equal(readJson(review).evidence.timelineMatches, false);
+  assert.match(ov(root, "approve", "review").stderr, /not linked to the current render timeline/);
   assert.deepEqual(await dims(main), [640, 360, 60]);
   assert.equal(existsSync(project("plan", "publish.json")), false);
   assert.equal(existsSync(costLedgerPath(root)), false);

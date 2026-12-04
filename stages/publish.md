@@ -2,11 +2,13 @@
 
 **产物**：`plan/publish.json`、`out/publish/`
 
+发布需要通过 QC 并已人工签核的同一成片版本；校验版本文件的 SHA-256，不能用 `--force` 跳过。网页分档补做也只接受 `plan/publish.json` 所记录的同一成片字节；旧发布记录缺少哈希时须重新发布。
+
 ```bash
 onevideo publish
 ```
 
-前提：QC 不是 FAIL，且 `review` 阶段已审批（`onevideo approve review`）。重跑 qc 会让审批变 stale，需要重新看帧、重新审批。`--force` 只在用户明确同意跳过人工审阅时使用。
+前提：QC 不是 FAIL，且 `review` 阶段已审批（`onevideo approve review`）。重跑 qc 会让审批变 stale，需要重新看帧、重新审批。
 
 生成：
 
