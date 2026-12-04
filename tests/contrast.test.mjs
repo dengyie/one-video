@@ -58,3 +58,16 @@ test("preview never credits a frame after an overlay ends", () => {
   assert.equal(coverage[1].status, "sampled");
   assert.equal(coverage[1].frame, 68);
 });
+
+test("a selected still covers an overlapping cue and frees a slot for the next caption", () => {
+  const timeline = { fps: 30, scenes: [{ id: "a", from: 0, start: 0, duration: 5, durationInFrames: 150,
+    captions: true, cues: { reveal: 1.5 }, props: { cue: "reveal" } }],
+  captions: { enabled: true, items: [{ scene: "a", start: 1.8, end: 2.35 }, { scene: "a", start: 3.3, end: 3.8 }] } };
+  const { frames, coverage } = previewSamples(timeline, [], { budget: 2 });
+  const [firstCaption, secondCaption, cue] = coverage;
+  assert.deepEqual(coverage.map(({ status }) => status), ["sampled", "sampled", "sampled"]);
+  assert.equal(cue.kind, "cue");
+  assert.equal(cue.frame, firstCaption.frame);
+  assert.deepEqual(frames.map(({ reasons }) => reasons), [["caption", "cue"], ["caption"]]);
+  assert.equal(frames[1].frame, secondCaption.frame);
+});

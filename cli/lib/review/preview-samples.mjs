@@ -28,9 +28,8 @@ export function previewSamples(timeline, base, { budget = 4 } = {}) {
       for (let f = Math.max(stableStart, Math.ceil(start * fps - 1e-6)); f < Math.min(stableEnd, Math.ceil(stop * fps - 1e-6)); f++) {
         if (matches(f)) valid.push(f);
       }
-      const existing = valid.find((f) => frames.has(f));
-      const frame = existing ?? valid[Math.floor(valid.length / 2)];
-      candidates.push({ scene: id, kind, start, end: stop, frame });
+      const frame = valid.find((f) => frames.has(f));
+      candidates.push({ scene: id, kind, start, end: stop, frame, valid });
     };
     for (const { item, start, end: stop } of windows) {
       if (item.scene !== id) continue;
@@ -48,20 +47,25 @@ export function previewSamples(timeline, base, { budget = 4 } = {}) {
       const stop = Math.min(event.t + 0.8, event.end ?? Infinity, end / fps);
       add(event.what, Math.min(event.t + 0.25, stop), stop);
     }
-    const kinds = new Set(candidates.filter((c) => frames.has(c.frame)).map((c) => c.kind));
+    const kinds = new Set(candidates.filter((c) => c.frame !== undefined).map((c) => c.kind));
     let added = 0;
     while (added < budget) {
-      const possible = candidates.filter((c) => c.frame !== undefined && !frames.has(c.frame));
+      const possible = candidates.filter((c) => c.frame === undefined && c.valid.length);
       const pick = possible.find((c) => !kinds.has(c.kind)) ?? possible[0];
       if (!pick) break;
-      frames.set(pick.frame, { frame: pick.frame, scene: id, reasons: [] });
-      for (const c of candidates) if (c.frame === pick.frame) kinds.add(c.kind);
+      const frame = pick.valid[Math.floor(pick.valid.length / 2)];
+      frames.set(frame, { frame, scene: id, reasons: [] });
+      for (const c of possible) {
+        if (!c.valid.includes(frame)) continue;
+        c.frame = frame;
+        kinds.add(c.kind);
+      }
       added++;
     }
-    for (const { frame, ...candidate } of candidates) {
+    for (const { frame, valid, ...candidate } of candidates) {
       const sample = frames.get(frame);
       if (sample && !sample.reasons.includes(candidate.kind)) sample.reasons.push(candidate.kind);
-      coverage.push({ ...candidate, ...(sample && { frame }), status: sample ? "sampled" : frame === undefined ? "no_stable_frame" : "budget" });
+      coverage.push({ ...candidate, ...(sample && { frame }), status: sample ? "sampled" : valid.length ? "budget" : "no_stable_frame" });
     }
   }
   return { frames: [...frames.values()].sort((a, b) => a.frame - b.frame), coverage };
