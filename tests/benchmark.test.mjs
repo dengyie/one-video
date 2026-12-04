@@ -64,6 +64,15 @@ test("sheets withhold uncleared cuts and blind rights-cleared trials for two rev
   assert.doesNotMatch(JSON.stringify(first.sheets), /spacex|candidate|baseline|sha256|fixed private seed/);
 });
 
+test("changing a media interval invalidates ballots for the previous trial", () => {
+  const [pair] = pairs;
+  const original = makeBlindSheets(manifest, { ...selection, pairs: [pair] });
+  const edited = makeBlindSheets(manifest, { ...selection, pairs: [
+    { ...pair, candidate: { ...pair.candidate, scope: { fromSec: 1, toSec: 19 } } },
+  ] });
+  assert.throws(() => aggregateBlindReviews(edited.key, { R1: original.sheets.R1 }), /Unknown or duplicate review trial/);
+});
+
 test("aggregation decodes A/B, keeps disagreements and never treats empty answers as pass", () => {
   const { sheets, key } = makeBlindSheets(manifest, selection);
   const { id } = sheets.R1.trials[0];

@@ -58,7 +58,8 @@ export function makeBlindSheets(manifest, { split, seed, pairs, clearances = [] 
         reason: "Need documented personal-use clearance and complete attributed asset inventory for both cuts." });
       continue;
     }
-    const id = sha256(JSON.stringify([seed, split, sampleId, sample.sha256, candidate.sha256])).slice(0, 20);
+    const mediaIdentity = ({ sha256, scope: { fromSec, toSec } }) => [sha256, fromSec, toSec];
+    const id = sha256(JSON.stringify([seed, split, sampleId, mediaIdentity(sample), mediaIdentity(candidate)])).slice(0, 20);
     lookup.set(id, { sampleId, aspect: sample.aspect, baseline: { sha256: sample.sha256, scope: sample.scope }, candidate });
   }
   const sheets = {}, key = {};
