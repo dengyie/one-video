@@ -3,18 +3,20 @@
 // usual names (out/<name>.mp4, .draft.mp4, .part.mp4) point at the newest of each kind.
 import { copyFileSync, existsSync, linkSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { join, relative, resolve } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { UserError, readJson, writeJson } from "../core/project.mjs";
 import { qcBoundsPath, readQcBounds, writeQcBounds } from "../core/qc-bounds.mjs";
 import { moveDeliveryStems, removeDeliveryStems } from "../core/render-stems.mjs";
 
 export const KEEP_VERSIONS = 8;
 const logPath = (project) => join(project.paths.out, "renders.json");
-const portablePath = (path) => path.replaceAll("\\", "/");
-const renderPath = (project, file) => portablePath(relative(project.root, file));
-export const readRenders = (project) => (readJson(logPath(project), { renders: [] }).renders ?? []).map((entry) => ({
-  ...entry, file: portablePath(entry.file), ...(entry.alias && { alias: portablePath(entry.alias) }),
-}));
+const renderPath = (project, file) => relative(project.root, file).split(sep).join("/");
+export const readRenders = (project) => (readJson(logPath(project), { renders: [] }).renders ?? []).map((entry) => {
+  // Only the generated version path can distinguish an old Windows log from a literal POSIX alias.
+  if (!/^out\\versions\\v\d+(?:-draft)?(?:-part)?\.mp4$/.test(entry.file)) return entry;
+  const portablePath = (path) => path.replaceAll("\\", "/");
+  return { ...entry, file: portablePath(entry.file), ...(entry.alias && { alias: portablePath(entry.alias) }) };
+});
 
 // --frames a-b, --scenes a,b (first to last named scene) or --from/--to seconds → an inclusive frame range.
 export function frameRange(timeline, { scenes, from, to, frames } = {}) {
