@@ -10,6 +10,7 @@ import {
 } from "../shared/tableau.mjs";
 import { resolveTableauRefs, boundaryTransition } from "../cli/lib/timeline/index.mjs";
 import { framingGate, groundingGate, rhythmGate } from "../cli/lib/review/gates.mjs";
+import { issueEvidence } from "../cli/lib/review/evidence.mjs";
 import { compileTimeline } from "../cli/lib/timeline/index.mjs";
 import { schemaGate } from "../cli/lib/review/gates.mjs";
 import { beatsFile, gridBeats } from "../cli/lib/audio/beats.mjs";
@@ -378,6 +379,9 @@ test("groundingGate: a piece set on a cliff's top but past its edge hangs over t
   const [w] = groundingGate(world([cliff, { id: "hut", type: "hut", x: 0.31, y: 0.6 }]));
   assert.match(w.msg, /hut "hut" stands past the cliff's edge \(x 0\.31, the rock ends at 0\.27\).*x 0\.234 puts it on the rock/);
   assert.equal(w.at.field, "props.elements[2]");
+  const evidence = JSON.parse(JSON.stringify(issueEvidence(w, { fps: 30 })));
+  assert.equal(evidence.fromFrame, Math.round(w.at.from * 30));
+  assert.equal(evidence.toFrameExclusive, evidence.fromFrame + 1);
   assert.deepEqual(groundingGate(world([cliff, { id: "hut", type: "hut", x: 0.234, y: 0.6 }])), []);
   // On the shore (foot at the sea line, nearer depth) it is not on the cliff at all.
   assert.deepEqual(groundingGate(world([cliff, { id: "k", type: "figure", x: 0.5, y: 0.86 }])), []);
