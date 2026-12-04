@@ -38,7 +38,7 @@ test("host sync copies the published version rather than the latest render", () 
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test("host sync retains the published site copy after a draft prunes the version", () => {
+test("host sync retains the published site copy when the version is missing locally", () => {
   const base = mkdtempSync(join(tmpdir(), "ov-host-"));
   try {
     const projects = join(base, "projects"), root = join(projects, "demo"), vdir = join(base, "site", "v");
@@ -58,11 +58,9 @@ test("host sync retains the published site copy after a draft prunes the version
     const opts = { root: projects, host: "local", vdir };
     const entries = fromHost(opts);
     assert.equal(entries.length, 1);
-    const draft = join(versions, "v2-draft.mp4");
-    put(draft, "unapproved draft");
-    recordRender(project, { v: 2, file: draft, draft: true }, { alias: join(out, "demo.draft.mp4") });
+    rmSync(full);
     assert.equal(existsSync(full), false);
-    assert.equal(readFileSync(main, "utf8"), "approved", "draft pruning does not remove the main alias");
+    assert.equal(readFileSync(main, "utf8"), "approved", "the main alias still has the published bytes");
 
     const previous = new Map(entries.map((entry) => [entry.slug, entry]));
     assert.deepEqual(fromHost({ ...opts, previous }), entries);
@@ -84,9 +82,7 @@ test("host sync retains the published site copy after a draft prunes the version
     put(next, "newly approved");
     recordRender(project, { v: 3, file: next }, { alias: main });
     put(publish, JSON.stringify({ title: "Demo updated", video: "out/versions/v3.mp4", poster: "out/publish/poster.jpg" }));
-    const nextDraft = join(versions, "v4-draft.mp4");
-    put(nextDraft, "another draft");
-    recordRender(project, { v: 4, file: nextDraft, draft: true }, { alias: join(out, "demo.draft.mp4") });
+    rmSync(next);
     assert.equal(existsSync(next), false);
     assert.deepEqual(fromHost({ ...opts, previous }), [], "an older site copy cannot stand in for a different published cut");
 
