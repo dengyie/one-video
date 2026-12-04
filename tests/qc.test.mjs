@@ -264,7 +264,7 @@ test("bundled FFmpeg QC samples the same frames as the PNG pipeline", async () =
       sound: i % 2 ? "click" : "click-01", resolvedSound: "click-01", at: i < 6 ? i * 0.5 : i - 1,
       duration: 0.1, volume: i === 5 ? 0 : 0.5,
     }));
-    writeQcBounds(video, { step: 4, samples: [], voiceFallback: { model: "stock", voice: "白桦", fallbackFor: { model: "clone" } },
+    writeQcBounds(video, { step: 4, samples: Array.from(samples, () => []), voiceFallback: { model: "stock", voice: "白桦", fallbackFor: { model: "clone" } },
       sfxRepeats: repeatedSfx(timeline, 0, timeline.duration) });
     const bounds = readQcBounds(video);
     timeline.sfx = timeline.sfx.map((cue) => ({ ...cue, resolvedSound: "new-cut-sound" }));
@@ -277,6 +277,38 @@ test("bundled FFmpeg QC samples the same frames as the PNG pipeline", async () =
     assert.equal(report.frames.length, 1);
     assert.deepEqual(readdirSync(outDir).sort(), ["findings", "frames"]);
     assert.deepEqual(report.visual.findings[0].files.map((f) => f.frame), [8, 11, 15]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("black segments warn only when no overlay probes were recorded", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ov-qc-black-policy-"));
+  try {
+    const video = join(dir, "cut.mp4");
+    for (let i = 0; i < 32; i++) {
+      writeFileSync(join(dir, `in${String(i).padStart(2, "0")}.png`), grayPng(64, 36, frame(i >= 8 && i < 16 ? 0 : 120, 64 * 36)));
+    }
+    const audio = join(dir, "tone.wav"), sampleRate = 48000;
+    const samples = Int16Array.from({ length: 4 * sampleRate }, (_, i) => 6500 * Math.sin(2 * Math.PI * 1000 * i / sampleRate));
+    writeWav(audio, { channels: 1, sampleRate, samples });
+    await ffmpeg(["-framerate", "8", "-i", join(dir, "in%02d.png"), "-i", audio, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", video]);
+    const timeline = { width: 64, height: 36, fps: 8, duration: 4, scenes: [] };
+    const cases = [
+      { name: "no sidecar", status: "warn" },
+      { name: "missing samples", status: "warn", bounds: { step: 4, samples: [null, null] } },
+      { name: "recorded empty positions", status: "fail", bounds: { step: 4, samples: [[], [], [], [], [], [], [], []] } },
+    ];
+    for (const { name, bounds, status } of cases) {
+      const reason = status === "warn" ? "no overlay probes" : undefined;
+      const report = await runQc({ video, timeline, bounds, outDir: join(dir, "qc") });
+      assert.equal(report.verdict, status, name);
+      assert.deepEqual(report.checks.find((c) => c.id === "black-frames"), {
+        id: "black-frames", status, detail: reason ? `1.0–2.0s (${reason})` : "1.0–2.0s",
+      }, name);
+      const [finding] = report.visual.findings;
+      assert.equal(finding.status, status, name);
+      assert.equal(finding.reason, reason, name);
+      assert.deepEqual(finding.files.map(({ frame }) => frame), [8, 11, 15], name);
+    }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -330,16 +362,18 @@ test("a recompiled main cut cannot borrow a dip exemption from the new timeline"
       const recompiled = structuredClone(timeline);
       recompiled.scenes[1].transitionIn.frames++;
       const stale = qc(recompiled);
-      assert.equal(stale.checks.find((c) => c.id === "black-frames").status, "fail");
+      assert.equal(stale.checks.find((c) => c.id === "black-frames").status, "warn");
       assert.equal(stale.evidence.timelineMatches, false);
       assert.equal(stale.evidence.findings[0].fileFrame, 15);
+      assert.equal(stale.evidence.findings[0].status, "warn");
+      assert.equal(stale.evidence.findings[0].reason, "no overlay probes");
       assert.equal(stale.evidence.findings[0].scene, undefined);
       if (copied) {
         assert.equal(qc(timeline, { explicit: "out/demo.mp4" }).evidence.timelineMatches, true);
         substituteAlias();
         const unrelated = qc(timeline);
         assert.equal(unrelated.evidence.timelineMatches, false);
-        assert.equal(unrelated.checks.find((c) => c.id === "black-frames").status, "fail");
+        assert.equal(unrelated.checks.find((c) => c.id === "black-frames").status, "warn");
       }
     });
   }

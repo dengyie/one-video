@@ -26,7 +26,7 @@
 | true-peak | ≤ −1 dBTP | 超出 warn |
 | silence-in-narration | 静音段 > 1.2s，阈值 −45 dB | 落在旁白区间内 fail（掉句） |
 | dead-air | 同上 | 落在旁白区间外 warn |
-| black-frames | 平均亮度 < 10，持续 > 0.6s | 片中出现 fail（首尾 0.5s 不算） |
+| black-frames | 平均亮度 < 10，持续 > 0.6s | 片中出现时，有实测叠加层位置则 fail；无实测数据则仅 warn，保留报告和证据，不因此阻断发布（首尾 0.5s 不算） |
 | frozen-segments | 与 1s 前的帧差 < 0.6，持续 > 8s | warn |
 | static-ratio | 静止采样占比 ≤ 45% | 超出 warn |
 

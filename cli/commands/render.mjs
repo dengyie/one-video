@@ -376,8 +376,8 @@ export async function qc(args) {
   const { fps } = review.probe;
   const { findings, ...sampling } = review.visual;
   delete review.visual;
-  review.evidence = qcEvidence(findings.map(({ from, to, id, status, threshold, confirmed, files }) => ({
-    id, status, threshold, measurement: { duration: (to - from) / fps, ...(confirmed !== undefined && { confirmed }) },
+  review.evidence = qcEvidence(findings.map(({ from, to, id, status, reason, threshold, confirmed, files }) => ({
+    id, status, ...(reason && { reason }), threshold, measurement: { duration: (to - from) / fps, ...(confirmed !== undefined && { confirmed }) },
     ...(timelineMatches ? frameLocation(tl, offsetFrame + from, offsetFrame + to, offsetFrame) : { fileFrame: from }),
     evidence: files.map(({ frame, file }) => ({ fileFrame: frame, file: relative(project.root, file) })),
     hint: id === "black-frames" ? "Inspect both sides of the dark interval for missing picture." : "Check whether the subject intentionally holds still.",

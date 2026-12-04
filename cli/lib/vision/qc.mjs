@@ -430,7 +430,10 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
   const blackAudit = await verifyBlackRuns({ video, candidates: fa.black, fps, step, frameCount,
     luma: t.black.luma, maxRun: t.black.maxRun, boxesAt, transitions, timeline: linkedTimeline, offsetFrame });
   const black = blackAudit.filter((r) => r.confirmed !== false && !r.expected);
-  add("black-frames", black.length ? "fail" : "pass", black.length ? fmt(black.map(({ from, to }) => [from / fps, to / fps])) : "none");
+  const blackReason = bounds?.samples?.some(Array.isArray) ? undefined : "no overlay probes";
+  const blackStatus = blackReason ? "warn" : "fail";
+  add("black-frames", black.length ? blackStatus : "pass", black.length
+    ? fmt(black.map(({ from, to }) => [from / fps, to / fps])) + (blackReason ? ` (${blackReason})` : "") : "none");
   add("frozen-segments", fa.frozen.length ? "warn" : "pass", fa.frozen.length ? `${fmt(fa.frozen)} (> ${t.frozen.maxRun}s without motion)` : "none");
   add("static-ratio", fa.staticRatio <= t.staticRatioMax ? "pass" : "warn", `${(fa.staticRatio * 100).toFixed(0)}% of samples nearly static (max ${(t.staticRatioMax * 100).toFixed(0)}%)`);
 
@@ -445,7 +448,8 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
   const findingsDir = join(outDir, "findings");
   rmSync(findingsDir, { recursive: true, force: true });
   const visual = [
-    ...black.map((range) => ({ ...range, id: "black-frames", status: "fail", threshold: t.black })),
+    ...black.map((range) => ({ ...range, id: "black-frames", status: blackStatus, threshold: t.black,
+      ...(blackReason && { reason: blackReason }) })),
     ...fa.frozen.map(([a, b]) => ({ from: Math.round(a * fps), to: Math.min(frameCount, Math.round(b * fps)),
       id: "frozen-segments", status: "warn", threshold: t.frozen })),
   ];
