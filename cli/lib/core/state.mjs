@@ -40,6 +40,11 @@ export function directorIntentApprovalIssue(project) {
     : "director intent needs a current approval: review plan/proposal.md, plan/intent.json and plan/research.json, then run onevideo approve proposal";
 }
 
+export function requireDirectorIntentApproval(project) {
+  const reason = directorIntentApprovalIssue(project);
+  if (reason) throw new UserError(reason);
+}
+
 const REVIEW = "plan/review.json";
 export function reviewSubject(project) {
   const video = `out/${project.config.name}.mp4`, file = join(project.root, video);

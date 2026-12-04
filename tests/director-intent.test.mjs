@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
+import { loadProject } from "../cli/lib/core/project.mjs";
+import { reviewSubject } from "../cli/lib/core/state.mjs";
 import { ROOT } from "./helpers.mjs";
 
 function example(t) {
@@ -52,6 +54,28 @@ test("production requires approval of the current brief and its research, not ju
   edit("plan/intent.json", (brief) => { brief.tone = "轻松。"; });
   blocked("preview");
   assert.equal(report(), "blocked");
+});
+
+test("publish cannot render a missing format after the proposal goes stale", (t) => {
+  const { run, edit, root } = example(t);
+  assert.equal(run("approve", "proposal").status, 0);
+  mkdirSync(join(root, "out", "versions"), { recursive: true });
+  writeFileSync(join(root, "out", "leap-year-intent.mp4"), "reviewed main cut");
+  writeFileSync(join(root, "out", "versions", "v1.mp4"), "reviewed main cut");
+  writeFileSync(join(root, "plan", "timeline.json"), JSON.stringify({ duration: 10, captions: { items: [] } }));
+  writeFileSync(join(root, "plan", "review.json"), JSON.stringify({
+    verdict: "pass",
+    subject: { ...reviewSubject(loadProject(root)), version: "out/versions/v1.mp4" },
+    evidence: { timelineMatches: true },
+  }));
+  assert.equal(run("approve", "review").status, 0);
+  edit("plan/intent.json", (brief) => { brief.tone = "轻松。"; });
+
+  // Tripwire at the first renderer operation: a regression must not actually start a render.
+  writeFileSync(join(root, "plan", "render-runtime.json"), JSON.stringify({ runtime: "test-tripwire" }));
+  const result = run("publish", "--formats", "9:16", "--no-web", "--no-archive");
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.match(result.stderr, /director intent needs a current approval/);
 });
 
 test("a declared claim must have scoped research, a script reference, and evidence on a shot in that scene", (t) => {

@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { UserError, loadProject, pipelineDef, readJson, writeJson, log, warn, ONEVIDEO_ROOT } from "../lib/core/project.mjs";
 import { archiveProject, driveConfig, sha256File } from "../lib/archive/index.mjs";
-import { productsHash, reviewSubject, stageStatus } from "../lib/core/state.mjs";
+import { productsHash, requireDirectorIntentApproval, reviewSubject, stageStatus } from "../lib/core/state.mjs";
 import { fileSha256 } from "../lib/core/content-hash.mjs";
 import { checkProject, printIssues } from "../lib/review/check.mjs";
 import { REMOTION_BIN, TEMPLATE_DIR, requireRemotion, run, ffmpeg, ffprobe } from "../lib/core/ffmpeg.mjs";
@@ -142,6 +142,7 @@ async function renderWithBounds(project, flags, tl, file, range, manifest, { leg
 
 export async function render(args) {
   const project = withAspect(loadProject(), args.aspect);
+  requireDirectorIntentApproval(project);
   requireProjectRenderer(project);
   await ensureClipFrames(project);
   await prepareRenderBeats(project);
