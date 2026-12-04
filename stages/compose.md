@@ -101,6 +101,20 @@ onevideo lib verify --kind music
 
 `ONEVIDEO_MUSIC_CACHE` 的相对路径以 OneVideo 安装目录为准，而不是当前项目目录。
 
+节拍和小节重拍随配乐循环延伸；曲库中的 `loop_points` 若能对齐到至少一帧，就限定循环的音频区间，`offset` 仍是原音频内的时间。
+
+AI 曲目同样使用 `music.track`。生成需要单独的 Python 环境（Linux x86-64 CPU；普通 npm 安装、测试、渲染不安装模型）：
+
+```bash
+python3 -m venv ~/.local/share/onevideo/musicgen
+~/.local/share/onevideo/musicgen/bin/pip install -r cli/py/requirements-musicgen.txt
+export ONEVIDEO_MUSICGEN_PYTHON="$HOME/.local/share/onevideo/musicgen/bin/python"
+onevideo lib generate musicgen-quiet-clock
+onevideo lib fetch musicgen-quiet-clock
+```
+
+首次生成下载约 2.4 GB 的权重；CPU 生成约 30 秒配乐需要数分钟。目录不托管成品音频；`generate` 使用锁定的模型版本、参数和种子生成，只有原始 WAV 的 SHA-256 相符才缓存为原曲。不同 CPU 或依赖可能得到不同字节；此时可用 `--source <原始.wav>` 导入哈希相符的原件（无需 Python），或显式加 `--accept-variant` 生成新的本地目录 ID 和本地哈希，不替换原曲。在使用远程渲染工作机前，先在本机运行 `onevideo bgm`，让已验证的 WAV 和节拍网格随项目同步。没有选定曲目时，仍可用程序化合成。
+
 `file` 是曲库以外的自带音乐（`public/` 下的相对路径，需有授权），也可用于在外部生成的音乐；用 `credit` 写明曲名 · 作者 · 许可，不能同时指定 `file` 和 `track`。曲库和自带音乐准备时保留原文件，用完整 FFmpeg 生成独立的 48 kHz 立体声 WAV，以固定增益向 −20 LUFS 归一，优先遵守 −1.5 dBTP 上限，并生成节拍缓存。没指定曲库或文件时仍可合成：`ambient`（默认）· `pulse` · `documentary` · `bright` · `story`；`seed` 换旋律。`enabled: false` 关闭。
 
 `onevideo bgm [--duration <秒>] [--force]` 不准备音效。已有新鲜旁白时间时，刷新该画幅的音轨清单，记录 BGM 来源及 SHA-256、已知的故事配乐段落，以及现有镜头吸附节拍网格对应的 48 kHz 样本位置，不改变吸附或播放。`onevideo bgm --aspect 9:16` 只读复用主画幅已准备的配乐及节拍网格，并只复用旁白、不触发合成；更换预设、时长或强制刷新请在主画幅执行。没有可用时间时，主画幅可准备曲库或自带音乐，或用明确的 `--duration` 生成配乐，但不刷新清单。`onevideo music`（包括 `--sfx`）和 `build` 保留原先同时准备 BGM 和音效的行为。

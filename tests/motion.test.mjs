@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { AUTO_SHOTS, GENTLE_ZOOM, MOTION_SFX, compileShots, compileTimeline, hardCuts, motionCues, rampShots, resolveWhen, screenEvents, sfxVariants, stillShots } from "../cli/lib/timeline/index.mjs";
 import { captionBand } from "../cli/lib/captions/index.mjs";
 import { beatsFile, detectBeats, everyFourth, gridBeats, snapToBar, snapToBeat } from "../cli/lib/audio/beats.mjs";
-import { bestOffset } from "../cli/lib/audio/music.mjs";
+import { bestOffset, resolveMusic } from "../cli/lib/audio/music.mjs";
 import { openingGate, rhythmGate, schemaGate } from "../cli/lib/review/gates.mjs";
 import { coverPoint, dodgeX, hexLuminance, nearCentroid, rampTime, scrimFor, subjectFocus } from "../cli/lib/vision/subject.mjs";
 import { example } from "./helpers.mjs";
@@ -276,6 +276,50 @@ test("music offset: hits land on downbeats; auto compiles the track start and sh
   assert.equal(timeline.beats[0], Math.round(((Math.ceil(off / 0.5 - 1e-9) * 0.5) - off) * 1000) / 1000);
   assert.deepEqual(schemaGate("project", { ...ex.config, music: { ...ex.config.music, offset: "auto" } }), []);
   assert.ok(schemaGate("project", { ...ex.config, music: { ...ex.config.music, offset: "late" } }).length);
+});
+
+test("automatic music offset scores hard cuts against the loop for each candidate offset", () => {
+  const hits = [{ at: 8, w: 1 }, { at: 12.5, w: 1 }];
+  const downbeats = [0, 2, 4];
+  assert.equal(bestOffset(hits, downbeats), 0);
+  assert.equal(bestOffset(hits, downbeats, { end: 5, duration: 13, fps: 30 }), 0.5);
+});
+
+test("aligned catalog loop endpoints are not shifted by floating-point frame rounding", (t) => {
+  const { root } = example({ media: ["music/catalog/fixture.wav"] });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const config = { track: "fixture" };
+  const catalogMusic = { entry: { attribution: "Fixture", loop_points: { start: 0, end: 4.1 } }, duration: 5 };
+  const loop = resolveMusic(config, { root, duration: 9, fps: 30, catalogMusic }).compile([], []);
+  assert.equal(loop.trimAfter, 4.1);
+});
+
+test("auto offset keeps the downbeat on the first playback frame of a nonzero loop", (t) => {
+  const media = "music/catalog/fixture.wav";
+  const { root } = example({ media: [media] });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const downbeats = [0.3, 2.3, 4.3];
+  writeFileSync(beatsFile(join(root, "public", media)), JSON.stringify({ beats: downbeats, downbeats }));
+  const catalogMusic = { entry: { attribution: "Fixture", loop_points: { start: 0.1, end: 5.3 } }, duration: 6 };
+  const config = { track: "fixture", offset: "auto" };
+  const hits = [{ at: 0, w: 1 }, { at: 5, w: 1 }];
+  const loop = resolveMusic(config, { root, duration: 7, fps: 30, dryHits: () => hits, catalogMusic });
+  assert.equal(Math.round(loop.compile([], []).offset * 30), 9);
+  assert.deepEqual(loop.downbeats, [0, 2, 4, 5, 7]);
+});
+
+test("a grid beat rounded down to milliseconds still lands on the loop's first frame", (t) => {
+  const media = "music/catalog/fixture.wav";
+  const { root } = example({ media: [media] });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const start = 4 / 30;
+  const downbeats = gridBeats(30, 4, start);
+  assert.ok(downbeats[0] < start);
+  writeFileSync(beatsFile(join(root, "public", media)), JSON.stringify({ beats: [0.132, ...downbeats], downbeats }));
+  const catalogMusic = { entry: { loop_points: { start, end: start + 4 } }, duration: 6 };
+  const loop = resolveMusic({ track: "fixture" }, { root, duration: 5, fps: 30, catalogMusic });
+  assert.deepEqual(loop.beats, [0, 2, 4]);
+  assert.deepEqual(loop.downbeats, loop.beats);
 });
 
 test("text over media: words dodge the depth subject, scrims follow contrast, captions read the shot", () => {
