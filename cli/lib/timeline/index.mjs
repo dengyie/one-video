@@ -10,3 +10,4 @@ export * from "./credits.mjs";
 export * from "./events.mjs";
 export * from "./aspect.mjs";
 export * from "./tableau.mjs";
+export { soundDirectionCue } from "../audio/direction.mjs";

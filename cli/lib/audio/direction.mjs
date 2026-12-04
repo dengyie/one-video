@@ -3,6 +3,12 @@ const BEAT_ANCHORS = {
 };
 const DATA_SCENES = new Set(["stat-cards", "bar-compare", "bar-race", "line-chart", "share", "compare", "unit-grid", "scale-compare", "price-chart"]);
 
+const isCredits = (type, beat) => type === "sources" || beat === "credits";
+
+export function soundDirectionCue(type, beat, cues = {}) {
+  if (!isCredits(type, beat)) return (BEAT_ANCHORS[beat] ?? ["reveal"]).find((name) => Object.hasOwn(cues, name));
+}
+
 function gainWindows(from, end, speech, silent, duckGain) {
   const points = [...new Set([from, end, ...silent.flat(), ...speech.flat()])].sort((a, b) => a - b);
   const windows = [];
@@ -32,7 +38,7 @@ export function compileSoundDirection(cut, scenes, fps) {
         return toFrame > fromFrame ? [[fromFrame, toFrame]] : [];
       });
       const cues = scenes[i].cues;
-      const cue = (BEAT_ANCHORS[sc.beat] ?? ["reveal"]).find((name) => Object.hasOwn(cues, name));
+      const cue = soundDirectionCue(sb.type, sc.beat, cues);
       const chapter = sb.chapter || sc.chapter || sb.type === "chapter";
       const anchor = cue
         ? { kind: cue, frame: Math.min(end - 1, frameFor(cues[cue])) }
@@ -40,7 +46,7 @@ export function compileSoundDirection(cut, scenes, fps) {
           ? { kind: BEAT_ANCHORS[sc.beat] ? sc.beat : "chapter", frame: speech[0]?.[0] ?? from }
           : null;
       const evidence = Boolean(sc.claims?.length || sb.shots?.some((shot) => shot.evidence?.length) || DATA_SCENES.has(sb.type));
-      const credits = sb.type === "sources" || sc.beat === "credits";
+      const credits = isCredits(sb.type, sc.beat);
       const tail = sc.beat === "landing"
         ? (cue ? anchor.frame : Math.max(from, (speech.at(-1)?.[1] ?? end) - Math.round(0.45 * fps)))
         : end;
