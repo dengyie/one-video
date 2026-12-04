@@ -8,13 +8,15 @@ import { loadProject } from "../cli/lib/core/project.mjs";
 import { reviewSubject } from "../cli/lib/core/state.mjs";
 import { ROOT } from "./helpers.mjs";
 
+const ov = (cwd, ...args) => spawnSync(process.execPath, [join(ROOT, "cli", "onevideo.mjs"), ...args], {
+  cwd, encoding: "utf8", env: { ...process.env, ONEVIDEO_WORKERS: "" },
+});
+
 function example(t) {
   const root = mkdtempSync(join(tmpdir(), "ov-intent-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   cpSync(join(ROOT, "examples", "leap-year-intent"), root, { recursive: true });
-  const run = (...args) => spawnSync(process.execPath, [join(ROOT, "cli", "onevideo.mjs"), ...args], {
-    cwd: root, encoding: "utf8", env: { ...process.env, ONEVIDEO_WORKERS: "" },
-  });
+  const run = (...args) => ov(root, ...args);
   const edit = (path, apply) => {
     const file = join(root, path);
     const value = JSON.parse(readFileSync(file, "utf8"));
@@ -128,4 +130,13 @@ test("projects that do not opt in can still approve a legacy proposal", (t) => {
   rmSync(join(root, "plan", "intent.json"));
   const r = run("approve", "proposal");
   assert.equal(r.status, 0, r.stderr);
+});
+
+test("an initialized leap-year example passes validation with the pipeline defaults applied", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ov-intent-init-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const initialized = ov(root, "init", "leap-year", "--example", "leap-year-intent");
+  assert.equal(initialized.status, 0, initialized.stdout + initialized.stderr);
+  const result = ov(join(root, "leap-year"), "validate");
+  assert.equal(result.status, 0, result.stdout + result.stderr);
 });
