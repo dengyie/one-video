@@ -261,6 +261,7 @@ test("bundled FFmpeg QC samples the same frames as the PNG pipeline", async () =
     const samples = await sampleGrayFrames(video, 4);
     assert.deepEqual(samples.map((x) => new Uint8Array(x)), legacy);
     const timeline = { width: 64, height: 36, fps: 8, duration: 4, scenes: [{ id: "one", type: "test", start: 0, duration: 4, lines: [{ start: 0.5, end: 2.5 }] }] };
+    timeline.soundDirection = { version: 1, listening: "not_checked", scenes: [] };
     timeline.sfx = Array.from({ length: 8 }, (_, i) => ({
       sound: i % 2 ? "click" : "click-01", resolvedSound: "click-01", at: i < 6 ? i * 0.5 : i - 1,
       duration: 0.1, volume: i === 5 ? 0 : 0.5,
@@ -271,6 +272,7 @@ test("bundled FFmpeg QC samples the same frames as the PNG pipeline", async () =
     timeline.sfx = timeline.sfx.map((cue) => ({ ...cue, resolvedSound: "new-cut-sound" }));
     const report = await runQc({ video, timeline, outDir, bounds, readVoice: (file) => readWav(join(dir, file)) });
     assert.equal(report.verdict, "fail");
+    assert.equal(report.checks.find((c) => c.id === "sound-direction-listening").status, "not_checked");
     assert.deepEqual(report.checks.find((c) => c.id === "black-frames"), { id: "black-frames", status: "fail", detail: "1.0–2.0s" });
     assert.deepEqual(report.checks.find((c) => c.id === "silence-in-narration"), { id: "silence-in-narration", status: "fail", detail: "silent or missing voice stem: 0.5–2.5s" });
     assert.deepEqual(report.checks.find((c) => c.id === "voice-fallback"), { id: "voice-fallback", status: "warn", detail: 'used stock voice "白桦" (stock) instead of the requested clone (clone)' });

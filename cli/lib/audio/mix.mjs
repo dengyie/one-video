@@ -13,14 +13,14 @@ const renderer = (...path) => require(join(TEMPLATE_DIR, "node_modules", "@remot
 const pcm = ["-c:a", "pcm_f32le", "-map_metadata", "-1", "-bitexact"];
 const format = (rate) => `aformat=sample_fmts=s16:sample_rates=${rate}`;
 
-function musicVolumes(event, { sampleRate, speechWindows, totalFrames, fps, mix }) {
+function musicVolumes(event, { sampleRate, speechWindows, totalFrames, fps, mix, soundDirection }) {
   const { ducking } = mix;
   const duck = ducking.mode !== "off";
   const narration = speechWindows.map(({ startSample, endSample }) => [startSample / sampleRate, endSample / sampleRate]);
   const duration = Math.round(totalFrames / fps * 1000) / 1000;
   const { volume } = musicVolumeProps(fps, duration, {
     volume: event.gain, duckTo: duck ? ducking.targetGain : event.gain, fade: event.fadeSamples / sampleRate,
-  }, duck ? narration : [], duck ? ducking.attackMs / 1000 : undefined);
+  }, duck ? narration : [], duck ? ducking.attackMs / 1000 : undefined, soundDirection);
   return Array.from({ length: totalFrames }, (_, frame) => volume(frame));
 }
 
@@ -136,7 +136,8 @@ export async function buildShadowMix({ root, output, manifest, digest, compariso
     const master = await masterMix(work, manifest, normalization);
     const report = { manifestSha256: digest, cutId: manifest.cutId, cutHash: manifest.cutHash,
       preset: manifest.mix.dspPresetId, sampleRate: manifest.sampleRate, totalSamples: manifest.totalSamples,
-      activeStems: MIX_ROLES.filter((role) => tracks[role]?.length), master };
+      activeStems: MIX_ROLES.filter((role) => tracks[role]?.length), master,
+      ...(manifest.soundDirection && { listening: manifest.soundDirection.listening }) };
     if (comparison) {
       report.comparison = await compareRender(comparison.video, comparison.frames, manifest, work, report.activeStems, normalization);
       rmSync(join(work, "decoded.wav"));

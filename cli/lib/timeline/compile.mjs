@@ -11,6 +11,7 @@ import { preparedCatalogMusic, selectedMusicEntry } from "../library/music.mjs";
 import { resolveNarration } from "../audio/narration.mjs";
 import { collectAssetRefs, compileSceneVisuals } from "../assets/compile.mjs";
 import { resolveMusic } from "../audio/music.mjs";
+import { compileSoundDirection } from "../audio/direction.mjs";
 import { boxMean, depthAt, dodgeX, hexLuminance, lumaAt, scrimFor, subjectFocus, wordBox } from "../vision/subject.mjs";
 import { compileCaptions, sceneCaptions } from "../captions/compile.mjs";
 import { sceneLines } from "../captions/lines.mjs";
@@ -174,7 +175,7 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
           delete o.tint;
         }
       }
-      sfxPlan.overlay(ov, start, t);
+      sfxPlan.overlay(ov, start, t, sb.id);
       overlays.push(o);
     }
 
@@ -289,7 +290,7 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
       const focus = b.focus ? { x: b.focus[0], y: b.focus[1], layer: "screen" } : subjectFocus(root, prev, usedAssets, fps, width, height);
       if (focus) sc.transitionIn.focus = prev.transitionOut.focus = focus;
     }
-    sfxPlan.boundary(b, sc.from);
+    sfxPlan.boundary(b, sc.from, sc.id);
   });
   // Text over media: a word without an authored x steps aside from the depth subject, and gets a
   // scrim when the background under it leaves less than 4.5:1.
@@ -336,7 +337,8 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
   const captions = compileCaptions(scenes, config.captions, { root, usedAssets, fps, width, height, captionY, speechPauses: voiceTake.speechPauses });
   const last = scenes[scenes.length - 1];
   if (last) last.transitionOut = { type: normTransition(last.exit)?.type === "cut" ? "cut" : "fade", frames: normTransition(last.exit)?.type === "cut" ? 0 : Math.round(0.6 * fps), tail: 0, direction: "left", nextOpaque: false };
-  const sfx = sfxPlan.resolve(scenes, { root, errors, catalog });
+  const soundDirection = config.soundDirection === true ? compileSoundDirection(cut, scenes, fps) : undefined;
+  const sfx = sfxPlan.resolve(scenes, { root, errors, catalog, soundDirection });
   const music = bgm.compile(scenes, warnings);
   const requestedMusicOffset = typeof config.music?.offset === "number" ? config.music.offset : music?.offset;
   if (music && catalogMusic && Math.round(requestedMusicOffset * fps) / fps >= catalogMusic.duration) {
@@ -361,6 +363,7 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
     ...voiceTake.timelineVoice(narration.length > 0),
     music,
     sfx,
+    ...(soundDirection && { soundDirection }),
     chapters,
     assets: usedAssets,
     icons,

@@ -118,7 +118,8 @@ export type Timeline = {
   narration: [number, number][];
   // `offset`: seconds into the track the video starts at.
   music: { src: string; offset?: number; trimAfter?: number; volume: number; duckTo: number; fade: number; credit?: string | null } | null;
-  sfx: { sound: string; src: string; at: number; volume: number; duration?: number }[];
+  sfx: { sound: string; src: string; at: number; volume: number; duration?: number; endFrame?: number }[];
+  soundDirection?: { scenes: { music: { fromFrame: number; toFrame: number; mode: "play" | "duck" | "silent"; gain: number }[] }[] };
   chapters: { title: string; start: number }[];
   assets: Record<string, Asset>;
   icons?: Record<string, { body: string; viewBox: string }>;

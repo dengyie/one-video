@@ -28,7 +28,8 @@ const SFX_REPEAT_MAX = 4;
 export function repeatedSfx(timeline, offset, span) {
   const counts = new Map();
   for (const cue of timeline.sfx ?? []) {
-    if (cue.volume === 0 || cue.at >= offset + span || cue.at + (cue.duration ?? 3) <= offset) continue;
+    const end = Math.min(cue.endFrame === undefined ? Infinity : cue.endFrame / timeline.fps, cue.at + (cue.duration ?? 3));
+    if (cue.volume === 0 || cue.at >= offset + span || end <= offset) continue;
     const id = cue.resolvedSound ?? cue.sound ?? cue.src;
     counts.set(id, (counts.get(id) ?? 0) + 1);
   }
@@ -367,6 +368,7 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
   const t = deepMerge(QC_DEFAULTS, thresholds);
   const checks = [];
   const add = (id, status, detail) => checks.push({ id, status, detail });
+  if (timeline.soundDirection) add("sound-direction-listening", "not_checked", "Actual sound, narration masking, and musical fit need human listening");
   const voice = bounds?.voice;
   const fallback = voice?.fallbackFor ? voice : bounds?.voiceFallback;
   if (fallback?.fallbackFor) add("voice-fallback", "warn", fallback.provider &&

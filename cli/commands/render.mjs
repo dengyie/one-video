@@ -423,7 +423,7 @@ export async function qc(args) {
     throw new UserError("the main cut, its version, or the timeline changed during QC; run: onevideo qc");
   }
   writeJson(reportPath, isMain ? { ...review, subject: { ...subject, ...(verifiedVersion && { version: entry.file }) } } : review);
-  const icon = { pass: "✓", warn: "⚠", fail: "✗" };
+  const icon = { pass: "✓", warn: "⚠", fail: "✗", not_checked: "–" };
   for (const c of review.checks) log(`${icon[c.status]} ${c.id.padEnd(22)} ${c.detail}`);
   for (const finding of review.evidence.findings) log(`${icon[finding.status]} ${finding.id} · ${finding.scene ?? finding.scenes?.join(", ") ?? "file"} · frame ${finding.fromFrame ?? finding.fileFrame} → ${finding.evidence[0]?.file}`);
   const framesRel = relative(project.root, join(outDir, "frames"));
