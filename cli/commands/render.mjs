@@ -347,7 +347,11 @@ async function writePreview(project, tl, args = {}) {
     at: new Date().toISOString(),
     sheets: sheets.map((s) => relative(project.root, s.file)),
     scenes: tl.scenes.map((s) => ({ id: s.id, type: s.type, start: s.start, stills: shots.filter((x) => x.scene === s.id).map((x) => relative(project.root, x.file)) })),
-    reports: [relative(project.root, contrastPath), ...(contrast.evidence?.findings ?? []).flatMap((finding) => (finding.evidence ?? []).map(({ file }) => file))],
+    reports: [
+      relative(project.root, contrastPath),
+      ...(contrast.evidence?.findings ?? []).flatMap((finding) => (finding.evidence ?? []).map(({ file }) => file)),
+      ...(contrast.evidence?.samples ?? []).flatMap(({ file }) => file ? [file] : []),
+    ],
     layout,
     inputs,
   };

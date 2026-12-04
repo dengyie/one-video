@@ -101,6 +101,7 @@ test("build fixture: draft and preview stop, release requires current approval a
   const storyboard = { scenes: [{ id: scene.id, type: "tableau", duration: 2, enter: "cut", props: { elements: [
     { id: "sky", type: "sky", tone: "day" }, { id: "hills", type: "hills", y: 0.6, layers: 3 },
   ] } }] };
+  storyboard.scenes[0].overlays = [{ type: "icon", icon: "star", at: 0, duration: 0.5, x: 0.8, y: 0.2 }];
   writeJson(project("onevideo.json"), config);
   writeJson(project("plan", "script.json"), { title: config.title, scenes: [scene] });
   writeJson(project("plan", "storyboard.json"), storyboard);
@@ -131,6 +132,20 @@ test("build fixture: draft and preview stop, release requires current approval a
   assert.equal(existsSync(main) || existsSync(review), false);
   run("approve", "preview");
   assert.match(build("preview"), /already approved/);
+  const stills = new Set(preview.scenes.flatMap((scene) => scene.stills));
+  const { evidence } = readJson(project("out", "qc", "contrast.json"));
+  const findings = new Set(evidence.findings.flatMap(({ evidence = [] }) => evidence.map(({ file }) => file)));
+  const sample = evidence.samples.find(({ file }) => file && !stills.has(file) && !findings.has(file));
+  assert.ok(sample, "the report includes a supplementary sample outside the contact sheet");
+  const samplePath = project(sample.file);
+  const sampleBytes = readFileSync(samplePath);
+  for (const invalidate of [() => writeFileSync(samplePath, "changed sample"), () => rmSync(samplePath)]) {
+    invalidate();
+    const approval = ov(root, "approve", "preview");
+    assert.equal(approval.status, 1, approval.stdout + approval.stderr);
+    assert.match(approval.stderr, /review images/);
+    writeFileSync(samplePath, sampleBytes);
+  }
   storyboard.scenes[0].duration = 2.5;
   writeJson(project("plan", "storyboard.json"), storyboard);
   build("release");
