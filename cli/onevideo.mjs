@@ -18,7 +18,7 @@ import { workerMusicEnv } from "./lib/library/music.mjs";
 const COMMANDS = {
   init: [plan.init, "init <dir> [--pipeline data-explainer] [--mode draft|preview|release] [--runtime remotion] [--style midnight-data] [--aspect 16:9] [--title …] [--example spacex-motion|spacex-ipo|promo-demo]"],
   status: [plan.status, "status                       stage table + next director doc"],
-  validate: [plan.validate, "validate [--strict]          schemas + pre-compose gates"],
+  validate: [plan.validate, "validate [--strict] [--json] schemas + pre-compose gates"],
   fix: [plan.fix, "fix [--apply]                the gates' own fixes (sticker positions, a late opening cue), re-checked; --apply writes plan/storyboard.json"],
   approve: [plan.approve, "approve <stage> [--note …]   human sign-off (hash-locked)"],
   tts: [media.tts, "tts [--sample] [--audition \"描述1|描述2\"] [--dry] [--force] [--only s1,s2]   sentence-level narration → plan/timings.json; --audition: several designed voices read the opening line → out/audition/"],

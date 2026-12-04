@@ -1,0 +1,41 @@
+{
+  "remotion": "4.0.541",
+  "browser": "Chromium 158.0.8127.2",
+  "font": "Noto Sans CJK SC: 131334",
+  "environmentAppliesTo": ["portrait"],
+  "samples": [
+    {
+      "scene": "hook",
+      "frame": 22,
+      "fps": 30,
+      "aspect": "16:9",
+      "width": 480,
+      "height": 270,
+      "scale": 0.25
+    },
+    {
+      "scene": "snow",
+      "frame": 472,
+      "fps": 30,
+      "aspect": "16:9",
+      "width": 480,
+      "height": 270,
+      "scale": 0.25
+    },
+    {
+      "scene": "portrait",
+      "frame": 15,
+      "fps": 30,
+      "aspect": "9:16",
+      "width": 180,
+      "height": 320,
+      "scale": 0.25,
+      "box": [
+        30,
+        125,
+        150,
+        160
+      ]
+    }
+  ]
+}

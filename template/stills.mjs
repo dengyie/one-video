@@ -10,15 +10,16 @@ const job = JSON.parse(readFileSync(process.argv[2], "utf8"));
 const serveUrl = await bundle({ entryPoint: resolve(import.meta.dirname, job.entry), publicDir: job.publicDir });
 const inputProps = { ...JSON.parse(readFileSync(job.props, "utf8")), ...(job.probe && { probe: true }), ...(job.contrastDir && { contrastProbe: "measure" }) };
 const id = job.composition ?? "OneVideo";
-const composition = await selectComposition({ serveUrl, id, inputProps });
+const browserOptions = job.browserExecutable ? { browserExecutable: job.browserExecutable } : {};
+const composition = await selectComposition({ serveUrl, id, inputProps, ...browserOptions });
 const backgroundProps = job.contrastDir && { ...inputProps, probe: false, contrastProbe: "background" };
-const backgroundComposition = backgroundProps && await selectComposition({ serveUrl, id, inputProps: backgroundProps });
+const backgroundComposition = backgroundProps && await selectComposition({ serveUrl, id, inputProps: backgroundProps, ...browserOptions });
 const probes = [];
 for (const { frame, file, scene } of job.frames) {
   const logs = [];
   const contrast = [];
   const options = {
-    composition, serveUrl, inputProps, frame, output: file, imageFormat: job.imageFormat ?? "jpeg", scale: job.scale ?? 0.5, overwrite: true,
+    composition, serveUrl, inputProps, frame, output: file, imageFormat: job.imageFormat ?? "jpeg", scale: job.scale ?? 0.5, overwrite: true, ...browserOptions,
   };
   const collect = (prefix, value, to) => {
     if (value.startsWith(prefix)) to.push(JSON.parse(value.slice(prefix.length)));

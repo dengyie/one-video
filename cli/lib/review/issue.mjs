@@ -9,7 +9,7 @@ export const GATE_DEFAULTS = { staticRatioMax: 0.4, maxSameTypeRun: 2, longScene
 // `fix` is a change `onevideo fix` can make for you: { scene, path: ["overlays", 2], set: { y } } merges into
 // that storyboard object, { scene, path: ["cues", "quit"], value } replaces it.
 export const r3 = (x) => Math.round(x * 1000) / 1000;
-export const issue = (level, gate, msg, at, fix) => ({ level, gate, msg, ...(at && { at: { scene: at.scene, from: r3(at.from), to: r3(at.to), ...(at.field && { field: at.field }) } }), ...(fix && { fix }) });
+export const issue = (level, gate, msg, at, fix) => ({ level, gate, msg, ...(at && { at: { scene: at.scene, from: r3(at.from), to: r3(at.to ?? at.from), ...(at.field && { field: at.field }) } }), ...(fix && { fix }) });
 
 export function summarize(issues) {
   return { errors: issues.filter((i) => i.level === "error"), warnings: issues.filter((i) => i.level === "warn") };

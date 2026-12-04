@@ -75,9 +75,12 @@ export async function status() {
 
 export async function validate(args) {
   const project = loadProject();
-  const { issues, errors, warnings } = checkProject(project, { needTimings: Boolean(args.needTimings) });
-  printIssues(issues);
-  log(`${errors.length} error(s), ${warnings.length} warning(s)`);
+  const { issues, errors, warnings, evidence } = checkProject(project, { needTimings: Boolean(args.needTimings), evidence: args.json });
+  if (args.json) console.log(JSON.stringify({ issues, errors, warnings, evidence }, null, 2));
+  else {
+    printIssues(issues);
+    log(`${errors.length} error(s), ${warnings.length} warning(s)`);
+  }
   if (errors.length || (args.strict && warnings.length)) process.exitCode = 1;
 }
 

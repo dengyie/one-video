@@ -1,12 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateSync, inflateSync } from "node:zlib";
-import { ffmpeg } from "../cli/lib/core/ffmpeg.mjs";
+import { ffmpeg, ffprobe } from "../cli/lib/core/ffmpeg.mjs";
 import { readQcBounds, writeQcBounds } from "../cli/lib/core/qc-bounds.mjs";
-import { decodeGrayPng, runs, analyzeFrames, QC_DEFAULTS, repeatedSfx, runQc, sampleGrayFrames, voiceGaps } from "../cli/lib/vision/qc.mjs";
+import { decodeGrayPng, runs, analyzeFrames, QC_DEFAULTS, repeatedSfx, runQc, sampleGrayFrames, verifyBlackRuns, voiceGaps } from "../cli/lib/vision/qc.mjs";
+import { frameLocation } from "../cli/lib/review/evidence.mjs";
+import { recordRender, timelineHash } from "../cli/lib/publish/renders.mjs";
 import { readWav, writeWav } from "../cli/lib/audio/wav.mjs";
 
 test("voice QC catches silent lines at the edges and confines findings to the rendered part", () => {
@@ -68,6 +71,101 @@ test("runs groups consecutive flags into second ranges", () => {
 });
 
 const frame = (v, n = 64) => Uint8Array.from({ length: n }, () => v);
+
+test("black recheck refines actual frame bounds and rejects a coarse-grid alias", async () => {
+  const settings = { fps: 24, step: 12, frameCount: 144, luma: 10, maxRun: 0.6, boxesAt: () => [] };
+  const read = (picture) => async (_, __, pick) => Array.from({ length: 144 }, (_, f) => f).filter(pick).map((f) => frame(picture(f)));
+  const actual = await verifyBlackRuns({ ...settings, candidates: [[2, 4]], read: read((f) => f >= 48 && f < 96 ? 0 : 120) });
+  assert.deepEqual(actual, [{ from: 48, to: 96, confirmed: true }]);
+  const alias = await verifyBlackRuns({ ...settings, candidates: [[2, 3]], read: read((f) => f === 48 || f === 60 ? 0 : 120) });
+  assert.equal(alias[0].confirmed, false);
+  const measured = read((f) => f >= 48 && f < 66 ? 0 : 120);
+  const dip = await verifyBlackRuns({ ...settings, candidates: [[2, 3]], read: measured,
+    transitions: [{ start: 45, end: 69, kind: "dip" }] });
+  assert.equal(dip[0].expected, "dip");
+  const outside = await verifyBlackRuns({ ...settings, candidates: [[2, 3]], read: measured,
+    transitions: [{ start: 57, end: 69, kind: "dip" }] });
+  assert.equal(outside[0].expected, undefined);
+  assert.deepEqual(frameLocation({ scenes: [{ id: "a", from: 0, durationInFrames: 64 }, { id: "b", from: 64, durationInFrames: 80 }] },
+    60, 108, 12), { scenes: ["a", "b"], fromFrame: 60, toFrameExclusive: 108, fileFrame: 48 });
+});
+
+test("dense black recheck separates missing overlay evidence from actual picture recovery", async (t) => {
+  const fps = 30, step = 15, frameCount = 120, luma = 10, maxRun = 0.6;
+  const sparse = (f) => f % step === 0 ? [] : undefined;
+  const caption = [14 / 64, 26 / 36, 50 / 64, 31 / 36];
+  const art = [0.8, 0, 0.95, 0.1];
+  const dip = (start, end) => [{ start, end, kind: "dip" }];
+  const unresolved = (from, to) => ({ from, to, confirmed: null });
+  const clear = [{ from: 30, to: 60, confirmed: false }];
+  const captionTimeline = { fps, width: 1920, height: 1080,
+    scenes: [{ id: "a", type: "title", from: 0, durationInFrames: frameCount, captions: true }],
+    captions: { enabled: true, style: "line", items: [{ scene: "a", start: 1.22, end: 1.28, y: 0.36, text: "A centered caption plate" }] } };
+  const longCaptionTimeline = { ...captionTimeline, captions: { ...captionTimeline.captions,
+    items: [{ ...captionTimeline.captions.items[0], start: 0.8, end: 1.6 }] } };
+  const cases = [
+    { name: "full-screen recovery splits two short dark runs", dark: [28, 48], recovery: [36, 40], expected: clear },
+    { name: "19 dark frames exceed 0.6 seconds", dark: [28, 47], expected: [{ from: 28, to: 47, confirmed: true }] },
+    { name: "sparse overlay probes still allow a verified dip", dark: [30, 50], boxesAt: (f) => sparse(f) && [art],
+      transitions: dip(28, 52), expected: [{ from: 30, to: 50, confirmed: true, expected: "dip" }] },
+    { name: "a dip does not excuse blackout beyond its interval", dark: [30, 50], boxesAt: (f) => sparse(f) && [art],
+      transitions: dip(31, 52), expected: [{ from: 30, to: 50, confirmed: true }] },
+    { name: "an unprobed caption does not split a blackout", dark: [28, 48], text: [36, 40], expected: [unresolved(28, 48)] },
+    { name: "a measured bright frame splits the possible run", dark: [28, 48], text: [36, 40],
+      boxesAt: (f) => f === 38 ? [] : sparse(f), expected: clear },
+    { name: "a possible run at the threshold is not reported", dark: [29, 47], text: [36, 40], expected: clear },
+    { name: "an uncertain dip is exempt only when the entire interval fits", dark: [30, 50], text: [30, 50],
+      boxesAt: (f) => f === 30 || f === 45 ? [caption] : sparse(f), transitions: dip(30, 50),
+      expected: [{ ...unresolved(30, 50), expected: "dip" }] },
+    { name: "a partly covered uncertain dip remains a finding", dark: [30, 50], text: [30, 50],
+      boxesAt: (f) => f === 30 || f === 45 ? [caption] : sparse(f), transitions: dip(30, 49), expected: [unresolved(30, 50)] },
+    { name: "legacy bounds-free blackout survives scattered bright overlay pixels", dark: [28, 48],
+      scattered: [28, 48], boxesAt: () => undefined, expected: [{ from: 28, to: 48, confirmed: true }] },
+    { name: "unprobed localized picture recovery splits a blackout", dark: [28, 48], detail: [36, 40], expected: clear },
+    { name: "an unprobed centered caption plate does not split a blackout", dark: [28, 48], plate: [36, 40],
+      timeline: captionTimeline, expected: [unresolved(28, 48)] },
+    { name: "detail outside an active caption band can still split a blackout", dark: [28, 48], plate: [36, 40], lowerDetail: [36, 40],
+      timeline: captionTimeline, expected: clear },
+    { name: "scattered highlights under an active caption do not clear an unprobed blackout", dark: [28, 48], scattered: [28, 48],
+      boxesAt: () => undefined, timeline: longCaptionTimeline, expected: [unresolved(28, 48)] },
+    { name: "picture beside a short caption still splits the blackout", dark: [28, 48], plate: [36, 40], sideDetail: [36, 40],
+      timeline: captionTimeline, expected: clear },
+  ];
+  for (const { name, dark, recovery, text, scattered, detail, plate, lowerDetail, sideDetail, boxesAt = sparse, transitions, timeline, expected } of cases) await t.test(name, async () => {
+    const within = (f, interval) => interval && f >= interval[0] && f < interval[1];
+    const picture = (f) => {
+      const pixels = frame(within(f, dark) && !within(f, recovery) ? 0 : 120, 64 * 36);
+      if (within(f, text)) for (let y = 26; y < 31; y++) pixels.fill(200, y * 64 + 14, y * 64 + 50);
+      if (within(f, scattered)) {
+        for (const y of [2, 4, 30, 32]) for (let x = 18; x < 50; x += 2) pixels[y * 64 + x] = 160;
+      }
+      if (within(f, detail)) for (let y = 12; y < 24; y++) pixels.fill(90, y * 64 + 24, y * 64 + 40);
+      if (within(f, plate)) for (let y = 13; y < 16; y++) pixels.fill(180, y * 64 + 21, y * 64 + 43);
+      if (within(f, lowerDetail)) for (let y = 20; y < 25; y++) pixels.fill(90, y * 64 + 24, y * 64 + 40);
+      if (within(f, sideDetail)) for (let y = 13; y < 17; y++) pixels.fill(90, y * 64 + 5, y * 64 + 16);
+      return pixels;
+    };
+    const coarse = Array.from({ length: frameCount / step }, (_, i) => i * step);
+    const candidates = analyzeFrames(coarse.map(picture), fps / step, QC_DEFAULTS, coarse.map(boxesAt)).black;
+    assert.deepEqual(candidates, [[1, 2]]);
+    const read = async (_, __, pick) => Array.from({ length: frameCount }, (_, i) => i).filter(pick).map(picture);
+    assert.deepEqual(await verifyBlackRuns({ candidates, fps, step, frameCount, luma, maxRun, boxesAt, transitions, timeline, read }), expected);
+  });
+});
+
+test("only moving overlays are masked from freeze checks, with explicit missing-probe fallback", () => {
+  const pictures = Array.from({ length: 24 }, (_, i) => {
+    const pixels = frame(80, 64 * 36);
+    pixels.fill(i % 3 * 100, 0, 192);
+    return pixels;
+  });
+  const boxes = pictures.map(() => [[0, 0, 1, 3 / 36]]);
+  assert.deepEqual(analyzeFrames(pictures, 2, QC_DEFAULTS, boxes).frozen, [[1, 12]]);
+  assert.deepEqual(analyzeFrames(pictures, 2).frozen, []);
+  assert.equal(analyzeFrames(pictures, 2).pictureCoverage[0].coverage, null);
+  const moving = pictures.map((_, i) => frame(80 + i, 64 * 36));
+  assert.deepEqual(analyzeFrames(moving, 2, QC_DEFAULTS, boxes).frozen, []);
+});
 
 test("analyzeFrames finds interior black runs and long frozen segments", () => {
   const fps = 2;
@@ -166,7 +264,7 @@ test("bundled FFmpeg QC samples the same frames as the PNG pipeline", async () =
       sound: i % 2 ? "click" : "click-01", resolvedSound: "click-01", at: i < 6 ? i * 0.5 : i - 1,
       duration: 0.1, volume: i === 5 ? 0 : 0.5,
     }));
-    writeQcBounds(video, { step: 4, samples: [], voiceFallback: { model: "stock", voice: "白桦", fallbackFor: { model: "clone" } },
+    writeQcBounds(video, { step: 4, samples: Array.from(samples, () => []), voiceFallback: { model: "stock", voice: "白桦", fallbackFor: { model: "clone" } },
       sfxRepeats: repeatedSfx(timeline, 0, timeline.duration) });
     const bounds = readQcBounds(video);
     timeline.sfx = timeline.sfx.map((cue) => ({ ...cue, resolvedSound: "new-cut-sound" }));
@@ -177,8 +275,148 @@ test("bundled FFmpeg QC samples the same frames as the PNG pipeline", async () =
     assert.deepEqual(report.checks.find((c) => c.id === "voice-fallback"), { id: "voice-fallback", status: "warn", detail: 'used stock voice "白桦" (stock) instead of the requested clone (clone)' });
     assert.deepEqual(report.checks.find((c) => c.id === "sfx-repeat"), { id: "sfx-repeat", status: "warn", detail: "click-01 ×5 (more than 4 uses of the same effect)" });
     assert.equal(report.frames.length, 1);
-    assert.deepEqual(readdirSync(outDir), ["frames"]);
+    assert.deepEqual(readdirSync(outDir).sort(), ["findings", "frames"]);
+    assert.deepEqual(report.visual.findings[0].files.map((f) => f.frame), [8, 11, 15]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("dense blackout verification uses the decoded frame count for variable-rate video", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ov-qc-vfr-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const video = join(dir, "cut.mp4");
+  for (const [name, luma] of [["black", 0], ["light", 120]]) {
+    writeFileSync(join(dir, `${name}.png`), grayPng(64, 36, frame(luma, 64 * 36)));
+  }
+  const list = join(dir, "frames.ffconcat");
+  writeFileSync(list, Array.from({ length: 35 }, (_, i) =>
+    `file ${i >= 14 && i < 22 ? "black" : "light"}.png\noption framerate 10\nduration ${i === 7 ? 2.1 : 0.1}\n`).join(""));
+  await ffmpeg(["-f", "concat", "-safe", "0", "-i", list,
+    "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", video]);
+  const { streams, format } = await ffprobe(video);
+  assert.equal(Number(streams[0].nb_frames), 35);
+  assert.deepEqual(analyzeFrames(await sampleGrayFrames(video, 5), 2).black, [[3.5, 4.5]]);
+  const timeline = { width: 64, height: 36, fps: 10, duration: Number(format.duration), scenes: [] };
+  const report = await runQc({ video, timeline, outDir: join(dir, "qc"), bounds: { step: 5, samples: [[]] } });
+  assert.equal(report.checks.find(({ id }) => id === "black-frames").status, "fail");
+  assert.deepEqual(report.visual.blackAudit, [{ from: 34, to: 42, confirmed: true }]);
+});
+
+test("black segments warn only when no overlay probes were recorded", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ov-qc-black-policy-"));
+  try {
+    const video = join(dir, "cut.mp4");
+    for (let i = 0; i < 32; i++) {
+      writeFileSync(join(dir, `in${String(i).padStart(2, "0")}.png`), grayPng(64, 36, frame(i >= 8 && i < 16 ? 0 : 120, 64 * 36)));
+    }
+    const audio = join(dir, "tone.wav"), sampleRate = 48000;
+    const samples = Int16Array.from({ length: 4 * sampleRate }, (_, i) => 6500 * Math.sin(2 * Math.PI * 1000 * i / sampleRate));
+    writeWav(audio, { channels: 1, sampleRate, samples });
+    await ffmpeg(["-framerate", "8", "-i", join(dir, "in%02d.png"), "-i", audio, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", video]);
+    const timeline = { width: 64, height: 36, fps: 8, duration: 4, scenes: [] };
+    const cases = [
+      { name: "no sidecar", status: "warn" },
+      { name: "missing samples", status: "warn", bounds: { step: 4, samples: [null, null] } },
+      { name: "recorded empty positions", status: "fail", bounds: { step: 4, samples: [[], [], [], [], [], [], [], []] } },
+    ];
+    for (const { name, bounds, status } of cases) {
+      const reason = status === "warn" ? "no overlay probes" : undefined;
+      const report = await runQc({ video, timeline, bounds, outDir: join(dir, "qc") });
+      assert.equal(report.verdict, status, name);
+      assert.deepEqual(report.checks.find((c) => c.id === "black-frames"), {
+        id: "black-frames", status, detail: reason ? `1.0–2.0s (${reason})` : "1.0–2.0s",
+      }, name);
+      const [finding] = report.visual.findings;
+      assert.equal(finding.status, status, name);
+      assert.equal(finding.reason, reason, name);
+      assert.deepEqual(finding.files.map(({ frame }) => frame), [8, 11, 15], name);
+    }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+async function withLoggedQcRender({ fps, frames, timeline, blackout, partial, copied }, check) {
+  const root = mkdtempSync(join(tmpdir(), "ov-command-qc-"));
+  try {
+    const out = join(root, "out"), file = join(out, "versions", "v1.mp4");
+    mkdirSync(join(out, "versions"), { recursive: true });
+    mkdirSync(join(root, "plan"));
+    writeFileSync(join(root, "onevideo.json"), '{"name":"demo"}');
+    for (let i = 0; i < frames; i++) {
+      const luma = blackout && i >= blackout[0] && i < blackout[1] ? 0 : 120;
+      writeFileSync(join(root, `in${String(i).padStart(3, "0")}.png`), grayPng(64, 36, frame(luma, 64 * 36)));
+    }
+    await ffmpeg(["-framerate", String(fps), "-i", join(root, "in%03d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", file]);
+    const alias = join(out, partial ? "demo.part.mp4" : "demo.mp4");
+    if (copied) writeFileSync(file, Buffer.concat([readFileSync(file), Buffer.from([0, 0, 0, 9, 102, 114, 101, 101, 0])]));
+    recordRender({ root, paths: { out }, config: {} }, {
+      v: 1, file, timeline: timelineHash(timeline), part: Boolean(partial), offset: partial ? partial[0] / fps : 0,
+      frames: partial ?? [0, frames - 1],
+    }, { alias });
+    if (copied) {
+      rmSync(alias);
+      copyFileSync(file, alias);
+    }
+    const cli = new URL("../cli/onevideo.mjs", import.meta.url).pathname;
+    await check((tl, { explicit = partial ? "v1" : undefined } = {}) => {
+      writeFileSync(join(root, "plan", "timeline.json"), JSON.stringify(tl));
+      const run = spawnSync(process.execPath, [cli, "qc", ...(explicit ? ["--video", explicit] : [])], { cwd: root, encoding: "utf8" });
+      assert.equal(run.status, 1, run.stderr);
+      const report = partial ? join(out, "qc", "v1", "review.json") : join(root, "plan", "review.json");
+      return JSON.parse(readFileSync(report, "utf8"));
+    }, () => {
+      const bytes = readFileSync(alias);
+      bytes[bytes.length - 1] ^= 1;
+      writeFileSync(alias, bytes);
+    });
+  } finally { rmSync(root, { recursive: true, force: true }); }
+}
+
+test("a recompiled main cut cannot borrow a dip exemption from the new timeline", async () => {
+  const timeline = { width: 64, height: 36, fps: 10, duration: 4, totalFrames: 40, scenes: [
+    { id: "a", type: "test", from: 0, start: 0, duration: 2, durationInFrames: 20 },
+    { id: "b", type: "test", from: 20, start: 2, duration: 2, durationInFrames: 20, transitionIn: { type: "dip", frames: 12, lead: 6 } },
+  ] };
+  for (const copied of [false, true]) {
+    await withLoggedQcRender({ fps: 10, frames: 40, timeline, blackout: [15, 25], copied }, (qc, substituteAlias) => {
+      const linked = qc(timeline);
+      assert.equal(linked.evidence.timelineMatches, true, copied ? "copied alias" : "hard-linked alias");
+      assert.equal(linked.checks.find((c) => c.id === "black-frames").status, "pass");
+      const recompiled = structuredClone(timeline);
+      recompiled.scenes[1].transitionIn.frames++;
+      const stale = qc(recompiled);
+      assert.equal(stale.checks.find((c) => c.id === "black-frames").status, "warn");
+      assert.equal(stale.evidence.timelineMatches, false);
+      assert.equal(stale.evidence.findings[0].fileFrame, 15);
+      assert.equal(stale.evidence.findings[0].status, "warn");
+      assert.equal(stale.evidence.findings[0].reason, "no overlay probes");
+      assert.equal(stale.evidence.findings[0].scene, undefined);
+      if (copied) {
+        assert.equal(qc(timeline, { explicit: "out/demo.mp4" }).evidence.timelineMatches, true);
+        substituteAlias();
+        const unrelated = qc(timeline);
+        assert.equal(unrelated.evidence.timelineMatches, false);
+        assert.equal(unrelated.checks.find((c) => c.id === "black-frames").status, "warn");
+      }
+    });
+  }
+});
+
+test("an older partial render keeps its recorded offset and file cadence after an fps change", async () => {
+  const timeline = { width: 64, height: 36, fps: 8, duration: 5, totalFrames: 40, scenes: [
+    { id: "a", type: "test", from: 0, start: 0, duration: 2, durationInFrames: 16 },
+    { id: "b", type: "test", from: 16, start: 2, duration: 3, durationInFrames: 24, audio: "missing.wav", lines: [{ start: 0.1, end: 0.7 }] },
+  ] };
+  const recompiled = { ...timeline, fps: 10, totalFrames: 50, scenes: timeline.scenes.map((s) =>
+    ({ ...s, from: s.start * 10, durationInFrames: s.duration * 10 })) };
+  await withLoggedQcRender({ fps: 8, frames: 24, timeline, partial: [16, 39], blackout: [8, 16] }, (qc) => {
+    const stale = qc(recompiled);
+    assert.deepEqual(stale.frames.map((f) => f.scene), ["b"]);
+    assert.equal(stale.checks.find((c) => c.id === "duration").status, "pass");
+    assert.match(stale.checks.find((c) => c.id === "silence-in-narration").detail, /0\.1–0\.7s/);
+    assert.equal(stale.evidence.timelineMatches, false);
+    assert.equal(stale.evidence.fps, 8);
+    assert.equal(stale.evidence.findings[0].measurement.duration, 1);
+    assert.deepEqual(stale.evidence.findings[0].evidence.map((sample) => sample.fileFrame), [8, 11, 15]);
+  });
 });
 
 test("QC reuses exact frame bounds when it samples at a different cadence", async () => {

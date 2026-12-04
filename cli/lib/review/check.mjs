@@ -3,6 +3,8 @@ import { existsSync } from "node:fs";
 import { readJson } from "../core/project.mjs";
 import { schemaGate, numbersGate, captionGate, storyboardGate, rateGate, assetsGate, budgetGate, drawnGate, timingsGate, rhythmGate, revealGate, openingGate, questionGate, echoGate, deviceGate, layoutGate, fitOverlays, densityGate, footageUpscaleGate, framingGate, groundingGate, slideshowRiskGate, summarize } from "./gates.mjs";
 import { compileTimeline } from "../timeline/index.mjs";
+import { slideshowRisk } from "./gates-slideshow.mjs";
+import { issueEvidence, qcEvidence } from "./evidence.mjs";
 
 export function loadPlan(project) {
   const { paths } = project;
@@ -17,7 +19,7 @@ export function loadPlan(project) {
 }
 
 // `plan` checks plan files held in memory instead of the ones on disk (onevideo fix tries its changes first).
-export function checkProject(project, { needTimings = false, plan = loadPlan(project) } = {}) {
+export function checkProject(project, { needTimings = false, evidence = false, plan = loadPlan(project) } = {}) {
   const { config } = project;
   const issues = [...schemaGate("project", config)];
   if (plan.research) issues.push(...schemaGate("research", plan.research));
@@ -67,7 +69,11 @@ export function checkProject(project, { needTimings = false, plan = loadPlan(pro
       timeline = res.timeline;
     } else if (needTimings) issues.push({ level: "error", gate: "files", msg: "missing plan/timings.json; run: onevideo tts" });
   }
-  return { plan, issues, timeline, ...summarize(issues) };
+  return { plan, issues, timeline, ...summarize(issues), ...(evidence && {
+    evidence: qcEvidence(issues.filter((i) => i.level !== "info").map((i) => issueEvidence(i, timeline)),
+      { ...(timeline && { aspect: timeline.aspect, fps: timeline.fps }),
+        slideshow: boardOk ? slideshowRisk(plan.storyboard, plan.assets, { details: true, timeline }) : null }),
+  }) };
 }
 
 export function printIssues(issues, log = console.log) {

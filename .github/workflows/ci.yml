@@ -36,7 +36,7 @@ jobs:
         run: npm run typecheck
 
   render-example:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -48,6 +48,16 @@ jobs:
           npm run setup
           sudo apt-get update
           sudo apt-get install -y fonts-noto-cjk
+      - name: Check isolated Chromium and still regression baselines
+        env:
+          ONEVIDEO_RENDER_REGRESSION: "1"
+          ONEVIDEO_REGRESSION_ARTIFACTS: ${{ runner.temp }}/onevideo-regression
+        run: node --test tests/render-regression.test.mjs
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: onevideo-regression-evidence
+          path: ${{ runner.temp }}/onevideo-regression/
       - name: Render Postman with silent narration fixtures
         run: |
           project="$RUNNER_TEMP/postman"

@@ -26,6 +26,21 @@ test("slideshow risk separates decorative animation from shots and detects meani
   assert.deepEqual(slideshowRisk({ scenes }).scores, { repetition: 0, decorative_visuals: 2.5, weak_motion: 2.5, weak_shot_intent: 2.5, typography_overreliance: 0 });
 });
 
+test("slideshow evidence attributes repeated layouts and distinguishes compiled weak shots and unused cues", () => {
+  const scenes = [
+    { id: "a", type: "bullets", cues: { unused: 1 }, shots: "auto" },
+    { id: "b", type: "bullets", overlays: [{ type: "confetti", at: 1 }] },
+    { id: "c", type: "device" }, { id: "d", type: "device" },
+  ];
+  const result = slideshowRisk({ scenes }, null, { details: true, timeline: { fps: 30, scenes: [
+    { ...scenes[0], start: 0, duration: 3, shots: [{ t: 0, zoom: 1 }, { t: 1, zoom: 1 }] },
+  ] } });
+  assert.deepEqual(result.dimensions.find((d) => d.id === "repetition").scenes, ["b"]);
+  assert.deepEqual(result.dimensions.find((d) => d.id === "decorative_visuals").scenes, ["b"]);
+  assert.deepEqual(result.compiled[0].events.filter((e) => e.frame === 30), [{ frame: 30, what: "shot", weak: true }]);
+  assert.equal(result.compiled[0].storyboardWeakIntent, true);
+});
+
 test("footage upscale warnings account for the cover crop and the shot at rendered frames", () => {
   const scene = { id: "hook", type: "footage", props: { asset: "clip" }, start: 0, durationInFrames: 60,
     shots: [{ t: 0, zoom: 1 }, { t: 1, zoom: 1.2, cut: true }, { t: 2, zoom: 2, cut: true }] };
