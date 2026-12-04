@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { processSfx, resolveSfx, mergeCatalogs, searchCatalog, verifyCatalog, loadCatalog, entryPath } from "../cli/lib/library/catalog.mjs";
@@ -8,6 +8,7 @@ import { auditionSfx } from "../cli/lib/library/audition.mjs";
 import { readWav } from "../cli/lib/audio/wav.mjs";
 import { integratedLoudness } from "../cli/lib/audio/loudness.mjs";
 import { transitionSfx, sfxFile, AUTO_TRANSITION_SFX } from "../cli/lib/timeline/index.mjs";
+import { ROOT } from "./helpers.mjs";
 
 const tone = (sec, amp, { lead = 0, sr = 48000 } = {}) => {
   const n = Math.round(sec * sr), l = Math.round(lead * sr), s = new Int16Array((n + l) * 2);
@@ -158,4 +159,20 @@ test("recipes: every recipe fills to a valid storyboard", async () => {
   }
   const { missing } = fillRecipe(recipes[0], {});
   assert.ok(missing.length > 0);
+});
+
+test("field journal's evidence and detail are editable recipes with real storyboard inputs", async () => {
+  const { loadRecipes, fillRecipe } = await import("../cli/lib/library/catalog.mjs");
+  const { schemaGate } = await import("../cli/lib/review/gates.mjs");
+  const { scenes } = JSON.parse(readFileSync(join(ROOT, "examples", "field-journal", "plan", "storyboard.json"), "utf8"));
+  const recipes = loadRecipes();
+  for (const [id, vars] of [
+    ["evidence", { title: "风速记录", context: "外港观测点 · km/h · 虚构数据", series: "外港风速", note: "午间阵风 · 86" }],
+    ["detail", { title: "同一时间，两处读数", context: "12:00 · km/h · 同刻读数", sheltered: "背风湾", exposed: "外港" }],
+  ]) {
+    const filled = fillRecipe(recipes.find(({ name }) => name === `field-journal-${id}`), { id, vars });
+    assert.deepEqual(filled.missing, []);
+    assert.deepEqual(schemaGate("storyboard", { scenes: filled.scenes }), []);
+    assert.deepEqual(filled.scenes, [scenes.find((s) => s.id === id)]);
+  }
 });

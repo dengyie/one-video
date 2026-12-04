@@ -28,5 +28,5 @@ export function boundaryTransition(prev, next, theme, fps, { chapterTurn = false
   // Never let a transition eat more than 40% of either scene.
   const frames = spec.type === "cut" ? 0 : Math.max(2, Math.min(want, Math.floor(prev.durationInFrames * 0.4), Math.floor(next.durationInFrames * 0.4)));
   const lead = Math.floor(frames / 2);
-  return { type: spec.type, frames, lead, direction: spec.direction ?? "left", sfx: spec.sfx, ...(spec.focus ? { focus: spec.focus } : {}) };
+  return { type: spec.type, frames, lead, direction: spec.direction ?? "left", sfx: spec.sfx, ...(frames && spec.easing ? { easing: spec.easing } : {}), ...(spec.focus ? { focus: spec.focus } : {}) };
 }

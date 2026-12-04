@@ -1,11 +1,21 @@
 // @ts-check
-import { easeInOut } from "./ease.mjs";
+import { clamp01, easeInOut, easeOut } from "./ease.mjs";
 
-/** @param {"in" | "out"} side @param {number} frame @param {number} frames @param {number} split */
-export function dipOpacity(side, frame, frames, split) {
+/** @typedef {"ease-in-out" | "linear" | "ease-out"} TransitionEasing */
+
+/** @param {number} frame @param {number} frames @param {TransitionEasing} [easing] */
+export function transitionProgress(frame, frames, easing) {
+  const p = frame / Math.max(1, frames);
+  if (easing === "linear") return clamp01(p);
+  if (easing === "ease-out") return easeOut(p);
+  return easeInOut(p);
+}
+
+/** @param {"in" | "out"} side @param {number} frame @param {number} frames @param {number} split @param {TransitionEasing} [easing] */
+export function dipOpacity(side, frame, frames, split, easing) {
   return side === "out"
-    ? 1 - easeInOut(frame / Math.max(1, split))
-    : easeInOut((frame - split) / Math.max(1, frames - split));
+    ? 1 - transitionProgress(frame, split, easing)
+    : transitionProgress(frame - split, frames - split, easing);
 }
 
 /** @param {"in" | "out"} side @param {number} p */

@@ -12,7 +12,7 @@ import { Header } from "../components/Header";
 import { Overlays } from "../components/Overlay";
 import { SCENES } from "../scenes";
 import { canvasBackdrop } from "../scenes/Canvas";
-import { closingFade, dipOpacity, whipBlur, zoomScale } from "../../../shared/transition.mjs";
+import { closingFade, dipOpacity, transitionProgress, whipBlur, zoomScale } from "../../../shared/transition.mjs";
 
 // Unit vector the incoming scene travels along: "left" means it enters from the right.
 const DIR: Record<Direction, [number, number]> = { left: [1, 0], right: [-1, 0], up: [0, 1], down: [0, -1] };
@@ -126,14 +126,14 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
   let out = false;
   if (tin && tin.frames > 0 && frame < tin.frames) {
     active = tin.type;
-    if (tin.type === "dip") dip = dipOpacity("in", frame, tin.frames, tin.lead);
-    else look = presentation(tin.type, "in", easeInOut(frame / tin.frames), tin.direction, width, height, false);
+    if (tin.type === "dip") dip = dipOpacity("in", frame, tin.frames, tin.lead, tin.easing);
+    else look = presentation(tin.type, "in", transitionProgress(frame, tin.frames, tin.easing), tin.direction, width, height, false);
   } else if (tout && tout.frames > 0 && frame >= length - tout.frames) {
     active = tout.type;
     out = true;
     const local = frame - (length - tout.frames);
-    if (tout.type === "dip") dip = dipOpacity("out", local, tout.frames, tout.frames - tout.tail);
-    else if (tout.type !== "fade" || scene !== tl.scenes.at(-1)) look = presentation(tout.type, "out", easeInOut(local / tout.frames), tout.direction, width, height, tout.nextOpaque);
+    if (tout.type === "dip") dip = dipOpacity("out", local, tout.frames, tout.frames - tout.tail, tout.easing);
+    else if (tout.type !== "fade" || scene !== tl.scenes.at(-1)) look = presentation(tout.type, "out", transitionProgress(local, tout.frames, tout.easing), tout.direction, width, height, tout.nextOpaque);
   }
   const solid = !scene.opaque && active !== null && SOLID.includes(active);
   const t = (frame - (tin?.lead ?? 0)) / fps;

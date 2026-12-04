@@ -1,0 +1,69 @@
+{
+  "name": "field-journal-evidence",
+  "title": "档案证据：进入折线",
+  "description": "用折线交代趋势和一个关键点；分拍到达数据点，最后停留阅读。",
+  "tags": [
+    "档案",
+    "折线",
+    "数据"
+  ],
+  "scenes": [
+    {
+      "type": "line-chart",
+      "duration": 5,
+      "header": {
+        "title": "{{title}}",
+        "subtitle": "{{context}}"
+      },
+      "cues": {
+        "start": 0.45,
+        "rise": 1.35,
+        "peak": 2.35,
+        "settle": 3.35
+      },
+      "props": {
+        "yMax": 120,
+        "format": {
+          "suffix": ""
+        },
+        "series": [
+          {
+            "name": "{{series}}",
+            "points": [
+              [
+                "06:00",
+                24
+              ],
+              [
+                "09:00",
+                42
+              ],
+              [
+                "12:00",
+                86
+              ],
+              [
+                "15:00",
+                34
+              ]
+            ]
+          }
+        ],
+        "pointCues": [
+          "start",
+          "rise",
+          "peak",
+          "settle"
+        ],
+        "annotations": [
+          {
+            "x": "12:00",
+            "label": "{{note}}",
+            "cue": "peak"
+          }
+        ]
+      }
+    }
+  ],
+  "notes": "替换序列的采样值、横轴和 annotation.x；横轴标注应对到真实数据点，副标题写单位/口径。先看横屏与竖屏的标注位置。"
+}

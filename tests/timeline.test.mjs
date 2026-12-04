@@ -297,6 +297,48 @@ test("chapter transitions are opt-in, preserve continuity, and yield to authored
   assert.equal(boundaryTransition(prevCanvas, inherited, theme, 30, { chapterTurn: true }).type, "fade");
 });
 
+test("transition easing belongs to the winning spec and does not override continuity or cuts", () => {
+  const theme = { transition: { type: "zoom", easing: "ease-out" }, chapterTransition: { type: "dip", easing: "linear" } };
+  const prev = { type: "title", durationInFrames: 90 };
+  const next = { type: "chapter", durationInFrames: 20 };
+  const boundary = (a, b, chapterTurn = true) => boundaryTransition(a, b, theme, 30, { chapterTurn });
+  assert.equal(boundary(prev, next, false).easing, "ease-out");
+  assert.deepEqual(boundary(prev, next), { type: "dip", frames: 8, lead: 4, direction: "left", easing: "linear", sfx: undefined });
+  const exit = { type: "slide", easing: "ease-in-out" };
+  assert.equal(boundary({ ...prev, exit }, next).easing, "ease-in-out");
+  assert.equal(Object.hasOwn(boundary({ ...prev, exit }, { ...next, enter: "fade" }), "easing"), false);
+  assert.equal(Object.hasOwn(boundary(prev, { ...next, enter: { type: "cut", easing: "linear" } }), "easing"), false);
+  assert.equal(Object.hasOwn(boundary({ ...prev, type: "device" }, { ...next, type: "device" }), "easing"), false);
+  assert.equal(Object.hasOwn(boundary({ ...prev, type: "canvas" }, { ...next, type: "canvas", props: { inherit: true } }), "easing"), false);
+});
+
+test("compiling an internal easing writes both sides but does not change timing or audio/caption tracks", () => {
+  const ex = example();
+  const storyboard = { scenes: structuredClone(ex.storyboard.scenes.slice(0, 2)) };
+  const script = { scenes: ex.script.scenes.slice(0, 2) };
+  const [first, last] = storyboard.scenes;
+  const compile = () => compileTimeline({ ...ex, storyboard, script, assets: ex.fetchedAssets });
+  first.enter = { type: "fade" };
+  last.enter = { type: "wipe" };
+  last.exit = { type: "fade" };
+  const before = compile();
+  first.enter.easing = "linear";
+  last.enter.easing = "ease-out";
+  last.exit.easing = "linear";
+  const after = compile();
+  assert.deepEqual(before.errors, []);
+  assert.deepEqual(after.errors, []);
+  assert.ok(before.timeline.narration.length > 0);
+  assert.ok(before.timeline.captions.items.length > 0);
+  for (const key of ["narration", "captions", "music", "sfx", "totalFrames"]) assert.deepEqual(after.timeline[key], before.timeline[key]);
+  assert.deepEqual(after.timeline.scenes.map(({ from, durationInFrames }) => [from, durationInFrames]), before.timeline.scenes.map(({ from, durationInFrames }) => [from, durationInFrames]));
+  const [a, b] = after.timeline.scenes;
+  assert.deepEqual(a.transitionOut, { ...before.timeline.scenes[0].transitionOut, easing: "ease-out" });
+  assert.deepEqual(b.transitionIn, { ...before.timeline.scenes[1].transitionIn, easing: "ease-out" });
+  assert.deepEqual(a.transitionIn, before.timeline.scenes[0].transitionIn);
+  assert.deepEqual(b.transitionOut, before.timeline.scenes[1].transitionOut);
+});
+
 test("the editorial example compiles its wipe only when opted in, without retiming scenes", () => {
   const root = join(ROOT, "examples", "editorial-documentary");
   const read = (path) => JSON.parse(readFileSync(join(root, path), "utf8"));

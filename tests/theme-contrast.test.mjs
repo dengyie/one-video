@@ -24,3 +24,12 @@ test("vector-flow accent clears 4.5:1 against both base gradient stops", () => {
   const { colors } = JSON.parse(readFileSync(join(ROOT, "styles", "vector-flow.json"), "utf8"));
   for (const bg of [colors.bg, colors.bgAlt]) assert.ok(contrastRatio(colors.accent, bg) >= 4.5);
 });
+
+test("field-journal text, annotation and series colors clear 4.5:1 on its opaque background stops", () => {
+  const { colors, palette } = JSON.parse(readFileSync(join(ROOT, "styles", "field-journal.json"), "utf8"));
+  for (const bg of [colors.bg, colors.bgAlt]) {
+    for (const ink of [colors.text, colors.muted, colors.accent, colors.accent2, colors.highlight, ...palette]) {
+      assert.ok(contrastRatio(ink, bg) >= 4.5, `${ink} on ${bg}`);
+    }
+  }
+});

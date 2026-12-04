@@ -44,6 +44,20 @@ test("theme validates consumed visual tokens without requiring a full preset or 
   ]) assert.ok(issues(theme).some((e) => e.includes(field)), JSON.stringify(theme));
 });
 
+test("transition easing validates in both project defaults and authored scene boundaries", () => {
+  const config = JSON.parse(readFileSync(join(ROOT, "examples", "editorial-documentary", "onevideo.json"), "utf8"));
+  const project = (transition) => validateNamed("project", { ...config, theme: { transition, chapterTransition: transition } });
+  const storyboard = (transition) => validateNamed("storyboard", { scenes: [{ id: "test", type: "title", enter: transition, exit: transition }] });
+  for (const spec of ["wipe", { type: "wipe" }, ...["linear", "ease-out", "ease-in-out"].map((easing) => ({ type: "wipe", easing }))]) {
+    assert.deepEqual(project(spec), []);
+    assert.deepEqual(storyboard(spec), []);
+  }
+  for (const easing of ["spring", 1, null]) {
+    assert.ok(project({ type: "wipe", easing }).length);
+    assert.ok(storyboard({ type: "wipe", easing }).length);
+  }
+});
+
 test("every pipeline stage points at an existing director and every style parses", () => {
   for (const f of readdirSync(join(ROOT, "pipelines"))) {
     const p = JSON.parse(readFileSync(join(ROOT, "pipelines", f), "utf8"));

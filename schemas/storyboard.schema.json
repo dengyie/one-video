@@ -67,6 +67,9 @@
               ],
               "description": "sound for this boundary; null silences it"
             },
+            "easing": {
+              "enum": ["ease-in-out", "linear", "ease-out"]
+            },
             "focus": {
               "type": "array",
               "items": {
