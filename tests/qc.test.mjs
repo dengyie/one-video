@@ -12,6 +12,24 @@ import { frameLocation } from "../cli/lib/review/evidence.mjs";
 import { recordRender, timelineHash } from "../cli/lib/publish/renders.mjs";
 import { fileSha256 } from "../cli/lib/core/content-hash.mjs";
 import { readWav, writeWav } from "../cli/lib/audio/wav.mjs";
+import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
+import { mixFfmpeg } from "../cli/lib/audio/mix-compare.mjs";
+
+test("QC does not apply the loudness target to a linked, intentionally silent credits cut", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ov-qc-silent-credits-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const { timeline } = compileTimeline({
+    config: { fps: 8, width: 64, height: 36, soundDirection: true, music: { enabled: false } },
+    script: { scenes: [{ id: "credits", beat: "credits" }] },
+    storyboard: { scenes: [{ id: "credits", type: "sources", duration: 2, props: { auto: false } }] },
+  });
+  const video = join(dir, "cut.mp4"), outDir = join(dir, "qc");
+  await mixFfmpeg(["-f", "lavfi", "-i", "testsrc2=size=64x36:rate=8", "-f", "lavfi", "-i", "anullsrc=r=48000",
+    "-t", "2", "-c:v", "libx264", "-c:a", "aac", video]);
+  const check = async (trustTransitions) => (await runQc({ video, timeline, outDir, trustTransitions })).checks.find(({ id }) => id === "loudness");
+  assert.equal((await check(true)).status, "not_checked");
+  assert.equal((await check(false)).status, "fail");
+});
 
 test("voice QC catches silent lines at the edges and confines findings to the rendered part", () => {
   const dir = mkdtempSync(join(tmpdir(), "ov-voice-qc-"));

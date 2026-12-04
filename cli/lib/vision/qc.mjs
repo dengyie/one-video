@@ -249,6 +249,27 @@ const speechLines = (scene, offset, span) => (scene.lines ?? [])
 
 const speechGap = (start, end, silence) => Math.min(silence.maxGap, 0.8 * (end - start));
 
+function plannedAudioSilence(timeline, from, to) {
+  if (!timeline.soundDirection || !(to > from)) return false;
+  if (timeline.scenes.some((scene) => {
+    const asset = timeline.assets?.[scene.props?.asset];
+    return (scene.audio && scene.from < to && scene.from + scene.durationInFrames > from)
+      || (scene.props?.muted === false && asset?.kind === "video" && !(asset.seq && asset.frames));
+  })) return false;
+  return ["music", "sfx"].every((role) => {
+    let current = from;
+    for (const scene of timeline.soundDirection.scenes) {
+      for (const window of role === "music" ? scene.music : scene.sfx.windows) {
+        if (window.toFrame <= current) continue;
+        if (window.fromFrame > current || window.mode !== "silent") return false;
+        current = window.toFrame;
+        if (current >= to) return true;
+      }
+    }
+    return false;
+  });
+}
+
 export function voiceGaps(timeline, { readVoice, offset = 0, span = timeline.duration - offset, silence = QC_DEFAULTS.silence } = {}) {
   const gaps = [];
   const level = 32768 * 10 ** (silence.noiseDb / 20);
@@ -410,7 +431,11 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
     const cutSpeech = scheduled.flatMap(([start, end]) => silences
       .map(([s, e]) => [Math.max(s, start), Math.min(e, end)])
       .filter(([s, e]) => e - s >= speechGap(start, end, t.silence)));
-    if (loud) {
+    if (loud && /"input_tp"\s*:\s*"-inf"/.test(stderr) && trustTransitions && fps === timeline.fps && !scheduled.length
+        && plannedAudioSilence(timeline, Math.round(offset * fps), Math.round((offset + span) * fps))) {
+      add("loudness", "not_checked", "no loudness target for verified silence in the sound direction plan");
+      add("true-peak", "pass", "-inf dBTP (digital silence)");
+    } else if (loud) {
       const off = Math.abs(loud.integrated - t.loudness.target);
       add("loudness", off <= t.loudness.tolerance ? "pass" : off <= t.loudness.tolerance * 2 ? "warn" : "fail", `${loud.integrated.toFixed(1)} LUFS (target ${t.loudness.target}±${t.loudness.tolerance})`);
       add("true-peak", loud.truePeak <= t.loudness.maxTruePeak ? "pass" : "warn", `${loud.truePeak.toFixed(1)} dBTP (max ${t.loudness.maxTruePeak})`);
