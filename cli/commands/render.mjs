@@ -11,7 +11,7 @@ import { checkProject, printIssues } from "../lib/review/check.mjs";
 import { REMOTION_BIN, TEMPLATE_DIR, requireRemotion, run, ffmpeg, ffprobe } from "../lib/core/ffmpeg.mjs";
 import { qcSampleStep, repeatedSfx, runQc } from "../lib/vision/qc.mjs";
 import { qcBoundsPath, readQcBounds, writeQcBounds } from "../lib/core/qc-bounds.mjs";
-import { legacyAspectStemsPath } from "../lib/core/render-stems.mjs";
+import { legacyAspectStemsPath, removeDeliveryStems } from "../lib/core/render-stems.mjs";
 import { DELIVERY_AUDIO_BITRATE, muxDeliveryAudio, readDeliveryStems, regenerateDeliveryStems } from "../lib/audio/mux.mjs";
 import { readWav } from "../lib/audio/wav.mjs";
 import { aspectTag, DIMENSIONS, withAspect } from "../lib/timeline/index.mjs";
@@ -38,6 +38,7 @@ import { prepareCatalogMusic } from "../lib/library/music.mjs";
 import { writeImageSheets } from "../lib/vision/sheet.mjs";
 import { workerHosts } from "../lib/core/worker.mjs";
 import { buildPlan, lockedRenderRuntime, productionProfile, reusablePreview } from "../lib/core/production.mjs";
+import { previewEvidence, previewInputs } from "../lib/core/preview-inputs.mjs";
 import { adoptLegacy, frameRange, localStamp, mainVersion, publishedVersion, readRenders, recordRender, resolveVideo, sameFile, timelineHash, versionFile } from "../lib/publish/renders.mjs";
 
 const ENTRY = "src/index.ts";
@@ -160,7 +161,10 @@ async function renderCut(project, tl, args, audioIssue) {
   const part = Boolean(range) && !(range[0] === 0 && range[1] >= Math.round(tl.duration * tl.fps) - 1);
   // The full cut renders only what the user has seen and signed off as stills; drafts, parts and
   // other frame sizes are how the preview gets there, so they are not held back.
-  if (!draft && !part && !project.aspect && !args.out) {
+  const needsApproval = !draft && !part && !project.aspect && !args.out;
+  const previewProducts = () => productsHash(project.root, ["plan/preview.json"]);
+  const previewHash = needsApproval ? previewProducts() : null;
+  if (needsApproval) {
     const gate = previewGate(project);
     if (gate) throw new UserError(gate);
   }
@@ -191,6 +195,12 @@ async function renderCut(project, tl, args, audioIssue) {
   const t0 = Date.now();
   const manifest = await recordAudioManifest(project, tl, { snapshot: true });
   await renderWithBounds(project, flags, tl, file, range, manifest, { legacy: Boolean(args.legacyAudio), audioIssue });
+  if (needsApproval && (previewHash !== previewProducts() || previewGate(project))) {
+    removeDeliveryStems(file);
+    rmSync(qcBoundsPath(file), { force: true });
+    rmSync(file, { force: true });
+    throw new UserError("the approved preview or its inputs changed during render; run: onevideo preview");
+  }
   const secs = Math.round((Date.now() - t0) / 1000);
   if (!v) { log(`rendered in ${secs}s → ${file}`); return file; }
   const prev = readRenders(project).at(-1);
@@ -318,6 +328,7 @@ async function writePreview(project, tl, args = {}) {
   const contrastPath = join(project.paths.out, "qc", "contrast.json");
   rmSync(manifest, { force: true });
   rmSync(contrastPath, { force: true });
+  const inputs = previewInputs(project.root, tl);
   const ats = args.at !== undefined ? String(args.at).split(",").map(Number) : PREVIEW_AT;
   const { shots, probe, contrast } = await renderStills(project, tl, { dir, ats, probeOverlays: true, probeContrast: true });
   const sheets = await writeImageSheets(shots, join(project.paths.out, "qc"), { prefix: "preview", cols: ats.length * 2 });
@@ -331,13 +342,23 @@ async function writePreview(project, tl, args = {}) {
   for (const s of sheets) log(`✓ ${relative(project.root, s.file)}  ${s.cols}×${s.rows}, ${ats.length} cell(s) per scene, in scene order`);
   log(`contrast: ${relative(project.root, contrastPath)}`);
   if (!contrast.pass) throw new UserError("preview text contrast failed; fix the findings above and run onevideo preview again");
-  writeJson(manifest, {
+  const preview = {
     timeline: productsHash(project.root, ["plan/timeline.json"]),
     at: new Date().toISOString(),
     sheets: sheets.map((s) => relative(project.root, s.file)),
     scenes: tl.scenes.map((s) => ({ id: s.id, type: s.type, start: s.start, stills: shots.filter((x) => x.scene === s.id).map((x) => relative(project.root, x.file)) })),
+    reports: [
+      relative(project.root, contrastPath),
+      ...(contrast.evidence?.findings ?? []).flatMap((finding) => (finding.evidence ?? []).map(({ file }) => file)),
+      ...(contrast.evidence?.samples ?? []).flatMap(({ file }) => file ? [file] : []),
+    ],
     layout,
-  });
+    inputs,
+  };
+  if (JSON.stringify(inputs) !== JSON.stringify(previewInputs(project.root, tl))) {
+    throw new UserError("render inputs changed while making the preview; run: onevideo preview");
+  }
+  writeJson(manifest, { ...preview, evidence: previewEvidence(project.root, preview) });
   log(`next: show the preview sheet(s) to the user; once they sign off: onevideo approve preview, then onevideo render`);
 }
 
