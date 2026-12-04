@@ -451,11 +451,12 @@ export async function publish(args = {}) {
     throw new UserError(`review stage is ${reviewStage?.status ?? "missing"}${why}; look at out/qc/frames/, then: onevideo approve review`);
   }
   const kit = buildPublishKit({ timeline: tl, research, config: project.config, script });
-  const formats = await preparePublishFormats(project, args.formats);
+  const formats = planPublishFormats(project, args.formats);
+  if (formats.some(({ rebuild }) => rebuild)) requireDirectorIntentApproval(project);
   const dir = join(project.paths.out, "publish");
   mkdirSync(dir, { recursive: true });
+  kit.publish.formats = await publishFormats(project, dir, formats);
   for (const [name, content] of Object.entries(kit.files)) writeFileSync(join(dir, name), content);
-  kit.publish.formats = writePublishFormats(project, dir, formats);
   // The cut being published (as the version file the archive holds) and a poster frame from it:
   // the player site reads both from the drive.
   kit.publish.video = review.subject.version;
@@ -515,30 +516,33 @@ function requirePublishedBytes(file, sha256) {
 // Other sizes of the same cut for other platforms (9:16 for short-video apps, 1:1 / 4:5 for feeds).
 // --formats renders the ones missing or older than the timeline; any variant already rendered
 // (out/<name>.<w>x<h>.mp4) goes into the kit with captions wrapped for its own frame.
-async function preparePublishFormats(project, spec) {
+function planPublishFormats(project, spec) {
   const main = project.config.aspect ?? "16:9";
   const asked = spec && spec !== true ? String(spec).split(",").map((s) => s.trim()).filter(Boolean) : [];
   for (const a of asked) if (!DIMENSIONS[a]) throw new UserError(`--formats "${a}": one of ${Object.keys(DIMENSIONS).join(", ")}`);
   const formats = [];
   for (const aspect of Object.keys(DIMENSIONS).filter((a) => a !== main)) {
     const tag = aspectTag(aspect), file = join(project.paths.out, `${project.config.name}.${tag}.mp4`);
-    const stale = !existsSync(file) || statSync(file).mtimeMs < statSync(project.paths.timeline).mtimeMs;
-    if (asked.includes(aspect) && stale) await render({ _: [], aspect });
-    else if (!existsSync(file)) continue;
-    else if (stale) warn(`${relative(project.root, file)} is older than the timeline; publish --formats ${aspect} renders it again`);
-    formats.push({ aspect, file, tag });
+    const exists = existsSync(file);
+    const stale = !exists || statSync(file).mtimeMs < statSync(project.paths.timeline).mtimeMs;
+    const rebuild = asked.includes(aspect) && stale;
+    if (exists || rebuild) formats.push({ aspect, file, tag, stale, rebuild });
   }
   return formats;
 }
 
-function writePublishFormats(project, dir, formats) {
-  return formats.map(({ aspect, file, tag }) => {
+async function publishFormats(project, dir, formats) {
+  const out = [];
+  for (const { aspect, file, tag, stale, rebuild } of formats) {
+    if (rebuild) await render({ _: [], aspect });
+    else if (stale) warn(`${relative(project.root, file)} is older than the timeline; publish --formats ${aspect} renders it again`);
     const tl = readJson(withAspect(project, aspect).paths.timeline);
     writeFileSync(join(dir, `captions.${tag}.srt`), toSrt(tl.captions.items));
     writeFileSync(join(dir, `captions.${tag}.vtt`), toVtt(tl.captions.items));
     log(`${aspect} → ${relative(project.root, file)} (captions.${tag}.srt)`);
-    return { aspect, file: relative(project.root, file), width: tl.width, height: tl.height, captions: `captions.${tag}.srt` };
-  });
+    out.push({ aspect, file: relative(project.root, file), width: tl.width, height: tl.height, captions: `captions.${tag}.srt` });
+  }
+  return out;
 }
 
 // Voice, music and sound effects as separate WAVs at the mix's own levels (ducking included),
