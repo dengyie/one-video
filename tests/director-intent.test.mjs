@@ -108,6 +108,20 @@ test("a declared claim must have scoped research, a script reference, and eviden
   rejected("storyboard", /claim-evidence.*century-rule.*needs evidence/);
 });
 
+test("an invalid project setting cannot bypass script or storyboard claim checks", (t) => {
+  const { run, edit } = example(t);
+  assert.equal(run("approve", "proposal").status, 0);
+  edit("onevideo.json", (config) => { config.aspect = "invalid"; });
+  edit("plan/script.json", (script) => { delete script.scenes[0].claims; });
+  edit("plan/storyboard.json", (board) => { board.scenes[0].shots = "auto"; });
+  for (const stage of ["script", "storyboard"]) {
+    if (stage === "storyboard") edit("plan/script.json", (script) => { script.scenes[0].claims = ["century-rule"]; });
+    const result = run("approve", stage);
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stdout, /schema:project.*aspect/);
+  }
+});
+
 test("projects that do not opt in can still approve a legacy proposal", (t) => {
   const { run, edit, root } = example(t);
   edit("onevideo.json", (config) => { delete config.directorIntent; });
