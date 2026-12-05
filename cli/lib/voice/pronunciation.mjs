@@ -668,7 +668,7 @@ export function verifyScenePronunciation({
 
   const observedText = transcript.text.trim();
   const confidence = Number.isFinite(transcript.confidence) ? round3(transcript.confidence) : null;
-  const expectedQuantities = extractQuantities(speak ?? expectedText);
+  const expectedQuantities = extractQuantities(expectedSpeak);
   const observedQuantities = extractQuantities(observedText);
 
   const findings = [
