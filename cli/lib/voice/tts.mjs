@@ -493,8 +493,8 @@ async function synthesizeNarration(project, script, t, { force = false, only = [
   }
   if (Number.isFinite(measured)) out.loudness = { measured: round(measured), target, gainDb: round(target - measured) };
   out.totalNarration = round(total);
-  if (!cachedOnly && (acceptanceConfig(config) || verify || typeof transcribe === "function")) {
-    await verifyNarrationTake(project, script, out, { context, verify, transcribe });
+  if (acceptanceConfig(config) || verify || typeof transcribe === "function") {
+    await verifyNarrationTake(project, script, out, { context, verify, transcribe, cachedOnly, prevTimings: readJson(paths.timings, null) });
   }
   return out;
 }
