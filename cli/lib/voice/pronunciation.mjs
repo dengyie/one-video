@@ -168,15 +168,32 @@ const sameNum = (a, b) => Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a), Mat
 
 function compareQuantities(expected, observed, sceneId) {
   const findings = [];
-  const used = new Array(observed.length).fill(false);
-  const unmatched = [];
+  const n = expected.length;
+  const m = observed.length;
+  const exact = (e, o) => sameNum(e.amount, o.amount) && e.unit === o.unit;
 
-  // Pass 1: exact matches (same numeric amount and same unit)
-  for (const e of expected) {
-    const idx = observed.findIndex((o, i) => !used[i] && sameNum(e.amount, o.amount) && e.unit === o.unit);
-    if (idx !== -1) used[idx] = true;
-    else unmatched.push(e);
+  // Pass 1: Longest Common Subsequence of exact matches so swapped/reordered values are caught.
+  const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i][j] = exact(expected[i], observed[j])
+        ? 1 + dp[i + 1][j + 1]
+        : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
   }
+  const matchedExp = new Array(n).fill(false);
+  const used = new Array(m).fill(false);
+  for (let i = 0, j = 0; i < n && j < m;) {
+    if (exact(expected[i], observed[j])) {
+      matchedExp[i] = true;
+      used[j] = true;
+      i++;
+      j++;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) i++;
+    else j++;
+  }
+
+  const unmatched = expected.filter((_, i) => !matchedExp[i]);
 
   // Pass 2: diagnose each unmatched expected quantity
   for (const e of unmatched) {
@@ -272,6 +289,21 @@ function compareQuantities(expected, observed, sceneId) {
         });
       }
     }
+  }
+
+  // Pass 3: flag unexpected extra quantities spoken in the narration that are not in the script
+  for (let i = 0; i < m; i++) {
+    if (used[i]) continue;
+    const o = observed[i];
+    findings.push({
+      id: "pronunciation-extra-number",
+      severity: "fail",
+      category: "number",
+      scene: sceneId,
+      expected: null,
+      observed: o.raw,
+      detail: `unexpected spoken quantity "${o.raw}" not in script`,
+    });
   }
   return findings;
 }
@@ -634,7 +666,7 @@ export function verifyScenePronunciation({
 
   const observedText = transcript.text.trim();
   const confidence = Number.isFinite(transcript.confidence) ? round3(transcript.confidence) : null;
-  const expectedQuantities = extractQuantities(expectedText);
+  const expectedQuantities = extractQuantities(speak ?? expectedText);
   const observedQuantities = extractQuantities(observedText);
 
   const findings = [
@@ -642,16 +674,6 @@ export function verifyScenePronunciation({
     ...compareLexiconAndProperNouns(expectedText, observedText, lexicon, properNouns, sceneId, speak),
     ...compareNegations(expectedText, observedText, sceneId),
   ];
-
-  // Also check if explicit speak text had quantities not in display text (e.g. written form without digits)
-  if (expectedSpeak && normTerm(expectedSpeak) !== normTerm(expectedText)) {
-    const speakQuants = extractQuantities(expectedSpeak);
-    const seenRaw = new Set(expectedQuantities.map((q) => q.raw));
-    const extraQuants = speakQuants.filter((q) => !seenRaw.has(q.raw));
-    if (extraQuants.length) {
-      findings.push(...compareQuantities(extraQuants, observedQuantities, sceneId));
-    }
-  }
 
   const alignment = alignCaptions && lines.length
     ? alignCaptionsToTranscript(lines, transcript, duration, { minConfidence })
