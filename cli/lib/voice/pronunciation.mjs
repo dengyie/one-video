@@ -653,8 +653,8 @@ export function verifyScenePronunciation({
     : { applied: false, mode: "fallback-pauses", confidence: 0, matchRatio: 0 };
 
   let status = "pass";
-  if (findings.length > 0) status = "fail";
-  else if (confidence !== null && confidence < minConfidence) status = "needs_human";
+  if (confidence !== null && confidence < minConfidence) status = "needs_human";
+  else if (findings.length > 0) status = "fail";
 
   return {
     scene: sceneId,
