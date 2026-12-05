@@ -235,6 +235,21 @@ test("init --example preserves authored director intent and sound direction sett
   }
 });
 
+test("fact-free fiction can approve a proposal with director intent off and sound direction on", (t) => {
+  const base = workspace(t);
+  const root = join(base, "fable");
+  const init = ov(base, "init", root);
+  assert.equal(init.status, 0, init.stderr);
+  const configFile = join(root, "onevideo.json");
+  writeJson(configFile, { ...readJson(configFile), fiction: true, directorIntent: false });
+  writeFileSync(join(root, "plan", "proposal.md"), "# Fable\nA fox learns to share.\n");
+
+  const approval = ov(root, "approve", "proposal");
+  assert.equal(approval.status, 0, approval.stderr);
+  assert.ok(readJson(join(root, "state.json")).stages.proposal?.hash);
+  assert.equal(readJson(configFile).soundDirection, true);
+});
+
 test("init records mode and runtime; build/render check the lock before touching inputs", (t) => {
   const base = workspace(t);
   const root = join(base, "video");

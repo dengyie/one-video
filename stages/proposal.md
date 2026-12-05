@@ -14,6 +14,8 @@
 
 用户用 `onevideo approve proposal` 一并签核提案、意图和事实底稿；改任一文件都要重新签核。未签核时 `build --plan` 显示停点；正式 `build`、素材 suggest/fetch、实际 TTS、timeline、preview、stills 和 render 会拒绝启动，`validate` 仍可检查草案。老项目不设置该开关即可沿用原流程。
 
+没有事实需要溯源的虚构故事（`"fiction": true`），请在 `onevideo.json` 中设置 `"directorIntent": false`。若流水线有 proposal 阶段，只需提交 `plan/proposal.md` 审批，不需要意图或事实底稿。`soundDirection` 可以保持开启。
+
 ## 模板
 
 ```markdown
