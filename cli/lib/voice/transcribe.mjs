@@ -76,7 +76,8 @@ function readSidecar(wavPath, { sceneId, wavSha256, cacheDir, projectRoot }) {
     if (!existsSync(file)) continue;
     const data = readJson(file, null);
     if (!data) continue;
-    if (data.wavSha256 && wavSha256 && data.wavSha256 !== wavSha256) continue;
+    // Require exact WAV SHA-256 binding when known so a replaced WAV cannot be certified by an old sidecar.
+    if (wavSha256 && data.wavSha256 !== wavSha256) continue;
     const norm = normalizeTranscript(data, data.provider ?? "transcript");
     if (norm?.text) return norm;
   }
