@@ -131,6 +131,15 @@ test("low confidence transcript escalates to needs_human and missing transcript 
   assert.equal(lowConf.status, "needs_human");
   assert.match(lowConf.reason, /confidence/i);
 
+  const lowConfMismatch = verifyScenePronunciation({
+    sceneId: "s1b",
+    text: "价格是120美元",
+    transcript: { text: "价格是一百二十元", confidence: 0.35 },
+    minConfidence: 0.6,
+  });
+  assert.equal(lowConfMismatch.status, "needs_human");
+  assert.ok(lowConfMismatch.findings.length > 0);
+
   const missing = verifyScenePronunciation({
     sceneId: "s2",
     text: "价格是120美元",
@@ -218,10 +227,11 @@ test("verifyNarrationTake respects opt-in isolation, sidecar transcripts, and pr
   assert.equal(oldTimings.scenes.s1.acceptance, undefined);
   assert.deepEqual(pronunciationGate(script, oldTimings, oldProject.config, dir), []);
 
-  // 2. Opted-in project with transcript sidecar catching a spoken wrong unit:
+  // 2. Opted-in project with WAV-hash-bound transcript sidecar catching a spoken wrong unit:
   writeFileSync(
     join(dir, "plan", "transcripts", "s1.json"),
     JSON.stringify({
+      wavSha256: fileSha256(wav),
       text: "太空探索价格是一百二十元",
       confidence: 0.91,
       words: [
@@ -255,10 +265,56 @@ test("verifyNarrationTake respects opt-in isolation, sidecar transcripts, and pr
   assert.equal(staleIssues[0].level, "warn");
   assert.match(staleIssues[0].msg, /WAV changed/);
 
-  // 4. Sidecar provider with missing sidecar reports not_covered without crashing.
+  // 4. Sidecar provider with missing sidecar or unhashed sidecar reports not_covered without crashing.
   const noSidecar = await transcribeAudio(join(dir, "public", "audio", "missing.wav"), { provider: "transcript" });
   assert.equal(noSidecar.text, "");
   assert.match(noSidecar.reason, /no transcript sidecar/);
+
+  // 5. cachedOnly preserves prior recorded pronunciation failure when WAV hash still matches.
+  const prevTimings = structuredClone(badTimings);
+  prevTimings.scenes.s1.acceptance.wavSha256 = fileSha256(wav);
+  const cachedTimings = makeTimings();
+  await verifyNarrationTake(optInProject, script, cachedTimings, { cachedOnly: true, prevTimings });
+  assert.equal(cachedTimings.acceptance.status, "fail");
+  assert.equal(cachedTimings.scenes.s1.acceptance.status, "fail");
+
+  // 6. Unhashed sidecar cannot certify a WAV file.
+  writeFileSync(join(dir, "plan", "transcripts", "s1.json"), JSON.stringify({ text: "太空探索价格是一百二十美元" }));
+  const unhashed = await transcribeAudio(wav, { provider: "transcript", sceneId: "s1", wavSha256: fileSha256(wav), projectRoot: dir });
+  assert.equal(unhashed.text, "");
+});
+
+test("swapped/extra quantities are caught, custom speak overrides are honored, and untrusted hosts are refused", async () => {
+  const swapped = verifyScenePronunciation({
+    sceneId: "swap",
+    text: "2024年投入100美元，2025年投入200美元",
+    transcript: { text: "2024年投入200美元，2025年投入100美元" },
+  });
+  assert.equal(swapped.status, "fail");
+
+  const extra = verifyScenePronunciation({
+    sceneId: "extra",
+    text: "价格是120美元",
+    transcript: { text: "价格是一百二十美元，另加五百元" },
+  });
+  assert.equal(extra.status, "fail");
+  assert.ok(extra.findings.some((f) => f.id === "pronunciation-extra-number"));
+
+  const customSpeak = verifyScenePronunciation({
+    sceneId: "speak",
+    text: "SpaceX 发射星舰",
+    speak: "太空探索公司发射星舰",
+    transcript: { text: "太空探索公司发射星舰" },
+  });
+  assert.equal(customSpeak.status, "pass");
+
+  const untrusted = await transcribeAudio("/nonexistent.wav", {
+    provider: "openai-api",
+    baseUrl: "https://untrusted.example.invalid/v1",
+    keyEnv: "PATH",
+  });
+  assert.equal(untrusted.text, "");
+  assert.match(untrusted.reason, /untrusted host/i);
 });
 
 test("project schema accepts tts.acceptance boolean and object forms and rejects unknown fields", () => {
