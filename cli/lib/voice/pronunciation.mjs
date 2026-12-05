@@ -135,11 +135,9 @@ export function normalizeChineseNumerals(text) {
     const v = parseCnInteger(match);
     return v !== null ? String(v) : match;
   });
-  // Strip thousands separators inside digits (e.g. "1,200%" -> "1200%")
-  s = s.replace(/(?<=\d),(?=\d{3}(?!\d))/g, "");
-  // Multiplier notation (e.g. "×3", "3×", "3x" -> "3倍") so both written and spoken forms match
-  s = s.replace(/×\s*(\d+(?:\.\d+)?)/g, "$1倍");
-  s = s.replace(/(\d+(?:\.\d+)?)\s*×/g, "$1倍");
+  // Multiplier notation (e.g. "×3" or "3×" -> "3倍"), leaving dimensions like "1920×1080" untouched
+  s = s.replace(/(?<!\d)×\s*(\d+(?:\.\d+)?)/g, "$1倍");
+  s = s.replace(/(\d+(?:\.\d+)?)\s*×(?!\s*\d)/g, "$1倍");
   // Single Chinese digit directly before a magnitude or unit (e.g. "三倍", "两万", "五年", "两美元")
   s = s.replace(new RegExp(`([${CN_DIGIT_CLASS}])(?=\\s*(?:${MAG_PATTERN}|${UNIT_PATTERN}))`, "g"), (_, d) => String(CN_DIGIT[d]));
   return s;
