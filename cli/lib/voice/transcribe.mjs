@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
-import { resolveApiKey, viaApiBase } from "../core/http.mjs";
+import { resolveApiKey, trustedKeyHost, viaApiBase } from "../core/http.mjs";
 import { readJson, writeJson } from "../core/project.mjs";
 import { requireFreeRoute } from "../core/production.mjs";
 
@@ -113,6 +113,13 @@ async function runWhisperLocal(wavPath, { language = "zh", model }) {
 }
 
 async function runOpenAiApi(wavPath, { baseUrl, keyEnv, model = "whisper-1", language = "zh", context }) {
+  if (!trustedKeyHost(baseUrl)) {
+    return {
+      text: "",
+      unavailable: true,
+      reason: `refusing to send transcription credentials to untrusted host (${baseUrl}); add its hostname to ONEVIDEO_KEY_HOSTS`,
+    };
+  }
   const keyInfo = resolveApiKey(keyEnv, baseUrl);
   if (!keyInfo) {
     return { text: "", unavailable: true, reason: `no API key for transcription (${keyEnv ?? "MANGO_API_KEY"})` };
@@ -177,7 +184,7 @@ export async function transcribeAudio(wavPath, options = {}) {
     writeCache(cacheDir, wavSha256, local);
     return local;
   }
-  if (context?.spendPolicy !== "free-only" && resolveApiKey(options.keyEnv, options.baseUrl)) {
+  if (context?.spendPolicy !== "free-only" && trustedKeyHost(options.baseUrl) && resolveApiKey(options.keyEnv, options.baseUrl)) {
     const api = await runOpenAiApi(wavPath, options);
     if (api?.text) {
       writeCache(cacheDir, wavSha256, api);
