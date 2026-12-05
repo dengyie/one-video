@@ -281,10 +281,11 @@ const normTerm = (s) => normalizeForMatch(normalizeChineseNumerals(String(s ?? "
 const LATIN_PROPER_RE = /\b[A-Za-z][A-Za-z0-9]*(?:[.'’-][A-Za-z0-9]+)*\b/g;
 const IGNORED_LATIN = new Set(["vs"]);
 
-function compareLexiconAndProperNouns(expectedText, observedText, lexicon = {}, properNouns = [], sceneId) {
+function compareLexiconAndProperNouns(expectedText, observedText, lexicon = {}, properNouns = [], sceneId, expectedSpeak) {
   const findings = [];
   const normObs = normTerm(observedText);
   const normExp = normTerm(expectedText);
+  const normSpeak = expectedSpeak ? normTerm(expectedSpeak) : normExp;
   const checkedTerms = new Set();
 
   // 1. Lexicon entries present in the script text
@@ -293,6 +294,8 @@ function compareLexiconAndProperNouns(expectedText, observedText, lexicon = {}, 
     if (!nw || !normExp.includes(nw)) continue;
     checkedTerms.add(nw);
     const ns = normTerm(spoken);
+    // If an explicit speak override replaced both the written term and lexicon reading, honor the override.
+    if (expectedSpeak && !normSpeak.includes(nw) && (!ns || !normSpeak.includes(ns))) continue;
     if (!normObs.includes(nw) && (!ns || !normObs.includes(ns))) {
       findings.push({
         id: "pronunciation-lexicon",
@@ -306,10 +309,11 @@ function compareLexiconAndProperNouns(expectedText, observedText, lexicon = {}, 
     }
   }
 
-  // 2. Explicit configured proper nouns present in script text
+  // 2. Explicit configured proper nouns present in script text (skipping any replaced by an authored speak override)
   for (const term of properNouns ?? []) {
     const nt = normTerm(term);
     if (!nt || checkedTerms.has(nt) || !normExp.includes(nt)) continue;
+    if (expectedSpeak && !normSpeak.includes(nt)) continue;
     checkedTerms.add(nt);
     if (!normObs.includes(nt)) {
       findings.push({
@@ -324,8 +328,9 @@ function compareLexiconAndProperNouns(expectedText, observedText, lexicon = {}, 
     }
   }
 
-  // 3. Auto-detected Latin proper nouns / acronyms (e.g. SpaceX, IPO, NASA, GPT-4)
-  for (const m of String(expectedText ?? "").matchAll(LATIN_PROPER_RE)) {
+  // 3. Auto-detected Latin proper nouns / acronyms from what is actually supposed to be spoken
+  const latinSource = expectedSpeak ?? expectedText;
+  for (const m of String(latinSource ?? "").matchAll(LATIN_PROPER_RE)) {
     const term = m[0];
     const nt = normTerm(term);
     if (nt.length < 2 || IGNORED_LATIN.has(nt) || checkedTerms.has(nt)) continue;
@@ -634,7 +639,7 @@ export function verifyScenePronunciation({
 
   const findings = [
     ...compareQuantities(expectedQuantities, observedQuantities, sceneId),
-    ...compareLexiconAndProperNouns(expectedText, observedText, lexicon, properNouns, sceneId),
+    ...compareLexiconAndProperNouns(expectedText, observedText, lexicon, properNouns, sceneId, speak),
     ...compareNegations(expectedText, observedText, sceneId),
   ];
 
@@ -722,6 +727,16 @@ export async function verifyNarrationTake(project, script, timings, options = {}
     const text = Array.isArray(sceneScript?.lines)
       ? sceneScript.lines.map((l) => (typeof l === "string" ? l : l.text)).join("")
       : sceneScript?.narration ?? take.lines.map((l) => l.text).join("");
+    const hasCustomSpeak = (Array.isArray(sceneScript?.lines) && sceneScript.lines.some((l) => typeof l === "object" && l?.speak))
+      || typeof sceneScript?.speak === "string"
+      || take.lines.some((l) => l.speak && l.speak !== l.text);
+    const speak = Array.isArray(sceneScript?.lines) && sceneScript.lines.some((l) => typeof l === "object" && l?.speak)
+      ? sceneScript.lines.map((l) => (typeof l === "string" ? l : (l.speak ?? l.text))).join("")
+      : typeof sceneScript?.speak === "string"
+        ? sceneScript.speak
+        : hasCustomSpeak
+          ? take.lines.map((l) => l.speak ?? l.text).join("")
+          : undefined;
 
     let transcript;
     if (!wavSha256) {
@@ -743,6 +758,7 @@ export async function verifyNarrationTake(project, script, timings, options = {}
     const result = verifyScenePronunciation({
       sceneId,
       text,
+      speak,
       lines: take.lines,
       lexicon,
       properNouns: cfg.properNouns,
