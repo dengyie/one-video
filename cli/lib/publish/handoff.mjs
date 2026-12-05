@@ -44,7 +44,7 @@ export function buildHandoff(project, { lock, next, now = new Date() } = {}) {
   }
   if (next) manual[MANUAL[1]] = `- ${next}`;
 
-  const pipeline = pipelineDef(config.pipeline);
+  const pipeline = pipelineDef(config.pipeline, config);
   const stages = stageStatus(project, pipeline);
   const icon = { done: "●", approved: "✔", "awaiting-approval": "◐", stale: "↻", pending: "○", optional: "◌" };
   const nextStage = stages.find((r) => !["done", "approved", "optional"].includes(r.status));

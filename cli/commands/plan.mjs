@@ -27,6 +27,7 @@ export async function init(args) {
     title: args.title ?? base.title ?? basename(dir),
     pipeline: pipeline.name,
     ...pipeline.defaults,
+    ...(!exampleDir && { directorIntent: true, soundDirection: true }),
     ...base,
     ...(args.style ? { style: args.style } : {}),
     ...(args.aspect ? { aspect: args.aspect } : {}),
@@ -50,7 +51,7 @@ export async function init(args) {
 
 export async function status() {
   const project = loadProject();
-  const pipeline = pipelineDef(project.config.pipeline);
+  const pipeline = pipelineDef(project.config.pipeline, project.config);
   const rows = stageStatus(project, pipeline);
   const icon = { done: "●", approved: "✔", "awaiting-approval": "◐", stale: "↻", pending: "○", optional: "◌" };
   log(`${project.config.title} — pipeline ${pipeline.name}`);
@@ -113,7 +114,7 @@ export async function approve(args) {
   const id = args._[0];
   if (!id) throw new UserError("usage: onevideo approve <stage> [--note text]");
   const project = loadProject();
-  const pipeline = pipelineDef(project.config.pipeline);
+  const pipeline = pipelineDef(project.config.pipeline, project.config);
   const stage = pipeline.stages.find((s) => s.id === id);
   if (stage && ["proposal", "script", "storyboard"].includes(id)) {
     const errors = schemaGate("project", project.config);

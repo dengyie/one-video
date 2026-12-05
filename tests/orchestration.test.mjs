@@ -52,6 +52,7 @@ test("build plans all content pipelines without writing or dispatching", (t) => 
     assert.equal(result.status, 0, result.stderr);
     const plan = JSON.parse(result.stdout);
     assert.deepEqual([plan.version, plan.pipeline, plan.mode, plan.runtime, plan.spendPolicy], [1, pipeline, "draft", "remotion", "free-only"]);
+    assert.equal(plan.stages.some((s) => s.id === "proposal"), false);
     assert.equal(plan.stages.find((s) => s.id === "voice").action, "blocked");
     assert.equal(plan.stages.find((s) => s.id === "render").action, "run");
     assert.deepEqual(readdirSync(root).sort(), ["curl", "onevideo.json", "ssh"]);
@@ -172,6 +173,83 @@ test("build fixture: draft and preview stop, release requires current approval a
   t.diagnostic("draft 320×180 / 48 frames; preview 2 stills and sheet; approved release 640×360 / 60 frames, expected QC failure");
 });
 
+test("blank init enables director intent and sound direction in every pipeline", (t) => {
+  const base = workspace(t);
+  for (const pipeline of ["data-explainer", "documentary", "graphics", "promo", "shorts"]) {
+    const root = join(base, pipeline);
+    const init = ov(base, "init", root, ...(pipeline === "data-explainer" ? [] : ["--pipeline", pipeline]));
+    assert.equal(init.status, 0, init.stderr);
+    const config = readJson(join(root, "onevideo.json"));
+    assert.equal(config.pipeline, pipeline);
+    assert.equal(config.directorIntent, true, pipeline);
+    assert.equal(config.soundDirection, true, pipeline);
+  }
+});
+
+test("in Shorts, director intent adds an approvable proposal stage only when enabled", (t) => {
+  const base = workspace(t);
+  const root = join(base, "shorts");
+  const init = ov(base, "init", root, "--pipeline", "shorts");
+  assert.equal(init.status, 0, init.stderr);
+  const status = () => {
+    const result = ov(root, "status");
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout;
+  };
+  const proposal = () => {
+    const result = ov(root, "build", "--plan", "--json");
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout).stages.find((s) => s.id === "proposal");
+  };
+  assert.match(status(), /proposal\s+pending/);
+  const pending = proposal();
+  assert.equal(pending.action, "blocked");
+  assert.match(pending.reason, /director intent needs a current approval/);
+  for (const name of ["proposal.md", "intent.json", "research.json"]) {
+    writeFileSync(join(root, "plan", name), readFileSync(join(ROOT, "examples", "leap-year-intent", "plan", name)));
+  }
+  const approval = ov(root, "approve", "proposal");
+  assert.equal(approval.status, 0, approval.stderr);
+  assert.match(status(), /proposal\s+approved/);
+  assert.equal(proposal().action, "reuse");
+
+  const configFile = join(root, "onevideo.json");
+  const { directorIntent, ...legacy } = readJson(configFile);
+  for (const config of [legacy, { ...legacy, directorIntent: false }]) {
+    writeJson(configFile, config);
+    assert.doesNotMatch(status(), /proposal/);
+    assert.equal(proposal(), undefined);
+  }
+});
+
+test("init --example preserves authored director intent and sound direction settings", (t) => {
+  const base = workspace(t);
+  for (const name of ["spacex-ipo", "leap-year-intent"]) {
+    const root = join(base, name);
+    const result = ov(base, "init", root, "--example", name);
+    assert.equal(result.status, 0, result.stderr);
+    const config = readJson(join(root, "onevideo.json"));
+    const original = readJson(join(ROOT, "examples", name, "onevideo.json"));
+    assert.equal(config.directorIntent, original.directorIntent, name);
+    assert.equal(config.soundDirection, original.soundDirection, name);
+  }
+});
+
+test("fact-free fiction can approve a proposal with director intent off and sound direction on", (t) => {
+  const base = workspace(t);
+  const root = join(base, "fable");
+  const init = ov(base, "init", root);
+  assert.equal(init.status, 0, init.stderr);
+  const configFile = join(root, "onevideo.json");
+  writeJson(configFile, { ...readJson(configFile), fiction: true, directorIntent: false });
+  writeFileSync(join(root, "plan", "proposal.md"), "# Fable\nA fox learns to share.\n");
+
+  const approval = ov(root, "approve", "proposal");
+  assert.equal(approval.status, 0, approval.stderr);
+  assert.ok(readJson(join(root, "state.json")).stages.proposal?.hash);
+  assert.equal(readJson(configFile).soundDirection, true);
+});
+
 test("init records mode and runtime; build/render check the lock before touching inputs", (t) => {
   const base = workspace(t);
   const root = join(base, "video");
@@ -183,6 +261,7 @@ test("init records mode and runtime; build/render check the lock before touching
   assert.equal(readJson(cfg).renderRuntime, "remotion");
   assert.deepEqual(readJson(lock), { runtime: "remotion" });
   assert.match(ov(root, "status").stdout, /production mode preview · render runtime remotion/);
+  writeJson(cfg, { ...readJson(cfg), directorIntent: false });
   assert.match(ov(root, "build", "--mode", "unsupported").stderr, /production mode/);
   const config = readJson(cfg);
   writeJson(cfg, { ...config, renderRuntime: "ffmpeg" });

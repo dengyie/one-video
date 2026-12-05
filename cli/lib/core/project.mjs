@@ -69,10 +69,21 @@ export function loadProject(start) {
   };
 }
 
-export function pipelineDef(name) {
+export function pipelineDef(name, { directorIntent } = {}) {
   const path = join(ONEVIDEO_ROOT, "pipelines", `${name}.json`);
   if (!existsSync(path)) throw new UserError(`unknown pipeline "${name}" (see ${join(ONEVIDEO_ROOT, "pipelines")})`);
-  return readJson(path);
+  const pipeline = readJson(path);
+  if (pipeline.name === "shorts" && directorIntent === true) {
+    const script = pipeline.stages.findIndex((stage) => stage.id === "script");
+    pipeline.stages.splice(script, 0, {
+      id: "proposal",
+      director: "stages/proposal.md",
+      purpose: "Confirm the hook, key claim and takeaway before writing the script.",
+      produces: ["plan/proposal.md"],
+      approval: true,
+    });
+  }
+  return pipeline;
 }
 
 export function styleDef(name) {

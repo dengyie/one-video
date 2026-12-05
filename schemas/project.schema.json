@@ -26,11 +26,12 @@
       "enum": ["draft", "preview", "release"]
     },
     "directorIntent": {
-      "type": "boolean"
+      "type": "boolean",
+      "description": "Require an approved director's brief and bind key claims to sources and shots. Enabled by blank init; off if omitted. Set to false for fact-free fiction (fiction: true)."
     },
     "soundDirection": {
       "type": "boolean",
-      "description": "Plan per-scene background music and sound effects from story beats, evidence and timed cues"
+      "description": "Plan per-scene background music and sound effects from story beats, evidence and timed cues. Enabled by blank init; off if omitted."
     },
     "renderRuntime": {
       "const": "remotion"
@@ -564,7 +565,7 @@
     },
     "fiction": {
       "type": "boolean",
-      "description": "A made-up story: the research stage is optional (no facts to source) and narration numbers are not held to research.json unless one is written."
+      "description": "A made-up story: the research stage is optional (no facts to source) and narration numbers are not held to research.json unless one is written. Set directorIntent to false if there are no facts to source."
     },
     "drawn": {
       "type": "boolean",

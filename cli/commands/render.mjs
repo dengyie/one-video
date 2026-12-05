@@ -445,7 +445,7 @@ export async function publish(args = {}) {
   const review = existsSync(project.paths.review) ? readJson(project.paths.review) : null;
   if (!review) throw new UserError("no QC review yet; run: onevideo qc");
   if (review.verdict === "fail") throw new UserError("QC verdict is FAIL; fix and re-render before publishing");
-  const reviewStage = stageStatus(project, pipelineDef(project.config.pipeline)).find((s) => s.id === "review");
+  const reviewStage = stageStatus(project, pipelineDef(project.config.pipeline, project.config)).find((s) => s.id === "review");
   if (reviewStage?.status !== "approved") {
     const why = reviewStage?.reason ? ` (${reviewStage.reason})` : "";
     throw new UserError(`review stage is ${reviewStage?.status ?? "missing"}${why}; look at out/qc/frames/, then: onevideo approve review`);
@@ -629,7 +629,7 @@ async function prepareMedia(project, context) {
 
 // Why the full render must wait for the preview, or null when it is approved for this timeline.
 export function previewGate(project) {
-  const row = stageStatus(project, pipelineDef(project.config.pipeline)).find((s) => s.id === "preview");
+  const row = stageStatus(project, pipelineDef(project.config.pipeline, project.config)).find((s) => s.id === "preview");
   if (!row || row.status === "approved") return null;
   if (row.status === "pending") return "no preview yet: run onevideo preview, show out/qc/preview-*.jpg to the user, then onevideo approve preview (or render --draft / --scenes to iterate)";
   if (row.status === "stale") return `the preview is stale (${row.reason ?? "it changed after approval"}); run onevideo preview again and get it approved`;
