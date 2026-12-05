@@ -135,6 +135,11 @@ export function normalizeChineseNumerals(text) {
     const v = parseCnInteger(match);
     return v !== null ? String(v) : match;
   });
+  // Strip thousands separators inside digits (e.g. "1,200%" -> "1200%")
+  s = s.replace(/(?<=\d),(?=\d{3}(?!\d))/g, "");
+  // Multiplier notation (e.g. "×3", "3×", "3x" -> "3倍") so both written and spoken forms match
+  s = s.replace(/×\s*(\d+(?:\.\d+)?)/g, "$1倍");
+  s = s.replace(/(\d+(?:\.\d+)?)\s*×/g, "$1倍");
   // Single Chinese digit directly before a magnitude or unit (e.g. "三倍", "两万", "五年", "两美元")
   s = s.replace(new RegExp(`([${CN_DIGIT_CLASS}])(?=\\s*(?:${MAG_PATTERN}|${UNIT_PATTERN}))`, "g"), (_, d) => String(CN_DIGIT[d]));
   return s;
@@ -668,7 +673,7 @@ export function verifyScenePronunciation({
 
   const observedText = transcript.text.trim();
   const confidence = Number.isFinite(transcript.confidence) ? round3(transcript.confidence) : null;
-  const expectedQuantities = extractQuantities(expectedSpeak);
+  const expectedQuantities = extractQuantities(speak ?? expectedText);
   const observedQuantities = extractQuantities(observedText);
 
   const findings = [

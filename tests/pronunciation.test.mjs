@@ -316,13 +316,25 @@ test("swapped/extra quantities are caught, custom speak overrides are honored, a
   assert.equal(untrusted.text, "");
   assert.match(untrusted.reason, /untrusted host/i);
 
-  // Spoken multiplier (×3 -> 三倍) matches resolved speakable reading
+  // Spoken multiplier (×3 -> 三倍) and written ×3 both match, and grouped percentages (1,200%) stay intact
   const multiplier = verifyScenePronunciation({
     sceneId: "mult",
     text: "算力提升×3",
     transcript: { text: "算力提升三倍" },
   });
   assert.equal(multiplier.status, "pass");
+  const multiplierLiteral = verifyScenePronunciation({
+    sceneId: "mult2",
+    text: "算力提升×3",
+    transcript: { text: "算力提升×3" },
+  });
+  assert.equal(multiplierLiteral.status, "pass");
+  const groupedPercent = verifyScenePronunciation({
+    sceneId: "pct",
+    text: "增长1,200%",
+    transcript: { text: "增长百分之一千二百" },
+  });
+  assert.equal(groupedPercent.status, "pass");
 
   // Lexicon mapping to a Latin reading still accepts the original spelling in transcript
   const latinLexicon = verifyScenePronunciation({
