@@ -326,6 +326,8 @@ function compareLexiconAndProperNouns(expectedText, observedText, lexicon = {}, 
     if (!nw || !normExp.includes(nw)) continue;
     checkedTerms.add(nw);
     const ns = normTerm(spoken);
+    if (ns) checkedTerms.add(ns);
+    for (const m of String(spoken ?? "").matchAll(LATIN_PROPER_RE)) checkedTerms.add(normTerm(m[0]));
     // If an explicit speak override replaced both the written term and lexicon reading, honor the override.
     if (expectedSpeak && !normSpeak.includes(nw) && (!ns || !normSpeak.includes(ns))) continue;
     if (!normObs.includes(nw) && (!ns || !normObs.includes(ns))) {
