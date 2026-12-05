@@ -749,17 +749,17 @@ export async function verifyNarrationTake(project, script, timings, options = {}
     }
     const sceneScript = sceneById.get(sceneId);
     const text = Array.isArray(sceneScript?.lines)
-      ? sceneScript.lines.map((l) => (typeof l === "string" ? l : l.text)).join("")
-      : sceneScript?.narration ?? take.lines.map((l) => l.text).join("");
+      ? sceneScript.lines.map((l) => (typeof l === "string" ? l : l.text)).join(" ")
+      : sceneScript?.narration ?? take.lines.map((l) => l.text).join(" ");
     const hasCustomSpeak = (Array.isArray(sceneScript?.lines) && sceneScript.lines.some((l) => typeof l === "object" && l?.speak))
       || typeof sceneScript?.speak === "string"
       || take.lines.some((l) => l.speak && l.speak !== l.text);
     const speak = Array.isArray(sceneScript?.lines) && sceneScript.lines.some((l) => typeof l === "object" && l?.speak)
-      ? sceneScript.lines.map((l) => (typeof l === "string" ? l : (l.speak ?? l.text))).join("")
+      ? sceneScript.lines.map((l) => (typeof l === "string" ? speakable(l, lexicon) : (l.speak ?? speakable(l.text, lexicon)))).join(" ")
       : typeof sceneScript?.speak === "string"
         ? sceneScript.speak
         : hasCustomSpeak
-          ? take.lines.map((l) => l.speak ?? l.text).join("")
+          ? take.lines.map((l) => l.speak ?? speakable(l.text, lexicon)).join(" ")
           : undefined;
 
     let transcript;
