@@ -9,6 +9,10 @@ export function resolveNarration(timings, root) {
   const voice = timings?.voice;
   return {
     take: (id) => timings?.scenes?.[id],
+    spokenWords(scene, lineIndex) {
+      const words = timings?.scenes?.[scene.id]?.lines?.[lineIndex]?.words;
+      return Array.isArray(words) && words.length ? words : null;
+    },
     speechPauses(scene) {
       if (!root || !scene.audio) return [];
       try {

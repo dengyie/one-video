@@ -1,3 +1,5 @@
+import { verifyScenePronunciation } from "../voice/pronunciation.mjs";
+
 const text = (value) => typeof value === "string" && value.trim().length > 0;
 export const interval = (scope) => Number.isFinite(scope?.fromSec) && Number.isFinite(scope?.toSec) &&
   scope.fromSec >= 0 && scope.toSec > scope.fromSec;
@@ -26,4 +28,29 @@ export function dialogueDominance({ scope, voiceRmsDbfs, backingRmsDbfs, source 
   const backingOverVoiceDb = backingRmsDbfs - voiceRmsDbfs;
   return { id, scope, status: backingOverVoiceDb >= limitDb ? "fail" : "pass", coverage: "level-proxy",
     evidence: [{ voiceRmsDbfs, backingRmsDbfs, backingOverVoiceDb, limitDb, source }] };
+}
+
+export function spokenPronunciation({ scope, expectedText, transcript, lexicon, properNouns, minConfidence, source } = {}) {
+  const id = "spoken-pronunciation";
+  const txObj = typeof transcript === "string" ? { text: transcript } : transcript;
+  if (!scoped(scope) || !text(expectedText) || !text(txObj?.text) || !text(source)) {
+    return uncovered(id, scope, "Need expected script text, a transcript of the delivered narration audio, and a scoped evidence reference.");
+  }
+  const res = verifyScenePronunciation({
+    sceneId: scope.scene ?? "segment",
+    text: expectedText,
+    lexicon,
+    properNouns,
+    transcript: txObj,
+    minConfidence,
+  });
+  if (res.status === "not_covered") return uncovered(id, scope, res.reason);
+  return {
+    id,
+    scope,
+    status: res.status,
+    coverage: "transcript-only",
+    detail: res.findings.map((f) => f.detail).join("; "),
+    evidence: [{ expectedText, transcript: res.transcript, findings: res.findings, notCovered: res.notCovered, source }],
+  };
 }

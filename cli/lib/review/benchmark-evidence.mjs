@@ -1,7 +1,7 @@
 import { UserError } from "../core/project.mjs";
 import { assetRefs } from "./gates-plan.mjs";
 import { dimensions, hardGates, hasCredit, isSha256, present, sha256 } from "./benchmark-ballots.mjs";
-import { boundShot, dialogueDominance, interval, scoped, uncovered } from "./benchmark-checks.mjs";
+import { boundShot, dialogueDominance, interval, scoped, spokenPronunciation, uncovered } from "./benchmark-checks.mjs";
 
 const qcChecks = ["video-stream", "video-codec", "resolution", "fps", "audio-stream", "audio-codec", "duration",
   "loudness", "true-peak", "dead-air", "silence-in-mix-narration", "silence-in-narration", "black-frames",
@@ -60,7 +60,7 @@ function usedAudio(manifest, scope) {
 
 export function mergeBenchmarkEvidence({
   timeline, timelineSha256, videoSha256, review, assets, audioManifest, audioManifestSha256,
-  speechWindows = [], shotBindings = [], observations = [],
+  speechWindows = [], shotBindings = [], spokenPronunciations = [], observations = [],
 } = {}) {
   const scope = timeline?.duration > 0 ? { fromSec: 0, toSec: timeline.duration } : null;
   const subjectMatches = Boolean(scope && isSha256(timelineSha256) && isSha256(videoSha256) &&
@@ -90,13 +90,19 @@ export function mergeBenchmarkEvidence({
       evidence: [{ assetId: props.asset, path: asset.src }] });
     }
   }
-  for (const [id, inputs, detector] of [["dialogue-dominance", speechWindows, dialogueDominance], ["shot-reference", shotBindings, boundShot]]) {
+  for (const [id, inputs, detector] of [
+    ["dialogue-dominance", speechWindows, dialogueDominance],
+    ["shot-reference", shotBindings, boundShot],
+    ["spoken-pronunciation", spokenPronunciations, spokenPronunciation],
+  ]) {
     if (!inputs.length) technical.push(detector({ scope }));
     else for (const input of inputs) {
       technical.push(subjectMatches && compatibleScope(input.scope) ? detector(input) :
         uncovered(id, scope, "Need a verified delivery and evidence scoped to that cut."));
     }
   }
+  technical.push(uncovered("narration-naturalness", scope, "Pronunciation transcription cannot judge vocal naturalness; verify by listening or blind review."));
+  technical.push(uncovered("narration-emotion", scope, "Pronunciation transcription cannot judge emotional tone or expressiveness; verify by listening or blind review."));
 
   const topics = [...Object.keys(dimensions), ...hardGates.map((id) => `hard:${id}`), "dialogue-intelligibility", "shot-claim-support"];
   const human = [];

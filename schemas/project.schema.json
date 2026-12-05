@@ -350,6 +350,29 @@
               "const": false
             }
           ]
+        },
+        "acceptance": {
+          "description": "Verify synthesized narration pronunciation (numbers, units, years, proper nouns, lexicon readings, negations) and align caption timings to spoken audio. Off when omitted.",
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "provider": { "enum": ["auto", "whisper-local", "openai-api", "transcript"] },
+                "model": { "type": "string", "minLength": 1 },
+                "baseUrl": { "type": "string" },
+                "keyEnv": { "type": "string" },
+                "language": { "type": "string" },
+                "alignCaptions": { "type": "boolean" },
+                "minConfidence": { "type": "number", "minimum": 0, "maximum": 1 },
+                "properNouns": { "type": "array", "items": { "type": "string", "minLength": 1 } }
+              }
+            }
+          ]
         }
       }
     },

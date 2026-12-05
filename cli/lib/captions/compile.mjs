@@ -140,17 +140,31 @@ export function sceneCaptions(scene, lines) {
   return !readAloud;
 }
 
-export function compileCaptions(scenes, config, { place = placeCaptions, speechPauses, ...layout }) {
+function compileSpokenWords(rawWords, text, startMs, endMs, toMs) {
+  if (!Array.isArray(rawWords) || !rawWords.length) return null;
+  if (rawWords.map((w) => w?.text ?? "").join("") !== text) return null;
+  if (rawWords.some((w) => !Number.isFinite(w?.start) || !Number.isFinite(w?.end) || w.end < w.start)) return null;
+  let cursor = startMs;
+  return rawWords.map((w, i) => {
+    const ws = Math.max(cursor, Math.min(endMs, toMs(w.start)));
+    const we = i === rawWords.length - 1 ? Math.max(ws, endMs) : Math.max(ws, Math.min(endMs, toMs(w.end)));
+    cursor = we;
+    return { text: w.text, startMs: ws, endMs: we };
+  });
+}
+
+export function compileCaptions(scenes, config, { place = placeCaptions, speechPauses, spokenWords, ...layout }) {
   const pageConfig = config?.style === "word-cards" ? { width: layout.width, height: layout.height, captions: config } : undefined;
   const items = scenes.flatMap((scene) => {
     const offset = scene.from / layout.fps;
     const toMs = (t) => Math.round((offset + t) * 1000);
     const pauses = (scene.lines.length ? speechPauses?.(scene) ?? [] : []).map(([lo, hi]) => [toMs(lo), toMs(hi)]);
-    return scene.lines.map((line) => {
+    return scene.lines.map((line, lineIndex) => {
       const startMs = toMs(line.start), endMs = toMs(line.end);
-      const words = estimateWords(line.text, startMs, endMs, pauses);
+      const measured = compileSpokenWords(spokenWords?.(scene, lineIndex), line.text, startMs, endMs, toMs);
+      const words = measured ?? estimateWords(line.text, startMs, endMs, pauses);
       const cardSilences = pageConfig ? clipPauses(pauses, startMs, endMs) : [];
-      const cardWords = cardSilences.length ? estimateWords(line.text, startMs, endMs, cardSilences, pageConfig) : words;
+      const cardWords = measured ?? (cardSilences.length ? estimateWords(line.text, startMs, endMs, cardSilences, pageConfig) : words);
       const pages = pageConfig && buildCaptionPages(line.text, cardWords, pageConfig);
       return {
         scene: scene.id, text: line.text, start: startMs / 1000, end: endMs / 1000,

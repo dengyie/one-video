@@ -1,9 +1,12 @@
 // Plan gates, run on the written plan before anything is compiled: schema, sourced numbers,
 // storyboard ids and cues, timings freshness, speech rate, asset licensing and the length budget.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { loadSchema, validate } from "../core/schema.mjs";
 import { normalizeLicense } from "../core/license.mjs";
 import { extractNumbers, parseNumber, spokenLength } from "../core/text.mjs";
 import { timingHashes, timingLinesMatch, timingVoice } from "../voice/tts.mjs";
+import { acceptanceConfig, fileSha256 } from "../voice/pronunciation.mjs";
 import { sceneLines } from "../captions/lines.mjs";
 import { named, sameWorld, soundDirectionCue } from "../timeline/index.mjs";
 import { GATE_DEFAULTS, STATIC_TYPES, issue } from "./issue.mjs";
@@ -153,6 +156,40 @@ export function timingsGate(script, timings, config, root) {
     const want = timingHashes(s, config, lexicon, voice ?? undefined);
     const have = timings.scenes?.[s.id]?.lines ?? [];
     if ((want.length && !voice) || !timingLinesMatch(have, want, sceneLines(s, config))) out.push(issue("error", "timings", `scene "${s.id}" narration, captions or voice changed since tts; run: onevideo tts`));
+  }
+  return out;
+}
+
+// Pronunciation acceptance gate (opt-in via tts.acceptance): reports spoken mismatches recorded
+// on the delivered take, flags low-confidence or unverified scenes, and checks WAV hash freshness.
+export function pronunciationGate(script, timings, config = {}, root) {
+  if (!acceptanceConfig(config)) return [];
+  const out = [];
+  for (const s of script.scenes ?? []) {
+    if (!sceneLines(s, config).length) continue;
+    const take = timings?.scenes?.[s.id];
+    const acc = take?.acceptance;
+    if (!acc) {
+      out.push(issue("warn", "pronunciation", `scene "${s.id}" has no pronunciation acceptance record; run: onevideo tts`));
+      continue;
+    }
+    if (root && take?.file && acc.wavSha256) {
+      const wavPath = join(root, "public", take.file);
+      if (!existsSync(wavPath) || fileSha256(wavPath) !== acc.wavSha256) {
+        out.push(issue("warn", "pronunciation", `scene "${s.id}" narration WAV changed since pronunciation acceptance; run: onevideo tts`));
+        continue;
+      }
+    }
+    if (acc.status === "fail") {
+      for (const f of acc.findings ?? []) {
+        out.push(issue("error", "pronunciation", `scene "${s.id}": ${f.detail}`, { scene: s.id }));
+      }
+      if (!acc.findings?.length) out.push(issue("error", "pronunciation", `scene "${s.id}" failed pronunciation acceptance`, { scene: s.id }));
+    } else if (acc.status === "needs_human") {
+      out.push(issue("warn", "pronunciation", `scene "${s.id}" pronunciation acceptance needs human listening (${acc.reason ?? "low confidence"})`, { scene: s.id }));
+    } else if (acc.status === "not_covered") {
+      out.push(issue("warn", "pronunciation", `scene "${s.id}" pronunciation acceptance not covered (${acc.reason ?? "no transcript"})`, { scene: s.id }));
+    }
   }
   return out;
 }

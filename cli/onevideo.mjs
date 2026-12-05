@@ -24,7 +24,7 @@ const COMMANDS = {
   validate: [plan.validate, "validate [--strict] [--json] schemas + pre-compose gates"],
   fix: [plan.fix, "fix [--apply]                the gates' own fixes (sticker positions, a late opening cue), re-checked; --apply writes plan/storyboard.json"],
   approve: [plan.approve, "approve <stage> [--note …]   human sign-off (hash-locked)"],
-  tts: [media.tts, "tts [--sample] [--audition \"描述1|描述2\"] [--dry] [--force] [--only s1,s2]   sentence-level narration → plan/timings.json; --audition: several designed voices read the opening line → out/audition/"],
+  tts: [media.tts, "tts [--sample] [--audition \"描述1|描述2\"] [--dry] [--force] [--verify] [--only s1,s2]   sentence-level narration → plan/timings.json; --verify: check spoken pronunciation and align captions"],
   narration: [narration, "narration [--aspect 9:16]   record an existing measured narration take without synthesizing"],
   mix: [mix, "mix [--aspect 9:16] [--compare [MP4]]   render shadow PCM stems and master; optionally compare with rendered AAC"],
   music: [media.music, "music [--preset ambient|pulse|documentary|bright] [--sfx name,…] [--force]   BGM + legacy SFX preparation"],
@@ -73,7 +73,7 @@ else if (!COMMANDS[cmd]) {
 } else {
   try {
     // render / build / depth / stills / preview / publish --formats go to a worker when ONEVIDEO_WORKERS is set (--local: run here).
-    const args = parseArgs(rest, { booleans: ["force", "dry", "sample", "draft", "strict", "json", "stems", "full", "dark", "local", "write", "noLlm", "prune", "noArchive", "noWeb", "webOnly", "all", "noGenerate", "legacyAudio", "plan", "acceptVariant"] });
+    const args = parseArgs(rest, { booleans: ["force", "dry", "sample", "draft", "strict", "json", "stems", "full", "dark", "local", "write", "noLlm", "prune", "noArchive", "noWeb", "webOnly", "all", "noGenerate", "legacyAudio", "plan", "acceptVariant", "verify"] });
     const needsIntent = ["timeline", "preview", "render", "stills"].includes(cmd)
       || (cmd === "build" && !args.plan)
       || (cmd === "tts" && (!args.dry || args.sample || args.audition))

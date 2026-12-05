@@ -18,6 +18,7 @@ import { integratedLoudness, normalizeLoudness } from "../audio/loudness.mjs";
 import { synthesize, TtsUnavailable, voiceProviders } from "./providers.mjs";
 import { FISH_LEGACY_DEFAULT_VOICE, FISH_MODEL, FISH_MODELS, FISH_PROVIDER, FISH_VOICE, FISH_VOICE_PRESETS } from "./fish.mjs";
 import { QWEN3_MODEL, QWEN3_PROVIDER, QWEN3_REVISION } from "./qwen3.mjs";
+import { acceptanceConfig, verifyNarrationTake } from "./pronunciation.mjs";
 
 export { chatRequest } from "./providers.mjs";
 
@@ -370,7 +371,7 @@ export async function runTts(project, script, options = {}) {
 
 class ProviderFailure extends Error {}
 
-async function synthesizeNarration(project, script, t, { force = false, only = [], dry = false, cachedOnly = false, context }, fallbackFor) {
+async function synthesizeNarration(project, script, t, { force = false, only = [], dry = false, cachedOnly = false, context, verify = false, transcribe }, fallbackFor) {
   const { config, paths } = project;
   try {
     t = localReference(t, project.root);
@@ -492,6 +493,9 @@ async function synthesizeNarration(project, script, t, { force = false, only = [
   }
   if (Number.isFinite(measured)) out.loudness = { measured: round(measured), target, gainDb: round(target - measured) };
   out.totalNarration = round(total);
+  if (!cachedOnly && (acceptanceConfig(config) || verify || typeof transcribe === "function")) {
+    await verifyNarrationTake(project, script, out, { context, verify, transcribe });
+  }
   return out;
 }
 
