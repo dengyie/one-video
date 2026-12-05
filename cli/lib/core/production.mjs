@@ -53,7 +53,7 @@ export function reusablePreview(project) {
 export function buildPlan(project, profile) {
   const { config, root, paths } = project;
   const { mode, output, spendPolicy } = profile;
-  const pipeline = pipelineDef(config.pipeline);
+  const pipeline = pipelineDef(config.pipeline, config);
   const runtime = renderRuntime(config);
   const lock = readJson(join(root, "plan", "render-runtime.json"), null);
   const rows = stageStatus(project, pipeline);

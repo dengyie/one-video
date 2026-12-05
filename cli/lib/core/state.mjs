@@ -33,7 +33,7 @@ export const stageProducts = (project, stage) => [
 
 export function directorIntentApprovalIssue(project) {
   if (project.config.directorIntent !== true) return null;
-  const proposal = pipelineDef(project.config.pipeline).stages.find((stage) => stage.id === "proposal");
+  const proposal = pipelineDef(project.config.pipeline, project.config).stages.find((stage) => stage.id === "proposal");
   if (!proposal?.approval) return "directorIntent requires a pipeline with proposal approval (for example, data-explainer or documentary)";
   const hash = productsHash(project.root, stageProducts(project, proposal));
   return hash && loadState(project).stages.proposal?.hash === hash ? null

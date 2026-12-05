@@ -1,12 +1,12 @@
 # 阶段：proposal — 选题提案
 
-**产物**：`plan/proposal.md` · **需审批**（data-explainer、documentary；shorts 跳过）
+**产物**：`plan/proposal.md` · **需审批**（shorts 仅在开启 `directorIntent` 时需要提案）
 
 一页纸，让用户在花任何渲染成本之前确认“讲什么、怎么讲”。
 
-## 16:9 中文解释／纪录试点
+## 导演意图
 
-在 `onevideo.json` 开启 `"directorIntent": true`（使用有 proposal 审批的流水线，如 `data-explainer` 或 `documentary`）。除了下方提案，写一页 `plan/intent.json`（见 `schemas/intent.schema.json` 和 `examples/leap-year-intent`）：
+空白项目默认开启 `"directorIntent": true`，已有项目可在 `onevideo.json` 中主动开启。开启时，除了下方提案，还要写一页 `plan/intent.json`（见 `schemas/intent.schema.json` 和 `examples/leap-year-intent`）：
 
 - `audience`：谁在看，已经知道什么；`promise`：看完能回答什么。
 - `thesis`：一句话给出结论和适用边界；`tone`：叙述语气。

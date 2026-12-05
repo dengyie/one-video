@@ -39,9 +39,9 @@ onevideo render       # 正式渲染 h264 + aac（需要 preview 已审批且没
 - 转场音效（`sfx.transition`）放在每个场景开头。
 - `onevideo sfx [name,…] [--aspect 9:16] [--force]` 可另外准备指定音效；`music --sfx name,…` 和 `build` 保留原行为。已有可编译的实测时间时，`sfx` 刷新对应画幅的音轨清单；只记录实际放置的 cue，不把预准备的素材算作已播放。
 
-### 声音导演计划（可选）
+### 声音导演计划
 
-在 `onevideo.json` 加入 `"soundDirection": true`，重新运行 `onevideo timeline`。该开关独立于 `directorIntent`；未开启时编译和播放不变。计划用已有脚本的 `beat`、主张引用、镜头证据或数据场景、实测旁白和分镜 cue 决定何时播放、压低和静音，不生成新的音源。
+空白项目默认开启 `"soundDirection": true`。已有项目可在 `onevideo.json` 中加入该设置后重新运行 `onevideo timeline`。该开关独立于 `directorIntent`；未开启时编译和播放不变。计划用已有脚本的 `beat`、主张引用、镜头证据或数据场景、实测旁白和分镜 cue 决定何时播放、压低和静音，不生成新的音源。
 
 - 开场先给问题留白，转折在 `turn` / `reveal` cue（否则用首句或场景起点）附近暂收 BGM；结尾在 `landing` / `resolve` cue 后收掉 BGM 和 SFX，未标 cue 时取末句结束前约半秒。来源页和 credits 只保留原旁白及画面音轨，BGM 和 SFX 都留白。图表和证据场景在旁白下压得更低。
 - 自动 SFX 只在已有音效候选靠近叙事锚点时允许（`hook`、`turn`、`climax`、`reveal` 或章节开头，每场最多一个）；不会因开启本计划而新增音效。手写音效仍遵守静音窗口。旁白内起播的音效用较低增益，跨入静音窗口的尾音在边界截断。

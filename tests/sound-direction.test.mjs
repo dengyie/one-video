@@ -17,9 +17,11 @@ const json = (value) => JSON.stringify(value);
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const projectAt = (root, config) => ({ p: (...parts) => join(root, ...parts), paths: { timeline: "plan/timeline.json" }, config });
 
-test("omitting sound direction or explicitly disabling it keeps legacy timeline and audio manifest bytes", async (t) => {
+test("a legacy project without director intent or sound direction keeps its timeline and audio manifest bytes", async (t) => {
   const fixture = example();
   t.after(() => rmSync(fixture.root, { recursive: true, force: true }));
+  assert.equal(Object.hasOwn(fixture.config, "directorIntent"), false);
+  assert.equal(Object.hasOwn(fixture.config, "soundDirection"), false);
   const compile = async (config) => {
     const { timeline } = compileTimeline({ ...fixture, config, assets: fixture.fetchedAssets });
     const manifest = await collectAudioManifest(projectAt(fixture.root, config), timeline);

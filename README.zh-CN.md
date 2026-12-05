@@ -81,6 +81,8 @@ apt-get install -y --no-install-recommends \
 
 ## 快速上手
 
+用 `onevideo init my-video` 创建空白项目时，默认开启 `directorIntent` 和 `soundDirection`，Shorts 也一样。制作前请用 `onevideo approve proposal` 审批导演意图；可在 `onevideo.json` 中将任一开关设为 `false`。已有项目的设置不变，`init --example` 保留示范项目原有的设置。
+
 ```bash
 # 从动效示范项目初始化
 onevideo init my-video --example spacex-motion
