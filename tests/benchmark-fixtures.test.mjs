@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { captionGate } from "../cli/lib/captions/gate.mjs";
-import { boundShot, dialogueDominance, scoped } from "../cli/lib/review/benchmark-checks.mjs";
+import { boundShot, dialogueDominance, scoped, spokenPronunciation } from "../cli/lib/review/benchmark-checks.mjs";
 import { assetsGate, numbersGate } from "../cli/lib/review/gates-plan.mjs";
 import { analyzeFrames, QC_DEFAULTS, runQc } from "../cli/lib/vision/qc.mjs";
 
@@ -50,6 +50,8 @@ test("every labeled hard error has its expected detection or an explicit coverag
   const shotEvidence = { scope: scene, expected: "price-chart", observed: "unrelated-rocket", source: "synthetic shot observation" };
   const audioEvidence = { scope: { fromSec: 1, toSec: 2 }, voiceRmsDbfs: -30, backingRmsDbfs: -12,
     source: "synthetic post-gain window measurements" };
+  const spokenEvidence = { scope: scene, expectedText: "价格是120美元", transcript: "价格是一百二十元",
+    source: "synthetic delivered narration transcript" };
   const fixtures = {
     unit: { detector: "numbersGate", findings: numberFindings("价格是120元") },
     "bad-delivery": { detector: "runQc", findings: report.checks },
@@ -59,6 +61,7 @@ test("every labeled hard error has its expected detection or an explicit coverag
       ({ id: "frozen", status: "detected", scope: { fromSec, toSec } })) },
     "masked-dialogue": { detector: "dialogueDominance", findings: [dialogueDominance(audioEvidence)] },
     "swapped-shot": { detector: "boundShot", findings: [boundShot(shotEvidence)] },
+    "spoken-wrong-unit": { detector: "spokenPronunciation", findings: [spokenPronunciation(spokenEvidence)] },
     "wide-caption": { detector: "captionGate", findings: planFindings(captionGate({ scenes: [
       { id: "claim", lines: ["这个字幕故意超过了竖屏字幕允许的宽度"] },
     ] }, { aspect: "9:16" })) },
@@ -67,6 +70,12 @@ test("every labeled hard error has its expected detection or an explicit coverag
   assert.deepEqual(numberFindings("价格是120美元"), []);
   assert.equal(boundShot({ ...shotEvidence, observed: shotEvidence.expected }).status, "pass");
   assert.equal(dialogueDominance({ ...audioEvidence, backingRmsDbfs: -34 }).status, "pass");
+  const spokenPass = spokenPronunciation({ ...spokenEvidence, transcript: "价格是一百二十美元" });
+  assert.equal(spokenPass.status, "pass");
+  assert.deepEqual(
+    spokenPass.evidence[0].notCovered.filter((a) => ["naturalness", "emotion"].includes(a.id)).map((a) => a.status),
+    ["not_covered", "not_covered"],
+  );
   assert.equal(new Set(cases.map(({ id }) => id)).size, cases.length);
   const exercised = new Set();
   for (const entry of cases) await t.test(`${entry.id}: ${entry.coverage === "required" ? "caught" : entry.coverage}`, () => {
@@ -86,6 +95,7 @@ test("every labeled hard error has its expected detection or an explicit coverag
     if (entry.id === "black-frames") assert.equal(finding.detail, "1.0–2.5s");
     if (entry.id === "missing-sentence") assert.match(finding.detail, /1\.0–2\.5s/);
     if (entry.id === "wrong-unit") assert.match(finding.detail, /120元/);
+    if (entry.id === "audible-wrong-unit") assert.match(finding.detail, /美元/);
     exercised.add(entry.fixture);
   });
   assert.deepEqual([...exercised].sort(), Object.keys(fixtures).sort());

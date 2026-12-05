@@ -195,11 +195,14 @@
     {
       "id": "audible-wrong-unit",
       "label": "The text is correct but spoken narration replaces the unit.",
+      "fixture": "spoken-wrong-unit",
+      "detector": "spokenPronunciation",
+      "finding": "spoken-pronunciation",
+      "severity": "fail",
       "scope": {
         "scene": "claim"
       },
-      "coverage": "not_covered",
-      "reason": "Text validation cannot transcribe or verify the decoded voice; listen against the source."
+      "coverage": "required"
     },
     {
       "id": "semantically-wrong-shot",

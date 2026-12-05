@@ -54,10 +54,15 @@ export async function tts(args) {
     log(`voice ${res.voice.voice}; listen, then run: onevideo tts`);
     return;
   }
-  const res = await prepareNarration(project, script, { force: Boolean(args.force), only: list(args.only), dry: Boolean(args.dry), context: args.context });
+  const res = await prepareNarration(project, script, { force: Boolean(args.force), only: list(args.only), dry: Boolean(args.dry), verify: Boolean(args.verify), context: args.context });
   if (!res) return;
   const n = Object.values(res.scenes).reduce((k, s) => k + s.lines.length, 0);
   log(`timings: ${Object.keys(res.scenes).length} scenes, ${n} lines, narration ${res.totalNarration.toFixed(1)}s → plan/timings.json`);
+  if (res.acceptance) {
+    const a = res.acceptance;
+    log(`pronunciation acceptance: ${a.status} (${a.passedScenes}/${a.checkedScenes} passed, ${a.failedScenes} failed, ${a.needsHumanScenes} needs human, ${a.notCoveredScenes} not covered; naturalness/emotion remain not_covered)`);
+    for (const f of a.findings ?? []) warn(`pronunciation [${f.scene}]: ${f.detail}`);
+  }
 }
 
 // Several designed voices read the same opening line, side by side: pick by ear, then select

@@ -1,0 +1,200 @@
+// Pluggable speech-to-text transcription for delivered narration WAVs.
+// Supports sidecar/cached transcripts (keyed by WAV SHA-256), local Whisper CLI (free),
+// and OpenAI-compatible /audio/transcriptions endpoints (respecting free-only policies).
+import { execFile } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { promisify } from "node:util";
+import { resolveApiKey, trustedKeyHost, viaApiBase } from "../core/http.mjs";
+import { readJson, writeJson } from "../core/project.mjs";
+import { requireFreeRoute } from "../core/production.mjs";
+
+const exec = promisify(execFile);
+const quote = (s) => `"${String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+
+function normalizeTranscript(raw, provider) {
+  if (!raw || typeof raw !== "object") return null;
+  const text = typeof raw.text === "string" ? raw.text.trim() : "";
+  const segments = Array.isArray(raw.segments)
+    ? raw.segments.map((seg) => ({
+      text: String(seg.text ?? "").trim(),
+      start: Number(seg.start),
+      end: Number(seg.end),
+      ...(Number.isFinite(seg.confidence) && { confidence: seg.confidence }),
+      ...(Number.isFinite(seg.avg_logprob) && !Number.isFinite(seg.confidence) && {
+        confidence: Math.max(0, Math.min(1, Math.exp(seg.avg_logprob))),
+      }),
+    })).filter((s) => s.text && Number.isFinite(s.start) && Number.isFinite(s.end))
+    : [];
+  const rawWords = Array.isArray(raw.words) && raw.words.length
+    ? raw.words
+    : Array.isArray(raw.segments)
+      ? raw.segments.flatMap((seg) => Array.isArray(seg.words) ? seg.words : [])
+      : [];
+  const words = rawWords.map((w) => ({
+    text: String(w.word ?? w.text ?? "").trim(),
+    start: Number(w.start),
+    end: Number(w.end),
+    ...(Number.isFinite(w.probability) && { confidence: w.probability }),
+    ...(Number.isFinite(w.confidence) && { confidence: w.confidence }),
+  })).filter((w) => w.text && Number.isFinite(w.start) && Number.isFinite(w.end));
+
+  let confidence = Number.isFinite(raw.confidence) ? raw.confidence : null;
+  if (confidence === null && words.some((w) => Number.isFinite(w.confidence))) {
+    const scored = words.filter((w) => Number.isFinite(w.confidence));
+    confidence = scored.reduce((sum, w) => sum + w.confidence, 0) / scored.length;
+  } else if (confidence === null && segments.some((s) => Number.isFinite(s.confidence))) {
+    const scored = segments.filter((s) => Number.isFinite(s.confidence));
+    confidence = scored.reduce((sum, s) => sum + s.confidence, 0) / scored.length;
+  }
+
+  return {
+    text,
+    provider: raw.provider ?? provider,
+    ...(confidence !== null && { confidence: Math.round(confidence * 1000) / 1000 }),
+    ...(words.length && { words }),
+    ...(segments.length && { segments }),
+  };
+}
+
+function readSidecar(wavPath, { sceneId, wavSha256, cacheDir, projectRoot }) {
+  // 1. WAV-hash-keyed cache under linesDir
+  if (cacheDir && wavSha256) {
+    const cachedPath = join(cacheDir, `transcript-${wavSha256.slice(0, 16)}.json`);
+    const cached = readJson(cachedPath, null);
+    if (cached && cached.wavSha256 === wavSha256 && typeof cached.text === "string" && cached.text.trim()) {
+      return normalizeTranscript(cached, cached.provider ?? "cache");
+    }
+  }
+  // 2. Adjacent sidecar (<wav>.transcript.json) or plan/transcripts/<sceneId>.json
+  const candidates = [
+    `${wavPath}.transcript.json`,
+    ...(projectRoot && sceneId ? [join(projectRoot, "plan", "transcripts", `${sceneId}.json`)] : []),
+  ];
+  for (const file of candidates) {
+    if (!existsSync(file)) continue;
+    const data = readJson(file, null);
+    if (!data) continue;
+    // Require exact WAV SHA-256 binding when known so a replaced WAV cannot be certified by an old sidecar.
+    if (wavSha256 && data.wavSha256 !== wavSha256) continue;
+    const norm = normalizeTranscript(data, data.provider ?? "transcript");
+    if (norm?.text) return norm;
+  }
+  return null;
+}
+
+function writeCache(cacheDir, wavSha256, transcript) {
+  if (!cacheDir || !wavSha256 || !transcript?.text) return;
+  mkdirSync(cacheDir, { recursive: true });
+  writeJson(join(cacheDir, `transcript-${wavSha256.slice(0, 16)}.json`), { wavSha256, ...transcript });
+}
+
+async function runWhisperLocal(wavPath, { language = "zh", model }) {
+  const cmd = process.env.ONEVIDEO_WHISPER_CMD || "whisper";
+  const dir = mkdtempSync(join(tmpdir(), "ov-whisper-"));
+  try {
+    const args = [wavPath, "--output_dir", dir, "--output_format", "json", "--word_timestamps", "True"];
+    if (language) args.push("--language", language);
+    if (model && model !== "whisper-1") args.push("--model", model);
+    await exec(cmd, args, { maxBuffer: 16 * 1024 * 1024, timeout: 180_000 });
+    const stem = basename(wavPath).replace(/\.[^.]+$/, "");
+    const outFile = join(dir, `${stem}.json`);
+    if (!existsSync(outFile)) return { text: "", reason: `${cmd} produced no JSON output` };
+    return normalizeTranscript(JSON.parse(readFileSync(outFile, "utf8")), "whisper-local");
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      return { text: "", unavailable: true, reason: `local whisper binary "${cmd}" not found on PATH` };
+    }
+    const detail = String(error.stderr ?? error.message ?? "").trim().split("\n").at(-1);
+    return { text: "", reason: `local whisper failed${detail ? `: ${detail}` : ""}` };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+async function runOpenAiApi(wavPath, { baseUrl, keyEnv, model = "whisper-1", language = "zh", context }) {
+  if (!trustedKeyHost(baseUrl)) {
+    return {
+      text: "",
+      unavailable: true,
+      reason: `refusing to send transcription credentials to untrusted host (${baseUrl}); add its hostname to ONEVIDEO_KEY_HOSTS`,
+    };
+  }
+  const keyInfo = resolveApiKey(keyEnv, baseUrl);
+  if (!keyInfo) {
+    return { text: "", unavailable: true, reason: `no API key for transcription (${keyEnv ?? "MANGO_API_KEY"})` };
+  }
+  requireFreeRoute(context, "paid", `narration transcription (${model})`);
+  const url = `${viaApiBase(baseUrl).replace(/\/$/, "")}/audio/transcriptions`;
+  const lines = [
+    `url = ${quote(url)}`,
+    `header = ${quote(`Authorization: Bearer ${keyInfo.key}`)}`,
+    `form = ${quote(`file=@${wavPath};type=audio/wav`)}`,
+    `form = ${quote(`model=${model}`)}`,
+    `form = ${quote("response_format=verbose_json")}`,
+    `form = ${quote("timestamp_granularities[]=word")}`,
+    `form = ${quote("timestamp_granularities[]=segment")}`,
+  ];
+  if (language) lines.push(`form = ${quote(`language=${language}`)}`);
+  const config = lines.join("\n") + "\n";
+
+  const { status, body } = await new Promise((resolve, reject) => {
+    const child = execFile("curl", ["-sS", "-K", "-", "-w", "\n%{http_code}", "-m", "180"], { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+      if (err) return reject(new Error(`transcription curl failed: ${stderr?.toString().trim() || err.message}`));
+      const nl = stdout.lastIndexOf(10);
+      resolve({ status: Number(stdout.subarray(nl + 1).toString()), body: stdout.subarray(0, nl) });
+    });
+    child.stdin.end(config);
+  });
+
+  if (status < 200 || status >= 300) {
+    return { text: "", reason: `transcription API returned HTTP ${status}: ${body.subarray(0, 200).toString()}` };
+  }
+  try {
+    return normalizeTranscript(JSON.parse(body.toString()), "openai-api");
+  } catch {
+    return { text: "", reason: "transcription API returned non-JSON response" };
+  }
+}
+
+export async function transcribeAudio(wavPath, options = {}) {
+  const { provider = "auto", cacheDir, wavSha256, context } = options;
+  const cached = readSidecar(wavPath, options);
+  if (cached) return cached;
+
+  if (provider === "transcript") {
+    return { text: "", reason: `no transcript sidecar found for ${basename(wavPath)}` };
+  }
+
+  if (provider === "whisper-local") {
+    const res = await runWhisperLocal(wavPath, options);
+    if (res?.text) writeCache(cacheDir, wavSha256, res);
+    return res;
+  }
+
+  if (provider === "openai-api") {
+    const res = await runOpenAiApi(wavPath, options);
+    if (res?.text) writeCache(cacheDir, wavSha256, res);
+    return res;
+  }
+
+  // "auto": try free local whisper first, then OpenAI-compatible API if allowed & key available.
+  const local = await runWhisperLocal(wavPath, options);
+  if (local?.text) {
+    writeCache(cacheDir, wavSha256, local);
+    return local;
+  }
+  if (context?.spendPolicy !== "free-only" && trustedKeyHost(options.baseUrl) && resolveApiKey(options.keyEnv, options.baseUrl)) {
+    const api = await runOpenAiApi(wavPath, options);
+    if (api?.text) {
+      writeCache(cacheDir, wavSha256, api);
+      return api;
+    }
+    return api;
+  }
+  return {
+    text: "",
+    reason: local?.reason ?? "no transcription backend available (install local whisper or configure tts.acceptance.provider)",
+  };
+}
