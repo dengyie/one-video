@@ -315,6 +315,23 @@ test("swapped/extra quantities are caught, custom speak overrides are honored, a
   });
   assert.equal(untrusted.text, "");
   assert.match(untrusted.reason, /untrusted host/i);
+
+  // Spoken multiplier (×3 -> 三倍) matches resolved speakable reading
+  const multiplier = verifyScenePronunciation({
+    sceneId: "mult",
+    text: "算力提升×3",
+    transcript: { text: "算力提升三倍" },
+  });
+  assert.equal(multiplier.status, "pass");
+
+  // Lexicon mapping to a Latin reading still accepts the original spelling in transcript
+  const latinLexicon = verifyScenePronunciation({
+    sceneId: "lex",
+    text: "太空探索发射成功",
+    lexicon: { 太空探索: "SpaceX" },
+    transcript: { text: "太空探索发射成功" },
+  });
+  assert.equal(latinLexicon.status, "pass");
 });
 
 test("project schema accepts tts.acceptance boolean and object forms and rejects unknown fields", () => {
