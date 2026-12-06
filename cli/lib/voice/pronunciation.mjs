@@ -732,6 +732,7 @@ export async function verifyNarrationTake(project, script, timings, options = {}
     notCovered: notCoveredAspects(),
   };
 
+  let remoteFailure;
   for (const [sceneId, take] of Object.entries(timings.scenes ?? {})) {
     if (!take?.lines?.length || !take.file) continue;
     summary.checkedScenes++;
@@ -784,7 +785,9 @@ export async function verifyNarrationTake(project, script, timings, options = {}
         projectRoot: project.root,
         project,
         context: options.context,
+        remoteFailure,
       });
+      if (transcript?.remoteFailed) remoteFailure = transcript.reason;
     }
 
     const result = verifyScenePronunciation({

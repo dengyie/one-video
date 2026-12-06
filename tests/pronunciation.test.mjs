@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { createServer as createTcpServer } from "node:net";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { resolveNarration } from "../cli/lib/audio/narration.mjs";
@@ -133,6 +134,62 @@ test("release keeps cached narration when the transcription relay is unreachable
   const { operations } = JSON.parse(readFileSync(join(root, "plan", "costs.json"), "utf8"));
   assert.deepEqual(Object.values(operations).map(({ status, chargedUsd }) => ({ status, chargedUsd })), [
     { status: "released", chargedUsd: 0 },
+  ]);
+});
+
+test("a relay timeout skips later requests and releases only a reservation that was not sent", async (t) => {
+  const { root, acceptance, script, wav, makeTimings } = await transcriptionFixture(t);
+  let connections = 0;
+  const relay = createTcpServer(() => { connections++; });
+  await new Promise((ready) => relay.listen(0, "127.0.0.1", ready));
+  t.after(() => relay.close());
+  acceptance.baseUrl = `https://127.0.0.1:${relay.address().port}/v1`;
+
+  const bin = join(root, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "curl"), '#!/bin/sh\nPATH="$ONEVIDEO_TEST_CURL_PATH" exec curl "$@" --max-time 1 --noproxy "*"\n', { mode: 0o700 });
+  const path = process.env.PATH;
+  process.env.ONEVIDEO_TEST_CURL_PATH = path;
+  process.env.PATH = `${bin}:${path}`;
+  t.after(() => {
+    process.env.PATH = path;
+    delete process.env.ONEVIDEO_TEST_CURL_PATH;
+  });
+
+  const cost = { budgetUsd: 0.02, ratesUsd: { "transcription/whisper-1": 0.01 } };
+  const project = { root, config: { cost, tts: { acceptance } } };
+  const timings = makeTimings();
+  for (const id of ["s2", "s3"]) {
+    script.scenes.push({ ...script.scenes[0], id });
+    timings.scenes[id] = { ...timings.scenes.s1 };
+  }
+  writeFileSync(join(root, "public", "audio", "s3.wav"), readFileSync(wav));
+  timings.scenes.s3.file = "audio/s3.wav";
+  writeFileSync(join(root, "public", "audio", "s3.wav.transcript.json"),
+    JSON.stringify({ text: "价格是一百二十美元。", wavSha256: fileSha256(wav), confidence: 1 }));
+
+  await verifyNarrationTake(project, script, timings);
+  assert.equal(timings.scenes.s1.acceptance.status, "not_covered");
+  assert.match(timings.scenes.s1.acceptance.reason, /curl: \(28\)/);
+  assert.equal(timings.scenes.s2.acceptance.status, "not_covered");
+  assert.equal(timings.scenes.s3.acceptance.status, "pass");
+  const { operations } = JSON.parse(readFileSync(join(root, "plan", "costs.json"), "utf8"));
+  assert.deepEqual(Object.values(operations).map(({ status, chargedUsd }) => ({ status, chargedUsd })), [
+    { status: "released", chargedUsd: 0 },
+  ]);
+  assert.equal(connections, 1);
+
+  let uploads = 0;
+  const stalledResponse = createServer((req) => req.on("end", () => { uploads++; }).resume());
+  await new Promise((ready) => stalledResponse.listen(0, "127.0.0.1", ready));
+  t.after(() => stalledResponse.close());
+  acceptance.baseUrl = `http://127.0.0.1:${stalledResponse.address().port}/v1`;
+  await verifyNarrationTake(project, script, timings);
+  assert.equal(uploads, 1);
+  const ledger = JSON.parse(readFileSync(join(root, "plan", "costs.json"), "utf8"));
+  assert.deepEqual(Object.values(ledger.operations).map(({ status, chargedUsd }) => ({ status, chargedUsd })), [
+    { status: "released", chargedUsd: 0 },
+    { status: "uncertain", chargedUsd: 0.01 },
   ]);
 });
 

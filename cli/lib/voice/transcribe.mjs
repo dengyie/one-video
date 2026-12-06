@@ -155,20 +155,26 @@ async function runOpenAiApi(wavPath, { baseUrl, keyEnv, model = "whisper-1", lan
   let response;
   try {
     response = await new Promise((resolve, reject) => {
-      const args = [...(costs ? ["-q"] : []), "-sS", "-K", "-", "-w", "\n%{http_code}", "-m", "180"];
+      const writeOut = "\n%{http_code} %{size_request} %{size_upload} %{time_pretransfer}";
+      const args = [...(costs ? ["-q"] : []), "-sS", "-K", "-", "-w", writeOut, "-m", "180"];
       const child = execFile("curl", args, { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+        const nl = stdout.lastIndexOf(10);
+        const transfer = /^(\d{3}) (\d+) (\d+) (\d+(?:\.\d+)?)$/.exec(stdout.subarray(nl + 1).toString());
+        const notTransferred = transfer?.[1] === "000" &&
+          (Number(transfer[4]) === 0 || (transfer[2] === "0" && transfer[3] === "0"));
         if (err) return reject(Object.assign(new Error(`transcription curl failed: ${stderr?.toString().trim() || err.message}`), {
           code: err.code,
-          notSent: ["ENOENT", 5, 6, 7, 35, 60].includes(err.code),
+          notSent: notTransferred || ["ENOENT", 5, 6, 7, 35, 60].includes(err.code),
         }));
-        const nl = stdout.lastIndexOf(10);
-        resolve({ status: Number(stdout.subarray(nl + 1).toString()), body: stdout.subarray(0, nl) });
+        resolve({ status: Number(transfer?.[1] ?? 0), body: stdout.subarray(0, nl) });
       });
       child.stdin.end(config);
     });
   } catch (error) {
     if (costs) await costs.reconcile(reservation, { failed: true, notSent: error.notSent === true });
-    if (CURL_NETWORK_ERRORS.has(error.code)) return { text: "", unavailable: true, reason: error.message };
+    if (CURL_NETWORK_ERRORS.has(error.code)) {
+      return { text: "", unavailable: true, remoteFailed: true, reason: error.message };
+    }
     throw error;
   }
 
@@ -185,7 +191,7 @@ async function runOpenAiApi(wavPath, { baseUrl, keyEnv, model = "whisper-1", lan
 }
 
 export async function transcribeAudio(wavPath, options = {}) {
-  const { provider = "auto", cacheDir, wavSha256, context, cachedOnly } = options;
+  const { provider = "auto", cacheDir, wavSha256, context, cachedOnly, remoteFailure } = options;
   const settingsKey = transcriptionSettingsKey(options);
   const cacheFile = cacheDir && wavSha256 && provider !== "transcript"
     ? join(cacheDir, `transcript-${settingsHash([wavSha256, settingsKey])}.json`)
@@ -205,19 +211,22 @@ export async function transcribeAudio(wavPath, options = {}) {
     if (cacheFile && result?.text) writeJson(cacheFile, { wavSha256, settingsKey, ...result });
     return result;
   };
+  const remote = async () => remoteFailure
+    ? { text: "", unavailable: true, reason: `skipping remote transcription after relay failure: ${remoteFailure}` }
+    : store(await runOpenAiApi(wavPath, options));
   if (provider === "whisper-local") {
     return store(await runWhisperLocal(wavPath, options));
   }
 
   if (provider === "openai-api") {
-    return store(await runOpenAiApi(wavPath, options));
+    return remote();
   }
 
   // "auto": try free local whisper first, then OpenAI-compatible API if allowed & key available.
   const local = await runWhisperLocal(wavPath, options);
   if (local?.text) return store(local);
   if (context?.spendPolicy !== "free-only" && trustedKeyHost(options.baseUrl) && resolveApiKey(options.keyEnv, options.baseUrl)) {
-    return store(await runOpenAiApi(wavPath, options));
+    return remote();
   }
   return {
     text: "",
