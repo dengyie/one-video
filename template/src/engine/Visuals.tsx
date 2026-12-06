@@ -198,7 +198,7 @@ const SceneVisual: React.FC<{ scene: Scene; theme: Theme }> = ({ scene, theme })
           header={scene.header && <Header title={scene.header.title} subtitle={scene.header.subtitle} />}
         >
           {scene.backdrop
-            ? <><MediaFill asset={scene.backdrop.asset} motion={scene.backdrop.motion} dim={scene.backdrop.dim} blur={scene.backdrop.blur} startFrom={scene.backdrop.startFrom} /><Credit asset={scene.backdrop.asset} corner="bottom-right" /></>
+            ? <><MediaFill asset={scene.backdrop.asset} motion={scene.backdrop.motion} dim={scene.backdrop.dim} blur={scene.backdrop.blur} startFrom={scene.backdrop.startFrom} grade={scene.backdrop.grade} /><Credit asset={scene.backdrop.asset} corner="bottom-right" /></>
             : scene.background && scene.background !== "default" && scene.background !== theme.background && <Backdrop variant={scene.background} />}
         </SceneFrame>
       </SceneContext.Provider>

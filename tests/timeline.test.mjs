@@ -105,6 +105,38 @@ test("compiled defaults break fade chains at chapter turns without overriding an
   assert.equal(render()[cut].transitionIn.type, "fade");
 });
 
+test("grades pass through the timeline without changing timing, captions or audio", () => {
+  const ex = example();
+  const { config, script, timings } = ex;
+  const asset = ex.fetchedAssets.items[0];
+  const source = { asset: asset.id };
+  const storyboard = { scenes: script.scenes.map(({ id }) => ({ id, type: "media", props: { ...source }, backdrop: { ...source } })) };
+  const args = { config, script, timings, storyboard, assets: { items: [asset] } };
+  const compile = (input) => {
+    const { timeline, errors } = compileTimeline(input);
+    assert.deepEqual(errors, []);
+    return timeline;
+  };
+  const baseline = compile(args);
+  const scene = storyboard.scenes[0];
+  const input = {
+    ...args,
+    config: { ...config, grade: { preset: "neutral" } },
+    assets: { items: [{ ...asset, grade: { temperature: -0.1 } }] },
+    storyboard: { scenes: [{ ...scene, props: { ...scene.props, grade: { exposure: 0.1 } }, backdrop: { ...scene.backdrop, grade: false } }, ...storyboard.scenes.slice(1)] },
+  };
+  const graded = compile(input);
+  assert.deepEqual(graded.grade, input.config.grade);
+  assert.deepEqual(graded.assets[asset.id].grade, input.assets.items[0].grade);
+  assert.deepEqual(graded.scenes[0].props.grade, input.storyboard.scenes[0].props.grade);
+  assert.equal(graded.scenes[0].backdrop.grade, false);
+  delete graded.grade;
+  delete graded.assets[asset.id].grade;
+  delete graded.scenes[0].props.grade;
+  delete graded.scenes[0].backdrop.grade;
+  assert.deepEqual(graded, baseline);
+});
+
 test("mixed-source scenes dissolve across the visual cut without shifting narration or captions", () => {
   const read = (file) => JSON.parse(readFileSync(join(ROOT, "examples", "mixed-source", file), "utf8"));
   const config = read("onevideo.json");

@@ -70,6 +70,32 @@ test("transition easing validates in both project defaults and authored scene bo
   }
 });
 
+test("only project, assets, media scene props and backdrops accept a valid grade", async () => {
+  const { schemaGate } = await import("../cli/lib/review/gates.mjs");
+  const project = { name: "grade", title: "Grade", style: "documentary", pipeline: "documentary", aspect: "16:9" };
+  const asset = { id: "archive", kind: "image" };
+  const media = { asset: asset.id };
+  const scenes = {
+    media, footage: media, parallax: media,
+    focus: { ...media, regions: [{ x: 0, y: 0, w: 0.5, h: 0.5 }] },
+    split: { left: media, right: { text: "NASA" } },
+    "photo-stack": { items: [media] },
+  };
+  const check = (grade) => [
+    schemaGate("project", { ...project, grade }),
+    schemaGate("assets", { items: [{ ...asset, grade }] }),
+    schemaGate("storyboard", { scenes: [{ id: "chart", type: "title", props: { title: "Title" }, backdrop: { ...media, grade } }] }),
+    ...Object.entries(scenes).map(([type, props]) => schemaGate("storyboard", { scenes: [{ id: "media", type, props: { ...props, grade } }] })),
+  ];
+  for (const grade of [false, {}, { preset: "none" }, { preset: "archival-warm", exposure: -0.5, contrast: 0.4, saturation: -1, temperature: 0.5, tint: -0.3, fade: 0.35 }]) {
+    for (const issues of check(grade)) assert.deepEqual(issues, []);
+  }
+  for (const grade of [true, null, { preset: "unknown" }, { exposure: 0.51 }, { contrast: -0.41 }, { saturation: -1.01 }, { temperature: 0.51 }, { tint: -0.31 }, { fade: -0.01 }, { gamma: 1 }]) {
+    for (const issues of check(grade)) assert.ok(issues.length > 0, JSON.stringify(grade));
+  }
+  assert.ok(schemaGate("storyboard", { scenes: [{ id: "title", type: "title", props: { title: "Title", grade: false } }] }).length);
+});
+
 test("every pipeline stage points at an existing director and every style parses", () => {
   for (const f of readdirSync(join(ROOT, "pipelines"))) {
     const p = JSON.parse(readFileSync(join(ROOT, "pipelines", f), "utf8"));

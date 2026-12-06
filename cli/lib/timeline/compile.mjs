@@ -371,6 +371,7 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
     lottie: Object.fromEntries(Object.entries(lottie).filter(([k]) => scenes.some((sc) => sc.overlays?.some((o) => o.src === k)))),
     libraryCredits,
     look: config.look ?? theme.look ?? null,
+    ...(config.grade !== undefined && { grade: config.grade }),
     beats: music ? beats.filter((b) => b <= totalFrames / fps) : [],
     scenes,
   };

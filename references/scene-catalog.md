@@ -107,6 +107,12 @@
 
 `onevideo.json` 里 `"look": {"grain": 0.35, "vignette": 0.6, "leak": 0.4}`（0–1）：颗粒噪点、暗角、漏光。纪录片/实拍素材多的片子开，纯数据图表片可只开 vignette。
 
+## 媒体调色 `grade`
+
+在 `onevideo.json` 设置项目默认值，在 `plan/assets.json` 的素材条目校准单个来源，在 `footage`、`media`、`focus`、`split`、`photo-stack`、`parallax` 的 `props.grade` 覆写镜头的媒体，或用 `backdrop.grade` 单独校准底图。
+
+例如，实拍素材可用 `"grade": { "preset": "neutral", "temperature": -0.08 }`，档案镜头可用 `"grade": { "preset": "archival-warm", "exposure": 0.04 }`。参数逐项合并：镜头优先于素材，素材优先于项目；任何适用层的 `false` 或 `{ "preset": "none" }` 都关闭该媒体的调色。调色只作用于媒体，不改变数据图、字幕、来源条和水印；透明文字或底板仍会与调色后的背景混合，需运行 `onevideo preview` 复查对比度。全片 `look` 独立。完整参数见[分素材与分镜调色设计](color-grading-design.md)。
+
 ## 场景配方 `lib recipe`
 
 `library/recipes/` 存有可编辑的经典镜头组合（场景、叠层、音效等），直接取用再填空：

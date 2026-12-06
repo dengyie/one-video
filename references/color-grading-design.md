@@ -1,6 +1,6 @@
 # 分素材与分镜调色设计（P3-A）
 
-> 状态：P3-A 实现前设计文档。总路线见 [剩余模块分阶段开发路线图](phased-dev-roadmap.md)。本设计只覆盖视觉媒体层的轻量、确定性色彩校正；不改全片 `look` 纹理层，不改字幕、图表、音频、出片模式或 QC 阈值。
+> 状态：P3-A 已实现，待固定 P0 实片对照验收。总路线见 [剩余模块分阶段开发路线图](phased-dev-roadmap.md)。本设计只覆盖视觉媒体层的轻量、确定性色彩校正；不改全片 `look` 纹理层，不改字幕、图表、音频、出片模式或 QC 阈值。
 
 ## 1. 现状与缺口
 
@@ -17,7 +17,7 @@
 ## 2. 设计原则与非目标
 
 ### 设计原则
-- **轻量且确定性**：全部调色由纯函数映射到标准 CSS `filter`（及媒体容器内的轻度色偏/黑位叠层），同一帧在任意 CPU 渲染环境下输出一致，不依赖 GPU/WebGL 状态。
+- **轻量且确定性**：全部调色由纯函数映射到 CSS `filter`，色偏和抬黑用保留透明度的 SVG 色彩矩阵实现。不依赖 GPU/WebGL 状态。
 - **严格媒体层隔离**：只作用于照片/视频素材渲染节点，绝不作用于图表 SVG、数据卡片、`Header`、`Credit`、`Overlay`、`Captions` 与 `Watermark`。
 - **显式 opt-in、随时可关闭**：未配置 `grade` 时返回空样式，与当前渲染逐像素一致；支持在更细粒度显式关闭（`grade: false` 或 `preset: "none"`）。
 - **与 `FilmLook` 正交**：`grade` 负责把不同来源的素材拉齐到统一色彩基准；`look`（`grain/vignette/leak`）继续在全片视觉层之上提供统一质感，互不替代。
@@ -40,9 +40,9 @@
   exposure?: number,     // [-0.5, 0.5]，映射 brightness(1 + exposure)
   contrast?: number,     // [-0.4, 0.4]，映射 contrast(1 + contrast)
   saturation?: number,   // [-1.0, 0.5]，映射 saturate(1 + saturation)，-1 为去色
-  temperature?: number,  // [-0.5, 0.5]，正值偏暖、负值偏冷（确定性滤镜 + 微量色偏叠层）
-  tint?: number,         // [-0.3, 0.3]，绿/品红微调（hue-rotate / 微量叠层）
-  fade?: number          // [0, 0.35]，轻度抬黑位（媒体容器内低不透明度暗部提亮层，用于档案照柔和黑位）
+  temperature?: number,  // [-0.5, 0.5]，正值偏暖、负值偏冷
+  tint?: number,         // [-0.3, 0.3]，正值偏品红、负值偏绿
+  fade?: number          // [0, 0.35]，用于档案照柔和黑位
 }
 ```
 
@@ -59,7 +59,7 @@
   - 任一层传入 `false` 或 `{ preset: "none" }` 时立即截断继承，返回 `null`（不输出任何滤镜）。
   - 同级或下级可先展开 `preset` 基础值，再用显式数值字段覆盖；所有数值按声明区间钳制。
 - `gradeToMediaStyle(grade)`：
-  - 返回 `{ filter?: string, wash?: string, washBlend?: "soft-light" | "screen" | "multiply" }`。
+  - 返回 `{ filter?: string }`；色偏和抬黑在同一滤镜中合成，不额外绘制矩形色罩，因此透明抠图与留黑边不会着色。
   - 当所有参数均为恒等值或 `grade` 为 `null` 时返回 `{}`，保证未配置项目零 DOM/样式变化。
 - `combineMediaFilter(gradeFilter, blurPx)`：
   - 与现有 `MediaFill` / `FootageScene` 的 `blur(${blur * u}px)` 安全拼接，避免调色覆盖模糊或模糊覆盖调色。
@@ -81,8 +81,8 @@
 媒体调色严格限制在媒体绘制层内部，整帧合成顺序如下（自底向上）：
 
 ```
-1. 媒体元素（<Img> / <ClipVideo>）        ← 应用 grade CSS filter（与现有 blur 组合）
-2. 媒体容器内可选色偏 / 抬黑位层（wash）    ← 仅限当前媒体边界内，随媒体裁切
+1. 媒体元素（<Img> / <ClipVideo> / 深度画布） ← 应用 grade CSS filter
+2. 可选色偏 / 抬黑位（wash）              ← 在同一媒体滤镜内合成，再应用现有 blur
 3. 局部 dim 渐变压暗层                     ← 现有 MediaFill / FootageScene 行为不变
 4. 场景前景内容（图表、卡片、文字、标题）    ← 不受 grade 影响
 5. Header / Credit / Overlays（来源条等）   ← 不受 grade 影响
@@ -92,7 +92,7 @@
 ```
 
 实现要求：
-- 在 [`template/src/components/Media.tsx`](../template/src/components/Media.tsx) 统一提供媒体调色封装（例如 `MediaGradeWash` 与 `mediaFilter` helper），供 `MediaFill`、`FootageScene`、`MediaScene`、`FocusScene`、`SplitScene`、`PhotoStackScene`、`ParallaxScene` 共用，禁止在各个场景里手写重复的 CSS `filter` 拼接。
+- 在 [`template/src/components/Media.tsx`](../template/src/components/Media.tsx) 统一提供媒体调色封装（`mediaGrade` 与 `mediaStyle`），供 `MediaFill`、`FootageScene`、`MediaScene`、`FocusScene`、`SplitScene`、`PhotoStackScene`、`ParallaxScene` 共用，禁止在各个场景里手写重复的 CSS `filter` 拼接。
 - 涉及深度前景抠图（`ForegroundCut` / `ParallaxCanvas`）时，同一素材的前景层与背景层读取同一解析后的 `grade`，避免主体与背景色温割裂。
 
 ## 5. 与 QC 及其他模块的边界
