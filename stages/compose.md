@@ -123,6 +123,8 @@ onevideo lib fetch musicgen-quiet-clock
 
 首次生成下载约 2.4 GB 的权重；CPU 生成约 30 秒配乐需要数分钟。目录不托管成品音频；`generate` 使用锁定的模型版本、参数和种子生成，只有原始 WAV 的 SHA-256 相符才缓存为原曲。不同 CPU 或依赖可能得到不同字节；此时可用 `--source <原始.wav>` 导入哈希相符的原件（无需 Python），或显式加 `--accept-variant` 生成新的本地目录 ID 和本地哈希，不替换原曲。在使用远程渲染工作机前，先在本机运行 `onevideo bgm`，让已验证的 WAV 和节拍网格随项目同步。没有选定曲目时，仍可用程序化合成。
 
+新版 MusicGen 配方在转换为 PCM16 前仅降低超出 −1 dBFS 余量的浮点波形峰值，避免源 WAV 削波。旧版 `fbgemm-int8-v1` 配方仍按原方式编码，以复现已保存的本地变体及其哈希。目录哈希变化后，旧缓存不会被当作新版本复用。需要修复且允许再分发的第三方源（如 Stoic Morning）可随仓库提供；`lib fetch` 同样先核对 SHA-256 再生成播放缓存。
+
 如果只缺少生成的原始 WAV，且归一化 WAV 与节拍网格通过哈希校验，`lib fetch` 仍可复用播放缓存，`lib verify --kind music` 会通过并提示用 `lib generate` 补回原件。原件存在但哈希不符仍视为损坏。
 
 `file` 是曲库以外的自带音乐（`public/` 下的相对路径，需有授权），也可用于在外部生成的音乐；用 `credit` 写明曲名 · 作者 · 许可，不能同时指定 `file` 和 `track`。曲库和自带音乐准备时保留原文件，用完整 FFmpeg 生成独立的 48 kHz 立体声 WAV，以固定增益向 −20 LUFS 归一，优先遵守 −1.5 dBTP 上限，并生成节拍缓存。没指定曲库或文件时仍可合成：`ambient`（默认）· `pulse` · `documentary` · `bright` · `story`；`seed` 换旋律。`enabled: false` 关闭。

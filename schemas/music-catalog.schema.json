@@ -44,8 +44,9 @@
       "additionalProperties": false,
       "required": ["id", "title", "artist", "source", "source_url", "license", "attribution", "commercial_ok", "redistributable", "sha256", "bpm", "key", "mood", "energy", "genre", "instrumentation", "vocals", "sections", "loop_points", "audio"],
       "oneOf": [
-        { "required": ["download_url", "license_url"], "properties": { "license": { "$ref": "#/$defs/downloadLicense" }, "generation": { "type": "null" } } },
-        { "required": ["generation"], "properties": { "license": { "const": "AI-GENERATED" }, "commercial_ok": { "const": false }, "redistributable": { "const": false }, "download_url": { "type": "null" }, "license_url": { "type": "null" } } }
+        { "required": ["download_url", "license_url"], "properties": { "license": { "$ref": "#/$defs/downloadLicense" }, "generation": { "type": "null" }, "bundled_file": { "type": "null" } } },
+        { "required": ["bundled_file", "license_url"], "properties": { "license": { "$ref": "#/$defs/downloadLicense" }, "redistributable": { "const": true }, "generation": { "type": "null" }, "download_url": { "type": "null" } } },
+        { "required": ["generation"], "properties": { "license": { "const": "AI-GENERATED" }, "commercial_ok": { "const": false }, "redistributable": { "const": false }, "download_url": { "type": "null" }, "bundled_file": { "type": "null" }, "license_url": { "type": "null" } } }
       ],
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
@@ -54,6 +55,7 @@
         "source": { "type": "string", "minLength": 1 },
         "source_url": { "$ref": "#/$defs/url" },
         "download_url": { "$ref": "#/$defs/url" },
+        "bundled_file": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*[.](mp3|wav|flac)$" },
         "license": { "type": "string" },
         "license_url": { "$ref": "#/$defs/url" },
         "generation": { "$ref": "#/$defs/generation" },

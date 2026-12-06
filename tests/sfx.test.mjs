@@ -130,6 +130,28 @@ test("prepared cues lock id and hash, restore copies, and reject a missing locke
   assert.equal(createHash("sha256").update(readFileSync(wav)).digest("hex"), repo.sha256);
 });
 
+test("catalog updates leave matching pinned project WAVs in place even with --force", async (t) => {
+  const { path, run, storyboard, save, time } = projectWithTimings(t);
+  storyboard.scenes[0].sfx = [{ sound: "click", at: 0 }];
+  save();
+  await time();
+  run("sfx");
+  const lockFile = path("plan", "sfx-lock.json");
+  const wav = path("public", "sfx", "click.wav");
+  const oldBytes = readFileSync(join(ROOT, "library", "sfx", "click", "click-03.wav"));
+  const lock = readJson(lockFile);
+  assert.equal(lock.sounds.click.id, "click-01");
+  const oldHash = createHash("sha256").update(oldBytes).digest("hex");
+  assert.notEqual(oldHash, lock.sounds.click.sha256);
+  lock.sounds.click.sha256 = oldHash;
+  lock.categoryCopies.click = oldHash;
+  writeJson(lockFile, lock);
+  writeFileSync(wav, oldBytes);
+  run("sfx", "--force");
+  assert.deepEqual(readFileSync(wav), oldBytes);
+  assert.deepEqual(readJson(lockFile), lock);
+});
+
 test("unlocked local WAVs with catalog and procedural names are not overwritten", async (t) => {
   const { path, run, storyboard, save, time } = projectWithTimings(t);
   const names = ["click", "click-05", "synth:tick"];
