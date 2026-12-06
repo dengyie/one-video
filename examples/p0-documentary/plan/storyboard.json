@@ -1,0 +1,208 @@
+{
+  "scenes": [
+    {
+      "id": "opening",
+      "type": "title",
+      "chapter": "档案中的两个瞬间",
+      "enter": "cut",
+      "camera": "static",
+      "props": {
+        "title": "阿波罗十一号",
+        "subtitle": "档案实拍 · 任务日历",
+        "kicker": "月球档案"
+      },
+      "hold": 0.35
+    },
+    {
+      "id": "launch",
+      "type": "footage",
+      "enter": "cut",
+      "camera": "static",
+      "props": {
+        "asset": "launch-film",
+        "dim": 0,
+        "ramp": [
+          {
+            "at": 0,
+            "speed": 1.4
+          }
+        ]
+      },
+      "captionY": {
+        "16:9": 0.85
+      },
+      "overlays": [
+        {
+          "type": "lower-third",
+          "text": "NASA 档案实拍",
+          "subtitle": "发射台 E-8 摄影机 · 1969-07-16",
+          "x": 0.045,
+          "y": 0.7,
+          "at": 0.5
+        }
+      ],
+      "shots": [
+        {
+          "at": 0,
+          "zoom": 1,
+          "evidence": [
+            {
+              "claim": "launch-date",
+              "shows": "发射档案实拍和 NASA 发射日期来源条。"
+            }
+          ]
+        }
+      ],
+      "hold": 0.5
+    },
+    {
+      "id": "bootprint",
+      "type": "media",
+      "enter": {
+        "type": "fade",
+        "duration": 0.45
+      },
+      "camera": "static",
+      "props": {
+        "asset": "bootprint-photo",
+        "fit": "contain",
+        "motion": "none",
+        "dim": 0
+      },
+      "captionY": {
+        "16:9": 0.85
+      },
+      "overlays": [
+        {
+          "type": "lower-third",
+          "text": "NASA 月面照片",
+          "subtitle": "档案编号 AS11-40-5877",
+          "x": 0.13,
+          "y": 0.68,
+          "at": 0.5
+        }
+      ],
+      "shots": [
+        {
+          "at": 0,
+          "zoom": 1,
+          "evidence": [
+            {
+              "claim": "bootprint-photo",
+              "shows": "NASA 原始靴印照片及其档案编号。"
+            }
+          ]
+        },
+        {
+          "at": 4,
+          "zoom": 1.12,
+          "x": 0.5,
+          "y": 0.5
+        },
+        {
+          "at": 7.5,
+          "zoom": 1.2,
+          "x": 0.5,
+          "y": 0.5
+        }
+      ],
+      "hold": 0.5
+    },
+    {
+      "id": "chapter",
+      "type": "chapter",
+      "chapter": "从登月到返航",
+      "camera": "static",
+      "props": {
+        "index": 2,
+        "title": "从登月到返航",
+        "subtitle": "用同一把日期刻度看全程"
+      },
+      "hold": 0.65
+    },
+    {
+      "id": "dates",
+      "type": "bar-compare",
+      "enter": {
+        "type": "fade",
+        "duration": 0.45
+      },
+      "camera": "static",
+      "header": {
+        "title": "距发射日的日期差",
+        "subtitle": "以 7 月 16 日为起点 · 单位：天"
+      },
+      "captionY": {
+        "16:9": 0.85
+      },
+      "cues": {
+        "landing": "日期相差4天",
+        "return": "日期相差8天"
+      },
+      "props": {
+        "sort": "none",
+        "max": 8,
+        "format": {
+          "suffix": " 天"
+        },
+        "items": [
+          {
+            "label": "7 月 20 日 · 登月",
+            "value": 4,
+            "cue": "landing"
+          },
+          {
+            "label": "7 月 24 日 · 溅落",
+            "value": 8,
+            "cue": "return",
+            "highlight": true
+          }
+        ]
+      },
+      "overlays": [
+        {
+          "type": "lower-third",
+          "text": "数据来源：NASA",
+          "subtitle": "Apollo 11 任务记录",
+          "x": 0.045,
+          "y": 0.72,
+          "at": 0.6
+        },
+        {
+          "type": "lower-third",
+          "text": "日期差 ≠ 精确航时",
+          "x": 0.64,
+          "y": 0.72,
+          "at": "这里比较的是日期"
+        }
+      ],
+      "shots": [
+        {
+          "at": 0,
+          "zoom": 1
+        },
+        {
+          "cue": "landing",
+          "zoom": 1,
+          "evidence": [
+            {
+              "claim": "landing-offset",
+              "shows": "相对发射日，7 月 20 日登月的日期差为 4 天。"
+            }
+          ]
+        },
+        {
+          "cue": "return",
+          "zoom": 1,
+          "evidence": [
+            {
+              "claim": "return-offset",
+              "shows": "同一零起点刻度下，7 月 24 日溅落的日期差为 8 天。"
+            }
+          ]
+        }
+      ],
+      "hold": 1.3
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "version": 1,
+  "engineCommit": "45de118d75207df1bccb59caef896d31eece119a",
+  "environment": {
+    "remotion": "4.0.541",
+    "node": "v24.22.3",
+    "frameExtraction": "ffmpeg version 4.4.2-0ubuntu0.22.04.1 Copyright (c) 2000-2021 the FFmpeg developers",
+    "cjkFonts": [
+      "NotoSansCJK-Regular.ttc: \"Noto Sans CJK SC\" \"Regular\"",
+      "NotoSerifCJK-Regular.ttc: \"Noto Serif CJK SC\" \"Regular\""
+    ]
+  },
+  "clip": {
+    "file": "out/p0-documentary.mp4",
+    "sha256": "d95b589f305c533a244d4002cb708c3f3b3adbd24afe29588ad8268e6aeae3c4",
+    "frames": 1191,
+    "durationSeconds": 39.7,
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "videoCodec": "h264",
+    "audioCodec": "aac",
+    "audioSampleRate": 48000,
+    "audioChannels": 2
+  },
+  "sceneCutFrames": {
+    "opening": 0,
+    "launch": 128,
+    "bootprint": 409,
+    "chapter": 702,
+    "dates": 788
+  },
+  "frameConvention": "Zero-based decoded frame index; timestampSeconds = frame / fps, rounded to 6 decimals.",
+  "checkpoints": [
+    {
+      "scene": "launch",
+      "frame": 212,
+      "sceneFrame": 84,
+      "timestampSeconds": 7.066667,
+      "file": "out/baseline/01-launch.png",
+      "sha256": "73396c22f30588a65c27c441febfb525ede91efeb047e5c0bcf52d8c56ea52be",
+      "purpose": "NASA footage, live Chinese caption, and camera/date source strip"
+    },
+    {
+      "scene": "bootprint",
+      "frame": 635,
+      "sceneFrame": 226,
+      "timestampSeconds": 21.166667,
+      "file": "out/baseline/02-bootprint.png",
+      "sha256": "518625f405a5aa40775f4db2ae8e4734468b1e1cd3d5d7075343f405c2da4707",
+      "purpose": "Archive bootprint photo and full NASA catalogue number after the push-in"
+    },
+    {
+      "scene": "chapter",
+      "frame": 744,
+      "sceneFrame": 42,
+      "timestampSeconds": 24.8,
+      "file": "out/baseline/03-chapter-title.png",
+      "sha256": "0b65ef87cabdff38ff10b70c3fd77326963ace36d74336ac7584961c17869216",
+      "purpose": "Chapter title and subtitle after the archive-to-chapter wipe"
+    },
+    {
+      "scene": "dates",
+      "frame": 1012,
+      "sceneFrame": 224,
+      "timestampSeconds": 33.733333,
+      "file": "out/baseline/04-chart.png",
+      "sha256": "16f2e4e75274ad7978a1da2839450f6bd6fa9af660c3c7dd4f1d7af6b8ebbad2",
+      "purpose": "Settled 4- and 8-day bars, NASA source strip, and speech caption"
+    },
+    {
+      "scene": "dates",
+      "frame": 1110,
+      "sceneFrame": 322,
+      "timestampSeconds": 37.0,
+      "file": "out/baseline/05-closing.png",
+      "sha256": "e3323fb32560a8a3d1c39423cb2f967ce3421648861def3ecd2324c974ef8028",
+      "purpose": "Settled bars, source and date-versus-flight-time comparison"
+    }
+  ],
+  "inputSha256": {
+    "onevideo.json": "5cc7a724b3bd54d7a24eca4c68564d9c681834d093ea0eed4d775ab2c2558f00",
+    "plan/intent.json": "5187c58e1fe02e03e736bd79c94c269770e7259e46a7c2f029e2a21dd314b884",
+    "plan/research.json": "0b256a1258d53554ec0a26bfe8e7ce1cdcfdfe981ce7208b53b1bfd787af8da5",
+    "plan/script.json": "b5f93a84a9e960c203d87d083e4067c6c6e2cd41271f8c7829327acfb7f82af0",
+    "plan/storyboard.json": "9828a70bb82b97ea7d2b0149bc0f06a6fd71b29dec09e0e6e9d392eb3b541881",
+    "plan/assets.json": "cd4267076380060d35f4691ded3d6b9a4f8fce4a5351138446856cbc061da5f7",
+    "plan/sfx-lock.json": "fcaeaa602be68e4e0f068007e9a109945ee406303c9c4997ff7b013bb578976b",
+    "plan/timings.json": "fb7aa4e65f70d8408f9b274a0a1fe82b5d9ba089f93e3f3a389c5c71817f39cc",
+    "plan/timeline.json": "e7ab1909d68b25c13797ee215472e6da5f38a572705661c2e000ed639fbd2def",
+    "public/assets/launch-film.mp4": "274e96f51a31c43c454b44ece5dcd0db2eb86cf5f2c038b990e2588a2c683ad3",
+    "public/assets/bootprint-photo.jpg": "60341c15da23e345ef9d2a17de42f542c4fe1aa5b7735f0ed6846a3d09054535",
+    "public/music/bgm.wav": "7e87ff79dec2ca351f1ab54335e6621753535766091e048de99d0335f306a91e",
+    "public/music/bgm.wav.beats.json": "508deb98456301600e32d201f608c38bbfae61a124b97c873be23d0932928a59",
+    "public/sfx/swish.wav": "f43d5cd431c6672e507c6b35e2bf0afcda4d7f9d7a2cf1636e40e539efd7845d",
+    "public/audio/opening.wav": "b5799eb8efff0c3c5469c5827d879879a6fad5bd51bd836b636b9eda0c4dd875",
+    "public/audio/launch.wav": "0e55fc4113cbb7c74c0c0f595e45effd48200b3203bf21132bc1070b184cd454",
+    "public/audio/bootprint.wav": "1af501e511a393f078082a7538d410be7a2cf7df66e7c2969ff8e4f8f781fb3a",
+    "public/audio/chapter.wav": "0a95c4ea3c75dda424c43422154697b54fcb4b8404315fc55108b2d9fa449b6f",
+    "public/audio/dates.wav": "37d35973e4831bc64f3521d6cc8616de1b4911a5acd1027325fa9ce1d72ba7b4"
+  },
+  "launchJpegSequence": {
+    "directory": "public/assets/launch-film.frames",
+    "frames": 780,
+    "sha256": "c7623918cbbc68641fcc9bd7b8a9a761c3a049e857715f4a751ce42d440cbe72",
+    "algorithm": "SHA-256 of concatenated '<file SHA-256>  <basename>\\n' entries in basename order"
+  },
+  "narration": {
+    "provider": "mango",
+    "model": "s3-pro",
+    "voice": "048222d36be842f199ec8ac71993dce4",
+    "protocol": "speech",
+    "unit": "scene",
+    "fallback": false,
+    "endpoint": "https://api.mangoqwq.com/v1/audio/speech",
+    "loudnessNormalization": {
+      "measured": -20.274,
+      "target": -16,
+      "gainDb": 4.274
+    },
+    "pronunciation": {
+      "provider": "faster-whisper-small",
+      "relayLimitation": "Mango whisper-1 HTTP 503 (no_available_channel); used local, WAV-hash-bound ASR sidecars.",
+      "status": "pass",
+      "scenesPassed": 5,
+      "scenesChecked": 5,
+      "vocalDelivery": "not_covered"
+    }
+  },
+  "qc": {
+    "report": "plan/review.json",
+    "reportSha256": "134fb8576a5e7cfad577fc753bf808c80984d9bd140bf031fe45236a62655af1",
+    "timelineMatches": true,
+    "verdict": "pass",
+    "loudness": {
+      "integrated": -16.02,
+      "truePeak": -4,
+      "lra": 3.8
+    },
+    "checks": [
+      {
+        "id": "sound-direction-listening",
+        "status": "not_checked",
+        "detail": "Actual sound, narration masking, and musical fit need human listening"
+      },
+      {
+        "id": "video-codec",
+        "status": "pass",
+        "detail": "h264 yuv420p"
+      },
+      {
+        "id": "resolution",
+        "status": "pass",
+        "detail": "1920x1080 (expected 1920x1080)"
+      },
+      {
+        "id": "fps",
+        "status": "pass",
+        "detail": "30.000 fps (expected 30)"
+      },
+      {
+        "id": "audio-codec",
+        "status": "pass",
+        "detail": "aac 48000Hz 2ch"
+      },
+      {
+        "id": "duration",
+        "status": "pass",
+        "detail": "39.70s (timeline 39.7s)"
+      },
+      {
+        "id": "loudness",
+        "status": "pass",
+        "detail": "-16.0 LUFS (target -16±2)"
+      },
+      {
+        "id": "true-peak",
+        "status": "pass",
+        "detail": "-4.0 dBTP (max -1)"
+      },
+      {
+        "id": "dead-air",
+        "status": "pass",
+        "detail": "no gap > 1.2s"
+      },
+      {
+        "id": "silence-in-mix-narration",
+        "status": "pass",
+        "detail": "no silent gaps during scheduled speech"
+      },
+      {
+        "id": "silence-in-narration",
+        "status": "pass",
+        "detail": "no gaps in the voice stem"
+      },
+      {
+        "id": "black-frames",
+        "status": "pass",
+        "detail": "none"
+      },
+      {
+        "id": "frozen-segments",
+        "status": "pass",
+        "detail": "none"
+      },
+      {
+        "id": "static-ratio",
+        "status": "pass",
+        "detail": "38% of samples nearly static (max 45%)"
+      }
+    ]
+  }
+}
