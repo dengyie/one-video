@@ -5,11 +5,11 @@
 //          redistribution (Sonniss GDC bundles); only the metadata is committed.
 // Projects name a sound by entry id ("impact-02") or category ("impact" → catalog default).
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { ONEVIDEO_ROOT, UserError } from "../core/project.mjs";
-import { ffmpeg } from "../core/ffmpeg.mjs";
+import { ffmpeg, run } from "../core/ffmpeg.mjs";
 import { loadSchema, validate } from "../core/schema.mjs";
 import { readWav, writeWav } from "../audio/wav.mjs";
 import { integratedLoudness, normalizeLoudness } from "../audio/loudness.mjs";
@@ -125,14 +125,73 @@ export function processSfx(wav, { maxDuration = DEFAULT_MAX, target = SFX_TARGET
   };
 }
 
+// Keep quiet tails unless the caller explicitly opts in to removing excess padding.
+export async function finalizeSfx(wav, { trimTail = false, ceilingDb = SFX_TARGET.ceilingDb } = {}) {
+  const { channels, sampleRate } = wav;
+  let { samples } = wav;
+  const frames = samples.length / channels;
+  if (trimTail) {
+    const threshold = 32768 * 10 ** (-55 / 20);
+    let last = frames;
+    quiet: for (; last > 0; last--) {
+      for (let c = 0; c < channels; c++) {
+        if (Math.abs(samples[(last - 1) * channels + c]) > threshold) break quiet;
+      }
+    }
+    if (last && (frames - last) / sampleRate >= 0.1) {
+      const end = Math.min(frames, last + Math.round(0.025 * sampleRate));
+      samples = samples.slice(0, end * channels);
+      for (let i = last; i < end; i++) {
+        const gain = (end - i - 1) / (end - last);
+        for (let c = 0; c < channels; c++) samples[i * channels + c] = Math.round(samples[i * channels + c] * gain);
+      }
+    }
+  }
+  const dir = mkdtempSync(join(tmpdir(), "ov-sfx-peak-"));
+  try {
+    const path = join(dir, "clip.wav");
+    writeWav(path, { samples, sampleRate, channels });
+    const args = ["-i", path, "-map", "0:a:0", "-af", "ebur128=peak=true:framelog=verbose", "-f", "null", "-"];
+    let report;
+    try {
+      report = await run("ffmpeg", ["-hide_banner", "-nostdin", ...args]);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      throw new UserError("SFX true-peak measurement needs a full FFmpeg install on PATH");
+    }
+    const truePeak = Number(report.stderr.match(/True peak:\s*Peak:\s*([-\d.]+|-inf) dBFS/)?.[1]?.replace("-inf", "-Infinity"));
+    if (Number.isNaN(truePeak)) throw new Error("FFmpeg returned no SFX true-peak measurement");
+    if (truePeak > ceilingDb) {
+      const gain = 10 ** ((ceilingDb - truePeak - 0.1) / 20);
+      samples = Int16Array.from(samples, (sample) => Math.round(sample * gain));
+    }
+    const mono = new Float32Array(samples.length / channels);
+    let peak = 0;
+    for (let i = 0; i < samples.length; i++) {
+      mono[Math.floor(i / channels)] += samples[i] / channels;
+      peak = Math.max(peak, Math.abs(samples[i]));
+    }
+    return {
+      wav: { samples, sampleRate, channels },
+      duration: mono.length / sampleRate,
+      lufs: integratedLoudness(mono, sampleRate, { fullScale: 32768 }),
+      peakDb: 20 * Math.log10(Math.max(1, peak) / 32768),
+      limited: truePeak > ceilingDb,
+    };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 // Decode any format ffmpeg reads to 48 kHz stereo 16-bit (surround is downmixed), then process.
 export async function ingestSfx(src, dest, opts = {}) {
   const tmp = join(tmpdir(), `ov-lib-${process.pid}-${Date.now()}.wav`);
   try {
     await ffmpeg(["-y", "-v", "error", "-i", src, "-vn", "-ac", "2", "-ar", String(SFX_TARGET.sampleRate), "-c:a", "pcm_s16le", tmp]);
     const res = processSfx(readWav(tmp), opts);
-    writeWav(dest, res.wav);
-    return { ...res, sha256: sha256(dest) };
+    const final = await finalizeSfx(res.wav, opts);
+    writeWav(dest, final.wav);
+    return { ...final, measured: res.measured, limited: res.limited || final.limited, sha256: sha256(dest) };
   } finally {
     rmSync(tmp, { force: true });
   }
@@ -225,7 +284,7 @@ export async function importCandidates(candidates, { catalog = loadCatalog(), fo
       const res = await ingestSfx(c.path, entryPath(entry), { maxDuration: MAX_DURATION[c.category] ?? DEFAULT_MAX });
       Object.assign(entry, {
         sha256: res.sha256,
-        audio: { duration: +res.duration.toFixed(3), sampleRate: SFX_TARGET.sampleRate, channels: 2, lufs: SFX_TARGET.lufs, sourceLufs: +res.measured.toFixed(1), peakDb: +res.peakDb.toFixed(1) },
+        audio: { duration: +res.duration.toFixed(3), sampleRate: SFX_TARGET.sampleRate, channels: 2, lufs: +res.lufs.toFixed(1), sourceLufs: +res.measured.toFixed(1), peakDb: +res.peakDb.toFixed(1) },
       });
       catalog.entries = catalog.entries.filter((e) => e.id !== id).concat(entry);
       added++;

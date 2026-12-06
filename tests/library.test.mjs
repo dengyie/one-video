@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { processSfx, resolveSfx, mergeCatalogs, searchCatalog, verifyCatalog, loadCatalog, entryPath } from "../cli/lib/library/catalog.mjs";
+import { processSfx, finalizeSfx, resolveSfx, mergeCatalogs, searchCatalog, verifyCatalog, loadCatalog, entryPath } from "../cli/lib/library/catalog.mjs";
 import { auditionSfx } from "../cli/lib/library/audition.mjs";
 import { readWav } from "../cli/lib/audio/wav.mjs";
 import { integratedLoudness } from "../cli/lib/audio/loudness.mjs";
@@ -28,6 +28,21 @@ test("processSfx trims leading silence, caps length with a fade, hits the loudne
   const click = processSfx(tone(0.05, 0.02));
   assert.ok(Number.isFinite(click.measured) && click.peakDb > -20);
   assert.throws(() => processSfx(tone(0, 0, { lead: 1 })), /silent/);
+});
+
+test("finalizeSfx attenuates intersample peaks and trims only opted-in quiet tails", async () => {
+  const sampleRate = 48000;
+  const samples = Int16Array.from({ length: 24000 }, (_, i) =>
+    i < 9600 ? (i % 4 === 0 || i % 4 === 3 ? 27000 : -27000) : 0);
+  const wav = { samples, sampleRate, channels: 1 };
+  const untrimmed = await finalizeSfx(wav);
+  const trimmed = await finalizeSfx(wav, { trimTail: true });
+  assert.equal(untrimmed.duration, 0.5);
+  assert.equal(trimmed.duration, 0.225);
+  assert.equal(trimmed.limited, true);
+  assert.ok(trimmed.peakDb < -4);
+  assert.equal(trimmed.wav.samples.at(-1), 0);
+  assert.equal(wav.samples[0], 27000);
 });
 
 test("resolveSfx: id, category default, fallback when the default is on another host", () => {

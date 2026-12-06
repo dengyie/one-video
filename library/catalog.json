@@ -635,7 +635,7 @@
       "category": "cash",
       "store": "repo",
       "file": "sfx/cash/cash-01.wav",
-      "sha256": "91566d32cac81fbdb327d41b0e91aafab9d7e759feb63b4a9c8445a4a5fe4080",
+      "sha256": "7b0b5f2be51a8cb01788480193e184ca96ef5d63ea8dd4e6e5f8330f53670f2d",
       "tags": {
         "action": [
           "purchase",
@@ -655,9 +655,9 @@
         "duration": 0.799,
         "sampleRate": 48000,
         "channels": 2,
-        "lufs": -20,
+        "lufs": -22.5,
         "sourceLufs": -24.4,
-        "peakDb": -1.5
+        "peakDb": -3.2
       },
       "provenance": {
         "source": "kenney:rpg-audio",
@@ -967,7 +967,7 @@
       "category": "cash",
       "store": "repo",
       "file": "sfx/cash/cash-09.wav",
-      "sha256": "4ed7dd5f2e32cb95013d888d6494574854b75c1da49fc646f9a88cbbd5c909e7",
+      "sha256": "eb3227001130eb281d94541320f4490ace0548e06ac9b61984a6e4863754f492",
       "tags": {
         "action": [
           "purchase",
@@ -995,12 +995,12 @@
         "redistributable": true
       },
       "audio": {
-        "duration": 0.527,
+        "duration": 0.165,
         "sampleRate": 48000,
         "channels": 2,
-        "lufs": -20,
+        "lufs": -18.3,
         "sourceLufs": -24.9,
-        "peakDb": -1.5
+        "peakDb": -3.2
       }
     },
     {
@@ -1217,7 +1217,7 @@
       "category": "click",
       "store": "repo",
       "file": "sfx/click/click-03.wav",
-      "sha256": "5a8fb9b1c9ab179644bb8b66f17c59e33555a378300eabd5ea1211ba30a4a9cc",
+      "sha256": "2b70d76b0f66f6ef36decf04b7a13f47d5aa4fec83a7c5ce8703494432608cfe",
       "tags": {
         "action": [
           "select",
@@ -1236,9 +1236,9 @@
         "duration": 0.282,
         "sampleRate": 48000,
         "channels": 2,
-        "lufs": -20,
+        "lufs": -24.3,
         "sourceLufs": -26.8,
-        "peakDb": -1.5
+        "peakDb": -4.6
       },
       "provenance": {
         "source": "remotion",
@@ -2686,7 +2686,7 @@
       "category": "error",
       "store": "repo",
       "file": "sfx/error/error-02.wav",
-      "sha256": "75dfc3736c9e8f8c10348b2410a4a00dc5f212b9fa8b1295d18e4b3f276bf2ba",
+      "sha256": "6a50df7ec86131e502ae9611ce7ecd164440b5da3d57f6486d6a28ec5f34b8fe",
       "tags": {
         "action": [
           "reject",
@@ -2702,10 +2702,10 @@
       },
       "note": "error tone",
       "audio": {
-        "duration": 0.467,
+        "duration": 0.214,
         "sampleRate": 48000,
         "channels": 2,
-        "lufs": -20,
+        "lufs": -17.4,
         "sourceLufs": -23.9,
         "peakDb": -1.8
       },
@@ -2728,7 +2728,7 @@
       "category": "error",
       "store": "repo",
       "file": "sfx/error/error-03.wav",
-      "sha256": "1892186594ae1297bc5c741594e2c4f8e106498d063559689f2db315c1902633",
+      "sha256": "a0943b3656269e2bb847ad545046c91f3f9dd37a29006f908a117891ec016336",
       "tags": {
         "action": [
           "reject"
@@ -2743,10 +2743,10 @@
       },
       "note": "error tone alt",
       "audio": {
-        "duration": 0.482,
+        "duration": 0.261,
         "sampleRate": 48000,
         "channels": 2,
-        "lufs": -20,
+        "lufs": -18.2,
         "sourceLufs": -21.4,
         "peakDb": -2.8
       },
@@ -3425,7 +3425,7 @@
       "category": "glitch",
       "store": "repo",
       "file": "sfx/glitch/glitch-08.wav",
-      "sha256": "3cb8a1ccfc22e89663082f3ba75f0c6ae9582c75a6a7f735e1c20fa17affd064",
+      "sha256": "79a9fe4eca2b7e617a3b63e90cb3d0f195584add36da0d22453b15a0df1cc58c",
       "tags": {
         "action": [
           "interrupt"
@@ -3451,10 +3451,10 @@
         "redistributable": true
       },
       "audio": {
-        "duration": 0.611,
+        "duration": 0.172,
         "sampleRate": 48000,
         "channels": 2,
-        "lufs": -20,
+        "lufs": -17.4,
         "sourceLufs": -26.9,
         "peakDb": -1.5
       }
@@ -3591,7 +3591,7 @@
       "category": "glitch",
       "store": "repo",
       "file": "sfx/glitch/glitch-12.wav",
-      "sha256": "c18da5cc2a4145dc531ababf1df3d6f618eaf8308ed33e9cd3388fbed5ee302a",
+      "sha256": "3bceb508494073a38fb994778bcaa19df084be8fd88b5d2b36ca96fb5ccdb8ec",
       "tags": {
         "action": [
           "interrupt",
@@ -3619,10 +3619,10 @@
         "redistributable": true
       },
       "audio": {
-        "duration": 0.291,
+        "duration": 0.154,
         "sampleRate": 48000,
         "channels": 2,
-        "lufs": -20,
+        "lufs": -17.2,
         "sourceLufs": -21.6,
         "peakDb": -3.2
       }
@@ -4501,7 +4501,7 @@
       "category": "keyboard",
       "store": "repo",
       "file": "sfx/keyboard/keyboard-07.wav",
-      "sha256": "a2c070bf7e5be82249981962ec645d6ae027534076381a86d5319388f382e4bc",
+      "sha256": "e55f029d0bdd0426eb9a8101165f32af318da2c2778840494d905de9767fe52d",
       "tags": {
         "action": [
           "type",
@@ -4530,10 +4530,10 @@
         "redistributable": true
       },
       "audio": {
-        "duration": 0.5,
+        "duration": 0.234,
         "sampleRate": 48000,
         "channels": 2,
-        "lufs": -20,
+        "lufs": -16.8,
         "sourceLufs": -22.2,
         "peakDb": -1.6
       }
@@ -4544,7 +4544,7 @@
       "category": "keyboard",
       "store": "repo",
       "file": "sfx/keyboard/keyboard-08.wav",
-      "sha256": "46b296e8f25836e08e338902af48c7619b09339034de67bc652406e1c6a201ca",
+      "sha256": "495ec1d277b52b17ac8c9277f9e9536af13acd7a04ec47c27eac911bba464399",
       "tags": {
         "action": [
           "type",
@@ -4572,10 +4572,10 @@
         "redistributable": true
       },
       "audio": {
-        "duration": 0.609,
+        "duration": 0.181,
         "sampleRate": 48000,
         "channels": 2,
-        "lufs": -20,
+        "lufs": -17.9,
         "sourceLufs": -26.5,
         "peakDb": -1.5
       }
@@ -4628,7 +4628,7 @@
       "category": "keyboard",
       "store": "repo",
       "file": "sfx/keyboard/keyboard-10.wav",
-      "sha256": "364143dd796cd5b36c9a7971ceabf29725375e69cc72321a230c5d0bf7dbbdee",
+      "sha256": "8689608c035ff3b6c73881f098f014427e63294452030e8e3c34b21db85594e8",
       "tags": {
         "action": [
           "type",
@@ -4655,10 +4655,10 @@
         "redistributable": true
       },
       "audio": {
-        "duration": 0.608,
+        "duration": 0.167,
         "sampleRate": 48000,
         "channels": 2,
-        "lufs": -20,
+        "lufs": -15.6,
         "sourceLufs": -24.8,
         "peakDb": -1.5
       }
@@ -4669,7 +4669,7 @@
       "category": "keyboard",
       "store": "repo",
       "file": "sfx/keyboard/keyboard-11.wav",
-      "sha256": "5919ccf67f1db23df750186f04d7100b79232faf9c74ac648a80a09b543b2bf8",
+      "sha256": "34f0bf88c61f2541c39ecc2c39a8783a3c804b52469c4461678edfa20deae4d0",
       "tags": {
         "action": [
           "type",
@@ -4697,12 +4697,12 @@
         "redistributable": true
       },
       "audio": {
-        "duration": 0.497,
+        "duration": 0.181,
         "sampleRate": 48000,
         "channels": 2,
-        "lufs": -20,
+        "lufs": -17.5,
         "sourceLufs": -25.2,
-        "peakDb": -1.5
+        "peakDb": -1.9
       }
     },
     {
@@ -4753,7 +4753,7 @@
       "category": "keyboard",
       "store": "repo",
       "file": "sfx/keyboard/keyboard-13.wav",
-      "sha256": "be1857d5dc7dd61d657ac4a8f97148238fed2714f30528ea7ef348cecbab6b87",
+      "sha256": "c6d7bc50c2d16bbd9e9847d54abdbbf71d2d720859091649612dbe2a450322f6",
       "tags": {
         "action": [
           "type",
@@ -4780,12 +4780,12 @@
         "redistributable": true
       },
       "audio": {
-        "duration": 0.608,
+        "duration": 0.169,
         "sampleRate": 48000,
         "channels": 2,
         "lufs": -20,
         "sourceLufs": -30.4,
-        "peakDb": -1.5
+        "peakDb": -1.7
       }
     },
     {
@@ -6693,7 +6693,7 @@
       "category": "page-flip",
       "store": "repo",
       "file": "sfx/page-flip/page-flip-10.wav",
-      "sha256": "4d9055e7f05beff40b0c8cff670ea6dd282576ac0f81cfbaa01e584587bb2bb4",
+      "sha256": "ed023753712adedef72d3e55d02aefb782e077eec8d95fd569069b847e174622",
       "tags": {
         "action": [
           "turn-page"
@@ -6723,9 +6723,9 @@
         "duration": 0.684,
         "sampleRate": 48000,
         "channels": 2,
-        "lufs": -20,
+        "lufs": -22.3,
         "sourceLufs": -21.7,
-        "peakDb": -1.6
+        "peakDb": -3.6
       }
     },
     {
@@ -8022,7 +8022,7 @@
       "category": "shutter",
       "store": "repo",
       "file": "sfx/shutter/shutter-01.wav",
-      "sha256": "cc6898e34a162854f590ffa1a605dee2bfdeb44f361ab5dea07779c93c91b12d",
+      "sha256": "62b847471a825fc7cac76b4c020fde668f5f56a9844f201173d6990487295e53",
       "tags": {
         "action": [
           "capture"
@@ -8040,9 +8040,9 @@
         "duration": 0.353,
         "sampleRate": 48000,
         "channels": 2,
-        "lufs": -20,
+        "lufs": -22.3,
         "sourceLufs": -31.1,
-        "peakDb": -1.5
+        "peakDb": -3.4
       },
       "provenance": {
         "source": "remotion",
@@ -8063,7 +8063,7 @@
       "category": "shutter",
       "store": "repo",
       "file": "sfx/shutter/shutter-02.wav",
-      "sha256": "168f8de6b71767bda266ca0c881b0b1cd7901c6f6546c42d44bbfa860b3e5bbd",
+      "sha256": "6ec2b6a286d256d4a42c2c23a3272d65bf8b5fd7bc142b40e8a18950675678f7",
       "tags": {
         "action": [
           "capture",
@@ -8082,9 +8082,9 @@
         "duration": 0.253,
         "sampleRate": 48000,
         "channels": 2,
-        "lufs": -20,
+        "lufs": -22.8,
         "sourceLufs": -25.1,
-        "peakDb": -1.6
+        "peakDb": -4.1
       },
       "provenance": {
         "source": "remotion",
@@ -10770,7 +10770,7 @@
       "category": "tick",
       "store": "repo",
       "file": "sfx/tick/tick-12.wav",
-      "sha256": "bc9b4f38340de71add2dc759cbf3c9154601ed77682e4cf27340a06d7236f576",
+      "sha256": "4bca3592c0906091206c9e7a31748e1fbc50e2413efce020b21a7f90b3ee16f5",
       "tags": {
         "action": [
           "mark-time"
@@ -10797,10 +10797,10 @@
         "redistributable": true
       },
       "audio": {
-        "duration": 0.615,
+        "duration": 0.163,
         "sampleRate": 48000,
         "channels": 2,
-        "lufs": -20,
+        "lufs": -16,
         "sourceLufs": -22.7,
         "peakDb": -1.6
       }
@@ -11736,7 +11736,7 @@
       "category": "ui-pop",
       "store": "repo",
       "file": "sfx/ui-pop/ui-pop-09.wav",
-      "sha256": "2be79733e2ebb58a2b6d4689fcba639d00bfde03d961e53cb2cbd45d0e37ac35",
+      "sha256": "a25cc0ada28a8694211a6082c7a0c858e2d6db8e5ca72d0cd1c525b24ad9933e",
       "tags": {
         "action": [
           "appear",
@@ -11763,10 +11763,10 @@
         "redistributable": true
       },
       "audio": {
-        "duration": 1.914,
+        "duration": 0.237,
         "sampleRate": 48000,
         "channels": 2,
-        "lufs": -20,
+        "lufs": -17.7,
         "sourceLufs": -19.2,
         "peakDb": -4.6
       }

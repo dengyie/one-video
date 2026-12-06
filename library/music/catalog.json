@@ -2239,10 +2239,10 @@
       "artist": "Kevin MacLeod",
       "source": "Incompetech",
       "source_url": "https://incompetech.com/music/royalty-free/index.html?isrc=USUAN1100061",
-      "download_url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Stoic%20Morning.mp3",
+      "bundled_file": "stoic-morning.mp3",
       "license": "CC-BY-4.0",
       "license_url": "https://creativecommons.org/licenses/by/4.0/",
-      "attribution": "\"Stoic Morning\" — Kevin MacLeod (incompetech.com), CC BY 4.0 https://creativecommons.org/licenses/by/4.0/",
+      "attribution": "\"Stoic Morning\" — Kevin MacLeod (incompetech.com), CC BY 4.0 https://creativecommons.org/licenses/by/4.0/ · malformed trailing tag removed; audio unchanged",
       "commercial_ok": true,
       "redistributable": true,
       "key": null,
@@ -2258,7 +2258,7 @@
       "vocals": null,
       "sections": [],
       "loop_points": null,
-      "sha256": "43e9639741ee30d1f1540c3dc7233a0b89944ee899189725fd880d0f5334ba7d",
+      "sha256": "02a5fc0d83b57ad2b3608c677d05e79f2c64a996b3fc30e4cb2c9a041524c732",
       "bpm": 79.05,
       "audio": {
         "duration": 155.50695833333333,
@@ -2946,7 +2946,7 @@
       "generation": {
         "model": "facebook/musicgen-small",
         "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
-        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-pcm-headroom-v2",
         "weights_license": "CC-BY-NC-4.0",
         "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
         "prompt": "Minimal marimba ostinato and dark rounded bass clarinet, quiet newsroom suspense, simple unchanging arrangement, no dramatic accents or voices.",
@@ -2960,16 +2960,16 @@
           "top_p": 1
         }
       },
-      "sha256": "0584cab82384f8adce7b70dee414baad64ffa99cb234dba8710838ee07c1dcca",
+      "sha256": "593b169a4baf88f992f99a6d8e63c4d15b988bb27936d57c05147a28ede13d61",
       "bpm": 120,
       "audio": {
         "duration": 29.94,
         "sample_rate": 48000,
         "channels": 2,
         "lufs": -20,
-        "true_peak_dbtp": -13.65,
-        "source_lufs": -7.7,
-        "source_true_peak_dbtp": -1.35
+        "true_peak_dbtp": -9.85,
+        "source_lufs": -14.16,
+        "source_true_peak_dbtp": -4.01
       }
     },
     {
@@ -2996,7 +2996,7 @@
       "generation": {
         "model": "facebook/musicgen-small",
         "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
-        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-pcm-headroom-v2",
         "weights_license": "CC-BY-NC-4.0",
         "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
         "prompt": "Quiet electronic investigative underscore, filtered hissing texture, damped syncopated sub bass and soft rim clicks, level and sparse, instrumental without voices.",
@@ -3010,16 +3010,16 @@
           "top_p": 1
         }
       },
-      "sha256": "6f9c44e65662e3cedcb87e94c0b5808d30f7141b9e409ebe9f4a7dc2d33f8303",
+      "sha256": "54c42389297f1d715c572a9a476a9854bea87119cb90bb35f2a316e375fe1227",
       "bpm": 103.4,
       "audio": {
         "duration": 29.94,
         "sample_rate": 48000,
         "channels": 2,
         "lufs": -20,
-        "true_peak_dbtp": -13.35,
-        "source_lufs": -8.72,
-        "source_true_peak_dbtp": -2.07
+        "true_peak_dbtp": -10.97,
+        "source_lufs": -13,
+        "source_true_peak_dbtp": -3.97
       }
     },
     {
@@ -3046,7 +3046,7 @@
       "generation": {
         "model": "facebook/musicgen-small",
         "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
-        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-pcm-headroom-v2",
         "weights_license": "CC-BY-NC-4.0",
         "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
         "prompt": "Slow lo-fi instrumental groove, distant Rhodes and understated shaker with a round bass, few high frequencies, light focus music under narration, no vocals.",
@@ -3060,16 +3060,16 @@
           "top_p": 1
         }
       },
-      "sha256": "7ae41a3f1715a412a5861ec64f0f32043b6ed2147a48998efbf8274fdcdb9ab7",
+      "sha256": "cd16487782dc1bb93da20d9b234a943aa62115ebfa5051eadb0df39a6c70514a",
       "bpm": 90.75,
       "audio": {
         "duration": 29.94,
         "sample_rate": 48000,
         "channels": 2,
-        "lufs": -20,
-        "true_peak_dbtp": -12.81,
-        "source_lufs": -8.81,
-        "source_true_peak_dbtp": -1.62
+        "lufs": -20.01,
+        "true_peak_dbtp": -10.09,
+        "source_lufs": -13.92,
+        "source_true_peak_dbtp": -4.01
       }
     },
     {
@@ -3096,7 +3096,7 @@
       "generation": {
         "model": "facebook/musicgen-small",
         "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
-        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-pcm-headroom-v2",
         "weights_license": "CC-BY-NC-4.0",
         "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
         "prompt": "Cozy downtempo lo-fi beat with muffled jazz piano and gentle kick, no prominent lead, consistent background dynamics, no vocal chops and no voices.",
@@ -3110,16 +3110,16 @@
           "top_p": 1
         }
       },
-      "sha256": "d1bcea1047dfd4320c3cb69a041dbd61581d09e5fbea3703dbbd91bc71cbf008",
+      "sha256": "5658d1a276d3d5871402ce898c25118c3342236aa6f4bf679b031032df2cfbe1",
       "bpm": 115,
       "audio": {
         "duration": 29.94,
         "sample_rate": 48000,
         "channels": 2,
-        "lufs": -20,
-        "true_peak_dbtp": -12.42,
-        "source_lufs": -9.27,
-        "source_true_peak_dbtp": -1.69
+        "lufs": -19.99,
+        "true_peak_dbtp": -10.69,
+        "source_lufs": -13.08,
+        "source_true_peak_dbtp": -3.77
       }
     },
     {
@@ -3146,7 +3146,7 @@
       "generation": {
         "model": "facebook/musicgen-small",
         "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
-        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-pcm-headroom-v2",
         "weights_license": "CC-BY-NC-4.0",
         "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
         "prompt": "Soft intimate classical string quartet with delicate pizzicato, reflective and quietly optimistic, understated instrumental soundtrack for narration, no vocals or accents.",
@@ -3160,16 +3160,16 @@
           "top_p": 1
         }
       },
-      "sha256": "c5d2ea64906adc3879cf09c932aff48a98f08e2b688548e368296c2633c35917",
+      "sha256": "f03029f8ece6c627f958cabcf33e505d94944ac26fb37a0c078bfc5396deb4ca",
       "bpm": 103,
       "audio": {
         "duration": 29.94,
         "sample_rate": 48000,
         "channels": 2,
-        "lufs": -19.99,
-        "true_peak_dbtp": -10.35,
-        "source_lufs": -9.02,
-        "source_true_peak_dbtp": 0.49
+        "lufs": -20,
+        "true_peak_dbtp": -4.45,
+        "source_lufs": -18.61,
+        "source_true_peak_dbtp": -3.06
       }
     },
     {
@@ -3196,7 +3196,7 @@
       "generation": {
         "model": "facebook/musicgen-small",
         "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
-        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-pcm-headroom-v2",
         "weights_license": "CC-BY-NC-4.0",
         "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
         "prompt": "Quiet acoustic documentary backdrop, sparse upright piano and softly fingerpicked guitar, hopeful and nostalgic, steady and unshowy, no vocals.",
@@ -3210,16 +3210,16 @@
           "top_p": 1
         }
       },
-      "sha256": "c53100c510ce5dab98ca2b35b9dfdefb204784f5da85173c37ab83150a2f7008",
+      "sha256": "d9752bff822fb9426402fbe8fc92a9418165c2c6d46afd71a36d3229c070ba7a",
       "bpm": 86.7,
       "audio": {
         "duration": 29.94,
         "sample_rate": 48000,
         "channels": 2,
         "lufs": -20,
-        "true_peak_dbtp": -11.65,
-        "source_lufs": -9.17,
-        "source_true_peak_dbtp": -0.82
+        "true_peak_dbtp": -9.71,
+        "source_lufs": -13.79,
+        "source_true_peak_dbtp": -3.5
       }
     },
     {
@@ -3246,7 +3246,7 @@
       "generation": {
         "model": "facebook/musicgen-small",
         "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
-        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-pcm-headroom-v2",
         "weights_license": "CC-BY-NC-4.0",
         "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
         "prompt": "Warm understated acoustic documentary music. Fingerpicked nylon guitar and occasional soft felt piano, close and human, minimal changes, no vocals or drums.",
@@ -3260,16 +3260,16 @@
           "top_p": 1
         }
       },
-      "sha256": "5978c3c6a032b8bad1e51d5ad3fc2990f87b864025861cc742a3a3c6162bf136",
+      "sha256": "1b3e7e651da99a00120b473d6163ab90660dbb48128082f2744c11606dc62392",
       "bpm": 98.55,
       "audio": {
         "duration": 29.94,
         "sample_rate": 48000,
         "channels": 2,
         "lufs": -20,
-        "true_peak_dbtp": -10.6,
-        "source_lufs": -9.81,
-        "source_true_peak_dbtp": -0.41
+        "true_peak_dbtp": -10.28,
+        "source_lufs": -12.74,
+        "source_true_peak_dbtp": -3.02
       }
     },
     {
@@ -3296,7 +3296,7 @@
       "generation": {
         "model": "facebook/musicgen-small",
         "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
-        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-pcm-headroom-v2",
         "weights_license": "CC-BY-NC-4.0",
         "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
         "prompt": "Mellow lo-fi hip-hop instrumental, dusty Rhodes chords, warm bass and a soft brushed beat, round transients, sparse and steady under narration, no samples of speech or vocals.",
@@ -3310,16 +3310,16 @@
           "top_p": 1
         }
       },
-      "sha256": "be108b9c448f7f76974c9398379fab32e0d72caf9c49052029b957cae7934f7c",
+      "sha256": "461f306e386cb1e7f1548a2230c47ab047a113a8d608dd6c5c73e4c3e18c5de0",
       "bpm": 88.05,
       "audio": {
         "duration": 29.94,
         "sample_rate": 48000,
         "channels": 2,
-        "lufs": -19.99,
-        "true_peak_dbtp": -9.6,
-        "source_lufs": -12.85,
-        "source_true_peak_dbtp": -2.45
+        "lufs": -20,
+        "true_peak_dbtp": -8.37,
+        "source_lufs": -15.49,
+        "source_true_peak_dbtp": -3.86
       }
     },
     {
@@ -3346,7 +3346,7 @@
       "generation": {
         "model": "facebook/musicgen-small",
         "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
-        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-pcm-headroom-v2",
         "weights_license": "CC-BY-NC-4.0",
         "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
         "prompt": "Small orchestral ensemble with lightly bowed strings and sparse celesta accents, gentle wonder and steady low dynamics, instrumental documentary bed, no voices.",
@@ -3360,16 +3360,16 @@
           "top_p": 1
         }
       },
-      "sha256": "79960134cfabc51b9ac26c0e34bb19f2fcbf0d210f262319d4583fc21b41ea7d",
+      "sha256": "5246c0bc5b95f40c91d09d1c9f9d5eaf5bdaae8486b7dd1bb20bb238e159d9fb",
       "bpm": 126.55,
       "audio": {
         "duration": 29.94,
         "sample_rate": 48000,
         "channels": 2,
-        "lufs": -20,
-        "true_peak_dbtp": -12.55,
-        "source_lufs": -8.82,
-        "source_true_peak_dbtp": -1.37
+        "lufs": -19.99,
+        "true_peak_dbtp": -11.09,
+        "source_lufs": -12.92,
+        "source_true_peak_dbtp": -4.01
       }
     },
     {
@@ -3396,7 +3396,7 @@
       "generation": {
         "model": "facebook/musicgen-small",
         "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
-        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-pcm-headroom-v2",
         "weights_license": "CC-BY-NC-4.0",
         "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
         "prompt": "Low synth heartbeat and softly brushed toms with distant detuned piano. Subtle pressure under spoken narration, understated, no cinematic impacts, no vocals.",
@@ -3410,16 +3410,16 @@
           "top_p": 1
         }
       },
-      "sha256": "62bb3a99a36a41f8eb38cf9fd3d7b230b1111226a6e0053050d8913d82da613b",
-      "bpm": 99.9,
+      "sha256": "79efab08c698c515a4cfb03db9bb7c51cef81df5c83e4040df14357ec93a7ba7",
+      "bpm": 97.2,
       "audio": {
         "duration": 29.94,
         "sample_rate": 48000,
         "channels": 2,
         "lufs": -20,
-        "true_peak_dbtp": -12.88,
-        "source_lufs": -8.31,
-        "source_true_peak_dbtp": -1.19
+        "true_peak_dbtp": -7.3,
+        "source_lufs": -16.71,
+        "source_true_peak_dbtp": -4.01
       }
     },
     {
@@ -3446,7 +3446,7 @@
       "generation": {
         "model": "facebook/musicgen-small",
         "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
-        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-pcm-headroom-v2",
         "weights_license": "CC-BY-NC-4.0",
         "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
         "prompt": "Intimate chamber orchestra, soft sustained violas and cello with airy clarinet, restrained hopeful documentary underscore, no brass swells, no solo feature, no vocals.",
@@ -3460,16 +3460,16 @@
           "top_p": 1
         }
       },
-      "sha256": "8b1f34b453ea9b72f5761e3981cca13c06d5121abfb161a350e055cacf997a16",
+      "sha256": "a70bdbef9adc052e0088e0afc121fb6c7a20fe70ce2374e7cbd4921db559fb5b",
       "bpm": 125,
       "audio": {
         "duration": 29.94,
         "sample_rate": 48000,
         "channels": 2,
-        "lufs": -19.99,
-        "true_peak_dbtp": -11.59,
-        "source_lufs": -7.85,
-        "source_true_peak_dbtp": 0.38
+        "lufs": -20,
+        "true_peak_dbtp": -9.09,
+        "source_lufs": -14.92,
+        "source_true_peak_dbtp": -4.01
       }
     },
     {
@@ -3496,7 +3496,7 @@
       "generation": {
         "model": "facebook/musicgen-small",
         "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
-        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-pcm-headroom-v2",
         "weights_license": "CC-BY-NC-4.0",
         "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
         "prompt": "Muted electronic bass pulse, soft analog ticks and low felt-piano notes. Restrained investigative documentary underscore, sparse steady motion, no vocals, no stabs.",
@@ -3510,16 +3510,16 @@
           "top_p": 1
         }
       },
-      "sha256": "8c63c84810bd89605801e45c458751525871452be6bff1a4d1e1650900d9bd6c",
-      "bpm": 94.1,
+      "sha256": "5439c5b18dddf31cc42774f401be8ed11018361585e4d5b8051a29f6dff4ad20",
+      "bpm": 93.35,
       "audio": {
         "duration": 29.94,
         "sample_rate": 48000,
         "channels": 2,
-        "lufs": -20,
-        "true_peak_dbtp": -13.32,
-        "source_lufs": -8.37,
-        "source_true_peak_dbtp": -1.69
+        "lufs": -20.01,
+        "true_peak_dbtp": -12,
+        "source_lufs": -11.86,
+        "source_true_peak_dbtp": -3.86
       }
     },
     {
@@ -3546,7 +3546,7 @@
       "generation": {
         "model": "facebook/musicgen-small",
         "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
-        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-pcm-headroom-v2",
         "weights_license": "CC-BY-NC-4.0",
         "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
         "prompt": "Minimal lo-fi instrumental with muted electric piano chords, soft drums and warm bass, reflective rainy evening mood, smooth steady texture, no speech and no vocals.",
@@ -3560,16 +3560,16 @@
           "top_p": 1
         }
       },
-      "sha256": "c4224d523dc5f70849e7eaa6e83b5de149ec08e575c910df3fa0a18d06b2f490",
+      "sha256": "98ad556f855f4d5b1313d3b255938884191245892b65b32bf29114955dd0e72c",
       "bpm": 79.95,
       "audio": {
         "duration": 29.94,
         "sample_rate": 48000,
         "channels": 2,
         "lufs": -20,
-        "true_peak_dbtp": -12.98,
-        "source_lufs": -8.19,
-        "source_true_peak_dbtp": -1.17
+        "true_peak_dbtp": -11.41,
+        "source_lufs": -12.6,
+        "source_true_peak_dbtp": -4.01
       }
     },
     {
@@ -3596,7 +3596,7 @@
       "generation": {
         "model": "facebook/musicgen-small",
         "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
-        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-pcm-headroom-v2",
         "weights_license": "CC-BY-NC-4.0",
         "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
         "prompt": "Tender narrative bed with mellow felt piano chords and soft sustained strings, fluid warm harmonies, quiet and even, instrumental, no vocals or climactic swells.",
@@ -3610,16 +3610,16 @@
           "top_p": 1
         }
       },
-      "sha256": "2c2c2969647a793e1718bf70dd363f044ebd3b05678982fcb2759c8bc5474bf0",
+      "sha256": "b5ec85332fe026f9ce784b53b8c23fc896c1d1313410caf3d7554d9c6dbae748",
       "bpm": 125.15,
       "audio": {
         "duration": 29.94,
         "sample_rate": 48000,
         "channels": 2,
         "lufs": -20,
-        "true_peak_dbtp": -14.37,
-        "source_lufs": -7.24,
-        "source_true_peak_dbtp": -1.61
+        "true_peak_dbtp": -12.62,
+        "source_lufs": -11.39,
+        "source_true_peak_dbtp": -4.01
       }
     },
     {
@@ -3646,7 +3646,7 @@
       "generation": {
         "model": "facebook/musicgen-small",
         "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
-        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-pcm-headroom-v2",
         "weights_license": "CC-BY-NC-4.0",
         "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
         "prompt": "A quiet orchestral bed with long warm string harmonies, muted horn chords and gentle pizzicato pulse, spacious voiceover underscore, no big crescendos, no vocals.",
@@ -3660,16 +3660,16 @@
           "top_p": 1
         }
       },
-      "sha256": "6c9fd08abd7475334012b41a155ffc7058f4df92ba509f5f9a5bf93599edcd54",
-      "bpm": 125,
+      "sha256": "a51c879cac9949fc18b955a9b34b3cae20b6f91eeed988644b03e83b5e28aa61",
+      "bpm": 119.2,
       "audio": {
         "duration": 29.94,
         "sample_rate": 48000,
         "channels": 2,
-        "lufs": -20,
-        "true_peak_dbtp": -14.14,
-        "source_lufs": -5.13,
-        "source_true_peak_dbtp": 0.48
+        "lufs": -19.99,
+        "true_peak_dbtp": -10.33,
+        "source_lufs": -13.57,
+        "source_true_peak_dbtp": -3.9
       }
     },
     {
@@ -3696,7 +3696,7 @@
       "generation": {
         "model": "facebook/musicgen-small",
         "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
-        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-pcm-headroom-v2",
         "weights_license": "CC-BY-NC-4.0",
         "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
         "prompt": "Intimate instrumental with gently plucked acoustic guitar, soft electric piano chords and a quiet brushed shaker. Comforting, sparse under a spoken story, no voices.",
@@ -3710,16 +3710,16 @@
           "top_p": 1
         }
       },
-      "sha256": "f9dee91483f2bda59b7fe4226d44789544757a60c2faf658d7381a3319ac554b",
+      "sha256": "3977cf24d2504d77f765f92923c51e0e87c5721d351887da65bbed4d92784163",
       "bpm": 117.2,
       "audio": {
         "duration": 29.94,
         "sample_rate": 48000,
         "channels": 2,
         "lufs": -20.01,
-        "true_peak_dbtp": -12.54,
-        "source_lufs": -8.89,
-        "source_true_peak_dbtp": -1.43
+        "true_peak_dbtp": -11.29,
+        "source_lufs": -12.58,
+        "source_true_peak_dbtp": -3.87
       }
     },
     {
@@ -3746,7 +3746,7 @@
       "generation": {
         "model": "facebook/musicgen-small",
         "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
-        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-pcm-headroom-v2",
         "weights_license": "CC-BY-NC-4.0",
         "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
         "prompt": "Gentle felt piano, low sustained warm cello and subtle room sound, personal storytelling underscore, slow and restrained, instrumental with no singing.",
@@ -3760,16 +3760,16 @@
           "top_p": 1
         }
       },
-      "sha256": "163590119a0afe779aa70146cc7ab96a1b72f99afe314b2b7250fe5abc91cec7",
+      "sha256": "b21a8c67520282ee38cd31d25532fc85e6a3d98aea4c57157ba41b86b271a504",
       "bpm": 125,
       "audio": {
         "duration": 29.94,
         "sample_rate": 48000,
         "channels": 2,
         "lufs": -20,
-        "true_peak_dbtp": -12.19,
-        "source_lufs": -8.89,
-        "source_true_peak_dbtp": -1.08
+        "true_peak_dbtp": -11.34,
+        "source_lufs": -12.37,
+        "source_true_peak_dbtp": -3.71
       }
     },
     {
@@ -3796,7 +3796,7 @@
       "generation": {
         "model": "facebook/musicgen-small",
         "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
-        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-pcm-headroom-v2",
         "weights_license": "CC-BY-NC-4.0",
         "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
         "prompt": "Airy lo-fi beat, clean mellow guitar chords with subtle cassette texture and a soft sparse drum groove, low even dynamics for narration, no vocals.",
@@ -3810,16 +3810,16 @@
           "top_p": 1
         }
       },
-      "sha256": "a5e8c4a2fa3684934e5a5f1822e7b10c274fc32b3bf2672e49cb83d9b922e7ed",
+      "sha256": "b9ce918a7be34384baead7d617062abe18a8654922f661703b885fd59f796f16",
       "bpm": 107.9,
       "audio": {
         "duration": 29.94,
         "sample_rate": 48000,
         "channels": 2,
-        "lufs": -20.01,
-        "true_peak_dbtp": -11.79,
-        "source_lufs": -9.48,
-        "source_true_peak_dbtp": -1.27
+        "lufs": -20,
+        "true_peak_dbtp": -8.97,
+        "source_lufs": -15.04,
+        "source_true_peak_dbtp": -4.01
       }
     },
     {
@@ -3846,7 +3846,7 @@
       "generation": {
         "model": "facebook/musicgen-small",
         "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
-        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-pcm-headroom-v2",
         "weights_license": "CC-BY-NC-4.0",
         "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
         "prompt": "Sparse muted tremolo strings and low cello harmonics, still and uneasy investigative documentary bed, no percussion hits, no voice, keep a fixed quiet intensity.",
@@ -3860,16 +3860,16 @@
           "top_p": 1
         }
       },
-      "sha256": "14886fff86949836b837094399c2ee6d286a5ded5eae87211ab22fdc474160c2",
+      "sha256": "802efc2403cc687a1e10af9bf55e71ba6f3061d95a496c01fae90952670cef6f",
       "bpm": 122.5,
       "audio": {
         "duration": 29.94,
         "sample_rate": 48000,
         "channels": 2,
-        "lufs": -20.01,
-        "true_peak_dbtp": -11.97,
-        "source_lufs": -9.53,
-        "source_true_peak_dbtp": -1.49
+        "lufs": -19.99,
+        "true_peak_dbtp": -8.45,
+        "source_lufs": -15.28,
+        "source_true_peak_dbtp": -3.73
       }
     },
     {
@@ -3896,7 +3896,7 @@
       "generation": {
         "model": "facebook/musicgen-small",
         "revision": "4c8334b02c6ec4e8664a91979669a501ec497792",
-        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1",
+        "runtime": "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-pcm-headroom-v2",
         "weights_license": "CC-BY-NC-4.0",
         "weights_license_url": "https://creativecommons.org/licenses/by-nc/4.0/",
         "prompt": "Warm chamber strings and sparse bassoon, gently moving minor to major harmonies, thoughtful orchestral narration background, no drums, no vocals, no showy melody.",
@@ -3910,16 +3910,16 @@
           "top_p": 1
         }
       },
-      "sha256": "a3623a76218431c8b27ab811441ff6b61bc4c1277e2eac19eb29b32f8f53fc47",
+      "sha256": "58779ed4f5619d96bddcaffdc51d1f98a6b8520d24656afd6764696d17eff25f",
       "bpm": 95.75,
       "audio": {
         "duration": 29.94,
         "sample_rate": 48000,
         "channels": 2,
         "lufs": -20,
-        "true_peak_dbtp": -14.74,
-        "source_lufs": -4.57,
-        "source_true_peak_dbtp": 0.54
+        "true_peak_dbtp": -12.68,
+        "source_lufs": -10.97,
+        "source_true_peak_dbtp": -3.65
       }
     }
   ]

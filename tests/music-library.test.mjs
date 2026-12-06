@@ -49,6 +49,37 @@ test("late music catalog writes merge only their own entries", async (t) => {
   assert.deepEqual(readJson(path).entries.map(({ id }) => id).sort(), [entry.id, first.id, second.id].sort());
 });
 
+test("bundled library sources are hash-verified and bypass downloads", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ov-bundled-music-"));
+  const oldCache = process.env.ONEVIDEO_MUSIC_CACHE;
+  process.env.ONEVIDEO_MUSIC_CACHE = dir;
+  t.after(() => {
+    if (oldCache === undefined) delete process.env.ONEVIDEO_MUSIC_CACHE;
+    else process.env.ONEVIDEO_MUSIC_CACHE = oldCache;
+    rmSync(dir, { recursive: true, force: true });
+  });
+  const entry = loadMusicCatalog().entries.find((e) => e.id === "incompetech-stoic-morning");
+  const opts = { fetchBytes: () => assert.fail("bundled source should not download") };
+  await assert.rejects(fetchMusic({ ...entry, sha256: "0".repeat(64) }, opts), /bundled music SHA-256/);
+  await assert.rejects(fetchMusic({ ...entry, bundled_file: "../stoic-morning.mp3" }, opts), /invalid bundled music source/);
+  const prepared = await fetchMusic(entry, opts);
+  assert.equal(prepared.sourceSha256, entry.sha256);
+  assert.ok(Math.abs(prepared.audio.duration - entry.audio.duration) < 0.03);
+});
+
+test("MusicGen PCM16 keeps headroom above unity without boosting quiet content", {
+  skip: !process.env.ONEVIDEO_MUSICGEN_PYTHON,
+}, () => {
+  execFileSync(process.env.ONEVIDEO_MUSICGEN_PYTHON, ["-B", "-c", [
+    "import sys, numpy as np",
+    "sys.path.insert(0, 'cli/py')",
+    "from musicgen import encode_pcm16",
+    "assert encode_pcm16(np.array([0, 0.25, -0.25], dtype=np.float32)).tolist() == [0, 8192, -8192]",
+    "hot = encode_pcm16(np.array([-2, 1, 2], dtype=np.float32))",
+    "assert hot.tolist() == [-29205, 14602, 29205], hot",
+  ].join("\n")], { cwd: ONEVIDEO_ROOT });
+});
+
 test("music import checks raw hashes, normalizes, detects beats, and records the selected catalog license", async (t) => {
   const parent = mkdtempSync(join(tmpdir(), "ov-music-cache-"));
   const env = process.env.ONEVIDEO_MUSIC_CACHE;

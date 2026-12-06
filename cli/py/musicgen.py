@@ -5,17 +5,27 @@ import wave
 from pathlib import Path
 
 import numpy as np
-import torch
-from transformers import AutoProcessor, MusicgenForConditionalGeneration, __version__ as transformers_version
 
 
 MODEL = "facebook/musicgen-small"
 REVISION = "4c8334b02c6ec4e8664a91979669a501ec497792"
-RUNTIME = "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-v1"
+RUNTIME = "torch-2.6.0+cpu/transformers-4.48.3/numpy-1.26.4/fbgemm-int8-pcm-headroom-v2"
+PCM_PEAK = 10 ** (-1 / 20)
+
+
+def encode_pcm16(samples):
+    peak = float(np.max(np.abs(samples)))
+    if not np.isfinite(peak) or peak <= 0:
+        raise ValueError("MusicGen returned silent or non-finite audio")
+    gain = min(1, PCM_PEAK / peak)
+    return np.rint(samples * (gain * 32768)).astype("<i2")
 
 
 def generate(items, dest):
-    installed = f"torch-{torch.__version__}/transformers-{transformers_version}/numpy-{np.__version__}/fbgemm-int8-v1"
+    import torch
+    from transformers import AutoProcessor, MusicgenForConditionalGeneration, __version__ as transformers_version
+
+    installed = f"torch-{torch.__version__}/transformers-{transformers_version}/numpy-{np.__version__}/fbgemm-int8-pcm-headroom-v2"
     if installed != RUNTIME:
         raise RuntimeError(f"expected {RUNTIME}; install requirements-musicgen.txt (found {installed})")
     torch.set_num_threads(2)
@@ -43,7 +53,7 @@ def generate(items, dest):
         torch.manual_seed(recipe["seed"])
         with torch.inference_mode():
             pcm = model.generate(**inputs, **recipe["params"])[0, 0].cpu().numpy()
-        pcm = np.rint(pcm * 32768).clip(-32768, 32767).astype("<i2")
+        pcm = encode_pcm16(pcm)
         staging = output.with_suffix(".part")
         with wave.open(str(staging), "wb") as wav:
             wav.setparams((1, 2, sample_rate, 0, "NONE", "not compressed"))

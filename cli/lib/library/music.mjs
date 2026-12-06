@@ -11,6 +11,7 @@ import { requireFreeRoute } from "../core/production.mjs";
 import { validateNamed } from "../core/schema.mjs";
 
 export const MUSIC_CATALOG = join(ONEVIDEO_ROOT, "library", "music", "catalog.json");
+const BUNDLED_MUSIC = join(dirname(MUSIC_CATALOG), "bundled");
 const cacheRoot = () => resolve(ONEVIDEO_ROOT,
   process.env.ONEVIDEO_MUSIC_CACHE || join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "onevideo", "music"));
 const empty = { version: 1, entries: [] };
@@ -117,6 +118,20 @@ async function verifiedDownload(url, expected, fetchBytes) {
   return { bytes, sha };
 }
 
+async function musicSource(entry, fetchBytes) {
+  if (entry.bundled_file === undefined) return verifiedDownload(entry.download_url, entry.sha256, fetchBytes);
+  if (!/^[a-z0-9][a-z0-9-]*[.](mp3|wav|flac)$/u.test(entry.bundled_file)
+    || entry.redistributable !== true || entry.download_url || entry.generation) {
+    throw new UserError("invalid bundled music source");
+  }
+  const path = join(BUNDLED_MUSIC, entry.bundled_file);
+  if (!existsSync(path)) throw new UserError(`bundled music file missing: ${entry.bundled_file}`);
+  const bytes = readFileSync(path);
+  const sha = musicBytesHash(bytes);
+  if (entry.sha256 !== undefined && sha !== entry.sha256) throw new UserError("bundled music SHA-256 does not match catalog");
+  return { bytes, sha };
+}
+
 export async function fetchMusic(entry, { force = false, fetchBytes = download, context } = {}) {
   const file = cachedPath(entry.sha256);
   const receipt = !force && cacheMetadata(file, entry.sha256);
@@ -131,8 +146,8 @@ export async function fetchMusic(entry, { force = false, fetchBytes = download, 
     if (existsSync(raw)) return cacheGeneratedSource(entry, raw, { force });
     throw new UserError(`AI-generated music "${entry.id}" is not cached; run: onevideo lib generate ${entry.id}`);
   }
-  requireFreeRoute(context, "unknown", `music catalog ${entry.id} download`);
-  const { bytes, sha } = await verifiedDownload(entry.download_url, entry.sha256, fetchBytes);
+  if (entry.bundled_file === undefined) requireFreeRoute(context, "unknown", `music catalog ${entry.id} download`);
+  const { bytes, sha } = await musicSource(entry, fetchBytes);
   return prepareCachedMusic(bytes, sha, { force });
 }
 
@@ -206,7 +221,7 @@ export async function importMusic(candidates, { catalog = loadMusicCatalog(), fo
   const results = await pool(candidates, 3, async (candidate) => {
     if (!force && entries.has(candidate.id)) return { id: candidate.id, status: "kept" };
     try {
-      const { bytes, sha } = await verifiedDownload(candidate.download_url, candidate.sha256, fetchBytes);
+      const { bytes, sha } = await musicSource(candidate, fetchBytes);
       const { bpm, audio } = await prepareCachedMusic(bytes, sha, { force });
       const entry = { ...candidate, sha256: sha, bpm, audio };
       validateMusicCatalog({ version: 1, entries: [entry] });
