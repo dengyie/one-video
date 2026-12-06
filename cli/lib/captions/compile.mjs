@@ -188,12 +188,13 @@ export function compileCaptions(scenes, config, {
     return scene.lines.map((line, lineIndex) => {
       const override = overrides.get(lineIndex);
       const lineStyle = override?.style ?? authored?.captionStyle ?? style;
+      const inlineCards = style !== "word-cards" && lineStyle === "word-cards";
       const linePreset = override?.preset ?? authored?.captionPreset ?? preset;
       const startMs = toMs(line.start), endMs = toMs(line.end);
       const measured = compileSpokenWords(spokenWords?.(scene, lineIndex), line.text, startMs, endMs, toMs);
       const words = measured ?? estimateWords(line.text, startMs, endMs, pauses);
-      const cardSilences = pageConfig ? clipPauses(pauses, startMs, endMs) : [];
-      const cardWords = measured ?? (cardSilences.length ? estimateWords(line.text, startMs, endMs, cardSilences, pageConfig) : words);
+      const cardSilences = pageConfig || inlineCards ? clipPauses(pauses, startMs, endMs) : [];
+      const cardWords = measured ?? (pageConfig && cardSilences.length ? estimateWords(line.text, startMs, endMs, cardSilences, pageConfig) : words);
       const pages = pageConfig && buildCaptionPages(line.text, cardWords, pageConfig);
       const emphasis = phrases?.length ? captionEmphasisSpans(line.text, phrases) : undefined;
       return {
@@ -202,7 +203,7 @@ export function compileCaptions(scenes, config, {
         ...(linePreset !== preset && { preset: linePreset }),
         ...(words && { words }),
         ...(pages && { pages }),
-        ...(pages && cardSilences.length && { cardSilences }),
+        ...((pages || (inlineCards && words)) && cardSilences.length && { cardSilences }),
         ...(emphasis?.length && { emphasis }),
       };
     });

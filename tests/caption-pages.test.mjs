@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildCaptionPages } from "../cli/lib/captions/pages.mjs";
 import { compileCaptions } from "../cli/lib/captions/compile.mjs";
-import { captionPageAt } from "../shared/caption-timing.mjs";
+import { captionPageAt, captionPresentationAt } from "../shared/caption-timing.mjs";
 import { toSrt, toVtt } from "../cli/lib/captions/subtitles.mjs";
 import { captionEmphasisRuns, captionEmphasisSpans, captionEmphasizedAt, kineticCaptionTokens } from "../shared/caption-emphasis.mjs";
 
@@ -41,6 +41,19 @@ test("preset and author emphasis preserve word cards, measured pauses and subtit
   assert.deepEqual([unchanged, second], baseline.items);
   assert.equal(toSrt(enhanced.items), toSrt(baseline.items));
   assert.equal(toVtt(enhanced.items), toVtt(baseline.items));
+});
+
+test("an inline word-card override clears the highlight during measured silence", () => {
+  const scene = { id: "s", from: 30, lines: [{ text: "hello I world", start: 0, end: 0.7 }] };
+  const options = { ...wide, fps: 30, place: () => {}, speechPauses: () => [[0.28, 0.42]],
+    captionScenes: new Map([["s", { captionStyle: "word-cards" }]]) };
+  const [item] = compileCaptions([scene], { style: "line" }, options).items;
+  const pick = (t) => {
+    const { text, card } = captionPresentationAt(item, t, true);
+    assert.equal(text, "hello I world");
+    return card.active;
+  };
+  assert.deepEqual([1.2, 1.35, 1.5].map(pick), [0, -1, 2]);
 });
 
 function pagesOf(parts, config, gapAfter = -1) {
