@@ -89,6 +89,9 @@ export const BarCompareScene: React.FC<{ title?: string; unit?: string; format?:
   const anyHi = items.some((x) => x.highlight);
   const rowH = Math.min(portrait ? 110 : 90, (portrait ? 1100 : 640) / rows.length) * u;
   const labelW = (portrait ? 260 : 320) * u;
+  const labelSize = Math.min(32, rowH / u * 0.42) * u;
+  // A portrait frame is too narrow for a long label beside its bar: every label then sits above its bar, in full.
+  const stacked = portrait && rows.some((r) => textEms(r.label) * labelSize + 22 * u > labelW);
   return (
     <Stage center>
       <Title text={title} />
@@ -100,11 +103,11 @@ export const BarCompareScene: React.FC<{ title?: string; unit?: string; format?:
           const color = r.color ?? (r.highlight ? theme.colors.accent : anyHi ? theme.colors.muted : colorAt(theme, items.indexOf(r)));
           const w = Math.max(0.004, Math.abs(r.value) / top) * p;
           return (
-            <div key={r.label} data-anchor={[`bar${items.indexOf(r) + 1}`, r.cue].filter(Boolean).join(" ")} style={{ height: rowH, display: "flex", alignItems: "center", opacity: clamp01((t - s) / 0.3) }}>
-              <div style={{ width: labelW, flex: "none", textAlign: "right", paddingRight: 22 * u, fontFamily: labelFont, fontSize: Math.min(32, rowH / u * 0.42) * u, fontWeight: r.highlight ? 700 : 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+            <div key={r.label} data-anchor={[`bar${items.indexOf(r) + 1}`, r.cue].filter(Boolean).join(" ")} style={{ height: stacked ? rowH + labelSize * 1.3 : rowH, display: "flex", flexDirection: stacked ? "column" : "row", alignItems: stacked ? "stretch" : "center", justifyContent: "center", opacity: clamp01((t - s) / 0.3) }}>
+              <div style={{ ...(stacked ? { textAlign: "left" } : { width: labelW, flex: "none", textAlign: "right", paddingRight: 22 * u }), fontFamily: labelFont, fontSize: labelSize, fontWeight: r.highlight ? 700 : 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                 {r.label}
               </div>
-              <div style={{ flex: 1, display: "flex", alignItems: "center" }}>
+              <div style={{ flex: stacked ? "none" : 1, height: stacked ? rowH : undefined, display: "flex", alignItems: "center" }}>
                 <div
                   style={{
                     width: `${w * 78}%`,

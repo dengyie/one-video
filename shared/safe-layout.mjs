@@ -5,6 +5,21 @@ import { textEms } from "./labels.mjs";
 /** @param {number} height @param {number} u @param {boolean} portrait */
 export const deviceViewportHeight = (height, u, portrait) => height - (portrait ? 390 : 220) * u;
 
+/** Lower-third metrics in short-edge units, shared by the renderer and the pre-render layout gate. */
+export const LOWER_THIRD = { bar: 10, padX: 28, padY: 14, title: 44, subtitle: 28, gap: 4, radius: 10, lineHeight: 1.45 };
+
+/** Lower-third box in screen fractions, anchored at its top-left (x, y) like the renderer.
+ * @param {{text?: string, subtitle?: string, x?: number, y?: number}} o @param {number} width @param {number} height
+ * @returns {[number, number, number, number]} */
+export function lowerThirdBox(o, width, height) {
+  const u = Math.min(width, height) / 1080, m = LOWER_THIRD;
+  const text = Math.max(textEms(o.text ?? "") * m.title, o.subtitle ? textEms(o.subtitle) * m.subtitle : 0);
+  const w = (m.bar + 2 * m.padX + text) * u / width;
+  const h = (2 * m.padY + m.title * m.lineHeight + (o.subtitle ? m.gap + m.subtitle * m.lineHeight : 0)) * u / height;
+  const x = o.x ?? 0.06, y = o.y ?? 0.72;
+  return [x, y, x + w, y + h];
+}
+
 /** @param {boolean} portrait */
 const captionWidth = (portrait) => portrait ? 0.88 : 0.8;
 
