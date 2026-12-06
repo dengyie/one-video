@@ -154,6 +154,8 @@ export const Captions: React.FC = () => {
           fontSize,
           lineHeight,
           textAlign: "center",
+          // A narrow portrait line wraps into even rows instead of leaving one or two characters alone on the last.
+          ...(portrait && ({ textWrap: "balance" } as React.CSSProperties)),
           color: colors.text,
           background: captionBg ? `linear-gradient(#0007, #0007), ${captionBg}` : "rgba(0,0,0,0.86)",
           fontWeight: 600,
