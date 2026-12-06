@@ -7,7 +7,7 @@ import { captionBand, seenBox, viewAt } from "../../../shared/camera.mjs";
 import { meets } from "../../../shared/boxes.mjs";
 import { textEms } from "../../../shared/labels.mjs";
 import { paceOf } from "../../../shared/reveal.mjs";
-import { authoredCaptionBox, deviceCaptionSlot, presetCaptionBox } from "../../../shared/safe-layout.mjs";
+import { authoredCaptionBox, deviceCaptionSlot, lowerThirdBox, presetCaptionBox } from "../../../shared/safe-layout.mjs";
 import { LAID_OUT_ZOOM, laidOut } from "../timeline/shots.mjs";
 import { mapBoxes } from "./map-model.mjs";
 import { assetRefs } from "./gates-plan.mjs";
@@ -26,6 +26,8 @@ const TEXT_TYPES = new Set([...STATIC_TYPES, "kinetic"]);
 export const LAYOUT_DEFAULTS = { minSticker: 240, maxTextZoom: 1.25 };
 
 function overlayBox(o, width, height) {
+  // A lower-third (source strip, name plate) hangs from its top-left corner, sized from its text.
+  if (o.type === "lower-third" && !o.on) return lowerThirdBox(o, width, height);
   if (o.on || (!BOXED.has(o.type) && o.type !== "word") || (o.x === undefined && o.y === undefined)) return null;
   const u = Math.min(width, height) / 1080;
   const x = o.x ?? 0.5, y = o.y ?? 0.5;

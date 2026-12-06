@@ -9,6 +9,7 @@ import { Icon } from "./Icon";
 import { cameraMoving } from "../engine/camera";
 import { logProbe, probeBoxes } from "../engine/probe";
 import { resolveLabelFont, resolveSurface } from "../../../shared/theme.mjs";
+import { LOWER_THIRD as LT } from "../../../shared/safe-layout.mjs";
 
 // Overlay layer: motion graphics placed on top of any scene at a cue (compiled to `t`, seconds
 // scene-relative, and `end`). Positions are fractions of the frame; sizes are layout units.
@@ -160,10 +161,10 @@ const OverlayView: React.FC<{ o: Overlay; i: number; local: number; out: number 
       return (
         <div style={{ position: "absolute", left: (o.x ?? 0.06) * width, top: (o.y ?? 0.72) * height, opacity: out, overflow: "hidden" }}>
           <div style={{ display: "flex", alignItems: "stretch", transform: `translateX(${(p - 1) * 110}%)` }}>
-            <div style={{ width: 10 * u, background: color, borderRadius: 4 * u }} />
-            <div style={{ background: panel.background, color: panel.color, padding: `${14 * u}px ${28 * u}px`, borderRadius: `0 ${10 * u}px ${10 * u}px 0` }}>
-              <div style={{ fontSize: 44 * u, fontWeight: 800, whiteSpace: "nowrap" }}>{o.text}</div>
-              {o.subtitle && <div style={{ fontFamily: resolveLabelFont(theme.fonts), fontSize: 28 * u, color: panel.muted, marginTop: 4 * u, whiteSpace: "nowrap", opacity: easeOut((local - 0.25) / 0.4) }}>{o.subtitle}</div>}
+            <div style={{ width: LT.bar * u, background: color, borderRadius: 4 * u }} />
+            <div style={{ background: panel.background, color: panel.color, padding: `${LT.padY * u}px ${LT.padX * u}px`, borderRadius: `0 ${LT.radius * u}px ${LT.radius * u}px 0` }}>
+              <div style={{ fontSize: LT.title * u, fontWeight: 800, whiteSpace: "nowrap" }}>{o.text}</div>
+              {o.subtitle && <div style={{ fontFamily: resolveLabelFont(theme.fonts), fontSize: LT.subtitle * u, color: panel.muted, marginTop: LT.gap * u, whiteSpace: "nowrap", opacity: easeOut((local - 0.25) / 0.4) }}>{o.subtitle}</div>}
             </div>
           </div>
         </div>
