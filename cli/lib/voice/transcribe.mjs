@@ -6,9 +6,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
+import { projectCosts } from "../core/costs.mjs";
 import { resolveApiKey, trustedKeyHost, viaApiBase } from "../core/http.mjs";
-import { readJson, writeJson } from "../core/project.mjs";
-import { requireFreeRoute } from "../core/production.mjs";
+import { readJson, UserError, writeJson } from "../core/project.mjs";
 
 const exec = promisify(execFile);
 const quote = (s) => `"${String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
@@ -113,7 +113,10 @@ async function runWhisperLocal(wavPath, { language = "zh", model }) {
   }
 }
 
-async function runOpenAiApi(wavPath, { baseUrl, keyEnv, model = "whisper-1", language = "zh", context }) {
+async function runOpenAiApi(wavPath, { baseUrl, keyEnv, model = "whisper-1", language = "zh", context, project }) {
+  if (context?.spendPolicy === "free-only") {
+    return { text: "", unavailable: true, reason: "paid narration transcription is blocked by free-only mode" };
+  }
   if (!trustedKeyHost(baseUrl)) {
     return {
       text: "",
@@ -125,7 +128,6 @@ async function runOpenAiApi(wavPath, { baseUrl, keyEnv, model = "whisper-1", lan
   if (!keyInfo) {
     return { text: "", unavailable: true, reason: `no API key for transcription (${keyEnv ?? "MANGO_API_KEY"})` };
   }
-  requireFreeRoute(context, "paid", `narration transcription (${model})`);
   const url = `${viaApiBase(baseUrl).replace(/\/$/, "")}/audio/transcriptions`;
   const lines = [
     `url = ${quote(url)}`,
@@ -139,15 +141,37 @@ async function runOpenAiApi(wavPath, { baseUrl, keyEnv, model = "whisper-1", lan
   if (language) lines.push(`form = ${quote(`language=${language}`)}`);
   const config = lines.join("\n") + "\n";
 
-  const { status, body } = await new Promise((resolve, reject) => {
-    const child = execFile("curl", ["-sS", "-K", "-", "-w", "\n%{http_code}", "-m", "180"], { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
-      if (err) return reject(new Error(`transcription curl failed: ${stderr?.toString().trim() || err.message}`));
-      const nl = stdout.lastIndexOf(10);
-      resolve({ status: Number(stdout.subarray(nl + 1).toString()), body: stdout.subarray(0, nl) });
-    });
-    child.stdin.end(config);
-  });
+  const costs = project ? projectCosts(project) : null;
+  let reservation;
+  if (costs) {
+    try {
+      reservation = await costs.reserve(`transcription/${model}`);
+    } catch (error) {
+      if (!(error instanceof UserError)) throw error;
+      return { text: "", unavailable: true, reason: error.message };
+    }
+  }
 
+  let response;
+  try {
+    response = await new Promise((resolve, reject) => {
+      const args = [...(costs ? ["-q"] : []), "-sS", "-K", "-", "-w", "\n%{http_code}", "-m", "180"];
+      const child = execFile("curl", args, { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+        if (err) return reject(Object.assign(new Error(`transcription curl failed: ${stderr?.toString().trim() || err.message}`), {
+          notSent: ["ENOENT", 5, 6, 7, 35, 60].includes(err.code),
+        }));
+        const nl = stdout.lastIndexOf(10);
+        resolve({ status: Number(stdout.subarray(nl + 1).toString()), body: stdout.subarray(0, nl) });
+      });
+      child.stdin.end(config);
+    });
+  } catch (error) {
+    if (costs) await costs.reconcile(reservation, { failed: true, notSent: error.notSent === true });
+    throw error;
+  }
+
+  const { status, body } = response;
+  if (costs) await costs.reconcile(reservation, { failed: !(status >= 200 && status < 300) });
   if (status < 200 || status >= 300) {
     return { text: "", reason: `transcription API returned HTTP ${status}: ${body.subarray(0, 200).toString()}` };
   }

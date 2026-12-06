@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { resolveNarration } from "../cli/lib/audio/narration.mjs";
@@ -30,6 +31,59 @@ function makeWav(file, durationSec = 2, sampleRate = 16000) {
   writeWav(file, { samples, sampleRate, channels: 1 });
   return file;
 }
+
+async function transcriptionFixture(t) {
+  const root = mkdtempSync(join(tmpdir(), "ov-transcription-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "public", "audio"), { recursive: true });
+  const wav = makeWav(join(root, "public", "audio", "s1.wav"));
+  const requests = [];
+  const server = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    requests.push({ url: req.url, body });
+    res.end(JSON.stringify({ text: "价格是一百二十美元。", confidence: 1 }));
+  });
+  await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
+  t.after(() => server.close());
+  const keyEnv = "ONEVIDEO_TEST_TRANSCRIPTION_KEY";
+  const oldHosts = process.env.ONEVIDEO_KEY_HOSTS;
+  process.env[keyEnv] = "fake-transcription-key";
+  process.env.ONEVIDEO_KEY_HOSTS = [oldHosts, "127.0.0.1"].filter(Boolean).join(",");
+  t.after(() => {
+    delete process.env[keyEnv];
+    if (oldHosts === undefined) delete process.env.ONEVIDEO_KEY_HOSTS;
+    else process.env.ONEVIDEO_KEY_HOSTS = oldHosts;
+  });
+  const acceptance = { provider: "openai-api", baseUrl: `http://127.0.0.1:${server.address().port}/v1`, keyEnv };
+  const script = { scenes: [{ id: "s1", narration: "价格是120美元。" }] };
+  const makeTimings = () => ({
+    scenes: { s1: { file: "audio/s1.wav", duration: 2, lines: [{ text: "价格是120美元。", start: 0, end: 2 }] } },
+  });
+  return { root, wav, requests, acceptance, script, makeTimings };
+}
+
+test("paid pronunciation transcription reserves and charges the project budget before another request", async (t) => {
+  const { root, requests, acceptance, script, makeTimings } = await transcriptionFixture(t);
+  const cost = { budgetUsd: 0, ratesUsd: { "transcription/whisper-1": 0.01 } };
+  const project = { root, config: { cost, tts: { acceptance } } };
+  const blocked = await verifyNarrationTake(project, script, makeTimings());
+  assert.equal(blocked.acceptance.status, "not_covered");
+  assert.match(blocked.scenes.s1.acceptance.reason, /exceeds the remaining project budget/);
+  assert.equal(requests.length, 0);
+
+  cost.budgetUsd = 0.01;
+  const accepted = await verifyNarrationTake(project, script, makeTimings());
+  assert.equal(accepted.acceptance.status, "pass");
+  assert.deepEqual(requests.map(({ url }) => url), ["/v1/audio/transcriptions"]);
+  const { operations } = JSON.parse(readFileSync(join(root, "plan", "costs.json"), "utf8"));
+  assert.deepEqual(Object.values(operations).map(({ key, status, chargedUsd }) => ({ key, status, chargedUsd })), [
+    { key: "transcription/whisper-1", status: "completed", chargedUsd: 0.01 },
+  ]);
+  const exhausted = await verifyNarrationTake(project, script, makeTimings());
+  assert.equal(exhausted.acceptance.status, "not_covered");
+  assert.equal(requests.length, 1);
+});
 
 test("normalizeChineseNumerals converts spoken Chinese years, percentages, decimals and compounds", () => {
   assert.equal(normalizeChineseNumerals("二零二四年营收增长百分之六十一"), "2024年营收增长61%");

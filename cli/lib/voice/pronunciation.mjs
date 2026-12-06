@@ -778,6 +778,7 @@ export async function verifyNarrationTake(project, script, timings, options = {}
         wavSha256,
         cacheDir: project.paths?.linesDir,
         projectRoot: project.root,
+        project,
         context: options.context,
       });
     }
