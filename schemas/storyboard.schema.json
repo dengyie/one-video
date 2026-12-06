@@ -388,6 +388,11 @@
         "captions": {
           "type": "boolean"
         },
+        "captionEmphasis": {
+          "description": "Exact phrases to emphasize in this scene's rendered captions without changing spoken text.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "pattern": "\\S" }
+        },
         "captionY": {
           "description": "Top edge of narration captions as a fraction of frame height, by aspect. Device scenes keep their reserved caption slot.",
           "type": "object",

@@ -390,6 +390,9 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "preset": {
+          "enum": ["default", "documentary-bar", "clean-lower", "archive-strip"]
+        },
         "enabled": {
           "type": "boolean"
         },

@@ -7,7 +7,7 @@ import { captionBand, seenBox, viewAt } from "../../../shared/camera.mjs";
 import { meets } from "../../../shared/boxes.mjs";
 import { textEms } from "../../../shared/labels.mjs";
 import { paceOf } from "../../../shared/reveal.mjs";
-import { authoredCaptionBox, deviceCaptionSlot } from "../../../shared/safe-layout.mjs";
+import { authoredCaptionBox, deviceCaptionSlot, presetCaptionBox } from "../../../shared/safe-layout.mjs";
 import { LAID_OUT_ZOOM, laidOut } from "../timeline/shots.mjs";
 import { mapBoxes } from "./map-model.mjs";
 import { assetRefs } from "./gates-plan.mjs";
@@ -48,11 +48,13 @@ export function layoutGate(timeline, config) {
   const portrait = height >= width * 1.5;
   const pace = paceOf(timeline.theme?.motion?.pace);
   const out = [];
+  const preset = timeline.captions?.preset;
   const spoken = timeline.captions?.enabled !== false && timeline.captions?.style !== "none" ? timeline.captions.items ?? [] : [];
   for (const sc of timeline.scenes) {
     const slot = sc.type === "device" ? { ...deviceCaptionSlot(height, Math.min(width, height) / 1080, portrait), height } : undefined;
-    const captions = spoken.filter((c) => c.scene === sc.id && (slot || !c.top)).map((c) => ({
-      ...c, box: !slot && c.y !== undefined ? authoredCaptionBox(c.text, c.y, width, height, portrait) : undefined,
+    const captions = spoken.filter((c) => c.scene === sc.id && (slot || preset !== undefined || !c.top)).map((c) => ({
+      ...c, box: slot ? undefined : preset !== undefined ? presetCaptionBox(c, width, height, portrait, preset)
+        : c.y !== undefined ? authoredCaptionBox(c.text, c.y, width, height, portrait) : undefined,
     }));
     const placed = [];
     const boxes = (sc.overlays ?? []).map((o) => overlayBox(o, width, height));

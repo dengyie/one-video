@@ -111,7 +111,9 @@ export type Timeline = {
   captions: {
     enabled: boolean;
     style: "line" | "karaoke" | "kinetic" | "word-cards" | "none";
+    preset?: import("../../../shared/safe-layout.mjs").CaptionPreset;
     items: { scene: string; text: string; start: number; end: number; top?: boolean; y?: number;
+      emphasis?: import("../../../shared/caption-emphasis.mjs").CaptionEmphasisSpan[];
       words?: import("../../../shared/caption-timing.mjs").CaptionWord[];
       pages?: import("../../../shared/caption-timing.mjs").CaptionPage[];
       cardSilences?: import("../../../shared/caption-timing.mjs").CaptionSilence[] }[];

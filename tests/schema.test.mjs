@@ -24,6 +24,23 @@ test("tts.loudness accepts a LUFS number or false", () => {
   assert.ok(validateNamed("project", { ...base, tts: { loudness: 0 } }).length);
 });
 
+test("documentary presets are project-only and storyboard emphasis accepts literal phrases", () => {
+  const base = JSON.parse(readFileSync(join(ROOT, "examples", "p0-documentary", "onevideo.json"), "utf8"));
+  const project = (preset) => validateNamed("project", { ...base, captions: { preset } });
+  for (const preset of ["default", "documentary-bar", "clean-lower", "archive-strip"]) {
+    assert.deepEqual(project(preset), []);
+  }
+  for (const preset of ["word-cards", "", null, 123]) assert.ok(project(preset).some((e) => e.includes("captions.preset")));
+  const storyboard = (fields) => validateNamed("storyboard", { scenes: [{ id: "launch", type: "title", ...fields }] });
+  assert.deepEqual(storyboard({ captionEmphasis: ["阿波罗十一号", "NASA E-8", "8天"] }), []);
+  for (const captionEmphasis of ["NASA", [""], [" "], [8]]) {
+    assert.ok(storyboard({ captionEmphasis }).some((e) => e.includes("captionEmphasis")));
+  }
+  for (const field of ["captionPreset", "captionStyle"]) {
+    assert.ok(storyboard({ [field]: "documentary-bar" }).some((e) => e.includes(field)));
+  }
+});
+
 test("theme validates consumed visual tokens without requiring a full preset or dropping extensions", () => {
   const base = JSON.parse(readFileSync(join(ROOT, "examples", "spacex-ipo", "onevideo.json"), "utf8"));
   const issues = (theme) => validateNamed("project", { ...base, theme });

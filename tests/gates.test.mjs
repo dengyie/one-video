@@ -359,6 +359,24 @@ test("portrait device overlays check the reserved caption slot, not the ordinary
   assert.equal(run(0.90).length, 1);
 });
 
+test("preset collisions track the padded plate, top flip and authored/device precedence", () => {
+  const run = (preset, y, item = {}, type = "media") => layoutGate({
+    width: 1920, height: 1080,
+    captions: { preset, enabled: true, style: "line", items: [{ scene: "a", text: "旁白", start: 0, end: 3, ...item }] },
+    scenes: [{ id: "a", type, start: 0, duration: 3,
+      overlays: [{ type: "word", text: "标签", x: 0.5, y, size: 16, t: 0, end: 3 }] }],
+  }, {}).some((i) => /caption band/.test(i.msg));
+  assert.equal(run("archive-strip", 0.873), true);
+  assert.equal(run("clean-lower", 0.873), false);
+  assert.equal(run("documentary-bar", 0.868), true);
+  assert.equal(run("default", 0.868), false);
+  assert.equal(run("archive-strip", 0.102, { top: true }), true);
+  assert.equal(run(undefined, 0.102, { top: true }), false);
+  assert.equal(run("archive-strip", 0.422, { y: 0.4, top: true }), true);
+  assert.equal(run("archive-strip", 0.422, { y: 0.4, top: true }, "device"), false);
+  assert.equal(run("archive-strip", 0.88, { y: 0.4, top: true }, "device"), true);
+});
+
 test("layoutGate does not reserve a device caption slot for a scene with captions disabled", () => {
   const timeline = {
     width: 1080, height: 1920, captions: { enabled: true, style: "line", items: [{ scene: "device", text: "A chapter", start: 1, end: 3 }] },
