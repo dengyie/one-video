@@ -1,0 +1,37 @@
+{
+  "name": "print-archive",
+  "description": "Light archive paper on opaque evidence cards and labels, with a dark stage behind them.",
+  "colors": {
+    "bg": "#241C15",
+    "bgAlt": "#30251C",
+    "surface": "#FFF8EB",
+    "onSurface": "#29221A",
+    "surfaceElevated": "#FFF8EB",
+    "onSurfaceElevated": "#29221A",
+    "header": "#FFF8EB",
+    "onHeader": "#29221A",
+    "overlay": "#EFE3CE",
+    "onOverlay": "#29221A",
+    "labelSurface": "#F7EBD7",
+    "onLabel": "#403125",
+    "border": "#B8A58D",
+    "text": "#F6EADD",
+    "muted": "#C9B49A",
+    "accent": "#D69F77",
+    "accent2": "#85B9B7",
+    "positive": "#A4C89A",
+    "negative": "#E7A1A5",
+    "highlight": "#F4CD88"
+  },
+  "palette": ["#D69F77", "#85B9B7", "#A4C89A", "#BC9DC1", "#E7A1A5"],
+  "fonts": {
+    "body": "\"Noto Sans CJK SC\", \"Microsoft YaHei\", sans-serif",
+    "display": "\"Noto Serif CJK SC\", \"Songti SC\", serif",
+    "number": "Georgia, \"Noto Serif CJK SC\", serif",
+    "label": "\"DejaVu Sans Mono\", \"Noto Sans CJK SC\", monospace"
+  },
+  "background": "plain",
+  "radius": 6,
+  "transition": "fade",
+  "motion": { "pace": "slow" }
+}
