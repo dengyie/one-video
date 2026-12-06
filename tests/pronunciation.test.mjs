@@ -106,6 +106,38 @@ test("release verifies an unchanged take that a free-only preview could not chec
   assert.equal(requests.length, 1);
 });
 
+test("transcripts and recorded verdicts are reused only for matching transcription settings", async (t) => {
+  const { root, wav, requests, acceptance, script, makeTimings } = await transcriptionFixture(t);
+  const linesDir = join(root, "public", "audio", "lines");
+  const project = { root, paths: { linesDir }, config: { tts: { acceptance } } };
+  const release = productionProfile(project.config, { mode: "release" });
+  const original = await verifyNarrationTake(project, script, makeTimings(), { context: release });
+  assert.equal(original.acceptance.status, "pass");
+  assert.equal(requests.length, 1);
+
+  const opts = { ...acceptance, cacheDir: linesDir, wavSha256: fileSha256(wav) };
+  assert.ok((await transcribeAudio(wav, { ...opts, cachedOnly: true })).text);
+  assert.equal((await transcribeAudio(wav, { ...opts, provider: "transcript" })).text, "");
+  assert.equal(requests.length, 1);
+
+  acceptance.language = "en";
+  const updated = await verifyNarrationTake(project, script, makeTimings(), {
+    cachedOnly: true, context: release, prevTimings: original,
+  });
+  assert.equal(updated.acceptance.status, "pass");
+  assert.equal(requests.length, 2);
+  assert.match(requests[1].body, /name="language"\r\n\r\nen\r\n/);
+  assert.ok((await transcribeAudio(wav, { ...opts, language: "en", cachedOnly: true })).text);
+  assert.equal(requests.length, 2);
+
+  await transcribeAudio(wav, { ...opts, model: "other-model" });
+  assert.equal(requests.length, 3);
+  assert.match(requests[2].body, /name="model"\r\n\r\nother-model\r\n/);
+  await transcribeAudio(wav, { ...opts, baseUrl: `${opts.baseUrl}/other` });
+  assert.equal(requests.length, 4);
+  assert.equal(requests[3].url, "/v1/other/audio/transcriptions");
+});
+
 test("normalizeChineseNumerals converts spoken Chinese years, percentages, decimals and compounds", () => {
   assert.equal(normalizeChineseNumerals("二零二四年营收增长百分之六十一"), "2024年营收增长61%");
   assert.equal(normalizeChineseNumerals("价格是一百二十美元"), "价格是120美元");

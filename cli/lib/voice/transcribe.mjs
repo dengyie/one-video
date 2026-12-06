@@ -1,8 +1,9 @@
 // Pluggable speech-to-text transcription for delivered narration WAVs.
-// Supports sidecar/cached transcripts (keyed by WAV SHA-256), local Whisper CLI (free),
+// Supports WAV-bound sidecars, settings-specific cached transcripts, local Whisper CLI (free),
 // and OpenAI-compatible /audio/transcriptions endpoints (respecting free-only policies).
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
@@ -58,16 +59,20 @@ function normalizeTranscript(raw, provider) {
   };
 }
 
-function readSidecar(wavPath, { sceneId, wavSha256, cacheDir, projectRoot }) {
-  // 1. WAV-hash-keyed cache under linesDir
-  if (cacheDir && wavSha256) {
-    const cachedPath = join(cacheDir, `transcript-${wavSha256.slice(0, 16)}.json`);
-    const cached = readJson(cachedPath, null);
-    if (cached && cached.wavSha256 === wavSha256 && typeof cached.text === "string" && cached.text.trim()) {
-      return normalizeTranscript(cached, cached.provider ?? "cache");
-    }
-  }
-  // 2. Adjacent sidecar (<wav>.transcript.json) or plan/transcripts/<sceneId>.json
+const whisperCommand = () => process.env.ONEVIDEO_WHISPER_CMD || "whisper";
+const settingsHash = (parts) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+
+export function transcriptionSettingsKey({ provider = "auto", model = "whisper-1", language = "zh", baseUrl, keyEnv } = {}) {
+  if (provider === "transcript") return settingsHash([provider]);
+  const local = provider === "auto" || provider === "whisper-local";
+  const remote = provider === "auto" || provider === "openai-api";
+  return settingsHash([provider, model, language,
+    local ? whisperCommand() : null,
+    remote ? viaApiBase(baseUrl)?.replace(/\/$/, "") : null,
+    remote ? keyEnv : null]);
+}
+
+function readSidecar(wavPath, { sceneId, wavSha256, projectRoot }) {
   const candidates = [
     `${wavPath}.transcript.json`,
     ...(projectRoot && sceneId ? [join(projectRoot, "plan", "transcripts", `${sceneId}.json`)] : []),
@@ -84,14 +89,8 @@ function readSidecar(wavPath, { sceneId, wavSha256, cacheDir, projectRoot }) {
   return null;
 }
 
-function writeCache(cacheDir, wavSha256, transcript) {
-  if (!cacheDir || !wavSha256 || !transcript?.text) return;
-  mkdirSync(cacheDir, { recursive: true });
-  writeJson(join(cacheDir, `transcript-${wavSha256.slice(0, 16)}.json`), { wavSha256, ...transcript });
-}
-
 async function runWhisperLocal(wavPath, { language = "zh", model }) {
-  const cmd = process.env.ONEVIDEO_WHISPER_CMD || "whisper";
+  const cmd = whisperCommand();
   const dir = mkdtempSync(join(tmpdir(), "ov-whisper-"));
   try {
     const args = [wavPath, "--output_dir", dir, "--output_format", "json", "--word_timestamps", "True"];
@@ -183,39 +182,39 @@ async function runOpenAiApi(wavPath, { baseUrl, keyEnv, model = "whisper-1", lan
 }
 
 export async function transcribeAudio(wavPath, options = {}) {
-  const { provider = "auto", cacheDir, wavSha256, context } = options;
-  const cached = readSidecar(wavPath, options);
-  if (cached) return cached;
-
-  if (provider === "transcript") {
+  const { provider = "auto", cacheDir, wavSha256, context, cachedOnly } = options;
+  const settingsKey = transcriptionSettingsKey(options);
+  const cacheFile = cacheDir && wavSha256 && provider !== "transcript"
+    ? join(cacheDir, `transcript-${settingsHash([wavSha256, settingsKey])}.json`)
+    : null;
+  const cached = cacheFile && readJson(cacheFile, null);
+  if (cached && cached.wavSha256 === wavSha256 && cached.settingsKey === settingsKey &&
+      typeof cached.text === "string" && cached.text.trim()) {
+    return normalizeTranscript(cached, cached.provider);
+  }
+  const sidecar = readSidecar(wavPath, options);
+  if (sidecar) return sidecar;
+  if (provider === "transcript" || cachedOnly) {
     return { text: "", reason: `no transcript sidecar found for ${basename(wavPath)}` };
   }
 
+  const store = (result) => {
+    if (cacheFile && result?.text) writeJson(cacheFile, { wavSha256, settingsKey, ...result });
+    return result;
+  };
   if (provider === "whisper-local") {
-    const res = await runWhisperLocal(wavPath, options);
-    if (res?.text) writeCache(cacheDir, wavSha256, res);
-    return res;
+    return store(await runWhisperLocal(wavPath, options));
   }
 
   if (provider === "openai-api") {
-    const res = await runOpenAiApi(wavPath, options);
-    if (res?.text) writeCache(cacheDir, wavSha256, res);
-    return res;
+    return store(await runOpenAiApi(wavPath, options));
   }
 
   // "auto": try free local whisper first, then OpenAI-compatible API if allowed & key available.
   const local = await runWhisperLocal(wavPath, options);
-  if (local?.text) {
-    writeCache(cacheDir, wavSha256, local);
-    return local;
-  }
+  if (local?.text) return store(local);
   if (context?.spendPolicy !== "free-only" && trustedKeyHost(options.baseUrl) && resolveApiKey(options.keyEnv, options.baseUrl)) {
-    const api = await runOpenAiApi(wavPath, options);
-    if (api?.text) {
-      writeCache(cacheDir, wavSha256, api);
-      return api;
-    }
-    return api;
+    return store(await runOpenAiApi(wavPath, options));
   }
   return {
     text: "",
