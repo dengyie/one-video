@@ -1,4 +1,4 @@
-import type { TransitionEasing } from "../../../shared/transition.mjs";
+import type { TransitionEasing, TransitionIntent } from "../../../shared/transition.mjs";
 import type { SurfaceColors } from "../../../shared/theme.mjs";
 
 export type Format = { prefix?: string; suffix?: string; decimals?: number; compact?: "none" | "zh" | "en" };
@@ -29,8 +29,8 @@ export type TransitionSpec = { type: Transition; duration?: number; direction?: 
 // `focus`: where a through transition dives, in frame coordinates of the outgoing scene's layer
 // before its shot track ("screen": already on screen).
 export type Focus = { x: number; y: number; layer: "content" | "backdrop" | "screen" };
-export type TransitionIn = { type: Transition; frames: number; lead: number; direction: Direction; easing?: TransitionEasing; focus?: Focus };
-export type TransitionOut = { type: Transition; frames: number; tail: number; direction: Direction; easing?: TransitionEasing; nextOpaque: boolean; focus?: Focus };
+export type TransitionIn = { type: Transition; frames: number; lead: number; direction: Direction; easing?: TransitionEasing; focus?: Focus; intent?: TransitionIntent };
+export type TransitionOut = { type: Transition; frames: number; tail: number; direction: Direction; easing?: TransitionEasing; nextOpaque: boolean; focus?: Focus; intent?: TransitionIntent };
 export type CameraMove = "static" | "drift" | "push" | "pull" | "pan-left" | "pan-right" | "rise" | "handheld";
 export type Camera = { move: CameraMove; amount?: number };
 export type Background = "default" | "plain" | "grid" | "stars" | "aurora" | "particles" | "waves" | "media";
@@ -70,6 +70,7 @@ export type Scene = {
   audio: string | null;
   enter: Transition | TransitionSpec | null;
   exit: Transition | TransitionSpec | null;
+  transitionIntent?: TransitionIntent;
   transitionIn: TransitionIn | null;
   transitionOut: TransitionOut | null;
   camera: Camera;

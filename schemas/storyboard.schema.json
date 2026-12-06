@@ -341,6 +341,10 @@
           "$ref": "#/$defs/transition",
           "description": "transition into this scene; wins over the previous scene's exit"
         },
+        "transitionIntent": {
+          "enum": ["same-space", "evidence-drill", "chapter-break", "time-jump"],
+          "description": "editorial intent into this scene; explicit enter and previous exit win"
+        },
         "camera": {
           "$ref": "#/$defs/camera"
         },

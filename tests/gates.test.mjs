@@ -600,6 +600,19 @@ test("matchGates: a note a timeline gate also flags, in its scene and stretch, i
   assert.equal(early[1].gate.gate, "opening", "only a stall or late reveal meets the opening gate");
 });
 
+test("rhythmGate: editorial continuity warns only on a disruptive presentation and fixes its owner", () => {
+  const tl = lookTl();
+  const [prev, next] = tl.scenes;
+  Object.assign(next, { transitionIntent: "same-space", enter: "wipe", transitionIn: { type: "wipe" } });
+  const continuity = () => rhythmGate(tl, {}).find((i) => i.msg.includes("continues one space"));
+  assert.deepEqual(continuity().fix, { scene: next.id, path: ["enter"], value: "fade" });
+  next.transitionIn.type = "fade";
+  assert.equal(continuity(), undefined);
+  Object.assign(prev, { type: "canvas", props: {} });
+  Object.assign(next, { type: "canvas", props: { inherit: true }, enter: null, transitionIntent: "time-jump", transitionIn: { type: "dip", intent: "time-jump" } });
+  assert.deepEqual(continuity().fix, { scene: next.id, path: ["transitionIntent"], value: "same-space" });
+});
+
 test("rhythmGate: a still stretch names the narration line to cue a reveal on", () => {
   const tl = lookTl();
   tl.scenes[1].lines = [{ text: "开场", start: 0.5 }, { text: "“英伟达”市值，跌了三成", start: 5.5 }, { text: "最后", start: 9.5 }];

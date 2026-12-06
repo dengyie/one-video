@@ -91,6 +91,12 @@ test("transition easing validates in both project defaults and authored scene bo
   }
 });
 
+test("only known editorial intents are accepted on storyboard scenes", () => {
+  const check = (transitionIntent) => validateNamed("storyboard", { scenes: [{ id: "test", type: "title", transitionIntent }] });
+  for (const intent of ["same-space", "evidence-drill", "chapter-break", "time-jump"]) assert.deepEqual(check(intent), []);
+  for (const intent of ["zoom", null, { type: "same-space" }]) assert.ok(check(intent).some((e) => e.includes("transitionIntent")));
+});
+
 test("only project, assets, media scene props and backdrops accept a valid grade", async () => {
   const { schemaGate } = await import("../cli/lib/review/gates.mjs");
   const project = { name: "grade", title: "Grade", style: "documentary", pipeline: "documentary", aspect: "16:9" };

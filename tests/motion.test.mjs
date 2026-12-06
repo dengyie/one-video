@@ -12,7 +12,7 @@ import { bestOffset, resolveMusic } from "../cli/lib/audio/music.mjs";
 import { openingGate, rhythmGate, schemaGate } from "../cli/lib/review/gates.mjs";
 import { coverPoint, dodgeX, hexLuminance, nearCentroid, rampTime, scrimFor, subjectFocus } from "../cli/lib/vision/subject.mjs";
 import { example } from "./helpers.mjs";
-import { dipOpacity, transitionProgress, whipBlur, zoomScale } from "../shared/transition.mjs";
+import { dipOpacity, throughScale, transitionProgress, whipBlur, wipeMask, zoomScale } from "../shared/transition.mjs";
 import { musicVolumeProps } from "../shared/music-envelope.mjs";
 
 test("transition curves are bounded with shared endpoints and preserve dip's black midpoint", () => {
@@ -28,6 +28,19 @@ test("transition curves are bounded with shared endpoints and preserve dip's bla
   }
   assert.equal(dipOpacity("out", 1, 9, 4, "linear"), 0.75);
   assert.equal(dipOpacity("in", 5, 9, 4, "linear"), 0.2);
+});
+
+test("one overlap progress drives complementary wipes and weaker evidence backdrop movement", () => {
+  const p = transitionProgress(2, 8, "linear");
+  assert.equal(wipeMask("in", p, 1, 0), "inset(0 0 0 75%)");
+  assert.equal(wipeMask("out", p, 1, 0), "inset(0 25% 0 0)");
+  assert.equal(wipeMask("in", p, 0, -1), "inset(0 0 75% 0)");
+  assert.equal(wipeMask("out", p, 0, -1), "inset(25% 0 0 0)");
+  for (const side of ["in", "out"]) {
+    assert.equal(throughScale(side, side === "in" ? 1 : 0, 0.35), 1);
+    assert.ok(throughScale(side, p, 0.35) > 1);
+    assert.ok(throughScale(side, p, 0.35) < throughScale(side, p));
+  }
 });
 
 test("dip phases do not bleed across the scene boundary at even or odd durations", () => {
