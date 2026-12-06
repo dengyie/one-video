@@ -333,9 +333,13 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
     }
   }
   const aspect = config.aspect ?? "16:9";
+  const captionScenes = new Map(storyboard.scenes.map((sc) => [sc.id, sc]));
   const captionY = new Map(storyboard.scenes.map((sc) => [sc.id, sc.captionY?.[aspect]]));
-  const captionEmphasis = new Map(storyboard.scenes.filter((sc) => sc.captionEmphasis?.length).map((sc) => [sc.id, sc.captionEmphasis]));
-  const captions = compileCaptions(scenes, config.captions, { root, usedAssets, fps, width, height, captionY, captionEmphasis, speechPauses: voiceTake.speechPauses, spokenWords: voiceTake.spokenWords });
+  const captions = compileCaptions(scenes, config.captions, {
+    root, usedAssets, fps, width, height, captionY, captionScenes, errors,
+    captionCueTime: (at, scene) => resolveAt(at, scene.lines, scene.durationInFrames / fps, 0),
+    speechPauses: voiceTake.speechPauses, spokenWords: voiceTake.spokenWords,
+  });
   const last = scenes[scenes.length - 1];
   if (last) last.transitionOut = { type: normTransition(last.exit)?.type === "cut" ? "cut" : "fade", frames: normTransition(last.exit)?.type === "cut" ? 0 : Math.round(0.6 * fps), tail: 0, direction: "left", nextOpaque: false };
   const soundDirection = config.soundDirection === true ? compileSoundDirection(cut, scenes, fps) : undefined;

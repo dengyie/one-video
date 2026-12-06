@@ -89,3 +89,15 @@ test("a selected still covers an overlapping cue and frees a slot for the next c
   assert.deepEqual(frames.map(({ reasons }) => reasons), [["caption", "cue"], ["caption"]]);
   assert.equal(frames[1].frame, secondCaption.frame);
 });
+
+test("preview uses its budget on distinct caption styles and presets before repeating a presentation", () => {
+  const timeline = { fps: 30, scenes: [{ id: "a", from: 0, start: 0, duration: 5, durationInFrames: 150, captions: true }],
+    captions: { enabled: true, style: "line", items: [
+      { scene: "a", start: 0, end: 1 },
+      { scene: "a", start: 1, end: 2 },
+      { scene: "a", start: 2, end: 3, style: "word-cards" },
+      { scene: "a", start: 3, end: 4, preset: "archive-strip" },
+    ] } };
+  const { coverage } = previewSamples(timeline, [], { budget: 3 });
+  assert.deepEqual(coverage.map(({ status }) => status), ["sampled", "budget", "sampled", "sampled"]);
+});

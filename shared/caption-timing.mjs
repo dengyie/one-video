@@ -22,6 +22,20 @@ export function captionPageAt(pages, t, silences) {
   return { page, active };
 }
 
+/** @param {{text: string, start: number, end: number, pages?: CaptionPage[], words?: CaptionWord[], cardSilences?: CaptionSilence[]}} item
+ * @param {number} t @param {boolean} highlightFullLine */
+export function captionPresentationAt(item, t, highlightFullLine) {
+  const pages = item.pages?.length ? item.pages : highlightFullLine && item.words?.length
+    ? [{ text: item.text, startMs: item.start * 1000, endMs: item.end * 1000, words: item.words }] : undefined;
+  const card = captionPageAt(pages, t, item.cardSilences);
+  let offset = 0;
+  if (card) for (const page of pages ?? []) {
+    if (page === card.page) break;
+    offset += page.text.length;
+  }
+  return { text: card?.page.text ?? item.text, offset, card };
+}
+
 /** @typedef {{start: number, end: number, scene?: string, text?: string}} CaptionLine */
 /** @template {CaptionLine} T @param {T[]} items @param {ReadonlyMap<string, {start: number, end: number}>} [sceneBounds] */
 export function captionWindows(items, sceneBounds) {
@@ -67,11 +81,12 @@ export function captionAt(windows, t) {
 }
 
 /** @param {{text: string, start: number, end: number, words?: {text: string, startMs: number, endMs: number}[]}} item
- * @param {number} t */
-export function captionSpokenCount(item, t) {
-  if (item.words?.length) {
+ * @param {number} t @param {CaptionPage} [page] */
+export function captionSpokenCount(item, t, page) {
+  const words = page?.words ?? item.words;
+  if (words?.length) {
     let spoken = 0;
-    for (const word of item.words) {
+    for (const word of words) {
       if (t * 1000 + 1e-6 < word.startMs) break;
       spoken += [...word.text].length;
     }

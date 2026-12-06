@@ -41,7 +41,23 @@ PR #70 已实现中英语义断行、数字保护、主体避让、可选词时�
 
 分镜可写 `"captionEmphasis": ["阿波罗十一号", "8天"]`：逐行匹配对齐后的字幕原文，区分大小写，左起优先、同起点选最长，重复出现可分别强调，不跨行、不重叠。匹配仅用于渲染时的字重与强调色；卡拉 OK 和词卡当前词的播放状态色优先。不改旁白、对齐、词卡分页、断行、字数、停顿或 SRT/VTT，动态字幕的时间高亮和数字/英文自动着色仍然保留。
 
-逐场或逐 cue 的样式/预设覆盖留给 P2-B。P2-A 验收使用 `examples/p0-documentary` 的冻结素材、时序与 `launch` / `dates` 固定帧，不重调 TTS；检查混排、强调、常规字对比度至少 4.5:1，并核对字幕不盖住 NASA 来源条或数据图。
+### 逐场、逐 cue 覆盖（P2-B）
+
+在 storyboard 场景中写 `captionStyle`、`captionPreset`，或用 `captionCues` 按 `scene.cues` 的名字覆盖某一行。例如项目默认是 `line` + `documentary-bar`：
+
+```json
+{
+  "captionPreset": "archive-strip",
+  "cues": { "result": "日期相差8天" },
+  "captionCues": { "result": { "style": "word-cards" } }
+}
+```
+
+该场各行使用 `archive-strip`；包含该短语的整行切为 `word-cards`，下一行恢复项目的 `line`。样式和预设分别按 cue > 场景 > 项目继承；显式 `"preset": "default"` 可切回默认底板。短语定位不减视觉 cue 的提前量，重复短语取首次命中。时间 cue 和短语偏移按同场景的 `[start, end)` 字幕时序定位。cue 必须存在且命中某行，两个覆盖不能指向同一行。
+
+只有与项目默认不同的值才写入 `timeline.captions.items[].style` 或 `.preset`。是否分页由项目样式决定：整行项目切到词卡时仅高亮行内当前词；词卡项目切到其他样式时保留原页及其时间。字幕显隐、`captionY` 和设备保留区仍优先。覆盖不改变屏幕显示的文字及时间，也不改变对齐、SRT/VTT 或声音。
+
+验收使用 `examples/p0-documentary` 的冻结素材、时序与 `launch` / `dates` 固定帧，不重调 TTS；检查混排、强调、常规字对比度至少 4.5:1，并核对字幕不盖住 NASA 来源条或数据图。
 
 ## 验收
 

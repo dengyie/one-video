@@ -5,7 +5,9 @@ import { join } from "node:path";
 import { compileTimeline, phraseTime, resolveAt, mergeTheme, researchSources, sourceList, credit, CUE_LEAD, boundaryTransition, transitionSfx } from "../cli/lib/timeline/index.mjs";
 import { example, ROOT } from "./helpers.mjs";
 import { compileCaptions } from "../cli/lib/captions/compile.mjs";
+import { toSrt, toVtt } from "../cli/lib/captions/subtitles.mjs";
 import { mutedBackdrop, placeCaptions } from "../cli/lib/captions/layout.mjs";
+import { captionPresentationAt } from "../shared/caption-timing.mjs";
 import { linePointTimes, lineProgress, lineSegmentStart } from "../shared/line-reveal.mjs";
 import { prepareCutMusic, loadMusicGrid, compileMusic } from "../cli/lib/audio/music.mjs";
 import { beatsFile, gridBeats } from "../cli/lib/audio/beats.mjs";
@@ -321,6 +323,78 @@ test("caption presets and author emphasis are opt-in and compile from the aligne
   assert.deepEqual(items[0].emphasis[0], { start: 0, end: phrase.length });
   assert.ok(items.filter((c) => c.scene !== scene).every((c) => !Object.hasOwn(c, "emphasis")));
   assert.deepEqual({ ...enhanced.timeline, captions: { ...track, items: items.map(({ emphasis, ...item }) => item) } }, plain.timeline);
+});
+
+test("caption styles inherit per field and a phrase cue targets the line before visual lead is applied", () => {
+  const config = { captions: { style: "word-cards", preset: "documentary-bar" } };
+  const script = { scenes: [{ id: "a" }, { id: "b" }] };
+  const scene = { id: "a", type: "title", cues: { result: "结果", reset: 2 } };
+  const lines = [
+    { text: "开场。", start: 0, end: 1 },
+    { text: "结果是 NASA 8天。", start: 1, end: 2 },
+    { text: "结尾。", start: 2, end: 3 },
+  ];
+  const run = (a) => compileTimeline({ config, script,
+    storyboard: { scenes: [a, { id: "b", type: "title" }] },
+    timings: { scenes: { a: { duration: 3, lines }, b: { duration: 3, lines } } },
+  });
+  const plain = run(scene);
+  const styled = run({ ...scene, captionStyle: "kinetic", captionPreset: "archive-strip",
+    captionCues: { result: { style: "word-cards" }, reset: { preset: "default" } } });
+  assert.deepEqual(styled.errors, []);
+  assert.equal(styled.timeline.scenes[0].cues.result, 1 - CUE_LEAD);
+  const before = plain.timeline.captions.items;
+  const after = styled.timeline.captions.items;
+  assert.ok(before.every((line) => !Object.hasOwn(line, "style") && !Object.hasOwn(line, "preset")));
+  assert.deepEqual(after.slice(0, 3).map(({ style, preset, pages }) => [style, preset, !!pages]), [
+    ["kinetic", "archive-strip", true], [undefined, "archive-strip", true], ["kinetic", "default", true],
+  ]);
+  assert.deepEqual(after.map((item) => item.pages), before.map((item) => item.pages));
+  assert.deepEqual(after.slice(3), before.slice(3));
+  assert.deepEqual(after.map((item) => item.words), before.map((item) => item.words));
+  assert.equal(toSrt(after), toSrt(before));
+  assert.equal(toVtt(after), toVtt(before));
+  const invalid = run({ ...scene, cues: { ...scene.cues, also: 1.5, hold: 3.01 },
+    captionCues: { missing: { style: "line" }, result: { style: "line" }, also: { style: "karaoke" }, hold: { preset: "default" } } });
+  assert.deepEqual(invalid.errors, [
+    'scene "a" captionCues."missing": unknown cue "missing"',
+    'scene "a" captionCues."also": multiple overrides target caption line 2',
+    'scene "a" captionCues."hold": cue is outside a caption line',
+  ]);
+});
+
+test("caption overrides keep the project presentation text at each frame", () => {
+  const text = "到溅落这一天，日期相差8天。";
+  const scenes = [{ id: "dates", from: 0, lines: [{ text, start: 0, end: 4 }] }];
+  const run = (style, override) => compileCaptions(scenes, { style }, {
+    width: 1920, height: 1080, fps: 30, place: () => {},
+    captionScenes: new Map([["dates", { captionStyle: override }]]),
+  }).items[0];
+  for (const [project, override] of [["line", "word-cards"], ["word-cards", "line"]]) {
+    const before = run(project);
+    const after = run(project, override);
+    assert.equal(after.style, override);
+    assert.deepEqual(after.pages, before.pages);
+    if (project === "word-cards") assert.ok(before.pages.length > 1);
+    for (let frame = 0; frame < 120; frame++) {
+      const result = captionPresentationAt(after, frame / 30, override === "word-cards");
+      assert.equal(result.text, captionPresentationAt(before, frame / 30, false).text);
+      if (override === "word-cards") assert.equal(result.card.page.words.map((word) => word.text).join(""), text);
+    }
+  }
+});
+
+test("end-relative caption cues at a shared boundary select the following line", () => {
+  const lines = [{ text: "First", start: 0, end: 0.1 }, { text: "Second", start: 0.1, end: 2.3 }];
+  const { timeline, errors } = compileTimeline({
+    config: {},
+    script: { scenes: [{ id: "a" }] },
+    storyboard: { scenes: [{ id: "a", type: "title", hold: 0, cues: { boundary: -2.2 },
+      captionCues: { boundary: { style: "kinetic" } } }] },
+    timings: { scenes: { a: { duration: 2.3, lines } } },
+  });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(timeline.captions.items.map(({ style }) => style), [undefined, "kinetic"]);
 });
 
 test("compileTimeline reports a cue phrase missing from narration", () => {

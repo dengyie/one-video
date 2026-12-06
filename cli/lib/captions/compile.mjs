@@ -154,31 +154,60 @@ function compileSpokenWords(rawWords, text, startMs, endMs, toMs) {
   });
 }
 
-export function compileCaptions(scenes, config, { place = placeCaptions, speechPauses, spokenWords, captionEmphasis, ...layout }) {
-  const pageConfig = config?.style === "word-cards" ? { width: layout.width, height: layout.height, captions: config } : undefined;
+function captionCueOverrides(scene, authored, captionCueTime, errors) {
+  const overrides = new Map();
+  for (const [cue, override] of Object.entries(authored?.captionCues ?? {})) {
+    const label = `scene "${scene.id}" captionCues."${cue}"`;
+    if (!Object.hasOwn(authored.cues ?? {}, cue)) {
+      errors.push(`${label}: unknown cue "${cue}"`);
+      continue;
+    }
+    const { t, error } = captionCueTime(authored.cues[cue], scene);
+    const cueTime = t + Number.EPSILON * Math.max(1, scene.duration, Math.abs(t));
+    const index = scene.lines.findIndex((line) => line.start <= cueTime && cueTime < line.end);
+    if (error || index < 0) errors.push(`${label}: ${error ?? "cue is outside a caption line"}`);
+    else if (overrides.has(index)) errors.push(`${label}: multiple overrides target caption line ${index + 1}`);
+    else overrides.set(index, override);
+  }
+  return overrides;
+}
+
+export function compileCaptions(scenes, config, {
+  place = placeCaptions, speechPauses, spokenWords, captionEmphasis, captionScenes, captionCueTime, errors = [], ...layout
+}) {
+  const style = config?.style ?? "line";
+  const preset = config?.preset;
+  const pageConfig = style === "word-cards" ? { width: layout.width, height: layout.height, captions: config } : undefined;
   const items = scenes.flatMap((scene) => {
     const offset = scene.from / layout.fps;
     const toMs = (t) => Math.round((offset + t) * 1000);
     const pauses = (scene.lines.length ? speechPauses?.(scene) ?? [] : []).map(([lo, hi]) => [toMs(lo), toMs(hi)]);
-    const phrases = captionEmphasis?.get(scene.id);
+    const authored = captionScenes?.get(scene.id);
+    const phrases = authored?.captionEmphasis ?? captionEmphasis?.get(scene.id);
+    const overrides = captionCueOverrides(scene, authored, captionCueTime, errors);
     return scene.lines.map((line, lineIndex) => {
+      const override = overrides.get(lineIndex);
+      const lineStyle = override?.style ?? authored?.captionStyle ?? style;
+      const inlineCards = style !== "word-cards" && lineStyle === "word-cards";
+      const linePreset = override?.preset ?? authored?.captionPreset ?? preset;
       const startMs = toMs(line.start), endMs = toMs(line.end);
       const measured = compileSpokenWords(spokenWords?.(scene, lineIndex), line.text, startMs, endMs, toMs);
       const words = measured ?? estimateWords(line.text, startMs, endMs, pauses);
-      const cardSilences = pageConfig ? clipPauses(pauses, startMs, endMs) : [];
-      const cardWords = measured ?? (cardSilences.length ? estimateWords(line.text, startMs, endMs, cardSilences, pageConfig) : words);
+      const cardSilences = pageConfig || inlineCards ? clipPauses(pauses, startMs, endMs) : [];
+      const cardWords = measured ?? (pageConfig && cardSilences.length ? estimateWords(line.text, startMs, endMs, cardSilences, pageConfig) : words);
       const pages = pageConfig && buildCaptionPages(line.text, cardWords, pageConfig);
       const emphasis = phrases?.length ? captionEmphasisSpans(line.text, phrases) : undefined;
       return {
         scene: scene.id, text: line.text, start: startMs / 1000, end: endMs / 1000,
+        ...(lineStyle !== style && { style: lineStyle }),
+        ...(linePreset !== preset && { preset: linePreset }),
         ...(words && { words }),
         ...(pages && { pages }),
-        ...(pages && cardSilences.length && { cardSilences }),
+        ...((pages || (inlineCards && words)) && cardSilences.length && { cardSilences }),
         ...(emphasis?.length && { emphasis }),
       };
     });
   });
-  const preset = config?.preset;
   place(scenes, items, preset === undefined ? layout : { ...layout, preset });
-  return { enabled: config?.enabled !== false, style: config?.style ?? "line", ...(preset !== undefined && { preset }), items };
+  return { enabled: config?.enabled !== false, style, ...(preset !== undefined && { preset }), items };
 }

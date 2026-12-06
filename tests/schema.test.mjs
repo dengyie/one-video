@@ -24,7 +24,7 @@ test("tts.loudness accepts a LUFS number or false", () => {
   assert.ok(validateNamed("project", { ...base, tts: { loudness: 0 } }).length);
 });
 
-test("documentary presets are project-only and storyboard emphasis accepts literal phrases", () => {
+test("documentary presets, caption styles and literal emphasis are schema-checked", () => {
   const base = JSON.parse(readFileSync(join(ROOT, "examples", "p0-documentary", "onevideo.json"), "utf8"));
   const project = (preset) => validateNamed("project", { ...base, captions: { preset } });
   for (const preset of ["default", "documentary-bar", "clean-lower", "archive-strip"]) {
@@ -36,8 +36,12 @@ test("documentary presets are project-only and storyboard emphasis accepts liter
   for (const captionEmphasis of ["NASA", [""], [" "], [8]]) {
     assert.ok(storyboard({ captionEmphasis }).some((e) => e.includes("captionEmphasis")));
   }
-  for (const field of ["captionPreset", "captionStyle"]) {
-    assert.ok(storyboard({ [field]: "documentary-bar" }).some((e) => e.includes(field)));
+  assert.deepEqual(storyboard({ captionPreset: "documentary-bar", captionStyle: "line",
+    cues: { result: "8天" }, captionCues: { result: { style: "word-cards", preset: "default" } } }), []);
+  for (const [field, value] of [["captionPreset", "word-cards"], ["captionStyle", "documentary-bar"],
+    ["captionCues", { result: {} }], ["captionCues", { result: { style: "none" } }],
+    ["captionCues", { result: { preset: "kinetic" } }], ["captionCues", { result: { y: 0.5 } }]]) {
+    assert.ok(storyboard({ [field]: value }).some((e) => e.includes(field)));
   }
 });
 

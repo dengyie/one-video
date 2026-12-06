@@ -141,6 +141,8 @@ test("dense black recheck separates missing overlay evidence from actual picture
     captions: { enabled: true, style: "line", items: [{ scene: "a", start: 1.22, end: 1.28, y: 0.36, text: "A centered caption plate" }] } };
   const longCaptionTimeline = { ...captionTimeline, captions: { ...captionTimeline.captions,
     items: [{ ...captionTimeline.captions.items[0], start: 0.8, end: 1.6 }] } };
+  const inheritedPresetTimeline = { ...captionTimeline, captions: { ...captionTimeline.captions, preset: "clean-lower",
+    items: [{ ...captionTimeline.captions.items[0], y: 0.347, text: "真实画面细节位于继承的较窄字幕板下方而不是板内。" }] } };
   const cases = [
     { name: "full-screen recovery splits two short dark runs", dark: [28, 48], recovery: [36, 40], expected: clear },
     { name: "19 dark frames exceed 0.6 seconds", dark: [28, 47], expected: [{ from: 28, to: 47, confirmed: true }] },
@@ -168,8 +170,10 @@ test("dense black recheck separates missing overlay evidence from actual picture
       boxesAt: () => undefined, timeline: longCaptionTimeline, expected: [unresolved(28, 48)] },
     { name: "picture beside a short caption still splits the blackout", dark: [28, 48], plate: [36, 40], sideDetail: [36, 40],
       timeline: captionTimeline, expected: clear },
+    { name: "picture below a caption using the project preset splits the blackout", dark: [28, 48], presetEdge: [36, 40],
+      timeline: inheritedPresetTimeline, expected: clear },
   ];
-  for (const { name, dark, recovery, text, scattered, detail, plate, lowerDetail, sideDetail, boxesAt = sparse, transitions, timeline, expected } of cases) await t.test(name, async () => {
+  for (const { name, dark, recovery, text, scattered, detail, plate, lowerDetail, sideDetail, presetEdge, boxesAt = sparse, transitions, timeline, expected } of cases) await t.test(name, async () => {
     const within = (f, interval) => interval && f >= interval[0] && f < interval[1];
     const picture = (f) => {
       const pixels = frame(within(f, dark) && !within(f, recovery) ? 0 : 120, 64 * 36);
@@ -181,6 +185,7 @@ test("dense black recheck separates missing overlay evidence from actual picture
       if (within(f, plate)) for (let y = 13; y < 16; y++) pixels.fill(180, y * 64 + 21, y * 64 + 43);
       if (within(f, lowerDetail)) for (let y = 20; y < 25; y++) pixels.fill(90, y * 64 + 24, y * 64 + 40);
       if (within(f, sideDetail)) for (let y = 13; y < 17; y++) pixels.fill(90, y * 64 + 5, y * 64 + 16);
+      if (within(f, presetEdge)) pixels.fill(90, 16 * 64 + 20, 16 * 64 + 44);
       return pixels;
     };
     const coarse = Array.from({ length: frameCount / step }, (_, i) => i * step);
