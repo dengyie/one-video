@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { contrastRatio, highlightInk, relativeLuminance } from "../shared/contrast.mjs";
+import { resolveLabelFont, resolveSurface } from "../shared/theme.mjs";
+import { mergeTheme } from "../cli/lib/timeline/index.mjs";
 import { ROOT } from "./helpers.mjs";
 
 test("WCAG contrast uses linear sRGB luminance for opaque hex colors", () => {
@@ -32,4 +34,49 @@ test("field-journal text, annotation and series colors clear 4.5:1 on its opaque
       assert.ok(contrastRatio(ink, bg) >= 4.5, `${ink} on ${bg}`);
     }
   }
+});
+
+test("existing styles and old timelines retain the original surface, ink, and inherited label font", () => {
+  const defaults = {
+    mediaCard: "rgba(6,10,24,0.58)", header: "transparent", lowerThird: "rgba(6,10,24,0.78)",
+    stamp: "rgba(0,0,0,0.25)", mediaNote: "rgba(0,0,0,0.45)", credit: "transparent", tag: "rgba(6,10,24,0.8)",
+  };
+  for (const file of readdirSync(join(ROOT, "styles")).filter((file) => file !== "print-archive.json")) {
+    const preset = JSON.parse(readFileSync(join(ROOT, "styles", file), "utf8"));
+    for (const theme of [preset, mergeTheme(preset, { colors: { text: "#DDD", muted: "#999", surface: "#222" }, fonts: { body: "serif" } })]) {
+      for (const [role, background] of Object.entries({ ...defaults, card: theme.colors.surface })) {
+        assert.deepEqual(resolveSurface(theme.colors, role), {
+          background, ink: undefined, color: theme.colors.text, muted: theme.colors.muted,
+        }, `${file}: ${role}`);
+      }
+      assert.equal(resolveLabelFont(theme.fonts), theme.fonts.body, file);
+    }
+  }
+});
+
+test("opt-in surface pairs resolve independently and project overrides win", () => {
+  const preset = JSON.parse(readFileSync(join(ROOT, "styles", "print-archive.json"), "utf8"));
+  const pairs = {
+    card: ["surface", "onSurface"], mediaCard: ["surfaceElevated", "onSurfaceElevated"], header: ["header", "onHeader"],
+    lowerThird: ["overlay", "onOverlay"], stamp: ["overlay", "onOverlay"], mediaNote: ["overlay", "onOverlay"],
+    tag: ["labelSurface", "onLabel"], credit: ["labelSurface", "onLabel"],
+  };
+  for (const [role, [surface, foreground]] of Object.entries(pairs)) {
+    const { background, color, muted } = resolveSurface(preset.colors, role);
+    assert.equal(background, preset.colors[surface], role);
+    assert.equal(color, preset.colors[foreground], role);
+    assert.equal(muted, color);
+    assert.ok(contrastRatio(background, color) >= 4.5, role);
+  }
+  for (const bg of [preset.colors.bg, preset.colors.bgAlt]) {
+    for (const ink of [preset.colors.text, preset.colors.muted, ...preset.palette]) {
+      assert.ok(contrastRatio(bg, ink) >= 4.5, `${ink} on ${bg}`);
+    }
+  }
+  assert.equal(resolveLabelFont(preset.fonts), preset.fonts.label);
+  const project = mergeTheme(preset, { colors: { onSurface: "#101010" }, fonts: { label: "monospace" } });
+  assert.equal(resolveSurface(project.colors, "card").color, "#101010");
+  assert.equal(resolveSurface(project.colors, "mediaCard").color, preset.colors.onSurfaceElevated);
+  assert.equal(resolveLabelFont(project.fonts), "monospace");
+  assert.equal(resolveSurface(project.colors, "card").background, preset.colors.surface);
 });

@@ -134,6 +134,15 @@
             "bg": { "$ref": "#/$defs/visualToken" },
             "bgAlt": { "$ref": "#/$defs/visualToken" },
             "surface": { "$ref": "#/$defs/visualToken" },
+            "onSurface": { "$ref": "#/$defs/visualToken" },
+            "surfaceElevated": { "$ref": "#/$defs/visualToken" },
+            "onSurfaceElevated": { "$ref": "#/$defs/visualToken" },
+            "header": { "$ref": "#/$defs/visualToken" },
+            "onHeader": { "$ref": "#/$defs/visualToken" },
+            "overlay": { "$ref": "#/$defs/visualToken" },
+            "onOverlay": { "$ref": "#/$defs/visualToken" },
+            "labelSurface": { "$ref": "#/$defs/visualToken" },
+            "onLabel": { "$ref": "#/$defs/visualToken" },
             "border": { "$ref": "#/$defs/visualToken" },
             "text": { "$ref": "#/$defs/visualToken" },
             "muted": { "$ref": "#/$defs/visualToken" },
@@ -150,7 +159,8 @@
           "properties": {
             "body": { "$ref": "#/$defs/visualToken" },
             "number": { "$ref": "#/$defs/visualToken" },
-            "display": { "$ref": "#/$defs/visualToken" }
+            "display": { "$ref": "#/$defs/visualToken" },
+            "label": { "$ref": "#/$defs/visualToken" }
           }
         },
         "background": { "enum": ["default", "plain", "grid", "stars", "aurora", "particles", "waves", "media"] },
