@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { resolveNarration } from "../cli/lib/audio/narration.mjs";
 import { writeWav } from "../cli/lib/audio/wav.mjs";
 import { compileCaptions } from "../cli/lib/captions/compile.mjs";
+import { productionProfile } from "../cli/lib/core/production.mjs";
 import { loadSchema, validate } from "../cli/lib/core/schema.mjs";
 import { spokenPronunciation } from "../cli/lib/review/benchmark-checks.mjs";
 import { mergeBenchmarkEvidence } from "../cli/lib/review/benchmark-evidence.mjs";
@@ -82,6 +83,26 @@ test("paid pronunciation transcription reserves and charges the project budget b
   ]);
   const exhausted = await verifyNarrationTake(project, script, makeTimings());
   assert.equal(exhausted.acceptance.status, "not_covered");
+  assert.equal(requests.length, 1);
+});
+
+test("release verifies an unchanged take that a free-only preview could not check", async (t) => {
+  const { root, requests, acceptance, script, makeTimings } = await transcriptionFixture(t);
+  const project = { root, config: { tts: { acceptance } } };
+  const preview = productionProfile(project.config, { mode: "preview" });
+  const release = productionProfile(project.config, { mode: "release" });
+  const prevTimings = await verifyNarrationTake(project, script, makeTimings(), { cachedOnly: true, context: preview });
+  assert.equal(prevTimings.acceptance.status, "not_covered");
+  assert.equal(requests.length, 0);
+
+  const verified = await verifyNarrationTake(project, script, makeTimings(), { cachedOnly: true, context: release, prevTimings });
+  assert.equal(verified.acceptance.status, "pass");
+  assert.equal(verified.scenes.s1.acceptance.wavSha256, prevTimings.scenes.s1.acceptance.wavSha256);
+  assert.equal(requests.length, 1);
+  const reused = await verifyNarrationTake(project, script, makeTimings(), {
+    cachedOnly: true, context: release, prevTimings: verified,
+  });
+  assert.equal(reused.acceptance.status, "pass");
   assert.equal(requests.length, 1);
 });
 

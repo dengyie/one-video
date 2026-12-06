@@ -717,6 +717,7 @@ export async function verifyNarrationTake(project, script, timings, options = {}
   const cfg = acceptanceConfig(project.config) ?? (options.verify ? { enabled: true, ...ACCEPTANCE_DEFAULTS, properNouns: [] } : null);
   if (!cfg) return timings;
 
+  const retryUnverified = options.context?.spendPolicy === "standard";
   const lexicon = { ...(project.config.lexicon ?? {}), ...(script.lexicon ?? {}) };
   const sceneById = new Map((script.scenes ?? []).map((s) => [s.id, s]));
   const summary = {
@@ -736,7 +737,8 @@ export async function verifyNarrationTake(project, script, timings, options = {}
     const wavPath = join(project.root, "public", take.file);
     const wavSha256 = existsSync(wavPath) ? fileSha256(wavPath) : null;
     const prevTake = options.prevTimings?.scenes?.[sceneId];
-    if (options.cachedOnly && wavSha256 && prevTake?.acceptance?.wavSha256 === wavSha256) {
+    if (options.cachedOnly && wavSha256 && prevTake?.acceptance?.wavSha256 === wavSha256 &&
+        (!retryUnverified || prevTake.acceptance.status !== "not_covered")) {
       take.acceptance = prevTake.acceptance;
       if (Array.isArray(prevTake.lines) && prevTake.lines.length === take.lines.length &&
           prevTake.lines.every((l, i) => l.text === take.lines[i].text)) {
@@ -773,7 +775,7 @@ export async function verifyNarrationTake(project, script, timings, options = {}
     } else {
       transcript = await transcribeAudio(wavPath, {
         ...cfg,
-        ...(options.cachedOnly && { provider: "transcript" }),
+        ...(options.cachedOnly && !retryUnverified && { provider: "transcript" }),
         sceneId,
         wavSha256,
         cacheDir: project.paths?.linesDir,
