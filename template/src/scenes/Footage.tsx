@@ -1,10 +1,11 @@
 import React, { useLayoutEffect, useState } from "react";
-import { AbsoluteFill, cancelRender, continueRender, delayRender, Img, staticFile, useVideoConfig } from "remotion";
+import { AbsoluteFill, cancelRender, continueRender, delayRender, staticFile, useVideoConfig } from "remotion";
 import { textEms, useLayout, useScene, useTheme, useTime, useTimeline } from "../engine/context";
 import { clamp01, easeInOut, easeOut, lerp } from "../engine/motion";
 import { seenSpan } from "../engine/camera";
-import { ClipVideo, rampTime, seqSrc, type Ramp } from "../components/Media";
+import { MediaAsset, mediaGrade, mediaStyle, rampTime, seqSrc, type Ramp } from "../components/Media";
 import { depthSrc, ForegroundCut, ParallaxCanvas, type Matte, type ParallaxMove } from "../components/Depth";
+import type { GradeSpec } from "../engine/types";
 
 // Big title over footage. With `behind` and a depth map the subject is cut out and drawn again
 // on top, so the title sits between the subject and the world behind it.
@@ -107,8 +108,8 @@ function useFootageSize(src: string | null, video: boolean) {
   return size?.src === src ? size : undefined;
 }
 
-export const FootageScene: React.FC<{ asset: string; startFrom?: number; ramp?: Ramp; portraitBackdropBlur?: number; dim?: number; title?: Title; tint?: string; screen?: ScreenInsert; windows?: Windows }> = ({
-  asset, startFrom = 0, ramp, portraitBackdropBlur, dim = 0.12, title, tint, screen, windows,
+export const FootageScene: React.FC<{ asset: string; startFrom?: number; ramp?: Ramp; portraitBackdropBlur?: number; dim?: number; title?: Title; tint?: string; screen?: ScreenInsert; windows?: Windows; grade?: GradeSpec | false }> = ({
+  asset, startFrom = 0, ramp, portraitBackdropBlur, dim = 0.12, title, tint, screen, windows, grade,
 }) => {
   const tl = useTimeline();
   const { width, height } = useVideoConfig();
@@ -131,7 +132,8 @@ export const FootageScene: React.FC<{ asset: string; startFrom?: number; ramp?: 
   const depth = depthSrc(a, s);
   const local = t - (title?.t ?? 0.2);
   const cut = title?.behind && photo && depth && local >= 0 && (title.duration === undefined || local < title.duration + 0.3);
-  const base = (extra: React.CSSProperties = {}) => (a.kind === "video" ? <ClipVideo a={a} style={{ ...style, ...extra }} time={s} /> : <Img src={staticFile(a.src)} style={{ ...style, ...extra }} />);
+  const filter = mediaGrade(tl.grade, a, grade);
+  const base = (extra: React.CSSProperties = {}, blurPx?: number) => <MediaAsset a={a} style={mediaStyle({ ...style, ...extra }, filter, blurPx)} time={s} />;
   const sharpBase = (extra?: React.CSSProperties) => base({ objectFit: blur ? "contain" : "cover", ...extra });
   const ins = screen && tl.assets[screen.asset];
   const insOn = screen ? easeOut((t - (screen.t ?? 0)) / 0.3) : 0;
@@ -139,7 +141,7 @@ export const FootageScene: React.FC<{ asset: string; startFrom?: number; ramp?: 
   const win = windows && tl.assets[windows.asset];
   const n = windows?.count ?? 4, gap = windows?.gap ?? 0.02;
   const foreground = (matte?: Matte) => photo && depth && (
-    <ForegroundCut photo={photo} depth={depth} width={Math.round(sharpWidth)} height={Math.round(sharpHeight)} matte={matte} />
+    <ForegroundCut photo={photo} depth={depth} width={Math.round(sharpWidth)} height={Math.round(sharpHeight)} matte={matte} style={mediaStyle({}, filter)} />
   );
   const sharpReady = !needsSharpBounds || size !== undefined;
   const sharpLayers = (
@@ -152,10 +154,11 @@ export const FootageScene: React.FC<{ asset: string; startFrom?: number; ramp?: 
             const page = (id: string, scroll: number) => {
               const p = tl.assets[id];
               if (!p) throw new Error(`asset "${id}" not in timeline.assets`);
-              if (p.kind === "video") return <ClipVideo a={p} style={{ ...style, objectPosition: "top" }} time={Math.max(0, t - (screen.t ?? 0))} />;
+              const pageGrade = mediaGrade(tl.grade, p, grade);
+              if (p.kind === "video") return <MediaAsset a={p} style={mediaStyle({ ...style, objectPosition: "top" }, pageGrade)} time={Math.max(0, t - (screen.t ?? 0))} />;
               // A full-page capture is `pages` screens tall and slides up as it scrolls.
               const pages = Math.max(1, p.pages ?? 1);
-              return <Img src={staticFile(p.src)} style={{ position: "absolute", left: 0, top: `${-scroll * (pages - 1) * 100}%`, width: "100%", height: `${pages * 100}%`, objectFit: "fill" }} />;
+              return <MediaAsset a={p} style={mediaStyle({ position: "absolute", left: 0, top: `${-scroll * (pages - 1) * 100}%`, width: "100%", height: `${pages * 100}%`, objectFit: "fill" }, pageGrade)} />;
             };
             return (
               <div style={{ position: "absolute", inset: 0, overflow: "hidden", background: "#000" }}>
@@ -174,7 +177,7 @@ export const FootageScene: React.FC<{ asset: string; startFrom?: number; ramp?: 
         const cw = 100 / n, half = (cw * (1 - gap) * (1 - o)) / 2 + (cw * gap) / 2;
         return (
           <AbsoluteFill key={i} style={{ clipPath: `inset(0 ${100 - (i + 1) * cw + half}% 0 ${i * cw + half}%)` }}>
-            {win.kind === "video" ? <ClipVideo a={win} style={style} time={Math.max(0, t)} /> : <Img src={staticFile(win.src)} style={{ ...style, transform: `scale(${lerp(1.15, 1.03, o)})` }} />}
+            <MediaAsset a={win} style={mediaStyle(win.kind === "video" ? style : { ...style, transform: `scale(${lerp(1.15, 1.03, o)})` }, mediaGrade(tl.grade, win, grade))} time={Math.max(0, t)} />
           </AbsoluteFill>
         );
       })}
@@ -183,7 +186,7 @@ export const FootageScene: React.FC<{ asset: string; startFrom?: number; ramp?: 
   );
   return (
     <AbsoluteFill style={{ backgroundColor: "#000", overflow: "hidden" }}>
-      {blur && base({ filter: `blur(${blur * u}px) brightness(0.48)`, transform: "scale(1.12)" })}
+      {blur && base({ filter: "brightness(0.48)", transform: "scale(1.12)" }, blur * u)}
       {sharpReady && inSharpFrame(sharpLayers)}
       {tint && <AbsoluteFill style={{ background: tint, mixBlendMode: "soft-light" }} />}
       <AbsoluteFill style={{ background: `linear-gradient(180deg, rgba(0,0,0,${dim * 0.5}) 0%, rgba(0,0,0,${dim}) 55%, rgba(0,0,0,${Math.min(0.85, dim + 0.35)}) 100%)` }} />
@@ -211,8 +214,8 @@ export function parallaxMove(move: Move, k: number, amount: number, w: number, h
   }
 }
 
-export const ParallaxScene: React.FC<{ asset: string; move?: Move; amount?: number; dim?: number; title?: Title }> = ({
-  asset, move = "dolly-in", amount = 1, dim = 0.12, title,
+export const ParallaxScene: React.FC<{ asset: string; move?: Move; amount?: number; dim?: number; title?: Title; grade?: GradeSpec | false }> = ({
+  asset, move = "dolly-in", amount = 1, dim = 0.12, title, grade,
 }) => {
   const tl = useTimeline();
   const scene = useScene();
@@ -225,7 +228,7 @@ export const ParallaxScene: React.FC<{ asset: string; move?: Move; amount?: numb
   const k = Math.round(clamp01((t + 0.3) / (scene.duration + 0.6)) * 1000) / 1000;
   return (
     <AbsoluteFill style={{ backgroundColor: "#000", overflow: "hidden" }}>
-      <ParallaxCanvas photo={staticFile(a.src)} depth={a.depth ? staticFile(a.depth) : null} width={width} height={height} move={parallaxMove(move, k, amount, width, height)} />
+      <ParallaxCanvas photo={staticFile(a.src)} depth={a.depth ? staticFile(a.depth) : null} width={width} height={height} move={parallaxMove(move, k, amount, width, height)} style={mediaStyle({}, mediaGrade(tl.grade, a, grade))} />
       <AbsoluteFill style={{ background: `linear-gradient(180deg, rgba(0,0,0,${dim * 0.5}) 0%, rgba(0,0,0,${dim}) 55%, rgba(0,0,0,${Math.min(0.85, dim + 0.35)}) 100%)` }} />
       {title && <TitleText title={{ ...title, behind: false }} />}
     </AbsoluteFill>

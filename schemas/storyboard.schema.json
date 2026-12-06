@@ -16,6 +16,24 @@
     }
   },
   "$defs": {
+    "grade": {
+      "oneOf": [
+        { "const": false },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "preset": { "enum": ["none", "neutral", "archival-clean", "archival-warm", "archival-mono", "documentary-matte"] },
+            "exposure": { "type": "number", "minimum": -0.5, "maximum": 0.5 },
+            "contrast": { "type": "number", "minimum": -0.4, "maximum": 0.4 },
+            "saturation": { "type": "number", "minimum": -1, "maximum": 0.5 },
+            "temperature": { "type": "number", "minimum": -0.5, "maximum": 0.5 },
+            "tint": { "type": "number", "minimum": -0.3, "maximum": 0.3 },
+            "fade": { "type": "number", "minimum": 0, "maximum": 0.35 }
+          }
+        }
+      ]
+    },
     "transitionType": {
       "enum": [
         "fade",
@@ -356,6 +374,7 @@
             "asset"
           ],
           "properties": {
+            "grade": { "$ref": "#/$defs/grade" },
             "asset": {
               "type": "string"
             },
@@ -1476,6 +1495,7 @@
       ],
       "additionalProperties": false,
       "properties": {
+        "grade": { "$ref": "#/$defs/grade" },
         "asset": {
           "type": "string"
         },
@@ -2072,6 +2092,7 @@
       ],
       "additionalProperties": false,
       "properties": {
+        "grade": { "$ref": "#/$defs/grade" },
         "asset": {
           "type": "string"
         },
@@ -2144,6 +2165,7 @@
       ],
       "additionalProperties": false,
       "properties": {
+        "grade": { "$ref": "#/$defs/grade" },
         "mode": {
           "enum": [
             "split",
@@ -2236,6 +2258,7 @@
       ],
       "additionalProperties": false,
       "properties": {
+        "grade": { "$ref": "#/$defs/grade" },
         "title": {
           "type": "string"
         },
@@ -2272,6 +2295,7 @@
       ],
       "additionalProperties": false,
       "properties": {
+        "grade": { "$ref": "#/$defs/grade" },
         "asset": {
           "type": "string"
         },
@@ -2592,6 +2616,7 @@
       ],
       "additionalProperties": false,
       "properties": {
+        "grade": { "$ref": "#/$defs/grade" },
         "asset": {
           "type": "string"
         },

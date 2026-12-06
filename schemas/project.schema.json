@@ -604,6 +604,7 @@
       "type": "boolean",
       "description": "Every frame is drawn by code (pipeline graphics): no photos, footage, captures or generated media; the drawn gate holds the storyboard to it."
     },
+    "grade": { "$ref": "#/$defs/grade" },
     "look": {
       "type": "object",
       "additionalProperties": false,
@@ -638,6 +639,24 @@
     }
   },
   "$defs": {
+    "grade": {
+      "oneOf": [
+        { "const": false },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "preset": { "enum": ["none", "neutral", "archival-clean", "archival-warm", "archival-mono", "documentary-matte"] },
+            "exposure": { "type": "number", "minimum": -0.5, "maximum": 0.5 },
+            "contrast": { "type": "number", "minimum": -0.4, "maximum": 0.4 },
+            "saturation": { "type": "number", "minimum": -1, "maximum": 0.5 },
+            "temperature": { "type": "number", "minimum": -0.5, "maximum": 0.5 },
+            "tint": { "type": "number", "minimum": -0.3, "maximum": 0.3 },
+            "fade": { "type": "number", "minimum": 0, "maximum": 0.35 }
+          }
+        }
+      ]
+    },
     "visualToken": { "type": "string", "minLength": 1 },
     "visualCamera": { "enum": ["static", "drift", "push", "pull", "pan-left", "pan-right", "rise", "handheld"] },
     "visualTransitionType": { "enum": ["fade", "slide", "push", "whip", "zoom", "punch", "iris", "wipe", "clock", "dip", "through", "cut"] },

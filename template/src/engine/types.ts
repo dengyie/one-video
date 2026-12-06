@@ -58,6 +58,8 @@ export type Line = { text: string; start: number; end: number };
 // `zoom`, reached at scene time `t` either by a hard cut or an `ease`-second move.
 export type Shot = { t: number; zoom: number; x: number; y: number; rotate: number; cut: boolean; ease: number };
 
+export type GradeSpec = import("../../../shared/grade.mjs").GradeSpec;
+
 export type Scene = {
   id: string;
   type: string;
@@ -74,7 +76,7 @@ export type Scene = {
   opaque: boolean;
   header: { title: string; subtitle?: string } | null;
   background: Background | null;
-  backdrop: { asset: string; dim: number; blur: number; motion: "in" | "out" | "left" | "right" | "up" | "none"; startFrom: number } | null;
+  backdrop: { asset: string; dim: number; blur: number; motion: "in" | "out" | "left" | "right" | "up" | "none"; startFrom: number; grade?: GradeSpec | false } | null;
   captions: boolean;
   cues: Record<string, number>;
   lines: Line[];
@@ -85,7 +87,7 @@ export type Scene = {
 
 // Video assets carry a JPEG sequence (seq/0001.jpg…, `frames` long at `fps`) when one was extracted.
 // `depth` is a near-is-white depth map (an image, or a sequence dir for a video) when one was made.
-export type Asset = { src: string; kind: "image" | "video"; credit: string | null; generated?: boolean; seq?: string; frames?: number; fps?: number; depth?: string; depthStep?: number; depthFrames?: number; luma?: string; pages?: number };
+export type Asset = { src: string; kind: "image" | "video"; credit: string | null; generated?: boolean; seq?: string; frames?: number; fps?: number; depth?: string; depthStep?: number; depthFrames?: number; luma?: string; pages?: number; grade?: GradeSpec | false };
 
 // The channel mark (compiled from onevideo.json; a bare string there becomes { text }).
 export type Watermark = {
@@ -127,6 +129,7 @@ export type Timeline = {
   lottie?: Record<string, any>;
   libraryCredits?: string[];
   look?: Look | null;
+  grade?: GradeSpec | false;
   // Music beat times in seconds (empty without music); shots and cues can snap to them.
   beats?: number[];
   scenes: Scene[];

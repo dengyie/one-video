@@ -63,6 +63,8 @@
 ### 4.1 子阶段拆分
 
 #### P3-A：分素材 / 分镜轻量确定性调色
+**状态：已实现，待固定 P0 实片对照验收。**
+
 详细契约见独立设计文档 [**分素材与分镜调色设计（P3-A）**](color-grading-design.md)。核心交付：
 - 新增零依赖共享模块 `shared/grade.mjs`：定义 `GradeSpec`、克制预设表、三级合并规则（`scene > asset > project`，支持显式关闭）以及确定性 CSS/SVG 滤镜映射。
 - 在 `project.schema.json`、`assets.schema.json`、`storyboard.schema.json` 与时间线编译中透传可选 `grade`。

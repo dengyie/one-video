@@ -1,11 +1,10 @@
 import React from "react";
-import { Img, staticFile } from "remotion";
 import { Box, Circle } from "@remotion/rough-notation";
 import { colorAt, useLayout, useRevealAt, useScene, useTheme, useTime, useTimeline } from "../engine/context";
 import { fmtCount } from "../engine/format";
 import { clamp01, easeInOut, easeOut, easeOutBack, lerp } from "../engine/motion";
-import type { Format } from "../engine/types";
-import { ClipVideo, MediaFill } from "../components/Media";
+import type { Format, GradeSpec } from "../engine/types";
+import { MediaAsset, MediaFill, mediaGrade, mediaStyle } from "../components/Media";
 import { highlightInk } from "../../../shared/contrast.mjs";
 
 // ── focus ────────────────────────────────────────────────────────────────────
@@ -14,7 +13,7 @@ import { highlightInk } from "../../../shared/contrast.mjs";
 
 type Region = { x: number; y: number; w: number; h: number; label?: string; cue?: string; shape?: "box" | "circle"; zoom?: number };
 
-export const FocusScene: React.FC<{ asset: string; regions: Region[]; hold?: number }> = ({ asset, regions, hold = 0 }) => {
+export const FocusScene: React.FC<{ asset: string; regions: Region[]; hold?: number; grade?: GradeSpec | false }> = ({ asset, regions, hold = 0, grade }) => {
   const theme = useTheme();
   const scene = useScene();
   const { u, width, height } = useLayout();
@@ -54,7 +53,7 @@ export const FocusScene: React.FC<{ asset: string; regions: Region[]; hold?: num
   return (
     <div style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
       <div style={{ position: "absolute", inset: 0, transform: `translate(${tx}px, ${ty}px) scale(${z})` }}>
-        <MediaFill asset={asset} motion="none" dim={0.1} />
+        <MediaFill asset={asset} motion="none" dim={0.1} grade={grade} />
       </div>
       {r && (
         <>
@@ -90,7 +89,7 @@ export const FocusScene: React.FC<{ asset: string; regions: Region[]; hold?: num
 
 type Panel = { asset?: string; title?: string; text?: string; value?: number; format?: Format; caption?: string; color?: string; cue?: string };
 
-const PanelView: React.FC<{ panel: Panel; at: number; color: string; compact?: boolean }> = ({ panel, at, color, compact }) => {
+const PanelView: React.FC<{ panel: Panel; at: number; color: string; compact?: boolean; grade?: GradeSpec | false }> = ({ panel, at, color, compact, grade }) => {
   const theme = useTheme();
   const tl = useTimeline();
   const { u } = useLayout();
@@ -100,9 +99,7 @@ const PanelView: React.FC<{ panel: Panel; at: number; color: string; compact?: b
   const k = compact ? 0.7 : 1;
   return (
     <div style={{ position: "absolute", inset: 0, overflow: "hidden", background: theme.colors.bgAlt }}>
-      {a && (a.kind === "video"
-        ? <ClipVideo a={a} style={{ width: "100%", height: "100%", objectFit: "cover", transform: `scale(${1.04 + 0.04 * clamp01(t / 8)})` }} />
-        : <Img src={staticFile(a.src)} style={{ width: "100%", height: "100%", objectFit: "cover", transform: `scale(${1.04 + 0.04 * clamp01(t / 8)})` }} />)}
+      {a && <MediaAsset a={a} style={mediaStyle({ width: "100%", height: "100%", objectFit: "cover", transform: `scale(${1.04 + 0.04 * clamp01(t / 8)})` }, mediaGrade(tl.grade, a, grade))} />}
       {a && <div style={{ position: "absolute", inset: 0, background: "linear-gradient(180deg, rgba(0,0,0,0) 40%, rgba(0,0,0,0.75) 100%)" }} />}
       <div style={{ position: "absolute", left: 48 * u * k, right: 48 * u * k, bottom: 48 * u * k, opacity: o, transform: `translateY(${(1 - o) * 24 * u}px)` }}>
         {panel.title && <div style={{ fontSize: 54 * u * k, fontWeight: 800, color: a ? "#fff" : color }}>{panel.title}</div>}
@@ -114,8 +111,8 @@ const PanelView: React.FC<{ panel: Panel; at: number; color: string; compact?: b
   );
 };
 
-export const SplitScene: React.FC<{ mode?: "split" | "pip"; left: Panel; right: Panel; ratio?: number; corner?: "top-right" | "bottom-right" | "top-left" | "bottom-left" }> = ({
-  mode = "split", left, right, ratio = 0.5, corner = "top-right",
+export const SplitScene: React.FC<{ mode?: "split" | "pip"; left: Panel; right: Panel; ratio?: number; corner?: "top-right" | "bottom-right" | "top-left" | "bottom-left"; grade?: GradeSpec | false }> = ({
+  mode = "split", left, right, ratio = 0.5, corner = "top-right", grade,
 }) => {
   const theme = useTheme();
   const { u, width, height, portrait, pad } = useLayout();
@@ -128,14 +125,14 @@ export const SplitScene: React.FC<{ mode?: "split" | "pip"; left: Panel; right: 
     const [vx, vy] = corner.split("-");
     return (
       <div style={{ position: "absolute", inset: 0 }}>
-        <PanelView panel={left} at={a0} color={left.color ?? colorAt(theme, 0)} />
+        <PanelView panel={left} at={a0} color={left.color ?? colorAt(theme, 0)} grade={grade} />
         <div style={{
           position: "absolute", width: w, height: h, [vy === "top" ? "left" : "left"]: undefined,
           ...(vx === "top" ? { top: pad } : { bottom: pad + 120 * u }), ...(vy === "right" ? { right: pad } : { left: pad }),
           transform: `scale(${p})`, transformOrigin: `${vy === "right" ? "100%" : "0%"} ${vx === "top" ? "0%" : "100%"}`,
           borderRadius: 14 * u, overflow: "hidden", border: `${3 * u}px solid ${right.color ?? theme.colors.accent}`, boxShadow: `0 ${16 * u}px ${40 * u}px rgba(0,0,0,0.5)`,
         }}>
-          <PanelView panel={right} at={a1 + 0.2} color={right.color ?? colorAt(theme, 1)} compact />
+          <PanelView panel={right} at={a1 + 0.2} color={right.color ?? colorAt(theme, 1)} compact grade={grade} />
         </div>
       </div>
     );
@@ -150,10 +147,10 @@ export const SplitScene: React.FC<{ mode?: "split" | "pip"; left: Panel; right: 
   return (
     <div style={{ position: "absolute", inset: 0 }}>
       <div style={{ position: "absolute", ...sideA, overflow: "hidden", clipPath: portrait ? `inset(0 0 ${(1 - open) * 100}% 0)` : `inset(0 ${(1 - open) * 100}% 0 0)` }}>
-        <PanelView panel={left} at={a0} color={left.color ?? colorAt(theme, 0)} />
+        <PanelView panel={left} at={a0} color={left.color ?? colorAt(theme, 0)} grade={grade} />
       </div>
       <div style={{ position: "absolute", ...sideB, overflow: "hidden", clipPath: portrait ? `inset(${(1 - second) * 100}% 0 0 0)` : `inset(0 0 0 ${(1 - second) * 100}%)` }}>
-        <PanelView panel={right} at={a1} color={right.color ?? colorAt(theme, 1)} />
+        <PanelView panel={right} at={a1} color={right.color ?? colorAt(theme, 1)} grade={grade} />
       </div>
       <div style={{ position: "absolute", ...(portrait ? { left: 0, right: 0, top: cut - gap / 2, height: gap } : { top: 0, bottom: 0, left: cut - gap / 2, width: gap }), background: theme.colors.accent, opacity: open }} />
     </div>
@@ -165,7 +162,7 @@ export const SplitScene: React.FC<{ mode?: "split" | "pip"; left: Panel; right: 
 
 type Photo = { asset: string; caption?: string; cue?: string };
 
-export const PhotoStackScene: React.FC<{ items: Photo[]; title?: string }> = ({ items, title }) => {
+export const PhotoStackScene: React.FC<{ items: Photo[]; title?: string; grade?: GradeSpec | false }> = ({ items, title, grade }) => {
   const theme = useTheme();
   const tl = useTimeline();
   const { u, width, height, portrait } = useLayout();
@@ -195,9 +192,7 @@ export const PhotoStackScene: React.FC<{ items: Photo[]; title?: string }> = ({ 
             opacity: clamp01(p * 2) * (1 - older * 0.12), background: "#f4f1ea", padding: `${18 * u}px ${18 * u}px ${it.caption ? 64 * u : 18 * u}px`,
             boxShadow: `0 ${18 * u}px ${46 * u}px rgba(0,0,0,0.5)`, borderRadius: 4 * u, textShadow: "none",
           }}>
-            {a.kind === "video"
-              ? <ClipVideo a={a} style={{ width: "100%", aspectRatio: "4 / 3", objectFit: "cover", display: "block" }} />
-              : <Img src={staticFile(a.src)} style={{ width: "100%", aspectRatio: "4 / 3", objectFit: "cover", display: "block" }} />}
+            <MediaAsset a={a} style={mediaStyle({ width: "100%", aspectRatio: "4 / 3", objectFit: "cover", display: "block" }, mediaGrade(tl.grade, a, grade))} />
             {it.caption && <div style={{ position: "absolute", left: 0, right: 0, bottom: 16 * u, textAlign: "center", color: "#2a2d33", fontSize: 28 * u, fontWeight: 600 }}>{it.caption}</div>}
           </div>
         );
@@ -205,4 +200,3 @@ export const PhotoStackScene: React.FC<{ items: Photo[]; title?: string }> = ({ 
     </div>
   );
 };
-

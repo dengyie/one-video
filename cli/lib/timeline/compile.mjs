@@ -300,7 +300,7 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
       const at = Math.min(sc.duration, o.t + 0.3);
       const d = depthAt(root, sc, usedAssets, fps, at);
       if (d && o.x === undefined) { const x = dodgeX(d, o, width, height); if (x !== null) o.x = x; }
-      const g = o.scrim === undefined && lumaAt(root, sc, usedAssets, fps, at);
+      const g = o.scrim === undefined && lumaAt(root, sc, usedAssets, fps, at, config.grade);
       if (g) {
         const bg = boxMean(g.px, g.w, g.h, wordBox(o, width, height), width, height) * (g.fill ? 1 : 1 - (sc.backdrop?.dim ?? 0));
         const k = scrimFor(hexLuminance(o.color ?? theme.colors?.text), bg);
@@ -371,6 +371,7 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
     lottie: Object.fromEntries(Object.entries(lottie).filter(([k]) => scenes.some((sc) => sc.overlays?.some((o) => o.src === k)))),
     libraryCredits,
     look: config.look ?? theme.look ?? null,
+    ...(config.grade !== undefined && { grade: config.grade }),
     beats: music ? beats.filter((b) => b <= totalFrames / fps) : [],
     scenes,
   };
