@@ -22,6 +22,20 @@ export function captionPageAt(pages, t, silences) {
   return { page, active };
 }
 
+/** @param {{text: string, start: number, end: number, pages?: CaptionPage[], words?: CaptionWord[], cardSilences?: CaptionSilence[]}} item
+ * @param {number} t @param {boolean} highlightFullLine */
+export function captionPresentationAt(item, t, highlightFullLine) {
+  const pages = item.pages?.length ? item.pages : highlightFullLine && item.words?.length
+    ? [{ text: item.text, startMs: item.start * 1000, endMs: item.end * 1000, words: item.words }] : undefined;
+  const card = captionPageAt(pages, t, item.cardSilences);
+  let offset = 0;
+  if (card) for (const page of pages ?? []) {
+    if (page === card.page) break;
+    offset += page.text.length;
+  }
+  return { text: card?.page.text ?? item.text, offset, card };
+}
+
 /** @typedef {{start: number, end: number, scene?: string, text?: string}} CaptionLine */
 /** @template {CaptionLine} T @param {T[]} items @param {ReadonlyMap<string, {start: number, end: number}>} [sceneBounds] */
 export function captionWindows(items, sceneBounds) {

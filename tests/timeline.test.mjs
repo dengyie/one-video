@@ -7,6 +7,7 @@ import { example, ROOT } from "./helpers.mjs";
 import { compileCaptions } from "../cli/lib/captions/compile.mjs";
 import { toSrt, toVtt } from "../cli/lib/captions/subtitles.mjs";
 import { mutedBackdrop, placeCaptions } from "../cli/lib/captions/layout.mjs";
+import { captionPresentationAt } from "../shared/caption-timing.mjs";
 import { linePointTimes, lineProgress, lineSegmentStart } from "../shared/line-reveal.mjs";
 import { prepareCutMusic, loadMusicGrid, compileMusic } from "../cli/lib/audio/music.mjs";
 import { beatsFile, gridBeats } from "../cli/lib/audio/beats.mjs";
@@ -346,8 +347,9 @@ test("caption styles inherit per field and a phrase cue targets the line before 
   const after = styled.timeline.captions.items;
   assert.ok(before.every((line) => !Object.hasOwn(line, "style") && !Object.hasOwn(line, "preset")));
   assert.deepEqual(after.slice(0, 3).map(({ style, preset, pages }) => [style, preset, !!pages]), [
-    ["kinetic", "archive-strip", false], [undefined, "archive-strip", true], ["kinetic", "default", false],
+    ["kinetic", "archive-strip", true], [undefined, "archive-strip", true], ["kinetic", "default", true],
   ]);
+  assert.deepEqual(after.map((item) => item.pages), before.map((item) => item.pages));
   assert.deepEqual(after.slice(3), before.slice(3));
   assert.deepEqual(after.map((item) => item.words), before.map((item) => item.words));
   assert.equal(toSrt(after), toSrt(before));
@@ -359,6 +361,27 @@ test("caption styles inherit per field and a phrase cue targets the line before 
     'scene "a" captionCues."also": multiple overrides target caption line 2',
     'scene "a" captionCues."hold": cue is outside a caption line',
   ]);
+});
+
+test("caption overrides keep the project presentation text at each frame", () => {
+  const text = "到溅落这一天，日期相差8天。";
+  const scenes = [{ id: "dates", from: 0, lines: [{ text, start: 0, end: 4 }] }];
+  const run = (style, override) => compileCaptions(scenes, { style }, {
+    width: 1920, height: 1080, fps: 30, place: () => {},
+    captionScenes: new Map([["dates", { captionStyle: override }]]),
+  }).items[0];
+  for (const [project, override] of [["line", "word-cards"], ["word-cards", "line"]]) {
+    const before = run(project);
+    const after = run(project, override);
+    assert.equal(after.style, override);
+    assert.deepEqual(after.pages, before.pages);
+    if (project === "word-cards") assert.ok(before.pages.length > 1);
+    for (let frame = 0; frame < 120; frame++) {
+      const result = captionPresentationAt(after, frame / 30, override === "word-cards");
+      assert.equal(result.text, captionPresentationAt(before, frame / 30, false).text);
+      if (override === "word-cards") assert.equal(result.card.page.words.map((word) => word.text).join(""), text);
+    }
+  }
 });
 
 test("end-relative caption cues at a shared boundary select the following line", () => {

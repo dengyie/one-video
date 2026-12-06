@@ -177,7 +177,7 @@ export function compileCaptions(scenes, config, {
 }) {
   const style = config?.style ?? "line";
   const preset = config?.preset;
-  const cards = { width: layout.width, height: layout.height, captions: config };
+  const pageConfig = style === "word-cards" ? { width: layout.width, height: layout.height, captions: config } : undefined;
   const items = scenes.flatMap((scene) => {
     const offset = scene.from / layout.fps;
     const toMs = (t) => Math.round((offset + t) * 1000);
@@ -189,7 +189,6 @@ export function compileCaptions(scenes, config, {
       const override = overrides.get(lineIndex);
       const lineStyle = override?.style ?? authored?.captionStyle ?? style;
       const linePreset = override?.preset ?? authored?.captionPreset ?? preset;
-      const pageConfig = lineStyle === "word-cards" ? cards : undefined;
       const startMs = toMs(line.start), endMs = toMs(line.end);
       const measured = compileSpokenWords(spokenWords?.(scene, lineIndex), line.text, startMs, endMs, toMs);
       const words = measured ?? estimateWords(line.text, startMs, endMs, pauses);

@@ -45,7 +45,7 @@
 #### P2-B：逐场 / 逐 cue 样式切换
 - **覆盖优先级**：`scene.captionCues[cue].style` / `.preset` > 场景级 `scene.captionStyle` / `scene.captionPreset` > 项目级 `captions.style` / `captions.preset`，两字段独立继承。仅在值与项目默认不同时写入字幕项。
 - **cue 绑定**：按同场景 `scene.cues` 定位完整字幕行，而不是在行中间切换。短语 cue 不使用视觉提前量；秒数、相对结尾的负数和短语偏移按既有 cue 语义定位。未定义、落在行间或多个覆盖命中同一行时报错。
-- **渲染与质检**：仅有效样式为 `word-cards` 的行生成词卡数据；字幕渲染、主体避让、叠层碰撞和无探针 QC 使用有效版式。保留字幕显隐、`captionY` 和设备保留字幕区的优先级。
+- **渲染与质检**：沿用项目样式的分页及时间；逐场 / 逐 cue 切换只改变既有整行或页面的呈现。字幕渲染、主体避让、叠层碰撞和无探针 QC 使用有效版式。保留字幕显隐、`captionY` 和设备保留字幕区的优先级。
 - **典型场景**：普通叙述用 `line` + `documentary-bar`，核心数据或金句切 `kinetic` / `word-cards`，档案/引用镜头切克制底板或锚点。
 - **主要改动目录**：`schemas/storyboard.schema.json`、`cli/lib/captions/compile.mjs`、`cli/lib/timeline/`、`template/src/engine/Captions.tsx`、`template/src/engine/types.ts`。
 
