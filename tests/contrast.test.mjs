@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { contrastIssues, contrastRatio, contrastReport, regionContrast } from "../cli/lib/review/contrast.mjs";
 import { previewSamples } from "../cli/lib/review/preview-samples.mjs";
+import { captionPlateMetrics, captionAnchor } from "../shared/safe-layout.mjs";
 
 const black = [0, 0, 0], white = [255, 255, 255];
 const gray = (n) => [n, n, n];
@@ -15,6 +16,23 @@ test("WCAG ratios use linear luminance, composited alpha, and distinguish large 
   assert.deepEqual(regionContrast(pixels, { ...region, box: [0, 0, 0.5, 1] }), { ratio: 21, minimum: 4.5, pass: true });
   assert.equal(regionContrast(pixels, region).pass, false);
   assert.equal(regionContrast(pixels, { ...region, large: true }).pass, true);
+});
+
+test("documentary caption plates clear 4.5:1 for normal and animated ink even over white", () => {
+  assert.deepEqual(captionAnchor(1080, 1, false, {}), { bottom: 46 });
+  assert.deepEqual(captionAnchor(1920, 1, true, { top: true }, "default"), { top: 220 });
+  assert.deepEqual(captionAnchor(1080, 1, false, { y: 0.5, top: true }, "archive-strip"), { top: 540 });
+  for (const preset of ["documentary-bar", "clean-lower", "archive-strip"]) {
+    const { plate, highlight, borderRadius, padY, textShadow } = captionPlateMetrics(1, false, preset);
+    const opacity = Number(plate.background.match(/^rgba\(0,0,0,([\d.]+)\)$/)[1]);
+    const ink = (hex) => [...Buffer.from(hex.replace(/^#fff$/, "#ffffff").slice(1), "hex")];
+    const bg = gray(255 * (1 - opacity));
+    assert.ok(contrastRatio(ink(plate.color), bg, 0.78) >= 4.5, preset);
+    assert.ok(contrastRatio(ink(highlight), bg, 0.8) >= 4.5, preset);
+    assert.equal(captionPlateMetrics(0.5, false, preset).borderRadius, borderRadius / 2);
+    assert.equal(captionPlateMetrics(0.5, false, preset).padY, padY / 2);
+    assert.match(textShadow, /^0 1px \dpx rgba/);
+  }
 });
 
 test("contrast report keeps each scene's worst finding, including caption ownership at a boundary", async () => {

@@ -1,6 +1,7 @@
 import { normalizeForMatch, spokenLength } from "../core/text.mjs";
 import { placeCaptions } from "./layout.mjs";
 import { buildCaptionPages, captionCardWords, CARD_PAUSE_MS } from "./pages.mjs";
+import { captionEmphasisSpans } from "../../../shared/caption-emphasis.mjs";
 
 const wordSegmenter = new Intl.Segmenter("zh", { granularity: "word" });
 const PAUSE_MARK = /[，,、；;：:。！？!?…]["'”’」』）】\s]*$/u;
@@ -153,12 +154,13 @@ function compileSpokenWords(rawWords, text, startMs, endMs, toMs) {
   });
 }
 
-export function compileCaptions(scenes, config, { place = placeCaptions, speechPauses, spokenWords, ...layout }) {
+export function compileCaptions(scenes, config, { place = placeCaptions, speechPauses, spokenWords, captionEmphasis, ...layout }) {
   const pageConfig = config?.style === "word-cards" ? { width: layout.width, height: layout.height, captions: config } : undefined;
   const items = scenes.flatMap((scene) => {
     const offset = scene.from / layout.fps;
     const toMs = (t) => Math.round((offset + t) * 1000);
     const pauses = (scene.lines.length ? speechPauses?.(scene) ?? [] : []).map(([lo, hi]) => [toMs(lo), toMs(hi)]);
+    const phrases = captionEmphasis?.get(scene.id);
     return scene.lines.map((line, lineIndex) => {
       const startMs = toMs(line.start), endMs = toMs(line.end);
       const measured = compileSpokenWords(spokenWords?.(scene, lineIndex), line.text, startMs, endMs, toMs);
@@ -166,14 +168,17 @@ export function compileCaptions(scenes, config, { place = placeCaptions, speechP
       const cardSilences = pageConfig ? clipPauses(pauses, startMs, endMs) : [];
       const cardWords = measured ?? (cardSilences.length ? estimateWords(line.text, startMs, endMs, cardSilences, pageConfig) : words);
       const pages = pageConfig && buildCaptionPages(line.text, cardWords, pageConfig);
+      const emphasis = phrases?.length ? captionEmphasisSpans(line.text, phrases) : undefined;
       return {
         scene: scene.id, text: line.text, start: startMs / 1000, end: endMs / 1000,
         ...(words && { words }),
         ...(pages && { pages }),
         ...(pages && cardSilences.length && { cardSilences }),
+        ...(emphasis?.length && { emphasis }),
       };
     });
   });
-  place(scenes, items, layout);
-  return { enabled: config?.enabled !== false, style: config?.style ?? "line", items };
+  const preset = config?.preset;
+  place(scenes, items, preset === undefined ? layout : { ...layout, preset });
+  return { enabled: config?.enabled !== false, style: config?.style ?? "line", ...(preset !== undefined && { preset }), items };
 }

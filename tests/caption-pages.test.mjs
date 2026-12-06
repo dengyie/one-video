@@ -3,9 +3,45 @@ import assert from "node:assert/strict";
 import { buildCaptionPages } from "../cli/lib/captions/pages.mjs";
 import { compileCaptions } from "../cli/lib/captions/compile.mjs";
 import { captionPageAt } from "../shared/caption-timing.mjs";
+import { toSrt, toVtt } from "../cli/lib/captions/subtitles.mjs";
+import { captionEmphasisRuns, captionEmphasisSpans, captionEmphasizedAt, kineticCaptionTokens } from "../shared/caption-emphasis.mjs";
 
 const wide = { width: 1920, height: 1080 };
 const tall = { width: 1080, height: 1920 };
+
+test("author spans are exact, leftmost-longest, non-overlapping and keep kinetic key tokens", () => {
+  const text = "🚀任务 NASA-8 到达8天，NASA-8 回传";
+  const spans = captionEmphasisSpans(text, ["任务", "任务 NASA-8", "NASA-8 到达", "到达8天", "NASA-8", "nasa-8", ""]);
+  assert.deepEqual(spans.map(({ start, end }) => [start, text.slice(start, end)]), [
+    [2, "任务 NASA-8"], [12, "到达8天"], [17, "NASA-8"],
+  ]);
+  const tokens = kineticCaptionTokens(text);
+  assert.equal(tokens.map(({ chars }) => chars.join("")).join(""), text);
+  assert.deepEqual(tokens.filter(({ key }) => key).map(({ chars, start }) => [
+    chars.join("").trim(), captionEmphasizedAt(spans, start),
+  ]), [["NASA-8", true], ["8", true], ["NASA-8", true]]);
+  assert.deepEqual(captionEmphasisRuns("NASA-8 到达", spans, text.indexOf("NASA-8")), [
+    { text: "NASA-8", emphasized: true }, { text: " ", emphasized: false }, { text: "到达", emphasized: true },
+  ]);
+});
+
+test("preset and author emphasis preserve word cards, measured pauses and subtitle export bytes", () => {
+  const text = "NASA 档案，日期相差8天。";
+  const scene = { id: "dates", from: 90, lines: [{ text, start: 0, end: 3 }, { text: "无强调", start: 3, end: 4 }] };
+  const options = { ...wide, fps: 30, place: () => {}, speechPauses: () => [[1.0, 1.3]] };
+  const baseline = compileCaptions([scene], { style: "word-cards" }, options);
+  const enhanced = compileCaptions([scene], { style: "word-cards", preset: "default" }, {
+    ...options, captionEmphasis: new Map([["dates", ["NASA", "档案", "8天"]]]),
+  });
+  assert.equal(enhanced.preset, "default");
+  const [first, second] = enhanced.items;
+  const { emphasis, ...unchanged } = first;
+  assert.deepEqual(emphasis.map(({ start, end }) => text.slice(start, end)), ["NASA", "档案", "8天"]);
+  assert.ok(first.pages.length > 1 && first.cardSilences.length);
+  assert.deepEqual([unchanged, second], baseline.items);
+  assert.equal(toSrt(enhanced.items), toSrt(baseline.items));
+  assert.equal(toVtt(enhanced.items), toVtt(baseline.items));
+});
 
 function pagesOf(parts, config, gapAfter = -1) {
   const words = parts.map((text, i) => {

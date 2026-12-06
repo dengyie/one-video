@@ -39,7 +39,8 @@ function textRegions(root: HTMLElement) {
     if (!rgba[3]) continue;
     const caption = el.closest("[data-caption]");
     const size = parseFloat(style.fontSize);
-    const large = size >= 24 || (size >= 56 / 3 && Number(style.fontWeight) >= 700);
+    const large = !caption?.hasAttribute("data-caption-preset")
+      && (size >= 24 || (size >= 56 / 3 && Number(style.fontWeight) >= 700));
     range.selectNodeContents(node);
     for (const r of range.getClientRects()) {
       const [l, t, rr, b] = [Math.max(left, r.left), Math.max(top, r.top), Math.min(right, r.right), Math.min(bottom, r.bottom)];

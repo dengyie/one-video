@@ -22,6 +22,7 @@
 - `overlays`：叠层，钩子和结论每句配一个 `word` 关键词；不写 `x` 时编译器按深度图自动避开主体并按背景亮度加底。
 - `duration`（无旁白场景）、`minDuration`（数据动画需要的最短时间）、`hold`（旁白结束后额外停留秒数）。
 - `captions: false` 关闭本场景字幕（片尾来源页）。
+- `captionEmphasis: ["阿波罗十一号", "8天"]` 仅在画面中强调本场字幕原文里的片段，不改旁白、字幕时序或 SRT/VTT。项目通过 `captions.preset` 选 `default` / `documentary-bar` / `clean-lower` / `archive-strip`；设备字幕槽和其他场景的 `captionY` 优先于预设锚点。逐场/逐 cue 样式覆盖留给 P2-B，见 [字幕设计](../references/captions.md)。
 - `sources` 场景的 `props.auto: true` 自动汇总 research 来源与素材署名。
 
 ## 三条线，各干各的

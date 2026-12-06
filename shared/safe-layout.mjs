@@ -15,21 +15,49 @@ export const deviceCaptionSlot = (height, u, portrait) => ({
   width: captionWidth(portrait),
 });
 
-/** @param {number} u @param {boolean} portrait */
-export const captionPlateMetrics = (u, portrait) => ({
-  fontSize: (portrait ? 54 : 42) * u,
-  lineHeight: 1.35,
-  padX: 28 * u,
-  padY: 10 * u,
-  letterSpacing: 0.5 * u,
-});
+const CAPTION_PLATES = {
+  default: { padX: 28, padY: 10, radius: 12, shadow: [1, 2, 0.9], top: 46, bottom: 46, opacity: null },
+  "documentary-bar": { padX: 36, padY: 14, radius: 8, shadow: [1, 3, 0.9], top: 58, bottom: 58, opacity: 0.91 },
+  "clean-lower": { padX: 20, padY: 7, radius: 4, shadow: [1, 2, 0.85], top: 28, bottom: 28, opacity: 0.84 },
+  "archive-strip": { padX: 30, padY: 8, radius: 0, shadow: [1, 1, 0.8], top: 76, bottom: 76, opacity: 0.94 },
+};
+
+/** @typedef {keyof typeof CAPTION_PLATES} CaptionPreset */
+
+/** @param {CaptionPreset} [preset] */
+const captionPlate = (preset = "default") => Object.hasOwn(CAPTION_PLATES, preset) ? CAPTION_PLATES[preset] : CAPTION_PLATES.default;
+
+/** @param {number} u @param {boolean} portrait @param {CaptionPreset} [preset] */
+export function captionPlateMetrics(u, portrait, preset) {
+  const { padX, padY, radius, shadow: [shadowY, blur, alpha], opacity } = captionPlate(preset);
+  return {
+    fontSize: (portrait ? 54 : 42) * u,
+    lineHeight: 1.35,
+    padX: padX * u,
+    padY: padY * u,
+    letterSpacing: 0.5 * u,
+    borderRadius: radius * u,
+    textShadow: `0 ${shadowY * u}px ${blur * u}px rgba(0,0,0,${alpha})`,
+    plate: opacity === null ? undefined : { background: `rgba(0,0,0,${opacity})`, color: "#fff" },
+    highlight: opacity === null ? undefined : "#ffdf77",
+  };
+}
+
+/** @param {number} height @param {number} u @param {boolean} portrait
+ * @param {{top?: boolean, y?: number}} item @param {CaptionPreset} [preset] */
+export function captionAnchor(height, u, portrait, item, preset) {
+  const { top, bottom } = captionPlate(preset);
+  if (item.y !== undefined) return { top: item.y * height };
+  if (item.top) return { top: (top + (portrait ? 174 : 0)) * u };
+  return { bottom: (bottom + (portrait ? 254 : 0)) * u };
+}
 
 /** Authored caption plate in screen fractions. Glyph widths and line breaks are estimated for the
  * pre-render gate; the line height and padding are the renderer's.
  * @param {string} text @param {number} y @param {number} width @param {number} height
- * @param {boolean} portrait @returns {[number, number, number, number]} */
-export function authoredCaptionBox(text, y, width, height, portrait) {
-  const { fontSize, lineHeight, padX, padY, letterSpacing } = captionPlateMetrics(Math.min(width, height) / 1080, portrait);
+ * @param {boolean} portrait @param {CaptionPreset} [preset] @returns {[number, number, number, number]} */
+export function authoredCaptionBox(text, y, width, height, portrait, preset) {
+  const { fontSize, lineHeight, padX, padY, letterSpacing } = captionPlateMetrics(Math.min(width, height) / 1080, portrait, preset);
   const limit = width * captionWidth(portrait) - 2 * padX;
   let rows = 1, row = 0, space = 0;
   const tokens = text.trim().match(/[\u2e80-\uffef]|[^\s\u2e80-\uffef]+|\s+/gu) ?? [];
@@ -42,6 +70,16 @@ export function authoredCaptionBox(text, y, width, height, portrait) {
   }
   const half = ((rows > 1 ? limit : Math.min(limit, row)) + 2 * padX) / width / 2;
   return [0.5 - half, y, 0.5 + half, y + (rows * fontSize * lineHeight + 2 * padY) / height];
+}
+
+/** @param {{text: string, top?: boolean, y?: number}} item @param {number} width
+ * @param {number} height @param {boolean} portrait @param {CaptionPreset} preset
+ * @returns {[number, number, number, number]} */
+export function presetCaptionBox(item, width, height, portrait, preset) {
+  const { top, bottom } = captionAnchor(height, Math.min(width, height) / 1080, portrait, item, preset);
+  const [left, , right, plateHeight] = authoredCaptionBox(item.text, 0, width, height, portrait, preset);
+  const y = top !== undefined ? top / height : 1 - (bottom ?? 0) / height - plateHeight;
+  return [left, y, right, y + plateHeight];
 }
 
 /** @param {number} count @param {number | undefined} columns @param {boolean} portrait */

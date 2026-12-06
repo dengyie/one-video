@@ -302,6 +302,27 @@ test("compileTimeline drops the caption under a quote the narrator reads aloud",
   assert.equal(run((s) => ({ props: { ...s.props, text: line }, captions: true })), true, "an explicit captions flag wins");
 });
 
+test("caption presets and author emphasis are opt-in and compile from the aligned line text only", () => {
+  const ex = example();
+  const plain = compileTimeline({ ...ex, assets: ex.fetchedAssets });
+  assert.deepEqual(plain.errors, []);
+  assert.deepEqual(Object.keys(plain.timeline.captions), ["enabled", "style", "items"]);
+  assert.ok(plain.timeline.captions.items.every((c) => !Object.hasOwn(c, "emphasis")));
+  const { scene, text } = plain.timeline.captions.items[0];
+  const phrase = Array.from(text).slice(0, 3).join("");
+  const storyboard = { ...ex.storyboard, scenes: ex.storyboard.scenes.map((sc) => sc.id === scene
+    ? { ...sc, captionEmphasis: [phrase, "no matching phrase"] } : sc) };
+  const enhanced = compileTimeline({ ...ex, assets: ex.fetchedAssets, storyboard, config: {
+    ...ex.config, captions: { ...ex.config.captions, preset: "archive-strip" },
+  } });
+  assert.deepEqual(enhanced.errors, []);
+  const { preset, items, ...track } = enhanced.timeline.captions;
+  assert.equal(preset, "archive-strip");
+  assert.deepEqual(items[0].emphasis[0], { start: 0, end: phrase.length });
+  assert.ok(items.filter((c) => c.scene !== scene).every((c) => !Object.hasOwn(c, "emphasis")));
+  assert.deepEqual({ ...enhanced.timeline, captions: { ...track, items: items.map(({ emphasis, ...item }) => item) } }, plain.timeline);
+});
+
 test("compileTimeline reports a cue phrase missing from narration", () => {
   const ex = example();
   const sb = structuredClone(ex.storyboard);

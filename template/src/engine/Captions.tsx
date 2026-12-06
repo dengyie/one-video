@@ -3,53 +3,66 @@ import { useCurrentFrame, useVideoConfig } from "remotion";
 import { useLayout, useTimeline } from "./context";
 import { clamp01, easeOut, easeOutBack, lerp } from "./motion";
 import type { Theme, Timeline } from "./types";
-import { captionPlateMetrics, deviceCaptionSlot } from "../../../shared/safe-layout.mjs";
+import { captionAnchor, captionPlateMetrics, deviceCaptionSlot } from "../../../shared/safe-layout.mjs";
 import { captionAt, captionPageAt, captionSpokenCount, captionWindows } from "../../../shared/caption-timing.mjs";
-
-// Split into runs; numbers (with %/$/units glued on) and Latin words are the line's key tokens.
-const KEY = /([$¥€£]?\d[\d,.]*\s*(?:%|万亿|亿|万|倍|美元|元|[kKmMbB]\b)?|[A-Za-z][A-Za-z0-9.&-]*)/;
-function tokens(text: string) {
-  let at = 0;
-  // split() with one capture group alternates plain, key, plain, … — odd parts are the keys.
-  return text.split(KEY).map((part, i) => {
-    const chars = Array.from(part);
-    const tok = { chars, at, key: i % 2 === 1 };
-    at += chars.length;
-    return tok;
-  }).filter((tok) => tok.chars.length);
-}
+import { captionEmphasizedAt, captionEmphasisRuns, kineticCaptionTokens } from "../../../shared/caption-emphasis.mjs";
 
 type Item = Timeline["captions"]["items"][number];
-type StyleInput = { item: Item; t: number; progress: number; fadeIn: number; u: number; theme: Theme };
+type StyleInput = { item: Item; t: number; progress: number; fadeIn: number; u: number; theme: Theme;
+  presetInk?: { color: string; highlight: string } };
 type CaptionStyle = (input: StyleInput) => { plate?: React.CSSProperties; content: React.ReactNode };
+
+const EMPHASIS_WEIGHT = 800;
+function emphasizedText(text: string, emphasis: Item["emphasis"], color?: string, offset = 0) {
+  if (!emphasis?.length) return text;
+  return captionEmphasisRuns(text, emphasis, offset).map((run, i) => run.emphasized
+    ? <span key={i} style={{ fontWeight: EMPHASIS_WEIGHT, color }}>{run.text}</span> : run.text);
+}
 
 const spokenCount = (chars: string[], progress: number) => Math.floor(progress * chars.length + 0.5);
 const CAPTION_STYLES: Record<Exclude<Timeline["captions"]["style"], "none">, CaptionStyle> = {
-  line: ({ item }) => ({ content: item.text }),
-  "word-cards": ({ item, t, u }) => {
+  line: ({ item, theme: { colors }, presetInk }) => ({
+    content: emphasizedText(item.text, item.emphasis, presetInk?.highlight ?? colors.highlight),
+  }),
+  "word-cards": ({ item, t, u, presetInk }) => {
     const card = captionPageAt(item.pages, t, item.cardSilences);
-    if (!card) return { content: item.text };
+    const highlight = presetInk?.highlight ?? "#ffdf77";
+    if (!card) return { content: emphasizedText(item.text, item.emphasis, highlight) };
+    let offset = 0;
+    if (item.emphasis) for (const page of item.pages ?? []) {
+      if (page === card.page) break;
+      offset += page.text.length;
+    }
     return {
       plate: { background: "rgba(0,0,0,0.86)" },
       content: card.page.words.map((word, i) => {
         const active = i === card.active;
         const upcoming = t * 1000 < word.startMs;
+        const content = emphasizedText(word.text, item.emphasis, active ? undefined : highlight, offset);
+        offset += word.text.length;
         return <span key={i} style={{
           color: active ? "#16130a" : "#fff", opacity: !active && upcoming ? 0.78 : 1,
           background: active ? "#ffdf77" : undefined, borderRadius: 4 * u,
           boxShadow: active ? `0 0 0 ${1 * u}px #ffdf77` : undefined, textShadow: active ? "none" : undefined,
-        }}>{word.text}</span>;
+        }}>{content}</span>;
       }),
     };
   },
-  karaoke: ({ item, t, theme: { colors } }) => {
+  karaoke: ({ item, t, theme: { colors }, presetInk }) => {
     const chars = Array.from(item.text);
     const spoken = captionSpokenCount(item, t);
-    return { content: chars.map((c, i) => (
-      <span key={i} style={{ color: i < spoken ? colors.highlight : colors.text, opacity: i < spoken ? 1 : 0.78 }}>{c}</span>
-    )) };
+    let offset = 0;
+    return { content: chars.map((c, i) => {
+      const emphasized = captionEmphasizedAt(item.emphasis, offset);
+      offset += c.length;
+      return <span key={i} style={{
+        color: i < spoken ? presetInk?.highlight ?? colors.highlight : presetInk?.color ?? colors.text,
+        opacity: i < spoken ? 1 : 0.78,
+        fontWeight: emphasized ? EMPHASIS_WEIGHT : undefined,
+      }}>{c}</span>;
+    }) };
   },
-  kinetic: ({ item, progress, fadeIn, u, theme: { colors } }) => {
+  kinetic: ({ item, progress, fadeIn, u, theme: { colors }, presetInk }) => {
     const spoken = spokenCount(Array.from(item.text), progress);
     return {
       plate: {
@@ -59,31 +72,37 @@ const CAPTION_STYLES: Record<Exclude<Timeline["captions"]["style"], "none">, Cap
         backdropFilter: `blur(${8 * u}px)`,
         fontWeight: 700,
       },
-      content: tokens(item.text).map((tok, j) => (
-        <span key={j} style={{ whiteSpace: tok.key ? "nowrap" : undefined }}>
-          {tok.chars.map((c, i) => {
-            const on = tok.at + i < spoken;
-            // Just-spoken characters overshoot slightly, so the eye rides the voice.
-            const fresh = on && tok.at + i >= spoken - 2;
-            return (
-              <span key={i} style={{
-                display: "inline-block", whiteSpace: "pre", color: tok.key ? `color-mix(in srgb, ${colors.accent} 55%, white)` : "#fff",
-                opacity: on ? 1 : 0.8, transform: fresh ? "translateY(-6%) scale(1.06)" : undefined,
-              }}>{c}</span>
-            );
-          })}
-        </span>
-      )),
+      content: kineticCaptionTokens(item.text).map((tok, j) => {
+        let offset = tok.start;
+        return (
+          <span key={j} style={{ whiteSpace: tok.key ? "nowrap" : undefined }}>
+            {tok.chars.map((c, i) => {
+              const on = tok.at + i < spoken;
+              // Just-spoken characters overshoot slightly, so the eye rides the voice.
+              const fresh = on && tok.at + i >= spoken - 2;
+              const emphasized = captionEmphasizedAt(item.emphasis, offset);
+              offset += c.length;
+              return (
+                <span key={i} style={{
+                  display: "inline-block", whiteSpace: "pre",
+                  color: tok.key || emphasized ? presetInk?.highlight ?? `color-mix(in srgb, ${colors.accent} 55%, white)` : presetInk?.color ?? "#fff",
+                  opacity: on ? 1 : 0.8, transform: fresh ? "translateY(-6%) scale(1.06)" : undefined,
+                  fontWeight: emphasized ? EMPHASIS_WEIGHT : undefined,
+                }}>{c}</span>
+              );
+            })}
+          </span>
+        );
+      }),
     };
   },
 };
 
-function captionPosition(item: Item, device: boolean, height: number, u: number, portrait: boolean) {
+function captionPosition(item: Item, device: boolean, height: number, u: number, portrait: boolean, preset: Timeline["captions"]["preset"]) {
   const slot = deviceCaptionSlot(height, u, portrait);
   const style: React.CSSProperties = device
     ? { top: slot.top, bottom: slot.bottom, alignItems: "center", overflow: "hidden" }
-    : item.y !== undefined ? { top: item.y * height }
-      : item.top ? { top: (portrait ? 220 : 46) * u } : { bottom: (portrait ? 300 : 46) * u };
+    : captionAnchor(height, u, portrait, item, preset);
   return { style, maxWidth: `${slot.width * 100}%` };
 }
 
@@ -103,13 +122,15 @@ export const Captions: React.FC = () => {
   const caption = captionAt(windows, t);
   if (!caption) return null;
   const { item, fadeIn, opacity } = caption;
+  const { preset } = tl.captions;
   const device = tl.scenes.some((s) => s.id === item.scene && s.type === "device");
-  const position = captionPosition(item, device, height, u, portrait);
-  const { fontSize, lineHeight, padX, padY, letterSpacing } = captionPlateMetrics(u, portrait);
+  const position = captionPosition(item, device, height, u, portrait, preset);
+  const { fontSize, lineHeight, padX, padY, letterSpacing, borderRadius, textShadow, plate: presetPlate, highlight } = captionPlateMetrics(u, portrait, preset);
   const { colors, captionBg } = tl.theme;
   const progress = clamp01((t - item.start) / Math.max(0.1, item.end - item.start));
   const renderStyle = Object.hasOwn(CAPTION_STYLES, tl.captions.style) ? CAPTION_STYLES[tl.captions.style] : CAPTION_STYLES.line;
-  const { content, plate } = renderStyle({ item, t, progress, fadeIn, u, theme: tl.theme });
+  const presetInk = presetPlate && highlight ? { color: presetPlate.color, highlight } : undefined;
+  const { content, plate } = renderStyle({ item, t, progress, fadeIn, u, theme: tl.theme, presetInk });
   return (
     <div
       style={{
@@ -125,6 +146,7 @@ export const Captions: React.FC = () => {
     >
       <div
         data-caption={item.scene}
+        data-caption-preset={preset}
         data-qc-overlay=""
         style={{
           maxWidth: position.maxWidth,
@@ -137,10 +159,11 @@ export const Captions: React.FC = () => {
           background: captionBg ? `linear-gradient(#0007, #0007), ${captionBg}` : "rgba(0,0,0,0.86)",
           fontWeight: 600,
           padding: `${padY}px ${padX}px`,
-          borderRadius: 12 * u,
-          textShadow: `0 ${1 * u}px ${2 * u}px rgba(0,0,0,0.9)`,
+          borderRadius,
+          textShadow,
           letterSpacing,
           ...plate,
+          ...presetPlate,
         }}
       >
         {content}

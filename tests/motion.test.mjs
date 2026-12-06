@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 import { AUTO_SHOTS, GENTLE_ZOOM, MOTION_SFX, compileShots, compileTimeline, hardCuts, motionCues, rampShots, resolveWhen, screenEvents, sfxVariants, stillShots } from "../cli/lib/timeline/index.mjs";
 import { captionBand } from "../cli/lib/captions/index.mjs";
+import { placeCaptions } from "../cli/lib/captions/layout.mjs";
 import { beatsFile, detectBeats, everyFourth, gridBeats, snapToBar, snapToBeat } from "../cli/lib/audio/beats.mjs";
 import { bestOffset, resolveMusic } from "../cli/lib/audio/music.mjs";
 import { openingGate, rhythmGate, schemaGate } from "../cli/lib/review/gates.mjs";
@@ -237,6 +238,30 @@ function grayPng(w, h, px) {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) raw[y * (w + 1) + 1 + x] = px[y * w + x];
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
 }
+
+test("caption subject avoidance follows the preset's bottom plate but preserves authored slots", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ov-caption-depth-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "public"));
+  const w = 160, h = 90, pixels = new Uint8Array(w * h);
+  for (let y = 77; y < 81; y++) pixels.fill(255, y * w + 72, y * w + 88);
+  writeFileSync(join(root, "public", "depth.png"), grayPng(w, h, pixels));
+  const run = (preset, type = "footage", y) => {
+    const scene = { id: "a", type, start: 0, props: { asset: "visual" }, backdrop: { asset: "visual" } };
+    const item = { scene: "a", text: "字幕", start: 0, end: 1 };
+    placeCaptions([scene], [item], { root, usedAssets: { visual: { depth: "depth.png" } },
+      fps: 30, width: 1920, height: 1080, preset, captionY: new Map([["a", y]]) });
+    return item;
+  };
+  assert.equal(run("archive-strip").top, true);
+  assert.equal(run("clean-lower").top, undefined);
+  assert.equal(run(undefined).top, undefined);
+  assert.equal(run("archive-strip", "footage", 0.86).y, 0.86);
+  assert.equal(run("archive-strip", "footage", 0.86).top, undefined);
+  const device = run("archive-strip", "device", 0.86);
+  assert.equal(device.y, undefined);
+  assert.equal(device.top, undefined);
+});
 
 test("subject: nearest pixels' centroid, cover-fitted, pulled toward the centre; ramps mirror the renderer", () => {
   const w = 16, h = 9, px = new Uint8Array(w * h).fill(40);
