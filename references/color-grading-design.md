@@ -98,6 +98,7 @@
 ## 5. 与 QC 及其他模块的边界
 
 - **对比度门禁**：`ContrastProbe` 与 `cli/lib/review/contrast.mjs` 采集的是最终渲染的背景像素；若调色过亮导致字幕或来源条对比度低于 4.5:1 / 3:1，现有 `onevideo preview` 门禁会自动拦下，不需要为调色新增豁免或重复规则。
+- **叠字自动底衬**：有亮度网格时，编译器按媒体实际继承的调色估算亮度，再计算 `word` 叠字的自动底衬。网格不含原色，估算不能替代实帧对比度门禁；显式 `scrim` 不受影响。
 - **渲染确定性检查**：`template/render-lint.mjs` 保持原规则；`shared/grade.mjs` 纯函数不引入随机数、时钟或外部请求。
 - **架构守卫**：`shared/grade.mjs` 属 `shared/` 叶子模块，CLI 与模板双向复用；不新增 `cli/lib/` 顶层域。
 

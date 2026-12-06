@@ -137,6 +137,30 @@ test("grades pass through the timeline without changing timing, captions or audi
   assert.deepEqual(graded, baseline);
 });
 
+test("word scrims follow the effective grade on footage and backdrops", () => {
+  const { root, fetchedAssets } = example();
+  const asset = fetchedAssets.items[0];
+  const source = { asset: asset.id };
+  writeFileSync(join(root, "public", asset.file.replace(/\.jpg$/, ".luma.json")), JSON.stringify({ w: 1, h: 1, frames: [Buffer.of(100).toString("base64")] }));
+  const word = { type: "word", text: "AB", color: "#ffffff", at: 1 };
+  const footage = { id: "clip", type: "footage", props: { ...source, dim: 0 }, overlays: [word] };
+  const backdrop = { id: "plate", type: "title", props: { title: "Plate" }, backdrop: { ...source, dim: 0 }, overlays: [word] };
+  const grade = { exposure: 0.5 };
+  const scrims = (scenes, projectGrade, assetGrade) => {
+    const { timeline, errors } = compileTimeline({
+      root, config: { grade: projectGrade }, assets: { items: [{ ...asset, grade: assetGrade }] },
+      script: { scenes: scenes.map(({ id }) => ({ id })) }, storyboard: { scenes },
+    });
+    assert.deepEqual(errors, []);
+    return timeline.scenes.map((s) => s.overlays[0].scrim);
+  };
+  assert.deepEqual(scrims([footage, backdrop]), [undefined, undefined]);
+  assert.deepEqual(scrims([footage, backdrop], grade), [0.51, 0.51]);
+  assert.deepEqual(scrims([{ ...footage, props: { ...footage.props, grade: false } },
+    { ...backdrop, backdrop: { ...backdrop.backdrop, grade: { exposure: 0 } } }], undefined, grade), [undefined, undefined]);
+  assert.deepEqual(scrims([{ ...footage, overlays: [{ ...word, scrim: 0 }] }], grade), [0]);
+});
+
 test("mixed-source scenes dissolve across the visual cut without shifting narration or captions", () => {
   const read = (file) => JSON.parse(readFileSync(join(ROOT, "examples", "mixed-source", file), "utf8"));
   const config = read("onevideo.json");

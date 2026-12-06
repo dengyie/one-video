@@ -3,6 +3,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decodeGrayPng } from "./qc.mjs";
+import { gradeLuma, resolveGrade } from "../../../shared/grade.mjs";
 
 // Source seconds played by scene time t under a speed ramp; mirrors rampTime() in Media.tsx.
 export function rampTime(t, ramp, fps, blend = 0.3) {
@@ -87,14 +88,16 @@ export function depthAt(root, scene, assets, fps, t) {
 
 // Luma grid (`onevideo depth` writes it beside the depth map) of the subject layer at scene time t:
 // { w, h, px: 0–255 } or null.
-export function lumaAt(root, scene, assets, fps, t) {
+export function lumaAt(root, scene, assets, fps, t, projectGrade) {
   const layer = subjectLayer(scene, assets);
   if (!root || !layer?.a.luma) return null;
   const file = join(root, "public", layer.a.luma);
   if (!existsSync(file)) return null;
   const g = (lumaCache[file] ??= JSON.parse(readFileSync(file, "utf8")));
   const i = layer.a.kind === "video" ? Math.min(g.frames.length - 1, Math.floor((sourceFrame(scene, layer, fps, t) - 1) / (g.step ?? 1))) : 0;
-  return { w: g.w, h: g.h, px: Buffer.from(g.frames[i], "base64"), fill: layer.fill };
+  const px = Buffer.from(g.frames[i], "base64");
+  const grade = resolveGrade(projectGrade, layer.a.grade, (layer.fill ? scene.props : scene.backdrop)?.grade);
+  return { w: g.w, h: g.h, px: grade ? Float32Array.from(px, (v) => gradeLuma(v, grade)) : px, fill: layer.fill };
 }
 const lumaCache = {};
 

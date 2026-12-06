@@ -49,6 +49,30 @@ export function resolveGrade(projectGrade, assetGrade, sceneGrade) {
   return result;
 }
 
+/** @param {number} temperature @param {number} tint @param {number} fade */
+function gradeWash(temperature, tint, fade) {
+  const gain = 1 - fade;
+  return {
+    lift: fade * 0.24,
+    red: gain * (1 + temperature * 0.25 + tint * 0.1),
+    green: gain * (1 - tint * 0.2),
+    blue: gain * (1 - temperature * 0.25 + tint * 0.1),
+  };
+}
+
+/**
+ * Approximate the grade on a luma-only sidecar sample using neutral RGB (Pillow's Rec. 601 weights).
+ * @param {number} luma
+ * @param {NonNullable<ReturnType<typeof resolveGrade>>} grade
+ */
+export function gradeLuma(luma, grade) {
+  const { exposure = 0, contrast = 0, temperature = 0, tint = 0, fade = 0 } = grade;
+  const unit = (/** @type {number} */ v) => Math.max(0, Math.min(1, v));
+  const value = unit((unit(luma / 255 * (1 + exposure)) - 0.5) * (1 + contrast) + 0.5);
+  const { lift, red, green, blue } = gradeWash(temperature, tint, fade);
+  return 255 * (0.299 * unit(value * red + lift) + 0.587 * unit(value * green + lift) + 0.114 * unit(value * blue + lift));
+}
+
 /** @param {ReturnType<typeof resolveGrade>} grade */
 export function gradeToMediaStyle(grade) {
   if (!grade) return {};
@@ -59,12 +83,9 @@ export function gradeToMediaStyle(grade) {
   if (saturation) parts.push(`saturate(${1 + saturation})`);
   if (temperature || tint || fade) {
     // Bake the wash into the media pixels, preserving alpha at mattes and letterboxes.
-    const gain = 1 - fade;
-    const lift = (fade * 0.24).toFixed(5);
-    const red = (gain * (1 + temperature * 0.25 + tint * 0.1)).toFixed(5);
-    const green = (gain * (1 - tint * 0.2)).toFixed(5);
-    const blue = (gain * (1 - temperature * 0.25 + tint * 0.1)).toFixed(5);
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg"><filter id="grade" color-interpolation-filters="sRGB"><feColorMatrix values="${red} 0 0 0 ${lift} 0 ${green} 0 0 ${lift} 0 0 ${blue} 0 ${lift} 0 0 0 1 0"/></filter></svg>`;
+    const { lift, red, green, blue } = gradeWash(temperature, tint, fade);
+    const offset = lift.toFixed(5);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg"><filter id="grade" color-interpolation-filters="sRGB"><feColorMatrix values="${red.toFixed(5)} 0 0 0 ${offset} 0 ${green.toFixed(5)} 0 0 ${offset} 0 0 ${blue.toFixed(5)} 0 ${offset} 0 0 0 1 0"/></filter></svg>`;
     parts.push(`url("data:image/svg+xml,${encodeURIComponent(svg)}#grade")`);
   }
   return parts.length ? { filter: parts.join(" ") } : {};
