@@ -147,7 +147,7 @@ const Content: React.FC<{ s: State; scale: number; theme: ReturnType<typeof useT
             <span style={{ fontFamily: theme.fonts.number, fontWeight: 800, color: valueInk }}>{fmtCount(s.value ?? 0, s.value ?? 0, s.format)}</span>
           </div>
           <div style={{ height: fs(26), borderRadius: fs(13), background: theme.colors.border, overflow: "hidden" }}>
-            <div style={{ width: `${fill * 100}%`, height: "100%", background: color, borderRadius: fs(13) }} />
+            <div style={{ width: `${fill * 100}%`, height: "100%", background: valueInk, borderRadius: fs(13) }} />
           </div>
         </div>
       );

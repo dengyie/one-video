@@ -110,3 +110,9 @@ test("print-archive canvas labels and values and inactive bullet markers contras
     assert.ok(contrastRatio(mix(paper.background, stage, 0.72), mix(paper.color, stage, 0.72)) >= 4.5);
   }
 });
+
+test("print-archive partial canvas bar fill contrasts against its track", () => {
+  const { colors } = JSON.parse(readFileSync(join(ROOT, "styles", "print-archive.json"), "utf8"));
+  const fill = resolveSurface(colors, "card").ink ?? colors.accent;
+  assert.ok(contrastRatio(fill, colors.border) >= 3, `${fill} on ${colors.border}`);
+});
