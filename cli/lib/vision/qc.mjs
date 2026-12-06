@@ -117,7 +117,7 @@ function captionRecoveryMasks(timeline, offsetFrame) {
     if (!caption?.opacity) return undefined;
     const { item } = caption;
     if (!masks.has(item)) {
-      const preset = item.preset ?? (item.style === undefined ? undefined : captions.preset);
+      const preset = item.preset ?? captions.preset;
       const [left, baseTop, right, baseBottom] = presetCaptionBox(item, width, height, portrait, preset);
       let top = baseTop, bottom = baseBottom;
       if (visible.get(item.scene).device) {
