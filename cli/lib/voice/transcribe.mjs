@@ -14,6 +14,7 @@ import { readJson, UserError, writeJson } from "../core/project.mjs";
 const exec = promisify(execFile);
 const quote = (s) => `"${String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 const CURL_NETWORK_ERRORS = new Set([5, 6, 7, 16, 18, 28, 35, 52, 55, 56, 92, 95, 96, 97]);
+const CURL_BEFORE_SEND_ERRORS = new Set([5, 6, 7, 35, 60]);
 
 function normalizeTranscript(raw, provider) {
   if (!raw || typeof raw !== "object") return null;
@@ -164,10 +165,12 @@ async function runOpenAiApi(wavPath, { baseUrl, keyEnv, model = "whisper-1", lan
           (Number(transfer[4]) === 0 || (transfer[2] === "0" && transfer[3] === "0"));
         if (err) return reject(Object.assign(new Error(`transcription curl failed: ${stderr?.toString().trim() || err.message}`), {
           code: err.code,
-          notSent: notTransferred || ["ENOENT", 5, 6, 7, 35, 60].includes(err.code),
+          notSent: notTransferred || err.syscall === "spawn curl" ||
+            (!transfer && err.code === 3) || CURL_BEFORE_SEND_ERRORS.has(err.code),
         }));
         resolve({ status: Number(transfer?.[1] ?? 0), body: stdout.subarray(0, nl) });
       });
+      child.stdin.on("error", () => {});
       child.stdin.end(config);
     });
   } catch (error) {

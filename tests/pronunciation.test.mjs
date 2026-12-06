@@ -89,6 +89,38 @@ test("paid pronunciation transcription reserves and charges the project budget b
   assert.equal(requests.length, 1);
 });
 
+test("transcription failures before curl sends a request leave the budget available", async (t) => {
+  const { root, requests, acceptance, script, makeTimings } = await transcriptionFixture(t);
+  const cost = { budgetUsd: 0.01, ratesUsd: { "transcription/whisper-1": 0.01 } };
+  const project = { root, config: { cost, tts: { acceptance } } };
+  const baseUrl = acceptance.baseUrl;
+  acceptance.baseUrl += "[";
+  await assert.rejects(verifyNarrationTake(project, script, makeTimings()), { code: 3 });
+  acceptance.baseUrl = baseUrl;
+
+  const bin = join(root, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "curl"), "", { mode: 0o600 });
+  const path = process.env.PATH;
+  process.env.PATH = bin;
+  try {
+    await assert.rejects(verifyNarrationTake(project, script, makeTimings()), { code: "EACCES" });
+  } finally {
+    process.env.PATH = path;
+  }
+  assert.equal(requests.length, 0);
+
+  const accepted = await verifyNarrationTake(project, script, makeTimings());
+  assert.equal(accepted.acceptance.status, "pass");
+  assert.equal(requests.length, 1);
+  const { operations } = JSON.parse(readFileSync(join(root, "plan", "costs.json"), "utf8"));
+  assert.deepEqual(Object.values(operations).map(({ status, chargedUsd }) => ({ status, chargedUsd })), [
+    { status: "released", chargedUsd: 0 },
+    { status: "released", chargedUsd: 0 },
+    { status: "completed", chargedUsd: 0.01 },
+  ]);
+});
+
 test("release verifies an unchanged take that a free-only preview could not check", async (t) => {
   const { root, requests, acceptance, script, makeTimings } = await transcriptionFixture(t);
   const project = { root, config: { tts: { acceptance } } };
