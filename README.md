@@ -80,7 +80,7 @@ A small machine can hand the heavy work to a bigger one: set `ONEVIDEO_WORKERS=h
 
 ## Quick Start
 
-Starting from scratch with `onevideo init my-video` enables `directorIntent` and `soundDirection`, including for Shorts. Approve the director's brief with `onevideo approve proposal` before production. Set either switch to `false` in `onevideo.json` to turn it off. Existing projects keep their settings, and `init --example` preserves the example's settings.
+Starting from scratch with `onevideo init my-video` enables `directorIntent`, `soundDirection`, and narration pronunciation acceptance (`tts.acceptance`), including for Shorts. Approve the director's brief with `onevideo approve proposal` before production. Set any of these switches to `false` in `onevideo.json` to turn it off (for pronunciation acceptance, set `"acceptance": false` inside `"tts"`). Existing projects keep their settings, and `init --example` preserves the example's settings.
 
 For fact-free fiction (`"fiction": true`), set `"directorIntent": false` in `onevideo.json` because director intent requires at least one sourced claim. You can leave `soundDirection` on.
 

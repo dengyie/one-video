@@ -352,7 +352,7 @@
           ]
         },
         "acceptance": {
-          "description": "Verify synthesized narration pronunciation (numbers, units, years, proper nouns, lexicon readings, negations) and align caption timings to spoken audio. Off when omitted.",
+          "description": "Verify synthesized narration pronunciation (numbers, units, years, proper nouns, lexicon readings, negations) and align caption timings to spoken audio. Enabled by blank init; off if omitted.",
           "oneOf": [
             {
               "type": "boolean"

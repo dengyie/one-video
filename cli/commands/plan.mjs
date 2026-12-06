@@ -27,7 +27,11 @@ export async function init(args) {
     title: args.title ?? base.title ?? basename(dir),
     pipeline: pipeline.name,
     ...pipeline.defaults,
-    ...(!exampleDir && { directorIntent: true, soundDirection: true }),
+    ...(!exampleDir && {
+      directorIntent: true,
+      soundDirection: true,
+      tts: { ...pipeline.defaults.tts, acceptance: true },
+    }),
     ...base,
     ...(args.style ? { style: args.style } : {}),
     ...(args.aspect ? { aspect: args.aspect } : {}),
