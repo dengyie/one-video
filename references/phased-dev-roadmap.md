@@ -100,6 +100,7 @@
 ### 5.1 子阶段拆分
 
 #### P4-A：主题三期——前后景/遮罩连续编排与剪辑意图转场
+详细契约见 [剪辑意图与分层转场（P4-A）](p4a-intent-transitions.md)。
 延续 [主题与画面风格 §4](theme-style-design.md) 后续规划：
 - **剪辑意图转场规则**：在 `cli/lib/timeline/transitions.mjs` 与 `shared/transition.mjs` 中建立剪辑意图到转场的声明式映射（如 `same-space` 同空间延续、`evidence-drill` 证据切入、`chapter-break` 换章、`time-jump` 时间跳跃），明确每种呈现的推荐与禁用场景，并与现有 `REFRAMING` 集合及 `cli/lib/review/gates-pacing.mjs` 对齐。
 - **前后景 / 遮罩连续契约**：支持相邻两场基于同一帧进度 `p` 协同驱动背景层、前景主体与遮罩裁剪，保持 `from` 时间基准和 40% 最大重叠上限不变，不改用 `TransitionSeries`，不引入非确定性 shader。
