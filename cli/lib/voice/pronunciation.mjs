@@ -8,7 +8,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { normalizeForMatch, speakable } from "../core/text.mjs";
 import { PUBLIC_API_BASE } from "../core/http.mjs";
-import { transcribeAudio } from "./transcribe.mjs";
+import { transcribeAudio, transcriptionSettingsKey } from "./transcribe.mjs";
 
 export const ACCEPTANCE_DEFAULTS = Object.freeze({
   provider: "auto",
@@ -717,6 +717,8 @@ export async function verifyNarrationTake(project, script, timings, options = {}
   const cfg = acceptanceConfig(project.config) ?? (options.verify ? { enabled: true, ...ACCEPTANCE_DEFAULTS, properNouns: [] } : null);
   if (!cfg) return timings;
 
+  const retryUnverified = options.context?.spendPolicy === "standard";
+  const settingsKey = transcriptionSettingsKey(cfg);
   const lexicon = { ...(project.config.lexicon ?? {}), ...(script.lexicon ?? {}) };
   const sceneById = new Map((script.scenes ?? []).map((s) => [s.id, s]));
   const summary = {
@@ -730,13 +732,16 @@ export async function verifyNarrationTake(project, script, timings, options = {}
     notCovered: notCoveredAspects(),
   };
 
+  let remoteFailure;
   for (const [sceneId, take] of Object.entries(timings.scenes ?? {})) {
     if (!take?.lines?.length || !take.file) continue;
     summary.checkedScenes++;
     const wavPath = join(project.root, "public", take.file);
     const wavSha256 = existsSync(wavPath) ? fileSha256(wavPath) : null;
     const prevTake = options.prevTimings?.scenes?.[sceneId];
-    if (options.cachedOnly && wavSha256 && prevTake?.acceptance?.wavSha256 === wavSha256) {
+    if (options.cachedOnly && wavSha256 && prevTake?.acceptance?.wavSha256 === wavSha256 &&
+        prevTake.acceptance.settingsKey === settingsKey &&
+        (!retryUnverified || prevTake.acceptance.status !== "not_covered")) {
       take.acceptance = prevTake.acceptance;
       if (Array.isArray(prevTake.lines) && prevTake.lines.length === take.lines.length &&
           prevTake.lines.every((l, i) => l.text === take.lines[i].text)) {
@@ -773,13 +778,16 @@ export async function verifyNarrationTake(project, script, timings, options = {}
     } else {
       transcript = await transcribeAudio(wavPath, {
         ...cfg,
-        ...(options.cachedOnly && { provider: "transcript" }),
+        cachedOnly: options.cachedOnly && !retryUnverified,
         sceneId,
         wavSha256,
         cacheDir: project.paths?.linesDir,
         projectRoot: project.root,
+        project,
         context: options.context,
+        remoteFailure,
       });
+      if (transcript?.remoteFailed) remoteFailure = transcript.reason;
     }
 
     const result = verifyScenePronunciation({
@@ -799,7 +807,7 @@ export async function verifyNarrationTake(project, script, timings, options = {}
       take.lines = result.alignedLines;
     }
     const { alignedLines: _drop, ...recorded } = result;
-    take.acceptance = { ...recorded, ...(wavSha256 && { wavSha256 }) };
+    take.acceptance = { ...recorded, settingsKey, ...(wavSha256 && { wavSha256 }) };
 
     if (result.status === "pass") summary.passedScenes++;
     else if (result.status === "fail") {

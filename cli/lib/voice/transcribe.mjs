@@ -1,17 +1,19 @@
 // Pluggable speech-to-text transcription for delivered narration WAVs.
-// Supports sidecar/cached transcripts (keyed by WAV SHA-256), local Whisper CLI (free),
+// Supports WAV-bound sidecars, settings-specific cached transcripts, local Whisper CLI (free),
 // and OpenAI-compatible /audio/transcriptions endpoints (respecting free-only policies).
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
+import { projectCosts } from "../core/costs.mjs";
 import { resolveApiKey, trustedKeyHost, viaApiBase } from "../core/http.mjs";
-import { readJson, writeJson } from "../core/project.mjs";
-import { requireFreeRoute } from "../core/production.mjs";
+import { readJson, UserError, writeJson } from "../core/project.mjs";
 
 const exec = promisify(execFile);
 const quote = (s) => `"${String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+const CURL_NETWORK_ERRORS = new Set([5, 6, 7, 16, 18, 28, 35, 52, 55, 56, 92, 95, 96, 97]);
 
 function normalizeTranscript(raw, provider) {
   if (!raw || typeof raw !== "object") return null;
@@ -58,16 +60,20 @@ function normalizeTranscript(raw, provider) {
   };
 }
 
-function readSidecar(wavPath, { sceneId, wavSha256, cacheDir, projectRoot }) {
-  // 1. WAV-hash-keyed cache under linesDir
-  if (cacheDir && wavSha256) {
-    const cachedPath = join(cacheDir, `transcript-${wavSha256.slice(0, 16)}.json`);
-    const cached = readJson(cachedPath, null);
-    if (cached && cached.wavSha256 === wavSha256 && typeof cached.text === "string" && cached.text.trim()) {
-      return normalizeTranscript(cached, cached.provider ?? "cache");
-    }
-  }
-  // 2. Adjacent sidecar (<wav>.transcript.json) or plan/transcripts/<sceneId>.json
+const whisperCommand = () => process.env.ONEVIDEO_WHISPER_CMD || "whisper";
+const settingsHash = (parts) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+
+export function transcriptionSettingsKey({ provider = "auto", model = "whisper-1", language = "zh", baseUrl, keyEnv } = {}) {
+  if (provider === "transcript") return settingsHash([provider]);
+  const local = provider === "auto" || provider === "whisper-local";
+  const remote = provider === "auto" || provider === "openai-api";
+  return settingsHash([provider, model, language,
+    local ? whisperCommand() : null,
+    remote ? viaApiBase(baseUrl)?.replace(/\/$/, "") : null,
+    remote ? keyEnv : null]);
+}
+
+function readSidecar(wavPath, { sceneId, wavSha256, projectRoot }) {
   const candidates = [
     `${wavPath}.transcript.json`,
     ...(projectRoot && sceneId ? [join(projectRoot, "plan", "transcripts", `${sceneId}.json`)] : []),
@@ -84,14 +90,8 @@ function readSidecar(wavPath, { sceneId, wavSha256, cacheDir, projectRoot }) {
   return null;
 }
 
-function writeCache(cacheDir, wavSha256, transcript) {
-  if (!cacheDir || !wavSha256 || !transcript?.text) return;
-  mkdirSync(cacheDir, { recursive: true });
-  writeJson(join(cacheDir, `transcript-${wavSha256.slice(0, 16)}.json`), { wavSha256, ...transcript });
-}
-
 async function runWhisperLocal(wavPath, { language = "zh", model }) {
-  const cmd = process.env.ONEVIDEO_WHISPER_CMD || "whisper";
+  const cmd = whisperCommand();
   const dir = mkdtempSync(join(tmpdir(), "ov-whisper-"));
   try {
     const args = [wavPath, "--output_dir", dir, "--output_format", "json", "--word_timestamps", "True"];
@@ -113,7 +113,10 @@ async function runWhisperLocal(wavPath, { language = "zh", model }) {
   }
 }
 
-async function runOpenAiApi(wavPath, { baseUrl, keyEnv, model = "whisper-1", language = "zh", context }) {
+async function runOpenAiApi(wavPath, { baseUrl, keyEnv, model = "whisper-1", language = "zh", context, project }) {
+  if (context?.spendPolicy === "free-only") {
+    return { text: "", unavailable: true, reason: "paid narration transcription is blocked by free-only mode" };
+  }
   if (!trustedKeyHost(baseUrl)) {
     return {
       text: "",
@@ -125,7 +128,6 @@ async function runOpenAiApi(wavPath, { baseUrl, keyEnv, model = "whisper-1", lan
   if (!keyInfo) {
     return { text: "", unavailable: true, reason: `no API key for transcription (${keyEnv ?? "MANGO_API_KEY"})` };
   }
-  requireFreeRoute(context, "paid", `narration transcription (${model})`);
   const url = `${viaApiBase(baseUrl).replace(/\/$/, "")}/audio/transcriptions`;
   const lines = [
     `url = ${quote(url)}`,
@@ -139,15 +141,45 @@ async function runOpenAiApi(wavPath, { baseUrl, keyEnv, model = "whisper-1", lan
   if (language) lines.push(`form = ${quote(`language=${language}`)}`);
   const config = lines.join("\n") + "\n";
 
-  const { status, body } = await new Promise((resolve, reject) => {
-    const child = execFile("curl", ["-sS", "-K", "-", "-w", "\n%{http_code}", "-m", "180"], { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
-      if (err) return reject(new Error(`transcription curl failed: ${stderr?.toString().trim() || err.message}`));
-      const nl = stdout.lastIndexOf(10);
-      resolve({ status: Number(stdout.subarray(nl + 1).toString()), body: stdout.subarray(0, nl) });
-    });
-    child.stdin.end(config);
-  });
+  const costs = project ? projectCosts(project) : null;
+  let reservation;
+  if (costs) {
+    try {
+      reservation = await costs.reserve(`transcription/${model}`);
+    } catch (error) {
+      if (!(error instanceof UserError)) throw error;
+      return { text: "", unavailable: true, reason: error.message };
+    }
+  }
 
+  let response;
+  try {
+    response = await new Promise((resolve, reject) => {
+      const writeOut = "\n%{http_code} %{size_request} %{size_upload} %{time_pretransfer}";
+      const args = [...(costs ? ["-q"] : []), "-sS", "-K", "-", "-w", writeOut, "-m", "180"];
+      const child = execFile("curl", args, { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
+        const nl = stdout.lastIndexOf(10);
+        const transfer = /^(\d{3}) (\d+) (\d+) (\d+(?:\.\d+)?)$/.exec(stdout.subarray(nl + 1).toString());
+        const notTransferred = transfer?.[1] === "000" &&
+          (Number(transfer[4]) === 0 || (transfer[2] === "0" && transfer[3] === "0"));
+        if (err) return reject(Object.assign(new Error(`transcription curl failed: ${stderr?.toString().trim() || err.message}`), {
+          code: err.code,
+          notSent: notTransferred || ["ENOENT", 5, 6, 7, 35, 60].includes(err.code),
+        }));
+        resolve({ status: Number(transfer?.[1] ?? 0), body: stdout.subarray(0, nl) });
+      });
+      child.stdin.end(config);
+    });
+  } catch (error) {
+    if (costs) await costs.reconcile(reservation, { failed: true, notSent: error.notSent === true });
+    if (CURL_NETWORK_ERRORS.has(error.code)) {
+      return { text: "", unavailable: true, remoteFailed: true, reason: error.message };
+    }
+    throw error;
+  }
+
+  const { status, body } = response;
+  if (costs) await costs.reconcile(reservation, { failed: !(status >= 200 && status < 300) });
   if (status < 200 || status >= 300) {
     return { text: "", reason: `transcription API returned HTTP ${status}: ${body.subarray(0, 200).toString()}` };
   }
@@ -159,39 +191,42 @@ async function runOpenAiApi(wavPath, { baseUrl, keyEnv, model = "whisper-1", lan
 }
 
 export async function transcribeAudio(wavPath, options = {}) {
-  const { provider = "auto", cacheDir, wavSha256, context } = options;
-  const cached = readSidecar(wavPath, options);
-  if (cached) return cached;
-
-  if (provider === "transcript") {
+  const { provider = "auto", cacheDir, wavSha256, context, cachedOnly, remoteFailure } = options;
+  const settingsKey = transcriptionSettingsKey(options);
+  const cacheFile = cacheDir && wavSha256 && provider !== "transcript"
+    ? join(cacheDir, `transcript-${settingsHash([wavSha256, settingsKey])}.json`)
+    : null;
+  const cached = cacheFile && readJson(cacheFile, null);
+  if (cached && cached.wavSha256 === wavSha256 && cached.settingsKey === settingsKey &&
+      typeof cached.text === "string" && cached.text.trim()) {
+    return normalizeTranscript(cached, cached.provider);
+  }
+  const sidecar = readSidecar(wavPath, options);
+  if (sidecar) return sidecar;
+  if (provider === "transcript" || cachedOnly) {
     return { text: "", reason: `no transcript sidecar found for ${basename(wavPath)}` };
   }
 
+  const store = (result) => {
+    if (cacheFile && result?.text) writeJson(cacheFile, { wavSha256, settingsKey, ...result });
+    return result;
+  };
+  const remote = async () => remoteFailure
+    ? { text: "", unavailable: true, reason: `skipping remote transcription after relay failure: ${remoteFailure}` }
+    : store(await runOpenAiApi(wavPath, options));
   if (provider === "whisper-local") {
-    const res = await runWhisperLocal(wavPath, options);
-    if (res?.text) writeCache(cacheDir, wavSha256, res);
-    return res;
+    return store(await runWhisperLocal(wavPath, options));
   }
 
   if (provider === "openai-api") {
-    const res = await runOpenAiApi(wavPath, options);
-    if (res?.text) writeCache(cacheDir, wavSha256, res);
-    return res;
+    return remote();
   }
 
   // "auto": try free local whisper first, then OpenAI-compatible API if allowed & key available.
   const local = await runWhisperLocal(wavPath, options);
-  if (local?.text) {
-    writeCache(cacheDir, wavSha256, local);
-    return local;
-  }
+  if (local?.text) return store(local);
   if (context?.spendPolicy !== "free-only" && trustedKeyHost(options.baseUrl) && resolveApiKey(options.keyEnv, options.baseUrl)) {
-    const api = await runOpenAiApi(wavPath, options);
-    if (api?.text) {
-      writeCache(cacheDir, wavSha256, api);
-      return api;
-    }
-    return api;
+    return remote();
   }
   return {
     text: "",

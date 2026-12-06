@@ -1,16 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { createServer as createTcpServer } from "node:net";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { resolveNarration } from "../cli/lib/audio/narration.mjs";
 import { writeWav } from "../cli/lib/audio/wav.mjs";
 import { compileCaptions } from "../cli/lib/captions/compile.mjs";
+import { productionProfile } from "../cli/lib/core/production.mjs";
 import { loadSchema, validate } from "../cli/lib/core/schema.mjs";
 import { spokenPronunciation } from "../cli/lib/review/benchmark-checks.mjs";
 import { mergeBenchmarkEvidence } from "../cli/lib/review/benchmark-evidence.mjs";
 import { sha256 } from "../cli/lib/review/benchmark-ballots.mjs";
 import { pronunciationGate } from "../cli/lib/review/gates-plan.mjs";
+import { prepareNarration } from "../cli/lib/voice/narration.mjs";
 import {
   acceptanceConfig,
   alignCaptionsToTranscript,
@@ -22,6 +26,7 @@ import {
   verifyScenePronunciation,
 } from "../cli/lib/voice/pronunciation.mjs";
 import { transcribeAudio } from "../cli/lib/voice/transcribe.mjs";
+import { lineHash, sceneSpeech, ttsConfig } from "../cli/lib/voice/tts.mjs";
 
 function makeWav(file, durationSec = 2, sampleRate = 16000) {
   const n = Math.round(durationSec * sampleRate);
@@ -30,6 +35,195 @@ function makeWav(file, durationSec = 2, sampleRate = 16000) {
   writeWav(file, { samples, sampleRate, channels: 1 });
   return file;
 }
+
+async function transcriptionFixture(t) {
+  const root = mkdtempSync(join(tmpdir(), "ov-transcription-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "public", "audio"), { recursive: true });
+  const wav = makeWav(join(root, "public", "audio", "s1.wav"));
+  const requests = [];
+  const server = createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    requests.push({ url: req.url, body });
+    res.end(JSON.stringify({ text: "价格是一百二十美元。", confidence: 1 }));
+  });
+  await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
+  t.after(() => server.close());
+  const keyEnv = "ONEVIDEO_TEST_TRANSCRIPTION_KEY";
+  const oldHosts = process.env.ONEVIDEO_KEY_HOSTS;
+  process.env[keyEnv] = "fake-transcription-key";
+  process.env.ONEVIDEO_KEY_HOSTS = [oldHosts, "127.0.0.1"].filter(Boolean).join(",");
+  t.after(() => {
+    delete process.env[keyEnv];
+    if (oldHosts === undefined) delete process.env.ONEVIDEO_KEY_HOSTS;
+    else process.env.ONEVIDEO_KEY_HOSTS = oldHosts;
+  });
+  const acceptance = { provider: "openai-api", baseUrl: `http://127.0.0.1:${server.address().port}/v1`, keyEnv };
+  const script = { scenes: [{ id: "s1", narration: "价格是120美元。" }] };
+  const makeTimings = () => ({
+    scenes: { s1: { file: "audio/s1.wav", duration: 2, lines: [{ text: "价格是120美元。", start: 0, end: 2 }] } },
+  });
+  return { root, wav, requests, acceptance, script, makeTimings, server };
+}
+
+test("paid pronunciation transcription reserves and charges the project budget before another request", async (t) => {
+  const { root, requests, acceptance, script, makeTimings } = await transcriptionFixture(t);
+  const cost = { budgetUsd: 0, ratesUsd: { "transcription/whisper-1": 0.01 } };
+  const project = { root, config: { cost, tts: { acceptance } } };
+  const blocked = await verifyNarrationTake(project, script, makeTimings());
+  assert.equal(blocked.acceptance.status, "not_covered");
+  assert.match(blocked.scenes.s1.acceptance.reason, /exceeds the remaining project budget/);
+  assert.equal(requests.length, 0);
+
+  cost.budgetUsd = 0.01;
+  const accepted = await verifyNarrationTake(project, script, makeTimings());
+  assert.equal(accepted.acceptance.status, "pass");
+  assert.deepEqual(requests.map(({ url }) => url), ["/v1/audio/transcriptions"]);
+  const { operations } = JSON.parse(readFileSync(join(root, "plan", "costs.json"), "utf8"));
+  assert.deepEqual(Object.values(operations).map(({ key, status, chargedUsd }) => ({ key, status, chargedUsd })), [
+    { key: "transcription/whisper-1", status: "completed", chargedUsd: 0.01 },
+  ]);
+  const exhausted = await verifyNarrationTake(project, script, makeTimings());
+  assert.equal(exhausted.acceptance.status, "not_covered");
+  assert.equal(requests.length, 1);
+});
+
+test("release verifies an unchanged take that a free-only preview could not check", async (t) => {
+  const { root, requests, acceptance, script, makeTimings } = await transcriptionFixture(t);
+  const project = { root, config: { tts: { acceptance } } };
+  const preview = productionProfile(project.config, { mode: "preview" });
+  const release = productionProfile(project.config, { mode: "release" });
+  const prevTimings = await verifyNarrationTake(project, script, makeTimings(), { cachedOnly: true, context: preview });
+  assert.equal(prevTimings.acceptance.status, "not_covered");
+  assert.equal(requests.length, 0);
+
+  const verified = await verifyNarrationTake(project, script, makeTimings(), { cachedOnly: true, context: release, prevTimings });
+  assert.equal(verified.acceptance.status, "pass");
+  assert.equal(verified.scenes.s1.acceptance.wavSha256, prevTimings.scenes.s1.acceptance.wavSha256);
+  assert.equal(requests.length, 1);
+  const reused = await verifyNarrationTake(project, script, makeTimings(), {
+    cachedOnly: true, context: release, prevTimings: verified,
+  });
+  assert.equal(reused.acceptance.status, "pass");
+  assert.equal(requests.length, 1);
+});
+
+test("release keeps cached narration when the transcription relay is unreachable", async (t) => {
+  const { root, acceptance, script, server } = await transcriptionFixture(t);
+  const audioDir = join(root, "public", "audio");
+  const paths = { audioDir, linesDir: join(audioDir, "lines"), timings: join(root, "plan", "timings.json") };
+  const cost = { budgetUsd: 0.01, ratesUsd: { "transcription/whisper-1": 0.01 } };
+  const config = { cost, tts: { provider: "fish-s3", acceptance } };
+  const project = { root, paths, config };
+  const voice = ttsConfig(config);
+  mkdirSync(paths.linesDir);
+  const { speak } = sceneSpeech(script.scenes[0], config, {});
+  makeWav(join(paths.linesDir, `${lineHash(speak, voice)}.wav`), 2, voice.sampleRate);
+
+  const preview = await prepareNarration(project, script, { context: productionProfile(config, { mode: "preview" }) });
+  assert.equal(preview.acceptance.status, "not_covered");
+  await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+
+  const release = await prepareNarration(project, script, { context: productionProfile(config, { mode: "release" }) });
+  assert.equal(release.acceptance.status, "not_covered");
+  assert.match(release.scenes.s1.acceptance.reason, /transcription curl failed/);
+  assert.equal(release.scenes.s1.acceptance.wavSha256, preview.scenes.s1.acceptance.wavSha256);
+  const timings = JSON.parse(readFileSync(paths.timings, "utf8"));
+  assert.equal(timings.acceptance.status, "not_covered");
+  const { operations } = JSON.parse(readFileSync(join(root, "plan", "costs.json"), "utf8"));
+  assert.deepEqual(Object.values(operations).map(({ status, chargedUsd }) => ({ status, chargedUsd })), [
+    { status: "released", chargedUsd: 0 },
+  ]);
+});
+
+test("a relay timeout skips later requests and releases only a reservation that was not sent", async (t) => {
+  const { root, acceptance, script, wav, makeTimings } = await transcriptionFixture(t);
+  let connections = 0;
+  const relay = createTcpServer(() => { connections++; });
+  await new Promise((ready) => relay.listen(0, "127.0.0.1", ready));
+  t.after(() => relay.close());
+  acceptance.baseUrl = `https://127.0.0.1:${relay.address().port}/v1`;
+
+  const bin = join(root, "bin");
+  mkdirSync(bin);
+  writeFileSync(join(bin, "curl"), '#!/bin/sh\nPATH="$ONEVIDEO_TEST_CURL_PATH" exec curl "$@" --max-time 1 --noproxy "*"\n', { mode: 0o700 });
+  const path = process.env.PATH;
+  process.env.ONEVIDEO_TEST_CURL_PATH = path;
+  process.env.PATH = `${bin}:${path}`;
+  t.after(() => {
+    process.env.PATH = path;
+    delete process.env.ONEVIDEO_TEST_CURL_PATH;
+  });
+
+  const cost = { budgetUsd: 0.02, ratesUsd: { "transcription/whisper-1": 0.01 } };
+  const project = { root, config: { cost, tts: { acceptance } } };
+  const timings = makeTimings();
+  for (const id of ["s2", "s3"]) {
+    script.scenes.push({ ...script.scenes[0], id });
+    timings.scenes[id] = { ...timings.scenes.s1 };
+  }
+  writeFileSync(join(root, "public", "audio", "s3.wav"), readFileSync(wav));
+  timings.scenes.s3.file = "audio/s3.wav";
+  writeFileSync(join(root, "public", "audio", "s3.wav.transcript.json"),
+    JSON.stringify({ text: "价格是一百二十美元。", wavSha256: fileSha256(wav), confidence: 1 }));
+
+  await verifyNarrationTake(project, script, timings);
+  assert.equal(timings.scenes.s1.acceptance.status, "not_covered");
+  assert.match(timings.scenes.s1.acceptance.reason, /curl: \(28\)/);
+  assert.equal(timings.scenes.s2.acceptance.status, "not_covered");
+  assert.equal(timings.scenes.s3.acceptance.status, "pass");
+  const { operations } = JSON.parse(readFileSync(join(root, "plan", "costs.json"), "utf8"));
+  assert.deepEqual(Object.values(operations).map(({ status, chargedUsd }) => ({ status, chargedUsd })), [
+    { status: "released", chargedUsd: 0 },
+  ]);
+  assert.equal(connections, 1);
+
+  let uploads = 0;
+  const stalledResponse = createServer((req) => req.on("end", () => { uploads++; }).resume());
+  await new Promise((ready) => stalledResponse.listen(0, "127.0.0.1", ready));
+  t.after(() => stalledResponse.close());
+  acceptance.baseUrl = `http://127.0.0.1:${stalledResponse.address().port}/v1`;
+  await verifyNarrationTake(project, script, timings);
+  assert.equal(uploads, 1);
+  const ledger = JSON.parse(readFileSync(join(root, "plan", "costs.json"), "utf8"));
+  assert.deepEqual(Object.values(ledger.operations).map(({ status, chargedUsd }) => ({ status, chargedUsd })), [
+    { status: "released", chargedUsd: 0 },
+    { status: "uncertain", chargedUsd: 0.01 },
+  ]);
+});
+
+test("transcripts and recorded verdicts are reused only for matching transcription settings", async (t) => {
+  const { root, wav, requests, acceptance, script, makeTimings } = await transcriptionFixture(t);
+  const linesDir = join(root, "public", "audio", "lines");
+  const project = { root, paths: { linesDir }, config: { tts: { acceptance } } };
+  const release = productionProfile(project.config, { mode: "release" });
+  const original = await verifyNarrationTake(project, script, makeTimings(), { context: release });
+  assert.equal(original.acceptance.status, "pass");
+  assert.equal(requests.length, 1);
+
+  const opts = { ...acceptance, cacheDir: linesDir, wavSha256: fileSha256(wav) };
+  assert.ok((await transcribeAudio(wav, { ...opts, cachedOnly: true })).text);
+  assert.equal((await transcribeAudio(wav, { ...opts, provider: "transcript" })).text, "");
+  assert.equal(requests.length, 1);
+
+  acceptance.language = "en";
+  const updated = await verifyNarrationTake(project, script, makeTimings(), {
+    cachedOnly: true, context: release, prevTimings: original,
+  });
+  assert.equal(updated.acceptance.status, "pass");
+  assert.equal(requests.length, 2);
+  assert.match(requests[1].body, /name="language"\r\n\r\nen\r\n/);
+  assert.ok((await transcribeAudio(wav, { ...opts, language: "en", cachedOnly: true })).text);
+  assert.equal(requests.length, 2);
+
+  await transcribeAudio(wav, { ...opts, model: "other-model" });
+  assert.equal(requests.length, 3);
+  assert.match(requests[2].body, /name="model"\r\n\r\nother-model\r\n/);
+  await transcribeAudio(wav, { ...opts, baseUrl: `${opts.baseUrl}/other` });
+  assert.equal(requests.length, 4);
+  assert.equal(requests[3].url, "/v1/other/audio/transcriptions");
+});
 
 test("normalizeChineseNumerals converts spoken Chinese years, percentages, decimals and compounds", () => {
   assert.equal(normalizeChineseNumerals("二零二四年营收增长百分之六十一"), "2024年营收增长61%");
