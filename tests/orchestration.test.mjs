@@ -173,7 +173,7 @@ test("build fixture: draft and preview stop, release requires current approval a
   t.diagnostic("draft 320×180 / 48 frames; preview 2 stills and sheet; approved release 640×360 / 60 frames, expected QC failure");
 });
 
-test("blank init enables director intent and sound direction in every pipeline", (t) => {
+test("blank init enables director intent, sound direction and pronunciation acceptance in every pipeline", (t) => {
   const base = workspace(t);
   for (const pipeline of ["data-explainer", "documentary", "graphics", "promo", "shorts"]) {
     const root = join(base, pipeline);
@@ -183,6 +183,7 @@ test("blank init enables director intent and sound direction in every pipeline",
     assert.equal(config.pipeline, pipeline);
     assert.equal(config.directorIntent, true, pipeline);
     assert.equal(config.soundDirection, true, pipeline);
+    assert.equal(config.tts?.acceptance, true, pipeline);
   }
 });
 
@@ -222,7 +223,7 @@ test("in Shorts, director intent adds an approvable proposal stage only when ena
   }
 });
 
-test("init --example preserves authored director intent and sound direction settings", (t) => {
+test("init --example preserves authored direction and TTS settings", (t) => {
   const base = workspace(t);
   for (const name of ["spacex-ipo", "leap-year-intent"]) {
     const root = join(base, name);
@@ -232,6 +233,7 @@ test("init --example preserves authored director intent and sound direction sett
     const original = readJson(join(ROOT, "examples", name, "onevideo.json"));
     assert.equal(config.directorIntent, original.directorIntent, name);
     assert.equal(config.soundDirection, original.soundDirection, name);
+    assert.deepEqual(config.tts, original.tts, name);
   }
 });
 
