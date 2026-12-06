@@ -6,7 +6,7 @@ import { fmtCount } from "../engine/format";
 import type { Format } from "../engine/types";
 import { MotionBlur } from "../components/MotionBlur";
 import { Roll } from "../components/Roll";
-import { canvasItemUsesSurface, resolveCanvasItemInk, resolveSurface } from "../../../shared/theme.mjs";
+import { canvasItemUsesSurface, resolveCanvasBarColors, resolveCanvasItemInk, resolveSurface } from "../../../shared/theme.mjs";
 
 // Infinite canvas: one world of items (in layout units, 1u = 1px at 1080 on the short edge) that a
 // continuous camera flies across. Items enter, then morph — a stat card can become a bar, a dot can
@@ -139,14 +139,15 @@ const Content: React.FC<{ s: State; scale: number; theme: ReturnType<typeof useT
     }
     case "bar": {
       const fill = clamp01((s.value ?? 0) / (s.max || s.value || 1)) * easeOut((t - enter) / 0.9);
+      const bar = resolveCanvasBarColors(theme.colors, ink.value);
       return (
         <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "center", gap: fs(10), padding: `0 ${fs(28)}px` }}>
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: fs(30), color: ink.label }}>
             <span>{s.label}</span>
             <span style={{ fontFamily: theme.fonts.number, fontWeight: 800, color: ink.value }}>{fmtCount(s.value ?? 0, s.value ?? 0, s.format)}</span>
           </div>
-          <div style={{ height: fs(26), borderRadius: fs(13), background: theme.colors.border, overflow: "hidden" }}>
-            <div style={{ width: `${fill * 100}%`, height: "100%", background: ink.value, borderRadius: fs(13) }} />
+          <div style={{ height: fs(26), borderRadius: fs(13), background: bar.track, overflow: "hidden" }}>
+            <div style={{ width: `${fill * 100}%`, height: "100%", background: bar.fill, borderRadius: fs(13) }} />
           </div>
         </div>
       );

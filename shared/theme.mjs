@@ -1,4 +1,5 @@
 // @ts-check
+import { contrastRatio, highlightInk, relativeLuminance } from "./contrast.mjs";
 
 const surfaces = /** @type {const} */ ({
   card: ["surface", "onSurface", "transparent"],
@@ -40,4 +41,18 @@ export const canvasItemUsesSurface = (kind) => kind === "stat" || kind === "bar"
 export function resolveCanvasItemInk(colors, kind, authored) {
   const paper = canvasItemUsesSurface(kind) ? resolveSurface(colors, "card") : undefined;
   return { label: paper?.muted ?? colors.muted, value: authored ?? paper?.ink ?? colors.accent };
+}
+
+/**
+ * @param {{border: string, onSurface?: string}} colors
+ * @param {string} preferredFill
+ */
+export function resolveCanvasBarColors(colors, preferredFill) {
+  const track = colors.border;
+  if (colors.onSurface === undefined || (contrastRatio(preferredFill, track) ?? 0) >= 3) {
+    return { fill: preferredFill, track };
+  }
+  if (relativeLuminance(track) !== null) return { fill: highlightInk(track), track };
+  if (relativeLuminance(preferredFill) !== null) return { fill: preferredFill, track: highlightInk(preferredFill) };
+  return { fill: "#000", track: "#fff" };
 }

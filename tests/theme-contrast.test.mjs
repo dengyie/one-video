@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { contrastRatio, highlightInk, relativeLuminance } from "../shared/contrast.mjs";
-import { canvasItemUsesSurface, resolveCanvasItemInk, resolveLabelFont, resolveSurface } from "../shared/theme.mjs";
+import { canvasItemUsesSurface, resolveCanvasBarColors, resolveCanvasItemInk, resolveLabelFont, resolveSurface } from "../shared/theme.mjs";
 import { mergeTheme } from "../cli/lib/timeline/index.mjs";
 import { ROOT } from "./helpers.mjs";
 
@@ -129,6 +129,16 @@ test("untyped canvas stats use stage ink rather than ink from an undrawn surface
 
 test("print-archive partial canvas bar fill contrasts against its track", () => {
   const { colors } = JSON.parse(readFileSync(join(ROOT, "styles", "print-archive.json"), "utf8"));
-  const fill = resolveSurface(colors, "card").ink ?? colors.accent;
-  assert.ok(contrastRatio(fill, colors.border) >= 3, `${fill} on ${colors.border}`);
+  const preferred = resolveCanvasItemInk(colors, "bar").value;
+  const bar = resolveCanvasBarColors(colors, preferred);
+  assert.deepEqual(bar, { fill: preferred, track: colors.border });
+  assert.ok(contrastRatio(bar.fill, bar.track) >= 3);
+  for (const [fill, border] of [
+    [preferred, preferred], ["#fff", "#eee"], ["#333", "#000"], ["navy", "#eee"],
+    [preferred, "rgba(0,0,0,0.2)"], ["navy", "currentColor"],
+  ]) {
+    const resolved = resolveCanvasBarColors({ ...colors, border }, fill);
+    assert.ok(contrastRatio(resolved.fill, resolved.track) >= 3, `${fill} on ${border}`);
+  }
+  assert.deepEqual(resolveCanvasBarColors({ border: "#111" }, "#111"), { fill: "#111", track: "#111" });
 });
