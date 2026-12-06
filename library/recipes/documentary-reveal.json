@@ -1,0 +1,67 @@
+{
+  "name": "documentary-reveal",
+  "title": "证据揭示：档案照片 + 旁白 cue 推近细节",
+  "description": "纪录片证据第二步：完整展示档案照片与编号，旁白说到细节时镜头推近，让观众先看全貌再看证据",
+  "tags": [
+    "纪录片",
+    "档案",
+    "照片",
+    "推近",
+    "证据",
+    "16:9"
+  ],
+  "scenes": [
+    {
+      "type": "media",
+      "enter": {
+        "type": "fade",
+        "duration": 0.45
+      },
+      "camera": "static",
+      "cues": {
+        "detail": "{{detail_cue}}"
+      },
+      "props": {
+        "asset": "{{asset}}",
+        "fit": "contain",
+        "motion": "none",
+        "dim": 0,
+        "grade": {
+          "preset": "{{grade}}"
+        }
+      },
+      "captionY": {
+        "16:9": 0.85
+      },
+      "overlays": [
+        {
+          "type": "lower-third",
+          "text": "{{source}}",
+          "subtitle": "{{catalog}}",
+          "x": 0.13,
+          "y": 0.68,
+          "at": 0.5
+        }
+      ],
+      "shots": [
+        {
+          "at": 0,
+          "zoom": 1,
+          "evidence": [
+            {
+              "claim": "{{claim}}",
+              "shows": "{{shows}}"
+            }
+          ]
+        },
+        {
+          "cue": "detail",
+          "zoom": 1.15,
+          "x": 0.5,
+          "y": 0.5
+        }
+      ],
+      "hold": 0.5
+    }
+  ]
+}
