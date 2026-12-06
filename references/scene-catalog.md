@@ -133,6 +133,26 @@ onevideo lib recipe field-journal-detail --id detail --set 'title=两处读数,c
 
 先确认镜头传递哪条信息；折线标注应指向真实数据点，画布以元素 ID 对焦以便横竖屏各自拟合。让运动推动从总览到证据的视线变化，落定后留时间阅读，不用装饰代替信息。
 
+### 纪录片证据配方：定位 → 揭示 → 复核
+
+三条配方把纪录片里“这是什么、证据在哪、口径是什么”拆成三个可粘贴的 16:9 分镜，只用已有的 `footage`、`media`、`compare`、`lower-third` 与镜头 `shots`，不新增场景类型。每条都带 `shots[].evidence`，与 `plan/script.json` 的 `claims` 绑定，`onevideo validate` 会检查关键论断有无画面证据。
+
+| 配方 | 场景 | 何时用 | 槽位 |
+| --- | --- | --- | --- |
+| `documentary-locate` 档案定位 | `footage` + 左下来源条 | 段落第一次出现档案实拍或照片，先交代出处、地点与日期 | `asset` `grade` `source` `place` `date` `claim` `shows` |
+| `documentary-reveal` 证据揭示 | `media`（`contain` 保留完整画幅）+ 编号来源条 + cue 推近 | 档案照片里有需要看清的细节；先看全貌和编号，旁白说到细节时推近 1.15× | `asset` `grade` `source` `catalog` `detail_cue` `claim` `shows` |
+| `documentary-verify` 口径复核 | `compare` 双栏 + 来源/口径脚注 | 两个容易混淆的量（日期差与精确航时、名义值与实际值）需要并排说清；右栏在口径句出现 | `question` `measure` `measure_basis` `measure_reading` `measure_cue` `other` `other_basis` `other_reading` `caveat_cue` `source` `scope` `claim` `shows` `caveat_claim` `caveat_shows` |
+
+`grade` 填 [调色预设](color-grading-design.md) 名（`archival-clean`、`archival-warm`、`archival-mono`、`documentary-matte`、`neutral`，`none` 关闭）；`*_cue` 填旁白里的原词，镜头和栏位在说到它时出现。以 `examples/p0-documentary` 为例：
+
+```bash
+onevideo lib recipe documentary-locate --id launch --set 'asset=launch-film,grade=archival-clean,source=NASA 档案实拍,place=发射台 E-8 摄影机,date=1969-07-16,claim=launch-date,shows=发射档案实拍和 NASA 发射日期来源条。'
+onevideo lib recipe documentary-reveal --id bootprint --set 'asset=bootprint-photo,grade=archival-mono,source=NASA 月面照片,catalog=档案编号 AS11-40-5877,detail_cue=靴底的纹路,claim=bootprint-photo,shows=NASA 原始靴印照片及其档案编号。'
+onevideo lib recipe documentary-verify --id dates --set 'question=日期差还是飞行时长？,measure=日期差,measure_basis=按日历日计 · 以 7 月 16 日为起点,measure_reading=登月 +4 天 · 溅落 +8 天,measure_cue=日期相差4天,other=精确航时,other_basis=按发射到溅落的时分秒计,other_reading=本片未作比较,caveat_cue=这里比较的是日期,source=数据来源：NASA,scope=口径：日历日期差，不是精确飞行时长,claim=landing-offset,shows=相对发射日，7 月 20 日登月的日期差为 4 天。,caveat_claim=return-offset,caveat_shows=同一日历口径下 7 月 24 日溅落为 +8 天，并注明不是精确航时。'
+```
+
+来源条和脚注固定在左下安全区，与 `captionY` 0.85 的字幕分开；三条配方都保留 0.5–1.3 秒 `hold`，让观众读完来源与口径再切走。实拍需要变速时，粘贴后在 `props.ramp` 补上；照片细节不在画面中心时，改推近镜头的 `x`/`y`。
+
 ## 实拍视频素材
 
 `plan/assets.json` 里 `{"id": "landing", "kind": "video", "query": "falcon 9 landing", "clip": [5, 8]}`：默认从 NASA、Wikimedia Commons 免 key 检索（有 `PEXELS_API_KEY` 时加 Pexels），下载后裁成无声 ≤1080p H.264 片段。配 `media`、`split`、`focus` 或背景 `backdrop` 使用。
