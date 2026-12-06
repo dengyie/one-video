@@ -28,3 +28,16 @@ export function resolveSurface(colors, role) {
 export function resolveLabelFont(fonts) {
   return fonts.label ?? fonts.body;
 }
+
+/** @param {string | undefined} kind */
+export const canvasItemUsesSurface = (kind) => kind === "stat" || kind === "bar";
+
+/**
+ * @param {SurfaceColors & {text: string, muted: string, accent: string}} colors
+ * @param {string | undefined} kind
+ * @param {string} [authored]
+ */
+export function resolveCanvasItemInk(colors, kind, authored) {
+  const paper = canvasItemUsesSurface(kind) ? resolveSurface(colors, "card") : undefined;
+  return { label: paper?.muted ?? colors.muted, value: authored ?? paper?.ink ?? colors.accent };
+}

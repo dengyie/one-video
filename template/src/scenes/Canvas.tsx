@@ -6,7 +6,7 @@ import { fmtCount } from "../engine/format";
 import type { Format } from "../engine/types";
 import { MotionBlur } from "../components/MotionBlur";
 import { Roll } from "../components/Roll";
-import { resolveSurface } from "../../../shared/theme.mjs";
+import { canvasItemUsesSurface, resolveCanvasItemInk, resolveSurface } from "../../../shared/theme.mjs";
 
 // Infinite canvas: one world of items (in layout units, 1u = 1px at 1080 on the short edge) that a
 // continuous camera flies across. Items enter, then morph — a stat card can become a bar, a dot can
@@ -126,8 +126,7 @@ export function canvasBackdrop(props: { items?: Item[]; path?: Stop[] }, t: numb
 const Content: React.FC<{ s: State; scale: number; theme: ReturnType<typeof useTheme>; t: number; enter: number; roll?: { p: number; was: number; full: number }; lay?: number }> = ({ s, scale, theme, t, enter, roll, lay }) => {
   const tl = useTimeline();
   const color = s.color ?? theme.colors.accent;
-  const cardSurface = resolveSurface(theme.colors, "card");
-  const valueInk = s.color ?? cardSurface.ink ?? color;
+  const ink = resolveCanvasItemInk(theme.colors, s.type, s.color);
   const fs = (n: number) => n * scale;
   switch (s.type) {
     case "text":
@@ -142,12 +141,12 @@ const Content: React.FC<{ s: State; scale: number; theme: ReturnType<typeof useT
       const fill = clamp01((s.value ?? 0) / (s.max || s.value || 1)) * easeOut((t - enter) / 0.9);
       return (
         <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "center", gap: fs(10), padding: `0 ${fs(28)}px` }}>
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: fs(30), color: cardSurface.muted }}>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: fs(30), color: ink.label }}>
             <span>{s.label}</span>
-            <span style={{ fontFamily: theme.fonts.number, fontWeight: 800, color: valueInk }}>{fmtCount(s.value ?? 0, s.value ?? 0, s.format)}</span>
+            <span style={{ fontFamily: theme.fonts.number, fontWeight: 800, color: ink.value }}>{fmtCount(s.value ?? 0, s.value ?? 0, s.format)}</span>
           </div>
           <div style={{ height: fs(26), borderRadius: fs(13), background: theme.colors.border, overflow: "hidden" }}>
-            <div style={{ width: `${fill * 100}%`, height: "100%", background: valueInk, borderRadius: fs(13) }} />
+            <div style={{ width: `${fill * 100}%`, height: "100%", background: ink.value, borderRadius: fs(13) }} />
           </div>
         </div>
       );
@@ -157,8 +156,8 @@ const Content: React.FC<{ s: State; scale: number; theme: ReturnType<typeof useT
       const num = lay === undefined ? 1 : easeOut(clamp01((lay - 0.18) / 0.45));
       return (
         <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "center", padding: `0 ${fs(40)}px` }}>
-          {s.label && <div style={{ fontSize: fs(30), color: cardSurface.muted, opacity: label, transform: label < 1 ? `translateX(${(-(1 - label) * 36 * scale).toFixed(1)}px)` : undefined }}>{s.label}</div>}
-          <div style={{ fontFamily: theme.fonts.number, fontSize: fs(s.size ?? 110), fontWeight: 800, color: valueInk, lineHeight: 1.05, whiteSpace: "nowrap", opacity: Math.min(1, num * 1.6), transform: num < 1 ? `translateY(${((1 - num) * 0.35).toFixed(3)}em)` : undefined }}>
+          {s.label && <div style={{ fontSize: fs(30), color: ink.label, opacity: label, transform: label < 1 ? `translateX(${(-(1 - label) * 36 * scale).toFixed(1)}px)` : undefined }}>{s.label}</div>}
+          <div style={{ fontFamily: theme.fonts.number, fontSize: fs(s.size ?? 110), fontWeight: 800, color: ink.value, lineHeight: 1.05, whiteSpace: "nowrap", opacity: Math.min(1, num * 1.6), transform: num < 1 ? `translateY(${((1 - num) * 0.35).toFixed(3)}em)` : undefined }}>
             {roll && roll.p < 1 ? <Roll text={fmtCount(roll.full, roll.full, s.format)} p={roll.p} was={roll.was} /> : fmtCount(s.value ?? 0, s.value ?? 0, s.format)}
           </div>
         </div>
@@ -166,8 +165,6 @@ const Content: React.FC<{ s: State; scale: number; theme: ReturnType<typeof useT
     }
   }
 };
-
-const boxed = (k?: Kind) => k === "stat" || k === "bar";
 
 // The world's floor: a dot lattice that moves 1:1 with the camera, plus a sparser, dimmer one
 // that travels at `far` of the speed, so even an empty stretch of the flight reads as depth.
@@ -262,8 +259,10 @@ export const CanvasScene: React.FC<{ items?: Item[]; path?: Stop[]; links?: Link
           const w = s.w! * k, h = s.h! * k;
           if (c.x + w / 2 < -width * 0.2 || c.x - w / 2 > width * 1.2 || c.y + h / 2 < -height * 0.2 || c.y - h / 2 > height * 1.2) return null;
           const pop = it.settled ? 1 : lerp(0.82, 1, easeOutBack(e));
-          const card = boxed(s.type) || (prev && boxed(prev.type));
-          const cardO = boxed(s.type) ? (prev && !boxed(prev.type) ? p : 1) : prev && boxed(prev.type) ? 1 - p : 0;
+          const boxed = canvasItemUsesSurface(s.type);
+          const prevBoxed = prev && canvasItemUsesSurface(prev.type);
+          const card = boxed || prevBoxed;
+          const cardO = boxed ? (prev && !prevBoxed ? p : 1) : prevBoxed ? 1 - p : 0;
           const accent = s.color ?? theme.colors.accent;
           // The plate wipes open from its accent edge before the content lands on it.
           const wipe = lay === undefined ? 1 : easeOut(clamp01(lay / 0.4));

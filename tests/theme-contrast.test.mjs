@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { contrastRatio, highlightInk, relativeLuminance } from "../shared/contrast.mjs";
-import { resolveLabelFont, resolveSurface } from "../shared/theme.mjs";
+import { canvasItemUsesSurface, resolveCanvasItemInk, resolveLabelFont, resolveSurface } from "../shared/theme.mjs";
 import { mergeTheme } from "../cli/lib/timeline/index.mjs";
 import { ROOT } from "./helpers.mjs";
 
@@ -104,10 +104,26 @@ test("print-archive caption ink stays legible on the default plate even over whi
 test("print-archive canvas labels and values and inactive bullet markers contrast on paper", () => {
   const { colors } = JSON.parse(readFileSync(join(ROOT, "styles", "print-archive.json"), "utf8"));
   const paper = resolveSurface(colors, "card");
-  assert.ok(contrastRatio(paper.background, paper.muted) >= 4.5);
-  assert.ok(contrastRatio(paper.background, paper.ink ?? colors.accent) >= 4.5);
+  for (const type of ["stat", "bar"]) {
+    assert.equal(canvasItemUsesSurface(type), true);
+    const { label, value } = resolveCanvasItemInk(colors, type);
+    assert.ok(contrastRatio(paper.background, label) >= 4.5);
+    assert.ok(contrastRatio(paper.background, value) >= 4.5);
+  }
   for (const stage of [colors.bg, colors.bgAlt]) {
     assert.ok(contrastRatio(mix(paper.background, stage, 0.72), mix(paper.color, stage, 0.72)) >= 4.5);
+  }
+});
+
+test("untyped canvas stats use stage ink rather than ink from an undrawn surface", () => {
+  const { colors } = JSON.parse(readFileSync(join(ROOT, "styles", "print-archive.json"), "utf8"));
+  assert.equal(canvasItemUsesSurface(undefined), false);
+  const { label, value } = resolveCanvasItemInk(colors, undefined);
+  assert.equal(label, colors.muted);
+  assert.equal(value, colors.accent);
+  for (const stage of [colors.bg, colors.bgAlt]) {
+    assert.ok(contrastRatio(label, stage) >= 4.5);
+    assert.ok(contrastRatio(value, stage) >= 4.5);
   }
 });
 
