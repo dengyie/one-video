@@ -81,11 +81,12 @@ export function captionAt(windows, t) {
 }
 
 /** @param {{text: string, start: number, end: number, words?: {text: string, startMs: number, endMs: number}[]}} item
- * @param {number} t */
-export function captionSpokenCount(item, t) {
-  if (item.words?.length) {
+ * @param {number} t @param {CaptionPage} [page] */
+export function captionSpokenCount(item, t, page) {
+  const words = page?.words ?? item.words;
+  if (words?.length) {
     let spoken = 0;
-    for (const word of item.words) {
+    for (const word of words) {
       if (t * 1000 + 1e-6 < word.startMs) break;
       spoken += [...word.text].length;
     }

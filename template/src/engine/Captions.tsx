@@ -45,9 +45,9 @@ const CAPTION_STYLES: Record<Exclude<Timeline["captions"]["style"], "none">, Cap
       }),
     };
   },
-  karaoke: ({ item, t, presentation: { text, offset: start }, theme: { colors }, presetInk }) => {
+  karaoke: ({ item, t, presentation: { text, offset: start, card }, theme: { colors }, presetInk }) => {
     const chars = Array.from(text);
-    const spoken = captionSpokenCount(item, t) - precedingChars(item.text, start);
+    const spoken = captionSpokenCount(item, t, card?.page);
     let offset = start;
     return { content: chars.map((c, i) => {
       const emphasized = captionEmphasizedAt(item.emphasis, offset);

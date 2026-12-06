@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildCaptionPages } from "../cli/lib/captions/pages.mjs";
 import { compileCaptions } from "../cli/lib/captions/compile.mjs";
-import { captionPageAt, captionPresentationAt } from "../shared/caption-timing.mjs";
+import { captionPageAt, captionPresentationAt, captionSpokenCount } from "../shared/caption-timing.mjs";
 import { toSrt, toVtt } from "../cli/lib/captions/subtitles.mjs";
 import { captionEmphasisRuns, captionEmphasisSpans, captionEmphasizedAt, kineticCaptionTokens } from "../shared/caption-emphasis.mjs";
 
@@ -54,6 +54,17 @@ test("an inline word-card override clears the highlight during measured silence"
     return card.active;
   };
   assert.deepEqual([1.2, 1.35, 1.5].map(pick), [0, -1, 2]);
+});
+
+test("karaoke on an existing page highlights the first word at its page timing", () => {
+  const scene = { id: "s", from: 0, lines: [{ text: "one two", start: 0, end: 2.6 }] };
+  const options = { ...wide, fps: 30, place: () => {}, speechPauses: () => [[0.2, 0.7]],
+    captionScenes: new Map([["s", { captionStyle: "karaoke" }]]) };
+  const [item] = compileCaptions([scene], { style: "word-cards" }, options).items;
+  const { card, offset } = captionPresentationAt(item, 0.7, false);
+  assert.equal(card.page.text, "two");
+  assert.equal(captionSpokenCount(item, 0.7) - offset, 0);
+  assert.equal(captionSpokenCount(item, 0.7, card.page), 3);
 });
 
 function pagesOf(parts, config, gapAfter = -1) {
