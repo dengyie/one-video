@@ -80,3 +80,22 @@ test("opt-in surface pairs resolve independently and project overrides win", () 
   assert.equal(resolveLabelFont(project.fonts), "monospace");
   assert.equal(resolveSurface(project.colors, "card").background, preset.colors.surface);
 });
+
+test("print-archive caption ink stays legible on the default plate even over white", () => {
+  const { colors, captionBg } = JSON.parse(readFileSync(join(ROOT, "styles", "print-archive.json"), "utf8"));
+  assert.equal(captionBg, undefined);
+  const mix = (fg, bg, alpha) => "#" + [1, 3, 5].map((i) => {
+    const channel = (hex) => parseInt(hex.slice(i, i + 2), 16);
+    return Math.round(channel(fg) * alpha + channel(bg) * (1 - alpha)).toString(16).padStart(2, "0");
+  }).join("");
+  const plate = mix("#000000", "#ffffff", 0.86);
+  const inks = {
+    line: colors.text,
+    karaokeUpcoming: mix(colors.text, plate, 0.78),
+    karaokeSpoken: colors.highlight,
+    kineticKey: mix(mix(colors.accent, "#ffffff", 0.55), plate, 0.8),
+  };
+  for (const [mode, ink] of Object.entries(inks)) {
+    assert.ok(contrastRatio(ink, plate) >= 4.5, `${mode}: ${ink} on ${plate}`);
+  }
+});
