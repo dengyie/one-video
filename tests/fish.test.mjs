@@ -9,7 +9,7 @@ import { resolveApiKey } from "../cli/lib/core/http.mjs";
 import { schemaGate, timingsGate } from "../cli/lib/review/gates.mjs";
 import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
 import { FISH_MODEL, FISH_PROVIDER, FISH_VOICE, synthesizeFish } from "../cli/lib/voice/fish.mjs";
-import { TtsUnavailable, VOICE_PROVIDERS } from "../cli/lib/voice/providers.mjs";
+import { synthesize, TtsUnavailable, VOICE_PROVIDERS } from "../cli/lib/voice/providers.mjs";
 import { QWEN3_PROVIDER } from "../cli/lib/voice/qwen3.mjs";
 import { lineHash, runTts, ttsConfig } from "../cli/lib/voice/tts.mjs";
 import { ensureVariantTimings } from "../cli/lib/voice/variant.mjs";
@@ -141,6 +141,23 @@ test("Fish sends the dedicated header and fixes only its streaming WAV without e
   await assert.rejects(synthesizeFish(texts, t, async () => {
     throw Object.assign(new Error("contains fixture-value"), { status: 402 });
   }), { message: "Fish Audio TTS failed (HTTP 402)" });
+});
+
+test("speech relay synthesis normalizes Fish streaming WAV headers without mutating caller buffer", async () => {
+  const wav = clip(1);
+  const streamed = Buffer.from(wav);
+  streamed.writeUInt32LE(0xffffff24, 4);
+  streamed.writeUInt32LE(0xffffff00, 40);
+  const t = ttsConfig({ tts: { provider: "mango", protocol: "speech", model: "s3-pro", voice: FISH_VOICE } });
+  const got = await synthesize(texts[0], t, "relay-key", async (url, opts) => {
+    assert.equal(url, "https://api.mangoqwq.com/v1/audio/speech");
+    assert.equal(opts.json.model, "s3-pro");
+    assert.equal(opts.json.voice, FISH_VOICE);
+    return { body: streamed };
+  });
+  assert.deepEqual(got, wav);
+  assert.equal(streamed.readUInt32LE(40), 0xffffff00);
+  await assert.rejects(synthesize(texts[0], t, "relay-key", async () => ({ body: wav.subarray(0, -4) })), /wav truncated/);
 });
 
 test("Fish credentials are never selected by the generic resolver for a legacy fallback", (ctx) => {

@@ -2,7 +2,7 @@ import { pool, request, requireApiKey } from "../core/http.mjs";
 import { meteredRequest } from "../core/costs.mjs";
 import { providerRegistry } from "../core/providers.mjs";
 import { parseWav } from "../audio/wav.mjs";
-import { FISH_MODEL, FISH_MODELS, FISH_PROVIDER, synthesizeFish } from "./fish.mjs";
+import { FISH_MODEL, FISH_MODELS, FISH_PROVIDER, normalizeStreamingWav, synthesizeFish } from "./fish.mjs";
 import { QWEN3_PROVIDER, synthesizeQwen3 } from "./qwen3.mjs";
 
 export class TtsUnavailable extends Error {
@@ -53,6 +53,7 @@ export async function synthesize(speak, t, key, send = request) {
 
 function validatedWav(wav) {
   if (wav.subarray(0, 4).toString() !== "RIFF") throw new Error("TTS returned non-WAV data");
+  wav = normalizeStreamingWav(wav);
   parseWav(wav, { strict: true }); // fail fast on a truncated file
   return wav;
 }
