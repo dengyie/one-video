@@ -299,6 +299,11 @@ export function prepareSfx(project, { names: extra, force, reserve = false, allo
     if (locked?.kind === "catalog" || exact) {
       const id = locked?.id ?? exact.id;
       if (!exact) throw new UserError(`locked SFX "${id}" is not in the library`);
+      if (locked && exact.sha256 !== locked.sha256 && existsSync(file) && sha256(file) === locked.sha256) {
+        remember(locked.sha256, false);
+        used.push(`${name}→${id}`);
+        continue;
+      }
       if (!entryAvailable(exact)) throw new UserError(`SFX "${id}" ${exact.store === "ext" ? "external file" : "library file"} is missing: ${entryPath(exact)}`);
     }
     const lib = exact ? { entry: exact } : locked || synthName ? null : resolveSfx(name, catalog);
