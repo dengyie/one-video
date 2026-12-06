@@ -613,6 +613,23 @@ test("rhythmGate: editorial continuity warns only on a disruptive presentation a
   assert.deepEqual(continuity().fix, { scene: next.id, path: ["transitionIntent"], value: "same-space" });
 });
 
+test("rhythmGate: editorial continuity keeps the winning transition's authored options", () => {
+  const tl = lookTl();
+  const [prev, next] = tl.scenes;
+  prev.exit = { type: "wipe", duration: 0.6, direction: "up", sfx: false };
+  Object.assign(next, {
+    transitionIntent: "same-space",
+    enter: { type: "wipe", duration: 0.8, easing: "linear", sfx: null },
+    transitionIn: { type: "wipe" },
+  });
+  const fix = () => rhythmGate(tl, {}).find((i) => i.msg.includes("continues one space")).fix;
+  assert.deepEqual(fix(), { scene: next.id, path: ["enter"], value: { ...next.enter, type: "fade" } });
+  assert.equal(next.enter.type, "wipe");
+  next.enter = null;
+  assert.deepEqual(fix(), { scene: prev.id, path: ["exit"], value: { ...prev.exit, type: "fade" } });
+  assert.equal(prev.exit.type, "wipe");
+});
+
 test("rhythmGate: a still stretch names the narration line to cue a reveal on", () => {
   const tl = lookTl();
   tl.scenes[1].lines = [{ text: "开场", start: 0.5 }, { text: "“英伟达”市值，跌了三成", start: 5.5 }, { text: "最后", start: 9.5 }];

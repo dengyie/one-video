@@ -177,8 +177,10 @@ export function rhythmGate(timeline, config) {
     const interrupts = intent === "time-jump" && type === "dip";
     if (!continuing || (!reframes && !interrupts)) continue;
     if (intent) {
+      const authored = sc.enter ?? prev.exit;
+      const fade = authored && typeof authored === "object" ? { ...authored, type: "fade" } : "fade";
       const own = sc.transitionIn?.intent && intent !== "same-space" ? { scene: sc.id, path: ["transitionIntent"], value: "same-space" }
-        : sc.enter ? { scene: sc.id, path: ["enter"], value: "fade" } : { scene: prev.id, path: ["exit"], value: "fade" };
+        : sc.enter ? { scene: sc.id, path: ["enter"], value: fade } : { scene: prev.id, path: ["exit"], value: fade };
       out.push(issue("warn", "rhythm", `"${prev.id}" → "${sc.id}" continues one space but joins with "${type}" (${intent}) — use a cut or fade to preserve continuity`, { scene: sc.id, from: sc.start - 0.5, to: sc.start + 0.5, field: own.path[0] }, own));
       continue;
     }
