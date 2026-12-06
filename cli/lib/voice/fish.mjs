@@ -17,7 +17,7 @@ const ENDPOINT = "https://api.fish.audio/v1/tts";
 const STREAM_RIFF_SIZE = 0xffffff24;
 const STREAM_DATA_SIZE = 0xffffff00;
 
-function fishWav(body) {
+export function normalizeStreamingWav(body) {
   if (body.length >= 12 && body.toString("ascii", 0, 4) === "RIFF" &&
       body.toString("ascii", 8, 12) === "WAVE" && body.readUInt32LE(4) === STREAM_RIFF_SIZE) {
     for (let off = 12; off + 8 <= body.length;) {
@@ -33,6 +33,11 @@ function fishWav(body) {
       off += 8 + size + (size % 2);
     }
   }
+  return body;
+}
+
+function fishWav(body) {
+  body = normalizeStreamingWav(body);
   const { samples, sampleRate, channels } = parseWav(body, { strict: true });
   if (!samples.length || !sampleRate || !channels || samples.length % channels) {
     throw new Error("Fish Audio returned empty or incomplete WAV audio");
