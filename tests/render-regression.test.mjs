@@ -105,3 +105,12 @@ test("Postman keyframes match the checked-in PNG baselines", {
   assert.match(report.network.blocked, /onevideo-qc\.invalid/);
   assert.equal(report.results.find((r) => r.scene === "portrait").localAssetVisible, true);
 });
+
+test("the p0 documentary 9:16 recut matches its fixed keyframes and overlay spots", {
+  skip: !process.env.ONEVIDEO_P0_ROOT && "requires a restored examples/p0-documentary copy (frozen inputs); set ONEVIDEO_P0_ROOT",
+}, async () => {
+  const { p0PortraitRegression } = await import("../template/render-regression.mjs");
+  const report = await p0PortraitRegression({ root: process.env.ONEVIDEO_P0_ROOT, artifacts: process.env.ONEVIDEO_REGRESSION_ARTIFACTS });
+  assert.equal(report.pass, true);
+  assert.ok(report.overlays.filter((o) => o.type === "lower-third").every((o) => o.y < 0.7));
+});

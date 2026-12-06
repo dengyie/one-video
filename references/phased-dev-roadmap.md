@@ -110,6 +110,10 @@
 现状：`cli/lib/timeline/aspect.mjs`（`withAspect`）和 `cli/lib/voice/variant.mjs` 已支持独立编译 `9:16` 时间线与配音/字幕变体，`tableau` 已有 `reframe`，但通用纪录片实拍、图表与证据叠层在 9:16 下缺少系统化构图保障与固定回归基线。
 - **自适应重排规则**：针对 9:16 补齐高频场景（`footage`、`media`、`focus`、`line-chart`、`bar-compare` 及 P3-B 证据配方）的画面裁切锚点、图表标签密度、来源条与安全区布局策略；完善 `gates-layout` / `gates-tableau` 在竖屏下的溢出与遮挡检测。
 - **9:16 验收基线**：复用既有授权素材与冻结语音时序（经 `variant.mjs` 派生，零新增 TTS 成本）构建 9:16 对照检查清单，并接入 `template/render-regression.mjs` 竖屏基线验证。
+- **交付（P4-B）**：
+  1. `shared/safe-layout.mjs` 的 `LOWER_THIRD` / `lowerThirdBox` 是渲染器与门控共用的来源条（`lower-third`）尺寸模型；`gates-layout` 据此检查来源条压字幕、出画、互相重叠，`--aspect 9:16` 时 `fitOverlays` 把为 16:9 写的来源条挪进竖屏安全区（只改变体时间线，分镜与 16:9 不动）。
+  2. `bar-compare` 竖屏下标签放不进条形左侧时，整组标签改放在条形上方并完整显示（不再省略号截断）；横屏布局不变。
+  3. 竖屏基线：`node template/render-regression.mjs --p0-portrait <恢复了冻结素材的 p0-documentary 副本>` 从冻结的 16:9 语音时序派生 9:16（零 TTS），要求无 layout 问题，并比对 [`tests/fixtures/p0-portrait`](../tests/fixtures/p0-portrait/README.md) 的叠层位置与 3 个固定关键帧（PSNR ≥ 38 dB）；`ONEVIDEO_P0_ROOT=<目录> npm test` 跑同一检查。
 
 ### 5.2 验收标准
 1. 自动化：`npm test`、`npm run typecheck`，重点覆盖 `tests/timeline.test.mjs`、`tests/motion.test.mjs`、`tests/gates.test.mjs`、`tests/variant.test.mjs`、`tests/render-regression.test.mjs`。
