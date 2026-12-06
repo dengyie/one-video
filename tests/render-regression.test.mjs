@@ -1,10 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { psnr, regionRgb } from "../cli/lib/review/psnr.mjs";
 import { frameRgb } from "../cli/lib/vision/screen.mjs";
+import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
 import { ROOT } from "./helpers.mjs";
 
 const template = join(ROOT, "template");
@@ -51,6 +53,46 @@ test("bundled FFmpeg writes pixel-diff evidence from packed RGB", async () => {
     const actual = Buffer.from([10, 0, 80, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     await writeRegressionDiff(join(dir, "diff.rgb"), output, actual, Buffer.alloc(12), 2, 2);
     assert.deepEqual((await frameRgb(output, { width: 2 })).rgb, Buffer.from([40, 0, 255, ...Array(9).fill(0)]));
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("match-cut media keeps the same project and asset grade across a scene cut", {
+  skip: process.env.ONEVIDEO_RENDER_REGRESSION !== "1" && "requires Remotion and Chromium; set ONEVIDEO_RENDER_REGRESSION=1",
+}, async () => {
+  const { withRegressionBrowser } = await import("../template/regression-browser.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "ov-match-cut-grade-"));
+  try {
+    const publicDir = join(dir, "public");
+    mkdirSync(publicDir);
+    writeFileSync(join(publicDir, "gray.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="#646464"/></svg>');
+    const { timeline, errors } = compileTimeline({
+      config: { width: 320, height: 180, grade: { exposure: 0.5 } },
+      assets: { items: [
+        { id: "gray", kind: "image", file: "gray.svg", grade: { contrast: 0.2 } },
+        { id: "ungraded", kind: "image", file: "gray.svg", grade: false },
+      ] },
+      script: { scenes: [{ id: "media" }, { id: "match" }] },
+      storyboard: { scenes: [
+        { id: "media", type: "media", enter: "cut", duration: 1, props: { asset: "gray", dim: 0, motion: "none" } },
+        { id: "match", type: "match-cut", enter: "cut", exit: "cut", duration: 1, props: { items: [{ asset: "gray" }, { asset: "ungraded" }], every: 0.5, flash: false } },
+      ] },
+    });
+    assert.deepEqual(errors, []);
+    const props = join(dir, "timeline.json");
+    writeFileSync(props, JSON.stringify(timeline));
+    const frames = [15, 42, 54].map((frame) => ({ frame, file: join(dir, `${frame}.png`) }));
+    await withRegressionBrowser(dir, async (browser) => {
+      const job = join(dir, "job.json");
+      writeFileSync(job, JSON.stringify({ entry: "src/index.ts", props, publicDir, frames, scale: 1, imageFormat: "png", browserExecutable: browser.executable }));
+      execFileSync(process.execPath, [join(template, "stills.mjs"), job], { timeout: 120_000 });
+      browser.check();
+    });
+    const centers = await Promise.all(frames.map(async ({ file }) => {
+      const { rgb, w, h } = await frameRgb(file, { width: 320 });
+      const offset = (Math.floor(h / 2) * w + Math.floor(w / 2)) * 3;
+      return [...rgb.subarray(offset, offset + 3)];
+    }));
+    assert.deepEqual(centers, [[155, 155, 155], [155, 155, 155], [100, 100, 100]]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

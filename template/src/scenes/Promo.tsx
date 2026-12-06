@@ -3,7 +3,7 @@ import { AbsoluteFill, Img, staticFile } from "remotion";
 import { revealAt, useLayout, usePace, useScene, useTheme, useTime, useTimeline } from "../engine/context";
 import type { Scene } from "../engine/types";
 import { clamp01, easeInOut, easeOut, easeOutBack, lerp } from "../engine/motion";
-import { ClipVideo } from "../components/Media";
+import { ClipVideo, MediaAsset, mediaGrade, mediaStyle } from "../components/Media";
 import { deviceViewportHeight } from "../../../shared/safe-layout.mjs";
 import { highlightInk } from "../../../shared/contrast.mjs";
 import { phoneEarpiece } from "./device-chrome.mjs";
@@ -284,9 +284,7 @@ export const MatchCutScene: React.FC<{ items: Still[]; size?: number; background
     <AbsoluteFill style={{ background: background ?? theme.colors.bg, overflow: "hidden" }}>
       {a && (
         <div style={{ position: "absolute", left: (it.x ?? 0.5) * width - s / 2, top: (it.y ?? 0.5) * height - s / 2, width: s, height: s, transform: `scale(${punch})`, opacity: 1 - 0.85 * tp, display: "flex", alignItems: "center", justifyContent: "center" }}>
-          {a.kind === "video"
-            ? <ClipVideo a={a} style={STILL_FIT} />
-            : <Img src={staticFile(a.src)} style={STILL_FIT} />}
+          <MediaAsset a={a} style={mediaStyle(STILL_FIT, mediaGrade(tl.grade, a))} />
         </div>
       )}
       {flash && since < 0.08 && k > 0 && <AbsoluteFill style={{ background: "#fff", opacity: 0.18 * (1 - since / 0.08) }} />}
