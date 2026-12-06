@@ -81,13 +81,14 @@ test("opt-in surface pairs resolve independently and project overrides win", () 
   assert.equal(resolveSurface(project.colors, "card").background, preset.colors.surface);
 });
 
+const mix = (fg, bg, alpha) => "#" + [1, 3, 5].map((i) => {
+  const channel = (hex) => parseInt(hex.slice(i, i + 2), 16);
+  return Math.round(channel(fg) * alpha + channel(bg) * (1 - alpha)).toString(16).padStart(2, "0");
+}).join("");
+
 test("print-archive caption ink stays legible on the default plate even over white", () => {
   const { colors, captionBg } = JSON.parse(readFileSync(join(ROOT, "styles", "print-archive.json"), "utf8"));
   assert.equal(captionBg, undefined);
-  const mix = (fg, bg, alpha) => "#" + [1, 3, 5].map((i) => {
-    const channel = (hex) => parseInt(hex.slice(i, i + 2), 16);
-    return Math.round(channel(fg) * alpha + channel(bg) * (1 - alpha)).toString(16).padStart(2, "0");
-  }).join("");
   const plate = mix("#000000", "#ffffff", 0.86);
   const inks = {
     line: colors.text,
@@ -97,5 +98,15 @@ test("print-archive caption ink stays legible on the default plate even over whi
   };
   for (const [mode, ink] of Object.entries(inks)) {
     assert.ok(contrastRatio(ink, plate) >= 4.5, `${mode}: ${ink} on ${plate}`);
+  }
+});
+
+test("print-archive canvas labels and values and inactive bullet markers contrast on paper", () => {
+  const { colors } = JSON.parse(readFileSync(join(ROOT, "styles", "print-archive.json"), "utf8"));
+  const paper = resolveSurface(colors, "card");
+  assert.ok(contrastRatio(paper.background, paper.muted) >= 4.5);
+  assert.ok(contrastRatio(paper.background, paper.ink ?? colors.accent) >= 4.5);
+  for (const stage of [colors.bg, colors.bgAlt]) {
+    assert.ok(contrastRatio(mix(paper.background, stage, 0.72), mix(paper.color, stage, 0.72)) >= 4.5);
   }
 });

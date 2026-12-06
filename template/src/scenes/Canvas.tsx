@@ -6,6 +6,7 @@ import { fmtCount } from "../engine/format";
 import type { Format } from "../engine/types";
 import { MotionBlur } from "../components/MotionBlur";
 import { Roll } from "../components/Roll";
+import { resolveSurface } from "../../../shared/theme.mjs";
 
 // Infinite canvas: one world of items (in layout units, 1u = 1px at 1080 on the short edge) that a
 // continuous camera flies across. Items enter, then morph — a stat card can become a bar, a dot can
@@ -125,6 +126,8 @@ export function canvasBackdrop(props: { items?: Item[]; path?: Stop[] }, t: numb
 const Content: React.FC<{ s: State; scale: number; theme: ReturnType<typeof useTheme>; t: number; enter: number; roll?: { p: number; was: number; full: number }; lay?: number }> = ({ s, scale, theme, t, enter, roll, lay }) => {
   const tl = useTimeline();
   const color = s.color ?? theme.colors.accent;
+  const cardSurface = resolveSurface(theme.colors, "card");
+  const valueInk = s.color ?? cardSurface.ink ?? color;
   const fs = (n: number) => n * scale;
   switch (s.type) {
     case "text":
@@ -139,9 +142,9 @@ const Content: React.FC<{ s: State; scale: number; theme: ReturnType<typeof useT
       const fill = clamp01((s.value ?? 0) / (s.max || s.value || 1)) * easeOut((t - enter) / 0.9);
       return (
         <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "center", gap: fs(10), padding: `0 ${fs(28)}px` }}>
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: fs(30), color: theme.colors.muted }}>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: fs(30), color: cardSurface.muted }}>
             <span>{s.label}</span>
-            <span style={{ fontFamily: theme.fonts.number, fontWeight: 800, color }}>{fmtCount(s.value ?? 0, s.value ?? 0, s.format)}</span>
+            <span style={{ fontFamily: theme.fonts.number, fontWeight: 800, color: valueInk }}>{fmtCount(s.value ?? 0, s.value ?? 0, s.format)}</span>
           </div>
           <div style={{ height: fs(26), borderRadius: fs(13), background: theme.colors.border, overflow: "hidden" }}>
             <div style={{ width: `${fill * 100}%`, height: "100%", background: color, borderRadius: fs(13) }} />
@@ -154,8 +157,8 @@ const Content: React.FC<{ s: State; scale: number; theme: ReturnType<typeof useT
       const num = lay === undefined ? 1 : easeOut(clamp01((lay - 0.18) / 0.45));
       return (
         <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "center", padding: `0 ${fs(40)}px` }}>
-          {s.label && <div style={{ fontSize: fs(30), color: theme.colors.muted, opacity: label, transform: label < 1 ? `translateX(${(-(1 - label) * 36 * scale).toFixed(1)}px)` : undefined }}>{s.label}</div>}
-          <div style={{ fontFamily: theme.fonts.number, fontSize: fs(s.size ?? 110), fontWeight: 800, color, lineHeight: 1.05, whiteSpace: "nowrap", opacity: Math.min(1, num * 1.6), transform: num < 1 ? `translateY(${((1 - num) * 0.35).toFixed(3)}em)` : undefined }}>
+          {s.label && <div style={{ fontSize: fs(30), color: cardSurface.muted, opacity: label, transform: label < 1 ? `translateX(${(-(1 - label) * 36 * scale).toFixed(1)}px)` : undefined }}>{s.label}</div>}
+          <div style={{ fontFamily: theme.fonts.number, fontSize: fs(s.size ?? 110), fontWeight: 800, color: valueInk, lineHeight: 1.05, whiteSpace: "nowrap", opacity: Math.min(1, num * 1.6), transform: num < 1 ? `translateY(${((1 - num) * 0.35).toFixed(3)}em)` : undefined }}>
             {roll && roll.p < 1 ? <Roll text={fmtCount(roll.full, roll.full, s.format)} p={roll.p} was={roll.was} /> : fmtCount(s.value ?? 0, s.value ?? 0, s.format)}
           </div>
         </div>
@@ -198,6 +201,7 @@ const Floor: React.FC<{ cam: Cam; u: number; width: number; height: number; colo
 
 export const CanvasScene: React.FC<{ items?: Item[]; path?: Stop[]; links?: Link[]; inherit?: boolean; floor?: boolean }> = ({ items = [], path = [], links = [], floor }) => {
   const theme = useTheme();
+  const cardSurface = resolveSurface(theme.colors, "card");
   const scene = useScene();
   const { fps } = useVideoConfig();
   const { width, height, u } = useLayout();
@@ -270,7 +274,7 @@ export const CanvasScene: React.FC<{ items?: Item[]; path?: Stop[]; links?: Link
             }}>
               {card && (
                 <div style={{
-                  position: "absolute", inset: 0, opacity: cardO, background: theme.colors.surface, border: `${Math.max(1, 2 * k)}px solid ${theme.colors.border}`,
+                  position: "absolute", inset: 0, opacity: cardO, background: cardSurface.background, border: `${Math.max(1, 2 * k)}px solid ${theme.colors.border}`,
                   borderRadius: (s.radius ?? theme.radius) * k, boxShadow: `inset ${6 * k}px 0 0 ${accent}`,
                   clipPath: wipe < 1 ? `inset(0 ${((1 - wipe) * 100).toFixed(1)}% 0 0 round ${(s.radius ?? theme.radius) * k}px)` : undefined,
                 }} />

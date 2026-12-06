@@ -4,6 +4,7 @@ import { MediaFill } from "../components/Media";
 import { Icon } from "../components/Icon";
 import { Stage } from "./Stage";
 import { TITLE_DETAIL } from "../../../shared/reveal.mjs";
+import { resolveSurface } from "../../../shared/theme.mjs";
 
 export const TitleScene: React.FC<{ kicker?: string; title: string; subtitle?: string; date?: string }> = ({ kicker, title, subtitle, date }) => {
   const theme = useTheme();
@@ -146,6 +147,7 @@ type Bullet = string | { text: string; note?: string; icon?: string; cue?: strin
 
 export const BulletsScene: React.FC<{ title?: string; items: Bullet[] }> = ({ title, items }) => {
   const theme = useTheme();
+  const marker = resolveSurface(theme.colors, "card");
   const { u, portrait } = useLayout();
   const at = useRevealAt();
   const t = useTime();
@@ -160,6 +162,7 @@ export const BulletsScene: React.FC<{ title?: string; items: Bullet[] }> = ({ ti
           const o = Math.min(1, Math.max(0, (t - s) / 0.5));
           const e = 1 - Math.pow(1 - o, 3);
           const active = t >= s && (i === list.length - 1 || t < at(i + 1, list.length, list[i + 1].cue));
+          const markerInk = active ? theme.colors.bg : marker.color;
           return (
             <div key={i} style={{ display: "flex", alignItems: "flex-start", gap: 26 * u, opacity: e * (active ? 1 : 0.72), transform: `translateX(${(1 - e) * 40 * u}px)` }}>
               <div
@@ -168,7 +171,7 @@ export const BulletsScene: React.FC<{ title?: string; items: Bullet[] }> = ({ ti
                   width: 56 * u,
                   height: 56 * u,
                   borderRadius: 14 * u,
-                  background: active ? theme.colors.accent : theme.colors.surface,
+                  background: active ? theme.colors.accent : marker.background,
                   border: `1px solid ${theme.colors.border}`,
                   display: "flex",
                   alignItems: "center",
@@ -176,11 +179,11 @@ export const BulletsScene: React.FC<{ title?: string; items: Bullet[] }> = ({ ti
                   fontFamily: theme.fonts.number,
                   fontSize: 28 * u,
                   fontWeight: 700,
-                  color: active ? theme.colors.bg : theme.colors.text,
+                  color: markerInk,
                 }}
               >
                 {/* `icon` is a Lucide name the compiler inlined, not text; without one the badge shows the item's number. */}
-                {b.icon ? <Icon name={b.icon} size={32 * u} color={active ? theme.colors.bg : theme.colors.text} /> : i + 1}
+                {b.icon ? <Icon name={b.icon} size={32 * u} color={markerInk} /> : i + 1}
               </div>
               <div>
                 <div style={{ fontSize: (portrait ? 46 : 42) * u, fontWeight: 600, lineHeight: 1.3 }}>{b.text}</div>
