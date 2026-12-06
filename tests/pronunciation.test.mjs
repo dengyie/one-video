@@ -13,6 +13,7 @@ import { spokenPronunciation } from "../cli/lib/review/benchmark-checks.mjs";
 import { mergeBenchmarkEvidence } from "../cli/lib/review/benchmark-evidence.mjs";
 import { sha256 } from "../cli/lib/review/benchmark-ballots.mjs";
 import { pronunciationGate } from "../cli/lib/review/gates-plan.mjs";
+import { prepareNarration } from "../cli/lib/voice/narration.mjs";
 import {
   acceptanceConfig,
   alignCaptionsToTranscript,
@@ -24,6 +25,7 @@ import {
   verifyScenePronunciation,
 } from "../cli/lib/voice/pronunciation.mjs";
 import { transcribeAudio } from "../cli/lib/voice/transcribe.mjs";
+import { lineHash, sceneSpeech, ttsConfig } from "../cli/lib/voice/tts.mjs";
 
 function makeWav(file, durationSec = 2, sampleRate = 16000) {
   const n = Math.round(durationSec * sampleRate);
@@ -61,7 +63,7 @@ async function transcriptionFixture(t) {
   const makeTimings = () => ({
     scenes: { s1: { file: "audio/s1.wav", duration: 2, lines: [{ text: "价格是120美元。", start: 0, end: 2 }] } },
   });
-  return { root, wav, requests, acceptance, script, makeTimings };
+  return { root, wav, requests, acceptance, script, makeTimings, server };
 }
 
 test("paid pronunciation transcription reserves and charges the project budget before another request", async (t) => {
@@ -104,6 +106,34 @@ test("release verifies an unchanged take that a free-only preview could not chec
   });
   assert.equal(reused.acceptance.status, "pass");
   assert.equal(requests.length, 1);
+});
+
+test("release keeps cached narration when the transcription relay is unreachable", async (t) => {
+  const { root, acceptance, script, server } = await transcriptionFixture(t);
+  const audioDir = join(root, "public", "audio");
+  const paths = { audioDir, linesDir: join(audioDir, "lines"), timings: join(root, "plan", "timings.json") };
+  const cost = { budgetUsd: 0.01, ratesUsd: { "transcription/whisper-1": 0.01 } };
+  const config = { cost, tts: { provider: "fish-s3", acceptance } };
+  const project = { root, paths, config };
+  const voice = ttsConfig(config);
+  mkdirSync(paths.linesDir);
+  const { speak } = sceneSpeech(script.scenes[0], config, {});
+  makeWav(join(paths.linesDir, `${lineHash(speak, voice)}.wav`), 2, voice.sampleRate);
+
+  const preview = await prepareNarration(project, script, { context: productionProfile(config, { mode: "preview" }) });
+  assert.equal(preview.acceptance.status, "not_covered");
+  await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+
+  const release = await prepareNarration(project, script, { context: productionProfile(config, { mode: "release" }) });
+  assert.equal(release.acceptance.status, "not_covered");
+  assert.match(release.scenes.s1.acceptance.reason, /transcription curl failed/);
+  assert.equal(release.scenes.s1.acceptance.wavSha256, preview.scenes.s1.acceptance.wavSha256);
+  const timings = JSON.parse(readFileSync(paths.timings, "utf8"));
+  assert.equal(timings.acceptance.status, "not_covered");
+  const { operations } = JSON.parse(readFileSync(join(root, "plan", "costs.json"), "utf8"));
+  assert.deepEqual(Object.values(operations).map(({ status, chargedUsd }) => ({ status, chargedUsd })), [
+    { status: "released", chargedUsd: 0 },
+  ]);
 });
 
 test("transcripts and recorded verdicts are reused only for matching transcription settings", async (t) => {

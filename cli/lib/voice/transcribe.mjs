@@ -13,6 +13,7 @@ import { readJson, UserError, writeJson } from "../core/project.mjs";
 
 const exec = promisify(execFile);
 const quote = (s) => `"${String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+const CURL_NETWORK_ERRORS = new Set([5, 6, 7, 16, 18, 28, 35, 52, 55, 56, 92, 95, 96, 97]);
 
 function normalizeTranscript(raw, provider) {
   if (!raw || typeof raw !== "object") return null;
@@ -157,6 +158,7 @@ async function runOpenAiApi(wavPath, { baseUrl, keyEnv, model = "whisper-1", lan
       const args = [...(costs ? ["-q"] : []), "-sS", "-K", "-", "-w", "\n%{http_code}", "-m", "180"];
       const child = execFile("curl", args, { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 }, (err, stdout, stderr) => {
         if (err) return reject(Object.assign(new Error(`transcription curl failed: ${stderr?.toString().trim() || err.message}`), {
+          code: err.code,
           notSent: ["ENOENT", 5, 6, 7, 35, 60].includes(err.code),
         }));
         const nl = stdout.lastIndexOf(10);
@@ -166,6 +168,7 @@ async function runOpenAiApi(wavPath, { baseUrl, keyEnv, model = "whisper-1", lan
     });
   } catch (error) {
     if (costs) await costs.reconcile(reservation, { failed: true, notSent: error.notSent === true });
+    if (CURL_NETWORK_ERRORS.has(error.code)) return { text: "", unavailable: true, reason: error.message };
     throw error;
   }
 
