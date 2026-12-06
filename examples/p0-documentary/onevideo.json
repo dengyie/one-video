@@ -1,0 +1,62 @@
+{
+  "name": "p0-documentary",
+  "title": "阿波罗十一号：从发射到返航",
+  "pipeline": "documentary",
+  "directorIntent": true,
+  "soundDirection": true,
+  "gates": {
+    "minAssetsPerMinute": 2.8
+  },
+  "productionMode": "release",
+  "renderRuntime": "remotion",
+  "aspect": "16:9",
+  "fps": 30,
+  "targetSeconds": 43,
+  "style": "paper-documentary",
+  "theme": {
+    "fonts": {
+      "body": "\"Noto Sans CJK SC\", sans-serif",
+      "display": "\"Noto Serif CJK SC\", serif"
+    },
+    "titleLayout": "editorial",
+    "chapterTransition": {
+      "type": "wipe",
+      "direction": "left",
+      "duration": 0.7,
+      "easing": "ease-out"
+    }
+  },
+  "captions": {
+    "style": "line",
+    "maxChars": 22
+  },
+  "tts": {
+    "provider": "mango",
+    "protocol": "speech",
+    "baseUrl": "https://api.mangoqwq.com/v1",
+    "keyEnv": "MANGO_API_KEY",
+    "model": "s3-pro",
+    "voice": "048222d36be842f199ec8ac71993dce4",
+    "unit": "scene",
+    "concurrency": 2,
+    "acceptance": {
+      "provider": "openai-api",
+      "baseUrl": "https://api.mangoqwq.com/v1",
+      "keyEnv": "MANGO_API_KEY",
+      "model": "whisper-1",
+      "language": "zh",
+      "properNouns": [
+        "阿波罗十一号"
+      ]
+    }
+  },
+  "music": {
+    "preset": "documentary",
+    "volume": 0.18,
+    "duckTo": 0.06
+  },
+  "sfx": {
+    "transition": "auto",
+    "volume": 0.32
+  }
+}

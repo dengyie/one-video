@@ -1,0 +1,87 @@
+{
+  "title": "阿波罗十一号：从发射到返航",
+  "summary": "从发射台的火焰到月尘里的靴印，用 NASA 档案和任务日期看清阿波罗十一号的往返过程。",
+  "scenes": [
+    {
+      "id": "opening",
+      "chapter": "档案中的两个瞬间",
+      "beat": "hook",
+      "question": "登月，是这趟旅程的终点吗？",
+      "narration": "登上月球之后，还要多久才能回到地球？"
+    },
+    {
+      "id": "launch",
+      "beat": "setup",
+      "question": "旅程从哪一刻开始？",
+      "lines": [
+        {
+          "text": "1969年7月16日，",
+          "speak": "一九六九年七月十六日，",
+          "pause": "clause"
+        },
+        "阿波罗十一号发射升空。",
+        {
+          "text": "发射台旁的摄影机，",
+          "pause": "clause"
+        },
+        "记录了火箭底部的火焰。"
+      ],
+      "claims": [
+        "launch-date"
+      ]
+    },
+    {
+      "id": "bootprint",
+      "beat": "build",
+      "question": "什么档案记录了人在月面活动？",
+      "lines": [
+        {
+          "text": "镜头转到月面，",
+          "pause": "clause"
+        },
+        "这是一张任务档案照片。",
+        {
+          "text": "靴底的纹路留在月尘里，",
+          "pause": "clause"
+        },
+        "和发射画面是两个不同的瞬间。"
+      ],
+      "claims": [
+        "bootprint-photo"
+      ]
+    },
+    {
+      "id": "chapter",
+      "chapter": "从登月到返航",
+      "beat": "turn",
+      "question": "怎样把两个瞬间放回任务全程？",
+      "lines": [
+        "把档案放回任务日历。"
+      ]
+    },
+    {
+      "id": "dates",
+      "beat": "landing",
+      "question": "登月和溅落分别在发射之后哪一天？",
+      "lines": [
+        {
+          "text": "以发射日为起点，",
+          "pause": "clause"
+        },
+        {
+          "text": "到登月这一天，日期相差4天。",
+          "speak": "到登月这一天，日期相差四天。"
+        },
+        {
+          "text": "到溅落这一天，日期相差8天。",
+          "speak": "到溅落这一天，日期相差八天。"
+        },
+        "这里比较的是日期，不是精确飞行时长。"
+      ],
+      "claims": [
+        "landing-offset",
+        "return-offset"
+      ]
+    }
+  ]
+}

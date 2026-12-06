@@ -1,0 +1,58 @@
+{
+  "topic": "阿波罗十一号：从发射到返航",
+  "asOf": "2026-01",
+  "facts": [
+    {
+      "id": "launch-date",
+      "claim": "1969年7月16日，阿波罗十一号发射升空。",
+      "scope": "美国宇航局记录的阿波罗十一号任务发射日期。",
+      "confidence": "confirmed",
+      "source": {
+        "title": "Apollo 11 Launch",
+        "publisher": "NASA",
+        "url": "https://www.nasa.gov/mission/apollo-11/",
+        "locator": "任务页 LAUNCH 日期及 Apollo 11 Launched Via Saturn V 段落。"
+      }
+    },
+    {
+      "id": "bootprint-photo",
+      "claim": "阿波罗十一号任务的 NASA 月面照片 AS11-40-5877 记录了宇航员靴印。",
+      "scope": "只描述编号 AS11-40-5877 的照片；不把它识别成阿姆斯特朗的第一步。",
+      "confidence": "confirmed",
+      "source": {
+        "title": "AS11-40-5877",
+        "publisher": "NASA",
+        "url": "https://images.nasa.gov/details/as11-40-5877",
+        "locator": "照片本身与图像资料条目 AS11-40-5877。"
+      }
+    },
+    {
+      "id": "landing-offset",
+      "claim": "1969年7月20日登月，比7月16日发射晚4天（日期差）。",
+      "value": 4,
+      "unit": "天",
+      "scope": "同月日历日期差 20 − 16 = 4；不是按时分秒计算的飞行时长。",
+      "confidence": "confirmed",
+      "source": {
+        "title": "Apollo 11",
+        "publisher": "NASA",
+        "url": "https://www.nasa.gov/mission/apollo-11/",
+        "locator": "LAUNCH: July 16, 1969；July 20, 1969: One Giant Leap For Mankind。"
+      }
+    },
+    {
+      "id": "return-offset",
+      "claim": "1969年7月24日溅落，比7月16日发射晚8天（日期差）。",
+      "value": 8,
+      "unit": "天",
+      "scope": "同月日历日期差 24 − 16 = 8；不是精确任务时长。",
+      "confidence": "confirmed",
+      "source": {
+        "title": "Apollo 11",
+        "publisher": "NASA",
+        "url": "https://www.nasa.gov/mission/apollo-11/",
+        "locator": "任务页 LAUNCH 和 SPLASHDOWN 两个日期栏。"
+      }
+    }
+  ]
+}

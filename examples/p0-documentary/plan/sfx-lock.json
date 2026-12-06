@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "sounds": {
+    "swish": {
+      "kind": "catalog",
+      "id": "swish-03",
+      "sha256": "f43d5cd431c6672e507c6b35e2bf0afcda4d7f9d7a2cf1636e40e539efd7845d"
+    }
+  },
+  "motion": {},
+  "categoryCopies": {
+    "swish": "f43d5cd431c6672e507c6b35e2bf0afcda4d7f9d7a2cf1636e40e539efd7845d"
+  }
+}

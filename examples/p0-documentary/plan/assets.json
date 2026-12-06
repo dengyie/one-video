@@ -1,0 +1,35 @@
+{
+  "items": [
+    {
+      "id": "launch-film",
+      "kind": "video",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/6/61/Apollo_11_launch%2C_video_of_engines_at_500_fps_%28camera_E-8%29.ogv",
+      "source": "https://commons.wikimedia.org/wiki/File:Apollo_11_launch,_video_of_engines_at_500_fps_(camera_E-8).ogv",
+      "clip": [
+        103,
+        26
+      ],
+      "title": "Apollo 11 launch, camera E-8",
+      "author": "NASA/Kennedy Space Center",
+      "license": "Public domain",
+      "file": "assets/launch-film.mp4",
+      "via": "url",
+      "width": 1280,
+      "height": 720,
+      "duration": 26,
+      "fetchedAt": "2026-12-06T14:11:06.996Z"
+    },
+    {
+      "id": "bootprint-photo",
+      "kind": "image",
+      "url": "https://images-assets.nasa.gov/image/as11-40-5877/as11-40-5877~orig.jpg",
+      "source": "https://images.nasa.gov/details/as11-40-5877",
+      "title": "Astronaut bootprint on the lunar surface, AS11-40-5877",
+      "author": "NASA",
+      "license": "Public domain",
+      "file": "assets/bootprint-photo.jpg",
+      "via": "url",
+      "fetchedAt": "2026-12-06T14:10:05.520Z"
+    }
+  ]
+}
