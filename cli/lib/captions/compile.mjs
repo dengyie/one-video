@@ -163,7 +163,8 @@ function captionCueOverrides(scene, authored, captionCueTime, errors) {
       continue;
     }
     const { t, error } = captionCueTime(authored.cues[cue], scene);
-    const index = scene.lines.findIndex((line) => line.start <= t && t < line.end);
+    const cueTime = t + Number.EPSILON * Math.max(1, scene.duration, Math.abs(t));
+    const index = scene.lines.findIndex((line) => line.start <= cueTime && cueTime < line.end);
     if (error || index < 0) errors.push(`${label}: ${error ?? "cue is outside a caption line"}`);
     else if (overrides.has(index)) errors.push(`${label}: multiple overrides target caption line ${index + 1}`);
     else overrides.set(index, override);

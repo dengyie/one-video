@@ -361,6 +361,19 @@ test("caption styles inherit per field and a phrase cue targets the line before 
   ]);
 });
 
+test("end-relative caption cues at a shared boundary select the following line", () => {
+  const lines = [{ text: "First", start: 0, end: 0.1 }, { text: "Second", start: 0.1, end: 2.3 }];
+  const { timeline, errors } = compileTimeline({
+    config: {},
+    script: { scenes: [{ id: "a" }] },
+    storyboard: { scenes: [{ id: "a", type: "title", hold: 0, cues: { boundary: -2.2 },
+      captionCues: { boundary: { style: "kinetic" } } }] },
+    timings: { scenes: { a: { duration: 2.3, lines } } },
+  });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(timeline.captions.items.map(({ style }) => style), [undefined, "kinetic"]);
+});
+
 test("compileTimeline reports a cue phrase missing from narration", () => {
   const ex = example();
   const sb = structuredClone(ex.storyboard);
