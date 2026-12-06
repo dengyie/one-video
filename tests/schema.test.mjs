@@ -44,6 +44,18 @@ test("theme validates consumed visual tokens without requiring a full preset or 
   ]) assert.ok(issues(theme).some((e) => e.includes(field)), JSON.stringify(theme));
 });
 
+test("paired semantic surface and label font overrides accept CSS strings only", () => {
+  const base = JSON.parse(readFileSync(join(ROOT, "examples", "spacex-ipo", "onevideo.json"), "utf8"));
+  const issues = (theme) => validateNamed("project", { ...base, theme });
+  for (const key of ["surface", "onSurface", "surfaceElevated", "onSurfaceElevated", "header", "onHeader",
+    "overlay", "onOverlay", "labelSurface", "onLabel"]) {
+    assert.deepEqual(issues({ colors: { [key]: "#fff" } }), []);
+    assert.ok(issues({ colors: { [key]: 0 } }).some((e) => e.includes(`colors.${key}`)));
+  }
+  assert.deepEqual(issues({ fonts: { label: "monospace" } }), []);
+  assert.ok(issues({ fonts: { label: "" } }).some((e) => e.includes("fonts.label")));
+});
+
 test("transition easing validates in both project defaults and authored scene boundaries", () => {
   const config = JSON.parse(readFileSync(join(ROOT, "examples", "editorial-documentary", "onevideo.json"), "utf8"));
   const project = (transition) => validateNamed("project", { ...config, theme: { transition, chapterTransition: transition } });

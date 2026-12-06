@@ -1,4 +1,5 @@
 import type { TransitionEasing } from "../../../shared/transition.mjs";
+import type { SurfaceColors } from "../../../shared/theme.mjs";
 
 export type Format = { prefix?: string; suffix?: string; decimals?: number; compact?: "none" | "zh" | "en" };
 
@@ -7,9 +8,9 @@ export type Theme = {
   colors: {
     bg: string; bgAlt: string; surface: string; border: string; text: string; muted: string;
     accent: string; accent2: string; positive: string; negative: string; highlight: string;
-  };
+  } & SurfaceColors;
   palette: string[];
-  fonts: { body: string; number: string; display?: string };
+  fonts: { body: string; number: string; display?: string; label?: string };
   background: Background;
   radius: number;
   titleLayout?: "classic" | "editorial";

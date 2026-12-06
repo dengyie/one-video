@@ -1,19 +1,26 @@
 import React from "react";
 import { useLayout, useScene, useTheme } from "../engine/context";
+import { resolveSurface } from "../../../shared/theme.mjs";
+
+export function useCardSurface() {
+  const { colors } = useTheme();
+  const onMedia = Boolean(useScene().backdrop);
+  return { ...resolveSurface(colors, onMedia ? "mediaCard" : "card"), onMedia };
+}
 
 // Entrance-aware surface: `o` is the reveal progress 0→1; `anchor` names it for pinned overlays.
 export const Card: React.FC<{ o: number; children: React.ReactNode; style?: React.CSSProperties; accent?: string; anchor?: string }> = ({ o, children, style, accent, anchor }) => {
   const theme = useTheme();
   const { u } = useLayout();
-  // Over a photo backdrop the card turns into frosted glass so numbers stay legible.
-  const onMedia = Boolean(useScene().backdrop);
+  const { background, color, onMedia } = useCardSurface();
   return (
     <div
       data-anchor={anchor}
       style={{
         opacity: o,
         transform: `translateY(${(1 - o) * 30 * u}px)`,
-        background: onMedia ? "rgba(6,10,24,0.58)" : theme.colors.surface,
+        background,
+        color,
         backdropFilter: onMedia ? `blur(${18 * u}px)` : undefined,
         boxShadow: onMedia ? `0 ${12 * u}px ${40 * u}px rgba(0,0,0,0.35)` : undefined,
         border: `1px solid ${theme.colors.border}`,

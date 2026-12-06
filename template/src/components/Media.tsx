@@ -2,6 +2,7 @@ import React from "react";
 import { AbsoluteFill, Img, OffthreadVideo, staticFile, useCurrentFrame } from "remotion";
 import { useLayout, useScene, useTheme, useTime, useTimeline } from "../engine/context";
 import type { Asset } from "../engine/types";
+import { resolveLabelFont, resolveSurface } from "../../../shared/theme.mjs";
 
 // 1-based index into a clip's frame sequence at source time `s` seconds (held at the last frame).
 export const seqIndex = (a: Asset, s: number) => Math.min(a.frames ?? 1, Math.max(1, Math.floor(s * (a.fps ?? 30)) + 1));
@@ -73,6 +74,7 @@ export const MediaFill: React.FC<{ asset: string; motion?: Motion; fit?: "cover"
 
 export const Credit: React.FC<{ asset: string; corner?: "top-left" | "bottom-right" }> = ({ asset, corner = "top-left" }) => {
   const tl = useTimeline();
+  const label = resolveSurface(tl.theme.colors, "credit");
   const { u, pad, portrait } = useLayout();
   const c = tl.assets[asset]?.credit;
   if (!c) return null;
@@ -81,7 +83,7 @@ export const Credit: React.FC<{ asset: string; corner?: "top-left" | "bottom-rig
     ? { right: pad, bottom: (portrait ? 40 : 12) * u, fontSize: 14 * u, textAlign: "right" }
     : { left: pad, top: (portrait ? 64 : 24) * u, fontSize: 16 * u };
   return (
-    <div data-probe="skip" style={{ position: "absolute", ...place, color: "rgba(255,255,255,0.6)", textShadow: "0 1px 3px rgba(0,0,0,0.8)", maxWidth: "60%" }}>
+    <div data-probe="skip" style={{ position: "absolute", ...place, background: label.background, color: label.ink ?? "rgba(255,255,255,0.6)", fontFamily: resolveLabelFont(tl.theme.fonts), textShadow: label.ink === undefined ? "0 1px 3px rgba(0,0,0,0.8)" : undefined, maxWidth: "60%" }}>
       {c}
     </div>
   );

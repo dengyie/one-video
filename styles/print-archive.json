@@ -1,0 +1,37 @@
+{
+  "name": "print-archive",
+  "description": "Light archive paper with opaque evidence cards and labels over photography.",
+  "colors": {
+    "bg": "#F4EEE2",
+    "bgAlt": "#EBE1D1",
+    "surface": "#FFF8EB",
+    "onSurface": "#29221A",
+    "surfaceElevated": "#FFF8EB",
+    "onSurfaceElevated": "#29221A",
+    "header": "#FFF8EB",
+    "onHeader": "#29221A",
+    "overlay": "#EFE3CE",
+    "onOverlay": "#29221A",
+    "labelSurface": "#F7EBD7",
+    "onLabel": "#403125",
+    "border": "#B8A58D",
+    "text": "#29221A",
+    "muted": "#625343",
+    "accent": "#814426",
+    "accent2": "#325F61",
+    "positive": "#355C37",
+    "negative": "#8A3740",
+    "highlight": "#744824"
+  },
+  "palette": ["#814426", "#325F61", "#355C37", "#65446E", "#8A3740"],
+  "fonts": {
+    "body": "\"Noto Sans CJK SC\", \"Microsoft YaHei\", sans-serif",
+    "display": "\"Noto Serif CJK SC\", \"Songti SC\", serif",
+    "number": "Georgia, \"Noto Serif CJK SC\", serif",
+    "label": "\"DejaVu Sans Mono\", \"Noto Sans CJK SC\", monospace"
+  },
+  "background": "plain",
+  "radius": 6,
+  "transition": "fade",
+  "motion": { "pace": "slow" }
+}
