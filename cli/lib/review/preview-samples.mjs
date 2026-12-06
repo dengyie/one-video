@@ -23,20 +23,21 @@ export function previewSamples(timeline, base, { budget = 4 } = {}) {
     const stableStart = from + (enter?.frames ?? 0) - (enter?.lead ?? 0);
     const stableEnd = end - (next?.lead ?? (index === scenes.length - 1 ? scene.transitionOut?.frames ?? 0 : 0));
     const candidates = [];
-    const add = (kind, start, stop, matches = () => true) => {
+    const add = (kind, start, stop, matches = () => true, key = kind) => {
       const valid = [];
       for (let f = Math.max(stableStart, Math.ceil(start * fps - 1e-6)); f < Math.min(stableEnd, Math.ceil(stop * fps - 1e-6)); f++) {
         if (matches(f)) valid.push(f);
       }
       const frame = valid.find((f) => frames.has(f));
-      candidates.push({ scene: id, kind, start, end: stop, frame, valid });
+      candidates.push({ scene: id, kind, key, start, end: stop, frame, valid });
     };
     for (const { item, start, end: stop } of windows) {
       if (item.scene !== id) continue;
+      const key = JSON.stringify(["caption", item.style ?? captions.style, item.preset ?? captions.preset]);
       add("caption", start, stop, (f) => {
         const visible = captionAt(windows, f / fps);
         return visible?.item === item && visible.opacity >= 0.99;
-      });
+      }, key);
     }
     const sceneEvents = [
       ...events.filter((e) => e.scene === id),
@@ -47,22 +48,22 @@ export function previewSamples(timeline, base, { budget = 4 } = {}) {
       const stop = Math.min(event.t + 0.8, event.end ?? Infinity, end / fps);
       add(event.what, Math.min(event.t + 0.25, stop), stop);
     }
-    const kinds = new Set(candidates.filter((c) => c.frame !== undefined).map((c) => c.kind));
+    const kinds = new Set(candidates.filter((c) => c.frame !== undefined).map((c) => c.key));
     let added = 0;
     while (added < budget) {
       const possible = candidates.filter((c) => c.frame === undefined && c.valid.length);
-      const pick = possible.find((c) => !kinds.has(c.kind)) ?? possible[0];
+      const pick = possible.find((c) => !kinds.has(c.key)) ?? possible[0];
       if (!pick) break;
       const frame = pick.valid[Math.floor(pick.valid.length / 2)];
       frames.set(frame, { frame, scene: id, reasons: [] });
       for (const c of possible) {
         if (!c.valid.includes(frame)) continue;
         c.frame = frame;
-        kinds.add(c.kind);
+        kinds.add(c.key);
       }
       added++;
     }
-    for (const { frame, valid, ...candidate } of candidates) {
+    for (const { frame, valid, key, ...candidate } of candidates) {
       const sample = frames.get(frame);
       if (sample && !sample.reasons.includes(candidate.kind)) sample.reasons.push(candidate.kind);
       coverage.push({ ...candidate, ...(sample && { frame }), status: sample ? "sampled" : valid.length ? "budget" : "no_stable_frame" });

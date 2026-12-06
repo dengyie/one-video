@@ -13,11 +13,12 @@ export const mutedBackdrop = (b) => (b?.dim ?? 0) >= 0.75 || (b?.blur ?? 0) >= 4
 
 // A caption line moves to the top (c.top) while the subject fills the caption band. A muted
 // backdrop keeps it at the bottom: moving would only make the captions jump between scenes.
-export function placeCaptions(scenes, captions, { root, usedAssets, fps, width, height, captionY, preset }) {
+export function placeCaptions(scenes, captions, { root, usedAssets, fps, width, height, captionY, preset: projectPreset }) {
   const byId = new Map(scenes.map((sc) => [sc.id, sc]));
   for (const c of captions) {
     const sc = byId.get(c.scene);
     if (!sc) continue;
+    const preset = c.preset ?? projectPreset;
     const y = captionY?.get(sc.id);
     if (sc.type !== "device" && y !== undefined) {
       c.y = y;

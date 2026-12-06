@@ -368,6 +368,8 @@ test("preset collisions track the padded plate, top flip and authored/device pre
   }, {}).some((i) => /caption band/.test(i.msg));
   assert.equal(run("archive-strip", 0.873), true);
   assert.equal(run("clean-lower", 0.873), false);
+  assert.equal(run("clean-lower", 0.873, { preset: "archive-strip" }), true);
+  assert.equal(run("archive-strip", 0.873, { preset: "clean-lower" }), false);
   assert.equal(run("documentary-bar", 0.868), true);
   assert.equal(run("default", 0.868), false);
   assert.equal(run("archive-strip", 0.102, { top: true }), true);

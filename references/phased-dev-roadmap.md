@@ -23,7 +23,7 @@
 | 主题一期（5 套预设、片头、转场曲线） | 已完成 | [主题与画面风格](theme-style-design.md) |
 | **P0：16:9 纪录片验收基线** | 已合入（PR #103） | [`examples/p0-documentary/`](../examples/p0-documentary/README.md) |
 | **P1：主题二期（语义表面与标签排版）** | 已合入（PR #104） | [主题与画面风格 §4](theme-style-design.md)、[`styles/print-archive.json`](../styles/print-archive.json) |
-| **P2：纪录片字幕扩展** | 待开发 | 见本文 §3（延续 [字幕 V2 设计](captions.md)） |
+| **P2：纪录片字幕扩展** | P2-A 已合入；P2-B 逐场 / 逐 cue 样式切换 | 见本文 §3（延续 [字幕 V2 设计](captions.md)） |
 | **P3：分素材/分镜调色 + 证据镜头配方** | 待开发 | 见本文 §4、[调色设计](color-grading-design.md) |
 | **P4：主题三期 + 9:16 竖屏专项扩展** | 待开发 | 见本文 §5（延续 [主题与画面风格 §4](theme-style-design.md)） |
 
@@ -36,12 +36,16 @@
 ### 3.1 子阶段拆分
 
 #### P2-A：克制版式预设 + 作者自定义强调
+**状态：已合入（[PR #107](https://github.com/dengyie/one-video/pull/107)）。**
+
 - **版式预设（`captions.preset`）**：在 `schemas/project.schema.json` 增加可选纪录片版式预设（如 `default`、`documentary-bar`、`clean-lower`、`archive-strip`），控制底板不透明度、内边距、圆角、阴影与锚点档位；继续复用 `shared/safe-layout.mjs` 的 `captionPlateMetrics` / `captionBand`，确保主体避让与碰撞门禁同步感知。
 - **作者强调（author emphasis）**：允许在字幕文本或字幕项元数据中显式标注重点词/数字/专名（兼容现有 `Captions.tsx` 的 `KEY` 自动数字/英文识别），仅在渲染层应用字重或克制高亮色，不改动朗读文本、字数统计与停顿估算。
 - **主要改动目录**：`schemas/project.schema.json`、`schemas/storyboard.schema.json`、`shared/safe-layout.mjs`、`cli/lib/captions/`、`template/src/engine/Captions.tsx`、`template/src/engine/types.ts`。
 
 #### P2-B：逐场 / 逐 cue 样式切换
-- **覆盖优先级**：单条字幕覆盖 > 场景级 `scene.captionStyle` / `scene.captionPreset` > 项目级 `captions.style` / `captions.preset`。省略时完全沿用项目默认，编译后的 `timeline.captions.items` 不增加多余键。
+- **覆盖优先级**：`scene.captionCues[cue].style` / `.preset` > 场景级 `scene.captionStyle` / `scene.captionPreset` > 项目级 `captions.style` / `captions.preset`，两字段独立继承。仅在值与项目默认不同时写入字幕项。
+- **cue 绑定**：按同场景 `scene.cues` 定位完整字幕行，而不是在行中间切换。短语 cue 不使用视觉提前量；秒数、相对结尾的负数和短语偏移按既有 cue 语义定位。未定义、落在行间或多个覆盖命中同一行时报错。
+- **渲染与质检**：仅有效样式为 `word-cards` 的行生成词卡数据；字幕渲染、主体避让、叠层碰撞和无探针 QC 使用有效版式。保留字幕显隐、`captionY` 和设备保留字幕区的优先级。
 - **典型场景**：普通叙述用 `line` + `documentary-bar`，核心数据或金句切 `kinetic` / `word-cards`，档案/引用镜头切克制底板或锚点。
 - **主要改动目录**：`schemas/storyboard.schema.json`、`cli/lib/captions/compile.mjs`、`cli/lib/timeline/`、`template/src/engine/Captions.tsx`、`template/src/engine/types.ts`。
 
@@ -50,7 +54,7 @@
 - **不在 P2 范围**：双语轨、外部 SRT/VTT 导入、ASS 导出（均延续 [字幕 V2 设计](captions.md) 结论，后续有明确需求再单开）。
 
 ### 3.3 验收标准
-1. 自动化：`npm test`、`npm run typecheck`，重点覆盖 `tests/caption-pages.test.mjs`、`tests/contrast.test.mjs`、`tests/schema.test.mjs`、`tests/timeline.test.mjs`、`tests/architecture.test.mjs`。
+1. 自动化：`npm test`、`npm run typecheck`，重点覆盖 `tests/caption-pages.test.mjs`、`tests/contrast.test.mjs`、`tests/gates.test.mjs`、`tests/schema.test.mjs`、`tests/timeline.test.mjs`、`tests/architecture.test.mjs`。
 2. 兼容性：未启用新字段的项目编译产物无新增键；同一字幕行的 SRT/VTT 导出逐字节一致。
 3. 视觉实证：在 `examples/p0-documentary` 冻结时序的 `launch` 与 `dates` 固定帧做前后对照，核对中英混排换行、数字/术语强调清晰度、底板对比度（正常字 ≥4.5:1）以及与 NASA 来源条/图表的零遮挡。
 

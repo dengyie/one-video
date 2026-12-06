@@ -16,6 +16,12 @@
     }
   },
   "$defs": {
+    "captionStyle": {
+      "enum": ["line", "karaoke", "kinetic", "word-cards"]
+    },
+    "captionPreset": {
+      "enum": ["default", "documentary-bar", "clean-lower", "archive-strip"]
+    },
     "grade": {
       "oneOf": [
         { "const": false },
@@ -406,6 +412,25 @@
         },
         "captions": {
           "type": "boolean"
+        },
+        "captionStyle": {
+          "$ref": "#/$defs/captionStyle"
+        },
+        "captionPreset": {
+          "$ref": "#/$defs/captionPreset"
+        },
+        "captionCues": {
+          "description": "Overrides for individual caption lines, keyed by names in scene.cues.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": false,
+            "properties": {
+              "style": { "$ref": "#/$defs/captionStyle" },
+              "preset": { "$ref": "#/$defs/captionPreset" }
+            }
+          }
         },
         "captionEmphasis": {
           "description": "Exact phrases to emphasize in this scene's rendered captions without changing spoken text.",

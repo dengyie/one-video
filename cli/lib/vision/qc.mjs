@@ -7,7 +7,7 @@ import { ffmpeg, ffprobe } from "../core/ffmpeg.mjs";
 import { LOUDNESS_DEFAULTS } from "../core/audio-settings.mjs";
 import { pool } from "../core/http.mjs";
 import { captionAt, captionWindows } from "../../../shared/caption-timing.mjs";
-import { authoredCaptionBox, deviceCaptionSlot } from "../../../shared/safe-layout.mjs";
+import { deviceCaptionSlot, presetCaptionBox } from "../../../shared/safe-layout.mjs";
 
 export const QC_DEFAULTS = {
   loudness: LOUDNESS_DEFAULTS,
@@ -117,17 +117,14 @@ function captionRecoveryMasks(timeline, offsetFrame) {
     if (!caption?.opacity) return undefined;
     const { item } = caption;
     if (!masks.has(item)) {
-      const [left, , right, plateHeight] = authoredCaptionBox(item.text, 0, width, height, portrait);
-      let top, bottom;
+      const preset = item.preset ?? (item.style === undefined ? undefined : captions.preset);
+      const [left, baseTop, right, baseBottom] = presetCaptionBox(item, width, height, portrait, preset);
+      let top = baseTop, bottom = baseBottom;
       if (visible.get(item.scene).device) {
         top = slot.top / height;
         bottom = 1 - slot.bottom / height;
-      } else {
-        const bottomAligned = item.y === undefined && !item.top;
-        top = item.y ?? (bottomAligned ? 1 - (portrait ? 300 : 46) * u / height - plateHeight : (portrait ? 220 : 46) * u / height);
-        bottom = top + plateHeight;
       }
-      const motion = captions.style === "kinetic" ? 18 * u : 0;
+      const motion = (item.style ?? captions.style) === "kinetic" ? 18 * u : 0;
       masks.set(item, pictureMask([[left - motion / width, top - motion / height, right + motion / width, bottom + motion / height]]));
     }
     return masks.get(item);

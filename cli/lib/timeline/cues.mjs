@@ -27,13 +27,13 @@ export function phraseTime(lines, phrase) {
   return l.start + (l.end - l.start) * (Number.isFinite(share) ? Math.min(1, share) : 0);
 }
 
-export function resolveAt(at, lines, duration) {
+export function resolveAt(at, lines, duration, lead = CUE_LEAD) {
   if (typeof at === "number") return { t: at < 0 ? duration + at : at };
   const spec = typeof at === "string" ? { phrase: at, offset: 0 } : at ?? {};
   if (typeof spec.phrase !== "string") return { error: `invalid cue ${JSON.stringify(at)}` };
   const t = phraseTime(lines, spec.phrase);
   if (t === null) return { error: `phrase "${spec.phrase}" not found in narration` };
-  return { t: t - CUE_LEAD + (spec.offset ?? 0) };
+  return { t: t - lead + (spec.offset ?? 0) };
 }
 
 // When something happens inside a scene: a named cue, a phrase / seconds (`at`), or the nth

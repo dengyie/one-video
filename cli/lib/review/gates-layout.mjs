@@ -48,14 +48,16 @@ export function layoutGate(timeline, config) {
   const portrait = height >= width * 1.5;
   const pace = paceOf(timeline.theme?.motion?.pace);
   const out = [];
-  const preset = timeline.captions?.preset;
   const spoken = timeline.captions?.enabled !== false && timeline.captions?.style !== "none" ? timeline.captions.items ?? [] : [];
   for (const sc of timeline.scenes) {
     const slot = sc.type === "device" ? { ...deviceCaptionSlot(height, Math.min(width, height) / 1080, portrait), height } : undefined;
-    const captions = spoken.filter((c) => c.scene === sc.id && (slot || preset !== undefined || !c.top)).map((c) => ({
-      ...c, box: slot ? undefined : preset !== undefined ? presetCaptionBox(c, width, height, portrait, preset)
-        : c.y !== undefined ? authoredCaptionBox(c.text, c.y, width, height, portrait) : undefined,
-    }));
+    const captions = spoken.filter((c) => c.scene === sc.id).flatMap((c) => {
+      const preset = c.preset ?? timeline.captions.preset;
+      if (!slot && preset === undefined && c.top) return [];
+      const box = slot ? undefined : preset !== undefined ? presetCaptionBox(c, width, height, portrait, preset)
+        : c.y !== undefined ? authoredCaptionBox(c.text, c.y, width, height, portrait) : undefined;
+      return [{ ...c, box }];
+    });
     const placed = [];
     const boxes = (sc.overlays ?? []).map((o) => overlayBox(o, width, height));
     for (const [i, o] of (sc.overlays ?? []).entries()) {
