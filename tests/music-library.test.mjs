@@ -67,16 +67,18 @@ test("bundled library sources are hash-verified and bypass downloads", async (t)
   assert.ok(Math.abs(prepared.audio.duration - entry.audio.duration) < 0.03);
 });
 
-test("MusicGen PCM16 keeps headroom above unity without boosting quiet content", {
+test("MusicGen PCM16 keeps headroom in v2 and preserves byte-exact encoding in v1", {
   skip: !process.env.ONEVIDEO_MUSICGEN_PYTHON,
 }, () => {
   execFileSync(process.env.ONEVIDEO_MUSICGEN_PYTHON, ["-B", "-c", [
     "import sys, numpy as np",
     "sys.path.insert(0, 'cli/py')",
-    "from musicgen import encode_pcm16",
-    "assert encode_pcm16(np.array([0, 0.25, -0.25], dtype=np.float32)).tolist() == [0, 8192, -8192]",
-    "hot = encode_pcm16(np.array([-2, 1, 2], dtype=np.float32))",
+    "from musicgen import LEGACY_RUNTIME, RUNTIME, encode_pcm16",
+    "assert encode_pcm16(np.array([0, 0.25, -0.25], dtype=np.float32), RUNTIME).tolist() == [0, 8192, -8192]",
+    "samples = np.array([-2, 1, 2], dtype=np.float32)",
+    "hot = encode_pcm16(samples, RUNTIME)",
     "assert hot.tolist() == [-29205, 14602, 29205], hot",
+    "assert encode_pcm16(samples, LEGACY_RUNTIME).tobytes().hex() == '0080ff7fff7f'",
   ].join("\n")], { cwd: ONEVIDEO_ROOT });
 });
 
