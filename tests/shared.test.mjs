@@ -4,7 +4,7 @@ import { captionAt, captionPageAt, captionSpokenCount, captionWindows } from "..
 import { closingFade } from "../shared/transition.mjs";
 import { musicVolumeProps } from "../shared/music-envelope.mjs";
 import { rightShotInset } from "../shared/camera.mjs";
-import { focusRegionInMedia, portraitBottomInset, portraitChartLayout, portraitChartNoteY, portraitChartText, portraitChartTicks, portraitChartTipLabel, portraitFocusImage, portraitFocusZoom, projectFocusRegion } from "../shared/portrait.mjs";
+import { focusRegionInMedia, portraitBottomInset, portraitChartLayout, portraitChartNoteY, portraitChartText, portraitChartTicks, portraitChartTipLabel, portraitFocusImage, portraitFocusZoom, projectFocusRegion, stackPortraitChartNote } from "../shared/portrait.mjs";
 import { captionAnchor, portraitFocusLabelBottom } from "../shared/safe-layout.mjs";
 import {
   area, cameraMoving, captionBand, clampView, clearOf, cueOr, easeOut, inFrame, labelWidth, LABEL_H, mapViewAt,
@@ -65,6 +65,18 @@ test("portrait line chart callouts stay inside the chart when a segment exceeds 
   const note = { left: 0, width: 200 };
   assert.equal(portraitChartNoteY(note, 120, [[[0, 400], [100, -450], [200, 200]]], 1, [-96, 496]), -96);
   assert.equal(portraitChartNoteY(note, 560, [], 1, [-96, 496]), 496);
+});
+
+test("portrait line chart callouts stack at shared x coordinates and stay within bounds", () => {
+  const note = { left: 0, width: 200, fontSize: 24 };
+  const lines = [[[0, 60], [100, 160]], [[0, 80], [100, 200]]];
+  const bounds = [-96, 496];
+  const [a, b] = [80, 120].map((baseline) => ({ ...note, y: portraitChartNoteY(note, baseline, lines, 1, bounds) }));
+  assert.equal(a.y, b.y);
+  assert.equal(stackPortraitChartNote(b, [a], 8, bounds), a.y - 32);
+  assert.equal(stackPortraitChartNote({ ...b, left: 220 }, [a], 8, bounds), b.y);
+  const atCeiling = { ...note, y: bounds[0] };
+  assert.equal(stackPortraitChartNote(atCeiling, [atCeiling], 8, bounds), atCeiling.y + 32);
 });
 
 test("portrait focus projects an authored landscape region through the same image crop and zoom", () => {

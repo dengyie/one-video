@@ -9,7 +9,7 @@ import { Stage, Title } from "./Stage";
 import { statCardColumns } from "../../../shared/safe-layout.mjs";
 import { linePointTimes, lineProgress } from "../../../shared/line-reveal.mjs";
 import { barRaceSwapDuration } from "../../../shared/bar-race.mjs";
-import { portraitBottomInset, portraitChartLayout, portraitChartNoteY, portraitChartText, portraitChartTicks, portraitChartTipLabel } from "../../../shared/portrait.mjs";
+import { portraitBottomInset, portraitChartLayout, portraitChartNoteY, portraitChartText, portraitChartTicks, portraitChartTipLabel, stackPortraitChartNote } from "../../../shared/portrait.mjs";
 import { resolveLabelFont } from "../../../shared/theme.mjs";
 
 // Count-ups finish fast: the number should be readable while the voice is still saying it.
@@ -344,6 +344,32 @@ export const LineChartScene: React.FC<{ title?: string; xLabel?: string; yLabel?
   // Value labels get a dark outline under the fill so they stay legible over a bright backdrop (a rocket plume).
   const halo = { stroke: theme.colors.bg, strokeWidth: 8 * u, strokeLinejoin: "round" as const, paintOrder: "stroke" };
   const lastLabel = (s: LineSeries) => s.points[Math.max(0, Math.min(reached, s.points.length - 1))];
+  const placedNotes: (ReturnType<typeof bounded> & { y: number })[] = [];
+  const chartNotes = annotations.flatMap((a, k) => {
+    const s = series[a.series ?? 0];
+    const pt = s?.points.find((p) => String(p[0]) === String(a.x));
+    if (!pt) return [];
+    const at = cueOr(scene, a.cue, drawStart + 1 + k * 0.8);
+    const o = easeOut((t - at) / 0.5);
+    const x = X(xVal(pt[0])), y = Y(Number(pt[1]));
+    const note = layout ? bounded(a.label, x, 24 * u) : null;
+    let noteY = y - 80 * u;
+    if (layout && note) {
+      const bounds: [number, number] = [note.fontSize + 4 * u - layout.top, H - 4 * u];
+      noteY = portraitChartNoteY(note, noteY, lines, u, bounds);
+      noteY = stackPortraitChartNote({ ...note, y: noteY }, placedNotes, 8 * u, bounds);
+      placedNotes.push({ ...note, y: noteY });
+    }
+    const label = <text data-anchor={[`note${k + 1}`, a.cue].filter(Boolean).join(" ")} x={note?.x ?? x} y={noteY} textAnchor="middle" fontSize={note?.fontSize ?? 24 * u} fontWeight={600} fill={theme.colors.text} {...(note ? { ...halo, strokeWidth: 5 * u } : {})}>{a.label}</text>;
+    const mark = (
+      <g key={k} opacity={o}>
+        <circle cx={x} cy={y} r={9 * u * o} fill={theme.colors.highlight} />
+        <line x1={x} x2={x} y1={y - 14 * u} y2={note ? noteY + 10 * u : y - 70 * u} stroke={theme.colors.highlight} strokeWidth={2 * u} />
+        {!note && label}
+      </g>
+    );
+    return [{ k, o, mark, label }];
+  });
   return (
     <Stage style={layout ? { bottom: portraitBottom } : undefined}>
       {layout ? title && <div style={{ fontSize: 40 * u, fontWeight: 600, lineHeight: 1.3, minHeight: layout.titleHeight - 24 * u, marginBottom: 24 * u, opacity: 0.92, overflowWrap: "anywhere" }}>{title}</div>
@@ -422,23 +448,8 @@ export const LineChartScene: React.FC<{ title?: string; xLabel?: string; yLabel?
               </g>
             );
           })}
-          {annotations.map((a, k) => {
-            const s = series[a.series ?? 0];
-            const pt = s?.points.find((p) => String(p[0]) === String(a.x));
-            if (!pt) return null;
-            const at = cueOr(scene, a.cue, drawStart + 1 + k * 0.8);
-            const o = easeOut((t - at) / 0.5);
-            const x = X(xVal(pt[0])), y = Y(Number(pt[1]));
-            const note = layout ? bounded(a.label, x, 24 * u) : null;
-            const noteY = layout && note ? portraitChartNoteY(note, y - 80 * u, lines, u, [note.fontSize + 4 * u - layout.top, H - 4 * u]) : y - 80 * u;
-            return (
-              <g key={k} opacity={o}>
-                <circle cx={x} cy={y} r={9 * u * o} fill={theme.colors.highlight} />
-                <line x1={x} x2={x} y1={y - 14 * u} y2={note ? noteY + 10 * u : y - 70 * u} stroke={theme.colors.highlight} strokeWidth={2 * u} />
-                <text data-anchor={[`note${k + 1}`, a.cue].filter(Boolean).join(" ")} x={note?.x ?? x} y={noteY} textAnchor="middle" fontSize={note?.fontSize ?? 24 * u} fontWeight={600} fill={theme.colors.text}>{a.label}</text>
-              </g>
-            );
-          })}
+          {chartNotes.map(({ mark }) => mark)}
+          {layout && chartNotes.map(({ k, o, label }) => <g key={k} opacity={o}>{label}</g>)}
           {yLabel && <text x={layout ? -layout.left + 4 * u : -90 * u} y={layout ? -layout.top + 20 * u : -4 * u} fontSize={layout ? fitFont(yLabel, stageW - 8 * u, 20 * u) : 20 * u} fill={theme.colors.muted}>{yLabel}</text>}
           {xLabel && <text x={W} y={H + 64 * u} textAnchor="end" fontSize={layout ? fitFont(xLabel, W, 20 * u) : 20 * u} fill={theme.colors.muted}>{xLabel}</text>}
         </g>
