@@ -4,7 +4,8 @@ import { captionAt, captionPageAt, captionSpokenCount, captionWindows } from "..
 import { closingFade } from "../shared/transition.mjs";
 import { musicVolumeProps } from "../shared/music-envelope.mjs";
 import { rightShotInset } from "../shared/camera.mjs";
-import { focusRegionInMedia, portraitBottomInset, portraitChartLayout, portraitChartNoteY, portraitChartText, portraitChartTicks, portraitChartTipLabel, portraitFocusImage, portraitFocusZoom, projectFocusRegion } from "../shared/portrait.mjs";
+import { focusRegionInMedia, portraitBottomInset, portraitChartLayout, portraitChartNoteY, portraitChartText, portraitChartTicks, portraitChartTipLabel, portraitFocusImage, portraitFocusLabelBottom, portraitFocusZoom, projectFocusRegion } from "../shared/portrait.mjs";
+import { captionAnchor } from "../shared/safe-layout.mjs";
 import {
   area, cameraMoving, captionBand, clampView, clearOf, cueOr, easeOut, inFrame, labelWidth, LABEL_H, mapViewAt,
   meets, overlap, paceOf, placePinLabels, revealAt, seenBox, seenSpan, textEms, viewAt, visibleOnGlobe, WIDE,
@@ -79,6 +80,17 @@ test("portrait focus preserves the source pixels of a region authored against th
   assert.deepEqual(image, { x: 165, y: 0, w: 750, h: 1000 });
   near(projectFocusRegion(image, target).x, 315);
   near(focusRegionInMedia(region, 16 / 9, portrait).x, 0.3734375);
+});
+
+test("portrait focus labels reserve clearance for captions with a raised top edge", () => {
+  const height = 1920;
+  const standard = { text: "独立旁白字幕" };
+  const raised = { ...standard, y: 0.70 };
+  const bottom = (captions) => portraitFocusLabelBottom(1080, height, 420, 144, captions);
+  const { top } = captionAnchor(height, 1, true, raised);
+  near(height - bottom([raised]), top - 14);
+  near(bottom([standard]), bottom([]));
+  near(bottom([{ ...standard, y: 0.1 }]), bottom([]));
 });
 
 test("caption timing: short gaps and overlaps switch at speech onset without opacity drops", () => {

@@ -7,7 +7,7 @@ import { clamp01, easeInOut, easeOut, easeOutBack, lerp } from "../engine/motion
 import type { Format, GradeSpec } from "../engine/types";
 import { MediaAsset, MediaFill, mediaGrade, mediaStyle, seqSrc, useMediaSize } from "../components/Media";
 import { highlightInk } from "../../../shared/contrast.mjs";
-import { focusRegionInMedia, portraitBottomInset, portraitFocusImage, portraitFocusZoom, projectFocusRegion } from "../../../shared/portrait.mjs";
+import { focusRegionInMedia, portraitFocusImage, portraitFocusLabelBottom, portraitFocusZoom, projectFocusRegion } from "../../../shared/portrait.mjs";
 
 // ── focus ────────────────────────────────────────────────────────────────────
 // One photo, the camera pushing into regions one by one: the rest dims, the region gets a
@@ -17,15 +17,19 @@ type Region = { x: number; y: number; w: number; h: number; label?: string; cue?
 
 export const FocusScene: React.FC<{ asset: string; regions: Region[]; regionAspect?: number; hold?: number; grade?: GradeSpec | false }> = ({ asset, regions, regionAspect, hold = 0, grade }) => {
   const theme = useTheme();
-  const media = useTimeline().assets[asset];
+  const { assets, captions } = useTimeline();
+  const media = assets[asset];
   const scene = useScene();
   const { u, width, height, portrait, pad, top, bottom } = useLayout();
   const at = useRevealAt();
   const t = useTime();
   const starts = regions.map((r, i) => at(i, regions.length, r.cue));
   const viewTop = scene.header ? top + 20 * u : pad;
-  const labelBottom = portraitBottomInset(height, bottom) + 14 * u;
-  const viewHeight = Math.max(1, height - viewTop - labelBottom - (regions.some((r) => r.label) ? 144 * u : 0));
+  const labelHeight = regions.some((r) => r.label) ? 144 * u : 0;
+  const sceneCaptions = portrait && labelHeight && scene.captions && captions.enabled && captions.style !== "none"
+    ? captions.items.filter((c) => c.scene === scene.id) : [];
+  const labelBottom = portraitFocusLabelBottom(width, height, bottom, labelHeight, sceneCaptions, captions.preset);
+  const viewHeight = Math.max(1, height - viewTop - labelBottom - labelHeight);
   const size = useMediaSize(portrait && media ? (media.seq ? seqSrc(media, 0) : staticFile(media.src)) : null, media?.kind === "video" && !media.seq);
   const sourceAspect = size ? size.width / size.height : 16 / 9;
   const authoredAspect = regionAspect ?? (sourceAspect <= 1 ? width / height : 16 / 9);
