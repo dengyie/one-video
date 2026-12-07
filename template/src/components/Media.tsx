@@ -1,5 +1,5 @@
-import React from "react";
-import { AbsoluteFill, Img, OffthreadVideo, staticFile, useCurrentFrame } from "remotion";
+import React, { useLayoutEffect, useState } from "react";
+import { AbsoluteFill, Img, OffthreadVideo, cancelRender, continueRender, delayRender, staticFile, useCurrentFrame } from "remotion";
 import { useLayout, useScene, useTheme, useTime, useTimeline } from "../engine/context";
 import type { Asset, GradeSpec } from "../engine/types";
 import { combineMediaFilter, gradeToMediaStyle, resolveGrade } from "../../../shared/grade.mjs";
@@ -8,6 +8,33 @@ import { resolveLabelFont, resolveSurface } from "../../../shared/theme.mjs";
 // 1-based index into a clip's frame sequence at source time `s` seconds (held at the last frame).
 export const seqIndex = (a: Asset, s: number) => Math.min(a.frames ?? 1, Math.max(1, Math.floor(s * (a.fps ?? 30)) + 1));
 export const seqSrc = (a: Asset, s: number) => staticFile(`${a.seq}/${String(seqIndex(a, s)).padStart(4, "0")}.jpg`);
+
+export function useMediaSize(src: string | null, video: boolean) {
+  const [size, setSize] = useState<{ src: string; width: number; height: number; done: () => void }>();
+  useLayoutEffect(() => {
+    if (!src) return;
+    const handle = delayRender(`media size: ${src}`);
+    let pending = true;
+    const done = () => { if (pending) { pending = false; continueRender(handle); } };
+    const media = document.createElement(video ? "video" : "img");
+    const ready = (width: number, height: number) => setSize({ src, width, height, done });
+    if (media instanceof HTMLVideoElement) {
+      media.preload = "metadata";
+      media.onloadedmetadata = () => ready(media.videoWidth, media.videoHeight);
+    } else {
+      media.onload = () => ready(media.naturalWidth, media.naturalHeight);
+    }
+    media.onerror = () => cancelRender(new Error(`could not read media size from ${src}`));
+    media.src = src;
+    return () => {
+      media.onload = media.onerror = null;
+      if (media instanceof HTMLVideoElement) media.onloadedmetadata = null;
+      done();
+    };
+  }, [src, video]);
+  useLayoutEffect(() => { size?.done(); }, [size]);
+  return size?.src === src ? size : undefined;
+}
 
 // Speed ramp: source seconds played by scene time t, integrating speed keyframes ({ t, speed },
 // eased over `blend` s between values) frame by frame so it is identical on every render.

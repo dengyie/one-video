@@ -4,12 +4,138 @@ import { captionAt, captionPageAt, captionSpokenCount, captionWindows } from "..
 import { closingFade } from "../shared/transition.mjs";
 import { musicVolumeProps } from "../shared/music-envelope.mjs";
 import { rightShotInset } from "../shared/camera.mjs";
+import { focusRegionInMedia, portraitBottomInset, portraitChartLayout, portraitChartNoteBounds, portraitChartNoteY, portraitChartText, portraitChartTicks, portraitChartTipLabel, portraitFocusImage, portraitFocusZoom, projectFocusRegion, stackPortraitChartNote } from "../shared/portrait.mjs";
+import { captionAnchor, portraitFocusLabelBottom } from "../shared/safe-layout.mjs";
 import {
   area, cameraMoving, captionBand, clampView, clearOf, cueOr, easeOut, inFrame, labelWidth, LABEL_H, mapViewAt,
   meets, overlap, paceOf, placePinLabels, revealAt, seenBox, seenSpan, textEms, viewAt, visibleOnGlobe, WIDE,
 } from "../shared/index.mjs";
 
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${a} ≉ ${b}`);
+
+test("portrait line charts reserve title and axis space, keep edge labels inside, and thin overlapping ticks", () => {
+  const width = 952, height = 1350;
+  const layout = portraitChartLayout(width, height, 1, "月".repeat(30), ["100", "100,000,000"], true);
+  assert.equal(layout.titleHeight, 128);
+  assert.equal(layout.svgHeight + layout.titleHeight, height);
+  assert.equal(layout.left + layout.plotWidth + 24, width);
+  assert.equal(layout.top + layout.plotHeight + 76, layout.svgHeight);
+  assert.ok(layout.left > portraitChartLayout(width, height, 1, undefined, ["100"], false).left);
+  const range = [4, width - 4];
+  const candidates = [0, 60, 440, width].map((plotX) => ({ label: "2024-12-31", plotX }));
+  const [first, middle, last] = portraitChartTicks(candidates, 24, ...range, 12);
+  assert.deepEqual([first.plotX, middle.plotX, last.plotX], [0, 440, width]);
+  near(first.left, range[0]);
+  near(last.left + last.width, range[1]);
+  const note = portraitChartText("地面站".repeat(40), width, 24, ...range);
+  assert.ok(note.fontSize < 24);
+  near(note.left + note.width, range[1]);
+});
+
+test("portrait line chart ticks keep the plot endpoints even when label edges reverse or collide", () => {
+  const date = (label, plotX) => ({ label, plotX });
+  const first = date("2024-01", 0), penultimate = date("2024-12", 922), last = date("2024-12-31", 928);
+  const ticks = portraitChartTicks([penultimate, last, first], 24, 4, 948, 12);
+  assert.deepEqual(ticks.map((tick) => tick.label), [first.label, last.label]);
+  const [a, b] = portraitChartTicks([date(first.label, 0), date(last.label, 80)], 24, 4, 96, 12);
+  assert.deepEqual([a.label, b.label], [first.label, last.label]);
+  near(a.left + a.width + 12, b.left);
+  near(b.left + b.width, 96);
+});
+
+test("portrait line chart tip values yield to annotations on the same point", () => {
+  const tip = ["845", 928, 48, 4, 948];
+  assert.equal(portraitChartTipLabel(...tip, true), null);
+  assert.deepEqual(portraitChartTipLabel(...tip, false), portraitChartText(...tip));
+});
+
+test("portrait line chart callouts lift above segments crossing the text span", () => {
+  const note = { left: 200, width: 120 };
+  const slope = [[140, 40], [340, 240]];
+  const outside = [[0, 30], [100, 20]];
+  const layout = (baseline, lines) => portraitChartNoteY(note, baseline, lines, 1, [-96, 300]);
+  assert.equal(layout(150, [outside]), 150);
+  assert.equal(layout(150, [outside, slope]), 28);
+  assert.equal(layout(150, [[...slope].reverse()]), 28);
+  assert.equal(layout(0, [slope]), 0);
+  assert.equal(layout(150, [[[250, 80], [250, 20]]]), -44);
+});
+
+test("portrait line chart callouts stay inside the chart when a segment exceeds the axis range", () => {
+  const note = { left: 0, width: 200 };
+  assert.equal(portraitChartNoteY(note, 120, [[[0, 400], [100, -450], [200, 200]]], 1, [-96, 496]), -96);
+  assert.equal(portraitChartNoteY(note, 560, [], 1, [-96, 496]), 496);
+});
+
+test("portrait line chart callouts stack at shared x coordinates and stay within bounds", () => {
+  const note = { left: 0, width: 200, fontSize: 24 };
+  const lines = [[[0, 60], [100, 160]], [[0, 80], [100, 200]]];
+  const bounds = [-96, 496];
+  const [a, b] = [80, 120].map((baseline) => ({ ...note, y: portraitChartNoteY(note, baseline, lines, 1, bounds) }));
+  assert.equal(a.y, b.y);
+  assert.equal(stackPortraitChartNote(b, [a], 8, bounds), a.y - 32);
+  assert.equal(stackPortraitChartNote({ ...b, left: 220 }, [a], 8, bounds), b.y);
+  const atCeiling = { ...note, y: bounds[0] };
+  assert.equal(stackPortraitChartNote(atCeiling, [atCeiling], 8, bounds), atCeiling.y + 32);
+});
+
+test("portrait line chart callouts stack below the y-axis title or drop when they cannot fit", () => {
+  const layout = { top: 124, plotHeight: 500 };
+  const titleY = 20 - layout.top;
+  const note = { left: -84, width: 208, fontSize: 24, y: -64 };
+  const noTitle = portraitChartNoteBounds(layout, note.fontSize, 1);
+  assert.equal(stackPortraitChartNote(note, [note], 8, noTitle), -96);
+  const withTitle = portraitChartNoteBounds(layout, note.fontSize, 1, titleY);
+  const stacked = stackPortraitChartNote(note, [note], 8, withTitle);
+  assert.equal(stacked, -32);
+  assert.ok(stacked - note.fontSize > titleY);
+  assert.equal(stackPortraitChartNote(note, [note], 8, [withTitle[0], -44]), null);
+});
+
+test("portrait focus projects an authored landscape region through the same image crop and zoom", () => {
+  near(portraitBottomInset(1920, 420), 499.2);
+  near(portraitBottomInset(1920, 540), 540);
+  const w = 1080, h = 1080;
+  const aspect = 16 / 9;
+  const region = { x: 0.8, y: 0.53, w: 0.09, h: 0.28 };
+  assert.deepEqual(portraitFocusImage(w, h, aspect, 0.5, 0.5, 1), { x: 0, y: 236.25, w, h: 607.5 });
+  const z = portraitFocusZoom(w, h, aspect, region, 2.6);
+  const image = portraitFocusImage(w, h, aspect, 0.845, 0.67, z);
+  const box = projectFocusRegion(image, region);
+  near(image.x + image.w, w);
+  near(box.x, 518.4);
+  near(box.w, 252.72);
+  assert.ok(box.y >= 0 && box.y + box.h <= h);
+  const wide = { x: 0.08, y: 0.2, w: 0.8, h: 0.6 };
+  const capped = portraitFocusZoom(w, h, aspect, wide, 4);
+  const wideBox = projectFocusRegion(portraitFocusImage(w, h, aspect, 0.48, 0.5, capped), wide);
+  assert.ok(capped < 4 && wideBox.x >= 0 && wideBox.x + wideBox.w <= w);
+});
+
+test("portrait focus preserves the source pixels of a region authored against the project's cover crop", () => {
+  const region = { x: 0.1, y: 0.1, w: 0.2, h: 0.3 };
+  const portrait = 9 / 16, photo = 3 / 4;
+  assert.deepEqual(focusRegionInMedia(region, portrait, portrait), region);
+  const target = focusRegionInMedia(region, photo, portrait);
+  near(target.x, 0.2);
+  near(target.w, 0.15);
+  near(target.y, 0.1);
+  const image = portraitFocusImage(1080, 1000, photo, 0.5, 0.5, 1);
+  assert.deepEqual(image, { x: 165, y: 0, w: 750, h: 1000 });
+  near(projectFocusRegion(image, target).x, 315);
+  near(focusRegionInMedia(region, 16 / 9, portrait).x, 0.3734375);
+});
+
+test("portrait focus labels reserve clearance for captions with a raised top edge", () => {
+  const height = 1920;
+  const standard = { text: "独立旁白字幕" };
+  const raised = { ...standard, y: 0.70 };
+  const bottom = (captions) => portraitFocusLabelBottom(1080, height, 420, 144, captions);
+  const { top } = captionAnchor(height, 1, true, raised);
+  near(height - bottom([raised]), top - 14);
+  near(bottom([standard]), bottom([]));
+  near(bottom([{ ...standard, y: 0.1 }]), bottom([]));
+});
 
 test("caption timing: short gaps and overlaps switch at speech onset without opacity drops", () => {
   const a = { text: "山梁", start: 5.083, end: 9.133 };

@@ -9,6 +9,7 @@ import { Stage, Title } from "./Stage";
 import { statCardColumns } from "../../../shared/safe-layout.mjs";
 import { linePointTimes, lineProgress } from "../../../shared/line-reveal.mjs";
 import { barRaceSwapDuration } from "../../../shared/bar-race.mjs";
+import { portraitBottomInset, portraitChartLayout, portraitChartNoteBounds, portraitChartNoteY, portraitChartText, portraitChartTicks, portraitChartTipLabel, stackPortraitChartNote } from "../../../shared/portrait.mjs";
 import { resolveLabelFont } from "../../../shared/theme.mjs";
 
 // Count-ups finish fast: the number should be readable while the voice is still saying it.
@@ -315,10 +316,21 @@ export const LineChartScene: React.FC<{ title?: string; xLabel?: string; yLabel?
   const yTop = Math.max(...allY);
   const tickVals = niceTicks(yMin ?? Math.min(0, ...allY), yMax ?? yTop + Math.abs(yTop) * 0.05);
   const lo = yMin ?? tickVals[0], hi = yMax ?? tickVals[tickVals.length - 1];
-  const W = width - pad * 2 - 120 * u;
-  const H = height - (scene.header ? topY + 20 * u : pad) - bottom - (title ? 80 : 20) * u - 70 * u;
+  const yTicks = tickVals.filter((v) => v >= lo && v <= hi);
+  const stageW = width - 2 * pad, stageTop = scene.header ? topY + 20 * u : pad;
+  const portraitBottom = portraitBottomInset(height, bottom);
+  const layout = portrait ? portraitChartLayout(stageW, height - stageTop - portraitBottom, u, title, yTicks.map((v) => fmt(v, format)), !!xLabel) : null;
+  const W = layout?.plotWidth ?? width - pad * 2 - 120 * u;
+  const H = layout?.plotHeight ?? height - stageTop - bottom - (title ? 80 : 20) * u - 70 * u;
   const X = (x: number) => ((x - x0) / Math.max(1e-9, x1 - x0)) * W;
   const Y = (y: number) => H - ((y - lo) / Math.max(1e-9, hi - lo)) * H;
+  const lines = series.map((s) => s.points.map((p) => [X(xVal(p[0])), Y(Number(p[1]))]));
+  const labels = categorical ? xs.map((x) => [xVal(x), x] as const) : [...new Set(allX)].map((x) => [x, String(x)] as const);
+  const labelLeft = 4 * u - (layout?.left ?? 0), labelRight = labelLeft + stageW - 8 * u;
+  const bounded = (label: string, x: number, size: number) => portraitChartText(label, x, size, labelLeft, labelRight);
+  const ticks = layout ? portraitChartTicks(labels.map(([x, label]) => ({ label, plotX: X(x) })), 24 * u, labelLeft, labelRight, 12 * u)
+    : spaced(labels.filter((_, k, arr) => arr.length <= 12 || k % Math.ceil(arr.length / 12) === 0), X, 16 * u)
+      .map(([x, label]) => ({ label, x: X(x), fontSize: 24 * u }));
   const drawStart = cueOr(scene, drawCue, 0.5);
   // With pointCues the line reaches point k when its cue resolves (one segment at a time, like the
   // narration reading the values out, travelling through most of the gap so the frame keeps moving);
@@ -332,27 +344,55 @@ export const LineChartScene: React.FC<{ title?: string; xLabel?: string; yLabel?
   // Value labels get a dark outline under the fill so they stay legible over a bright backdrop (a rocket plume).
   const halo = { stroke: theme.colors.bg, strokeWidth: 8 * u, strokeLinejoin: "round" as const, paintOrder: "stroke" };
   const lastLabel = (s: LineSeries) => s.points[Math.max(0, Math.min(reached, s.points.length - 1))];
+  const yLabelY = layout ? -layout.top + 20 * u : -4 * u;
+  const placedNotes: (ReturnType<typeof bounded> & { y: number })[] = [];
+  const chartNotes = annotations.flatMap((a, k) => {
+    const s = series[a.series ?? 0];
+    const pt = s?.points.find((p) => String(p[0]) === String(a.x));
+    if (!pt) return [];
+    const at = cueOr(scene, a.cue, drawStart + 1 + k * 0.8);
+    const o = easeOut((t - at) / 0.5);
+    const x = X(xVal(pt[0])), y = Y(Number(pt[1]));
+    const note = layout ? bounded(a.label, x, 24 * u) : null;
+    let noteY = y - 80 * u;
+    if (layout && note) {
+      const bounds = portraitChartNoteBounds(layout, note.fontSize, u, yLabel ? yLabelY : undefined);
+      const preferred = portraitChartNoteY(note, noteY, lines, u, bounds);
+      const placed = stackPortraitChartNote({ ...note, y: preferred }, placedNotes, 8 * u, bounds);
+      if (placed === null) return [];
+      noteY = placed;
+      placedNotes.push({ ...note, y: noteY });
+    }
+    const label = <text data-anchor={[`note${k + 1}`, a.cue].filter(Boolean).join(" ")} x={note?.x ?? x} y={noteY} textAnchor="middle" fontSize={note?.fontSize ?? 24 * u} fontWeight={600} fill={theme.colors.text} {...(note ? { ...halo, strokeWidth: 5 * u } : {})}>{a.label}</text>;
+    const mark = (
+      <g key={k} opacity={o}>
+        <circle cx={x} cy={y} r={9 * u * o} fill={theme.colors.highlight} />
+        <line x1={x} x2={x} y1={y - 14 * u} y2={note ? noteY + 10 * u : y - 70 * u} stroke={theme.colors.highlight} strokeWidth={2 * u} />
+        {!note && label}
+      </g>
+    );
+    return [{ k, o, mark, label }];
+  });
   return (
-    <Stage>
-      <Title text={title} />
-      <svg width={W + 120 * u} height={H + 60 * u} style={{ overflow: "visible" }}>
-        <g transform={`translate(${100 * u}, ${10 * u})`}>
-          {tickVals.filter((v) => v >= lo && v <= hi).map((v, k) => {
+    <Stage style={layout ? { bottom: portraitBottom } : undefined}>
+      {layout ? title && <div style={{ fontSize: 40 * u, fontWeight: 600, lineHeight: 1.3, minHeight: layout.titleHeight - 24 * u, marginBottom: 24 * u, opacity: 0.92, overflowWrap: "anywhere" }}>{title}</div>
+        : <Title text={title} />}
+      <svg width={layout ? stageW : W + 120 * u} height={layout?.svgHeight ?? H + 60 * u} viewBox={layout ? `0 0 ${stageW} ${layout.svgHeight}` : undefined} style={{ overflow: "visible" }}>
+        <g transform={`translate(${layout?.left ?? 100 * u}, ${layout?.top ?? 10 * u})`}>
+          {yTicks.map((v, k) => {
             return (
               <g key={k}>
                 <line x1={0} x2={W} y1={Y(v)} y2={Y(v)} stroke={theme.colors.border} strokeDasharray={`${4 * u} ${6 * u}`} />
-                <text x={-14 * u} y={Y(v) + 8 * u} textAnchor="end" fontSize={24 * u} fill={theme.colors.muted} fontFamily={theme.fonts.number}>{fmt(v, format)}</text>
+                <text x={-14 * u} y={Y(v) + 8 * u} textAnchor="end" fontSize={layout ? fitFont(fmt(v, format), layout.left - 18 * u, 24 * u) : 24 * u} fill={theme.colors.muted} fontFamily={theme.fonts.number}>{fmt(v, format)}</text>
               </g>
             );
           })}
-          {spaced((categorical ? xs.map((x) => [xVal(x), x] as const) : [...new Set(allX)].map((x) => [x, String(x)] as const))
-            .filter((_, k, arr) => arr.length <= (portrait ? 6 : 12) || k % Math.ceil(arr.length / (portrait ? 6 : 12)) === 0), X, 16 * u)
-            .map(([x, label]) => (
-              <text key={label} x={X(x)} y={H + 38 * u} textAnchor="middle" fontSize={24 * u} fill={theme.colors.muted} fontFamily={theme.fonts.number}>{label}</text>
-            ))}
+          {ticks.map(({ x, label, fontSize }) => (
+            <text key={label} x={x} y={H + 38 * u} textAnchor="middle" fontSize={fontSize} fill={theme.colors.muted} fontFamily={theme.fonts.number}>{label}</text>
+          ))}
           {series.map((s, si) => {
             const color = s.color ?? colorAt(theme, si);
-            const pts = s.points.map((p) => [X(xVal(p[0])), Y(Number(p[1]))]);
+            const pts = lines[si];
             const d = pts.map(([x, y], k) => `${k ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
             let len = 0, upTo = 0;
             for (let k = 1; k < pts.length; k++) {
@@ -373,7 +413,10 @@ export const LineChartScene: React.FC<{ title?: string; xLabel?: string; yLabel?
             const area = shown.map(([x, y], k) => `${k ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
             const tip = lastLabel(s);
             const tipK = s.points.indexOf(tip);
+            const tipText = `${series.length > 1 ? `${s.name} ` : ""}${fmt(Number(tip[1]), format)}`;
+            const tipX = X(xVal(tip[0])), tipY = Y(Number(tip[1]));
             const annotated = new Set(annotations.filter((a) => (a.series ?? 0) === si).map((a) => String(a.x)));
+            const tipLabel = layout ? portraitChartTipLabel(tipText, tipX, 48 * u, labelLeft, labelRight, annotated.has(String(tip[0]))) : null;
             return (
               <g key={s.name}>
                 {pts.map(([x, y], k) => (
@@ -399,32 +442,19 @@ export const LineChartScene: React.FC<{ title?: string; xLabel?: string; yLabel?
                 {shown.length > 1 && <path d={`${area} L${shown[shown.length - 1][0].toFixed(1)},${H} L${pts[0][0]},${H} Z`} fill={color} opacity={0.08} />}
                 {/* The gap is twice the path so the next dash's round cap never shows as a dot at the far end. */}
                 <path d={d} fill="none" stroke={color} strokeWidth={5 * u} strokeLinejoin="round" strokeLinecap="round" strokeDasharray={`${len} ${len * 2}`} strokeDashoffset={len * (1 - drawn)} opacity={drawn > 0 ? 1 : 0} />
-                {(pointT ? reached >= 0 : drawP > 0.02) && (
+                {(pointT ? reached >= 0 : drawP > 0.02) && (!layout || tipLabel) && (
                   // Near the right edge the label would run off the frame: right-align it above the point instead.
-                  <text {...(X(xVal(tip[0])) > W * 0.85 ? { x: X(xVal(tip[0])), y: Y(Number(tip[1])) - 34 * u, textAnchor: "end" as const } : { x: X(xVal(tip[0])) + 16 * u, y: Y(Number(tip[1])) - 18 * u })} fontSize={48 * u} fontWeight={800} fill={color} fontFamily={theme.fonts.number} {...halo}>
-                    {series.length > 1 ? `${s.name} ` : ""}{fmt(Number(tip[1]), format)}
-                  </text>
+                  <text {...(tipLabel ? { x: tipLabel.x, y: tipY - 34 * u, textAnchor: "middle" as const }
+                    : tipX > W * 0.85 ? { x: tipX, y: tipY - 34 * u, textAnchor: "end" as const }
+                    : { x: tipX + 16 * u, y: tipY - 18 * u })} fontSize={tipLabel?.fontSize ?? 48 * u} fontWeight={800} fill={color} fontFamily={theme.fonts.number} {...halo}>{tipText}</text>
                 )}
               </g>
             );
           })}
-          {annotations.map((a, k) => {
-            const s = series[a.series ?? 0];
-            const pt = s?.points.find((p) => String(p[0]) === String(a.x));
-            if (!pt) return null;
-            const at = cueOr(scene, a.cue, drawStart + 1 + k * 0.8);
-            const o = easeOut((t - at) / 0.5);
-            const x = X(xVal(pt[0])), y = Y(Number(pt[1]));
-            return (
-              <g key={k} opacity={o}>
-                <circle cx={x} cy={y} r={9 * u * o} fill={theme.colors.highlight} />
-                <line x1={x} x2={x} y1={y - 14 * u} y2={y - 70 * u} stroke={theme.colors.highlight} strokeWidth={2 * u} />
-                <text data-anchor={[`note${k + 1}`, a.cue].filter(Boolean).join(" ")} x={x} y={y - 80 * u} textAnchor="middle" fontSize={24 * u} fontWeight={600} fill={theme.colors.text}>{a.label}</text>
-              </g>
-            );
-          })}
-          {yLabel && <text x={-90 * u} y={-4 * u} fontSize={20 * u} fill={theme.colors.muted}>{yLabel}</text>}
-          {xLabel && <text x={W} y={H + 64 * u} textAnchor="end" fontSize={20 * u} fill={theme.colors.muted}>{xLabel}</text>}
+          {chartNotes.map(({ mark }) => mark)}
+          {layout && chartNotes.map(({ k, o, label }) => <g key={k} opacity={o}>{label}</g>)}
+          {yLabel && <text x={layout ? -layout.left + 4 * u : -90 * u} y={yLabelY} fontSize={layout ? fitFont(yLabel, stageW - 8 * u, 20 * u) : 20 * u} fill={theme.colors.muted}>{yLabel}</text>}
+          {xLabel && <text x={W} y={H + 64 * u} textAnchor="end" fontSize={layout ? fitFont(xLabel, W, 20 * u) : 20 * u} fill={theme.colors.muted}>{xLabel}</text>}
         </g>
       </svg>
     </Stage>

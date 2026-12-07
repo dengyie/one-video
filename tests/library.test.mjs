@@ -17,6 +17,53 @@ const tone = (sec, amp, { lead = 0, sr = 48000 } = {}) => {
 };
 const monoOf = (w) => { const m = new Float32Array(w.samples.length / 2); for (let i = 0; i < m.length; i++) m[i] = (w.samples[2 * i] + w.samples[2 * i + 1]) / 2; return m; };
 
+test("documentary verification can split a long read into cued bars and a short evidence card", async () => {
+  const { fillRecipe, loadRecipes } = await import("../cli/lib/library/catalog.mjs");
+  const { compileTimeline } = await import("../cli/lib/timeline/compile.mjs");
+  const { rhythmGate, schemaGate, screenEvents } = await import("../cli/lib/review/gates.mjs");
+  const recipes = loadRecipes();
+  const fill = (name, id, vars) => {
+    const { missing, scenes } = fillRecipe(recipes.find((r) => r.name === name), { id, vars });
+    assert.deepEqual(missing, []);
+    assert.deepEqual(schemaGate("storyboard", { scenes }), []);
+    return scenes[0];
+  };
+  const reveal = fill("documentary-verify-reveal", "date-values", {
+    title: "距离发射日多少天？", unit: "日历日",
+    bars: JSON.stringify([{ label: "登月", value: 4, cue: "first" }, { label: "溅落", value: 8, cue: "second" }]),
+    first_cue: "登月相差四天", second_cue: "溅落相差八天",
+    first_claim: "landing-offset", first_shows: "登月相差四天。", second_claim: "return-offset", second_shows: "溅落相差八天。",
+  });
+  const verify = fill("documentary-verify", "dates", {
+    question: "日期差还是飞行时长？", measure: "日期差", measure_basis: "从发射日算", measure_reading: "登月 +4 天 · 溅落 +8 天",
+    measure_cue: "这是日历日期差", other: "精确航时", other_basis: "按时分秒计", other_reading: "本片不比较",
+    caveat_cue: "不是精确航时", source: "数据来源：NASA", scope: "口径：日历日期差", claim: "landing-offset",
+    shows: "登月为发射日后第四个日历日。", caveat_claim: "return-offset", caveat_shows: "溅落为第八个日历日，不是精确航时。",
+  });
+  const dataLines = [
+    { text: "登月相差四天，以发射日期为起点。", start: 0.5, end: 3.2 },
+    { text: "溅落相差八天，返航也计在这八天里。", start: 3.75, end: 7.15 },
+  ];
+  const verifyLines = [
+    { text: "这是日历日期差。", start: 0.65, end: 1.95 },
+    { text: "不是精确航时。", start: 2.35, end: 3.5 },
+  ];
+  const compile = (scenes, tracks) => {
+    const script = { scenes: scenes.map(({ id }, i) => ({ id, lines: tracks[i].map((l) => l.text) })) };
+    const timings = { scenes: Object.fromEntries(scenes.map(({ id }, i) => [id, { lines: tracks[i], duration: tracks[i].at(-1).end + 0.1 }])) };
+    const { timeline, errors } = compileTimeline({ config: { aspect: "16:9" }, storyboard: { scenes }, script, timings });
+    assert.deepEqual(errors, []);
+    return timeline;
+  };
+  const single = compile([verify], [[...dataLines, ...verifyLines.map((l) => ({ ...l, start: l.start + 7.9, end: l.end + 7.9 }))]]);
+  assert.ok(rhythmGate(single, {}).some((i) => i.msg.includes("nothing new on screen")));
+
+  const paired = compile([reveal, verify], [dataLines, verifyLines]);
+  assert.deepEqual(paired.scenes.map((s) => s.type), ["bar-compare", "compare"]);
+  assert.deepEqual(screenEvents(paired).filter((e) => e.what === "cue").map((e) => e.scene), [reveal.id, reveal.id, verify.id, verify.id]);
+  assert.deepEqual(rhythmGate(paired, {}), []);
+});
+
 test("processSfx trims leading silence, caps length with a fade, hits the loudness target", () => {
   const res = processSfx(tone(5, 0.05, { lead: 0.5 }), { maxDuration: 2 });
   assert.ok(Math.abs(res.duration - 2.005) < 0.01);
@@ -167,6 +214,7 @@ test("recipes: every recipe fills to a valid storyboard", async () => {
   for (const r of recipes) {
     assert.ok(r.name && r.title && r.description, `${r.name}: name/title/description`);
     const vars = Object.fromEntries(recipeSlots(r).map((k) => [k, k === "corners" ? "[[0.4,0.2],[0.6,0.2],[0.6,0.8],[0.4,0.8]]" : k === "grade" ? "archival-clean" : "a"]));
+    if ("bars" in vars) vars.bars = JSON.stringify([{ label: "A", value: 1, cue: "first" }, { label: "B", value: 2, cue: "second" }]);
     const { scenes, missing } = fillRecipe(r, { id: "x", vars });
     assert.deepEqual(missing, []);
     assert.equal(scenes[0].id, "x");

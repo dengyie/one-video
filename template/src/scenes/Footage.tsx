@@ -1,9 +1,9 @@
-import React, { useLayoutEffect, useState } from "react";
-import { AbsoluteFill, cancelRender, continueRender, delayRender, staticFile, useVideoConfig } from "remotion";
+import React from "react";
+import { AbsoluteFill, staticFile, useVideoConfig } from "remotion";
 import { textEms, useLayout, useScene, useTheme, useTime, useTimeline } from "../engine/context";
 import { clamp01, easeInOut, easeOut, lerp } from "../engine/motion";
 import { seenSpan } from "../engine/camera";
-import { MediaAsset, mediaGrade, mediaStyle, rampTime, seqSrc, type Ramp } from "../components/Media";
+import { MediaAsset, mediaGrade, mediaStyle, rampTime, seqSrc, useMediaSize, type Ramp } from "../components/Media";
 import { depthSrc, ForegroundCut, ParallaxCanvas, type Matte, type ParallaxMove } from "../components/Depth";
 import type { GradeSpec } from "../engine/types";
 
@@ -81,33 +81,6 @@ function screenState(screen: ScreenInsert, t: number) {
 // Background revealed through vertical windows that open behind the subject (depth matte).
 type Windows = { asset: string; count?: number; t?: number; stagger?: number; gap?: number; matte?: Matte };
 
-function useFootageSize(src: string | null, video: boolean) {
-  const [size, setSize] = useState<{ src: string; width: number; height: number; done: () => void }>();
-  useLayoutEffect(() => {
-    if (!src) return;
-    const handle = delayRender(`footage size: ${src}`);
-    let pending = true;
-    const done = () => { if (pending) { pending = false; continueRender(handle); } };
-    const media = document.createElement(video ? "video" : "img");
-    const ready = (width: number, height: number) => setSize({ src, width, height, done });
-    if (media instanceof HTMLVideoElement) {
-      media.preload = "metadata";
-      media.onloadedmetadata = () => ready(media.videoWidth, media.videoHeight);
-    } else {
-      media.onload = () => ready(media.naturalWidth, media.naturalHeight);
-    }
-    media.onerror = () => cancelRender(new Error(`could not read footage size from ${src}`));
-    media.src = src;
-    return () => {
-      media.onload = media.onerror = null;
-      if (media instanceof HTMLVideoElement) media.onloadedmetadata = null;
-      done();
-    };
-  }, [src, video]);
-  useLayoutEffect(() => { size?.done(); }, [size]);
-  return size?.src === src ? size : undefined;
-}
-
 export const FootageScene: React.FC<{ asset: string; startFrom?: number; ramp?: Ramp; portraitBackdropBlur?: number; dim?: number; title?: Title; tint?: string; screen?: ScreenInsert; windows?: Windows; grade?: GradeSpec | false }> = ({
   asset, startFrom = 0, ramp, portraitBackdropBlur, dim = 0.12, title, tint, screen, windows, grade,
 }) => {
@@ -120,7 +93,7 @@ export const FootageScene: React.FC<{ asset: string; startFrom?: number; ramp?: 
   const s = startFrom + rampTime(Math.max(0, t), ramp, tl.fps);
   const blur = tl.aspect === "9:16" ? portraitBackdropBlur : undefined;
   const needsSharpBounds = Boolean(blur && (screen || windows || title?.behind));
-  const size = useFootageSize(needsSharpBounds ? (a.seq ? seqSrc(a, 0) : staticFile(a.src)) : null, a.kind === "video" && !a.seq);
+  const size = useMediaSize(needsSharpBounds ? (a.seq ? seqSrc(a, 0) : staticFile(a.src)) : null, a.kind === "video" && !a.seq);
   const scale = size ? Math.min(width / size.width, height / size.height) : 1;
   const sharpWidth = size ? size.width * scale : width;
   const sharpHeight = size ? size.height * scale : height;
