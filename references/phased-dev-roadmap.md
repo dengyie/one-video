@@ -1,6 +1,6 @@
 # one-video 剩余模块分阶段开发路线图
 
-> 状态：阶段性开发总纲（文档先行，各阶段独立派单实现）。基线：`origin/main`（已合入 [PR #103](https://github.com/dengyie/one-video/pull/103) `examples/p0-documentary` 16:9 纪录片验收基线与 [PR #104](https://github.com/dengyie/one-video/pull/104) 主题二期语义表面及 `print-archive`）。
+> 状态：P2–P4 全部子阶段已合入（收口与遗留项见 §8）。阶段性开发总纲（文档先行，各阶段独立派单实现）。基线：`origin/main`（已合入 [PR #103](https://github.com/dengyie/one-video/pull/103) `examples/p0-documentary` 16:9 纪录片验收基线与 [PR #104](https://github.com/dengyie/one-video/pull/104) 主题二期语义表面及 `print-archive`）。
 
 ## 1. 目标与跨阶段约束
 
@@ -23,9 +23,9 @@
 | 主题一期（5 套预设、片头、转场曲线） | 已完成 | [主题与画面风格](theme-style-design.md) |
 | **P0：16:9 纪录片验收基线** | 已合入（PR #103） | [`examples/p0-documentary/`](../examples/p0-documentary/README.md) |
 | **P1：主题二期（语义表面与标签排版）** | 已合入（PR #104） | [主题与画面风格 §4](theme-style-design.md)、[`styles/print-archive.json`](../styles/print-archive.json) |
-| **P2：纪录片字幕扩展** | P2-A 已合入；P2-B 逐场 / 逐 cue 样式切换 | 见本文 §3（延续 [字幕 V2 设计](captions.md)） |
-| **P3：分素材/分镜调色 + 证据镜头配方** | 待开发 | 见本文 §4、[调色设计](color-grading-design.md) |
-| **P4：主题三期 + 9:16 竖屏专项扩展** | 待开发 | 见本文 §5（延续 [主题与画面风格 §4](theme-style-design.md)） |
+| **P2：纪录片字幕扩展** | 已合入（P2-A [PR #107](https://github.com/dengyie/one-video/pull/107)、P2-B [PR #109](https://github.com/dengyie/one-video/pull/109)） | 见本文 §3（延续 [字幕 V2 设计](captions.md)） |
+| **P3：分素材/分镜调色 + 证据镜头配方** | 已合入（P3-A [PR #106](https://github.com/dengyie/one-video/pull/106)、P3-B [PR #108](https://github.com/dengyie/one-video/pull/108)） | 见本文 §4、[调色设计](color-grading-design.md) |
+| **P4：主题三期 + 9:16 竖屏专项扩展** | 已合入（P4-A [PR #110](https://github.com/dengyie/one-video/pull/110) 文档 + [PR #111](https://github.com/dengyie/one-video/pull/111) 实现、P4-B [PR #112](https://github.com/dengyie/one-video/pull/112)） | 见本文 §5（延续 [主题与画面风格 §4](theme-style-design.md)） |
 
 ---
 
@@ -43,6 +43,8 @@
 - **主要改动目录**：`schemas/project.schema.json`、`schemas/storyboard.schema.json`、`shared/safe-layout.mjs`、`cli/lib/captions/`、`template/src/engine/Captions.tsx`、`template/src/engine/types.ts`。
 
 #### P2-B：逐场 / 逐 cue 样式切换
+**状态：已合入（[PR #109](https://github.com/dengyie/one-video/pull/109)）。**
+
 - **覆盖优先级**：`scene.captionCues[cue].style` / `.preset` > 场景级 `scene.captionStyle` / `scene.captionPreset` > 项目级 `captions.style` / `captions.preset`，两字段独立继承。仅在值与项目默认不同时写入字幕项。
 - **cue 绑定**：按同场景 `scene.cues` 定位完整字幕行，而不是在行中间切换。短语 cue 不使用视觉提前量；秒数、相对结尾的负数和短语偏移按既有 cue 语义定位。未定义、落在行间或多个覆盖命中同一行时报错。
 - **渲染与质检**：沿用项目样式的分页及时间；逐场 / 逐 cue 切换只改变既有整行或页面的呈现。字幕渲染、主体避让、叠层碰撞和无探针 QC 使用有效版式。保留字幕显隐、`captionY` 和设备保留字幕区的优先级。
@@ -67,7 +69,7 @@
 ### 4.1 子阶段拆分
 
 #### P3-A：分素材 / 分镜轻量确定性调色
-**状态：已实现，待固定 P0 实片对照验收。**
+**状态：已合入（[PR #106](https://github.com/dengyie/one-video/pull/106)）；P0 冻结媒体的关闭 / 开启调色对照已在该 PR 完成。**
 
 详细契约见独立设计文档 [**分素材与分镜调色设计（P3-A）**](color-grading-design.md)。核心交付：
 - 新增零依赖共享模块 `shared/grade.mjs`：定义 `GradeSpec`、克制预设表、三级合并规则（`scene > asset > project`，支持显式关闭）以及确定性 CSS/SVG 滤镜映射。
@@ -76,6 +78,8 @@
 - **硬隔离**：调色仅作用于视觉媒体元素本身，绝不作用在图表、卡片、`Header`、`Credit`、`Overlay`、字幕和水印上；全片 `FilmLook`（`grain/vignette/leak`）继续保持独立后置层。
 
 #### P3-B：16:9 纪录片证据镜头配方
+**状态：已合入（[PR #108](https://github.com/dengyie/one-video/pull/108)）。**
+
 - 在 `library/recipes/` 新增成套 16:9 纪录片配方，复用现有场景类型与 `print-archive` / `field-journal` 语义表面，不新增场景类型或 CLI 运行时：
   1. **档案定位（Locate）**：实拍/档案照底图 + 时间地点标签 + 来源条（`Credit` / `lower-third`），交代时间坐标与原始出处。
   2. **证据揭示（Reveal）**：局部放大/框选或数据图对照（`focus` / `line-chart` / `bar-compare` / `canvas`），按旁白 `cue` 逐步揭示关键数字或原始记录。
@@ -100,6 +104,8 @@
 ### 5.1 子阶段拆分
 
 #### P4-A：主题三期——前后景/遮罩连续编排与剪辑意图转场
+**状态：已合入（设计 [PR #110](https://github.com/dengyie/one-video/pull/110)，实现 [PR #111](https://github.com/dengyie/one-video/pull/111)）。**
+
 详细契约见 [剪辑意图与分层转场（P4-A）](p4a-intent-transitions.md)。
 延续 [主题与画面风格 §4](theme-style-design.md) 后续规划：
 - **剪辑意图转场规则**：在 `cli/lib/timeline/transitions.mjs` 与 `shared/transition.mjs` 中建立剪辑意图到转场的声明式映射（如 `same-space` 同空间延续、`evidence-drill` 证据切入、`chapter-break` 换章、`time-jump` 时间跳跃），明确每种呈现的推荐与禁用场景，并与现有 `REFRAMING` 集合及 `cli/lib/review/gates-pacing.mjs` 对齐。
@@ -107,6 +113,8 @@
 - **主要改动目录**：`schemas/storyboard.schema.json`、`shared/transition.mjs`、`cli/lib/timeline/transitions.mjs`、`cli/lib/review/gates-pacing.mjs`、`template/src/engine/Visuals.tsx`。
 
 #### P4-B：9:16 竖屏构图重排与专项验收
+**状态：已合入（[PR #112](https://github.com/dengyie/one-video/pull/112)）；`line-chart`、`focus` 竖屏重排与 `gates-tableau` 未改动（P0 无对应场景，未发现缺口），见 §8。**
+
 现状：`cli/lib/timeline/aspect.mjs`（`withAspect`）和 `cli/lib/voice/variant.mjs` 已支持独立编译 `9:16` 时间线与配音/字幕变体，`tableau` 已有 `reframe`，但通用纪录片实拍、图表与证据叠层在 9:16 下缺少系统化构图保障与固定回归基线。
 - **自适应重排规则**：针对 9:16 补齐高频场景（`footage`、`media`、`focus`、`line-chart`、`bar-compare` 及 P3-B 证据配方）的画面裁切锚点、图表标签密度、来源条与安全区布局策略；完善 `gates-layout` / `gates-tableau` 在竖屏下的溢出与遮挡检测。
 - **9:16 验收基线**：复用既有授权素材与冻结语音时序（经 `variant.mjs` 派生，零新增 TTS 成本）构建 9:16 对照检查清单，并接入 `template/render-regression.mjs` 竖屏基线验证。
@@ -141,3 +149,13 @@
 - 双语字幕轨、外部 SRT/VTT 导入、ASS 字幕导出；
 - `.cube` 3D LUT 解析、色彩空间管理、WebGL/GLSL shader；
 - 盲评样本库（[`benchmarks/README.md`](../benchmarks/README.md)）中授权清关为 0 的历史成片补齐（依赖外部素材与配音版权梳理，不属于代码功能缺口）。
+
+## 8. 收口状态与遗留项
+
+P2–P4 全部子阶段已合入 `main`，本路线图内没有待开发阶段；另有 CLI 命令解耦（[PR #113](https://github.com/dengyie/one-video/pull/113)）把命令间调用改为调用 `cli/lib/*`。新工作需先写设计文档再立项。以下为各 PR 明确记录的未做项，均非阻塞，有真实样本证明需要时再单独开 PR：
+
+- **P4-B 竖屏覆盖面**：`line-chart`、`focus` 的竖屏构图与 `gates-tableau` 未改动；P0 没有这两种场景，需在含这些场景的 9:16 样本上出现问题后再补。
+- **P3-B 复核配方节奏**：`documentary-verify` 单卡覆盖长旁白会触发 rhythm 提示；宜放在数据揭示后的短段落，或与 `bar-compare` 搭配。
+- **Postman 像素回归**：`ONEVIDEO_RENDER_REGRESSION=1` 在 Devin VM 上与 `origin/main` 同分失败（环境漂移，非代码回归），需在固定渲染环境重建基线后再接入门禁。
+- **人工试听**：P3-A / P2-B 等验收只做了技术 QC（响度、峰值、对比度），未做人耳试听。
+- 其余延后能力见 §7。
