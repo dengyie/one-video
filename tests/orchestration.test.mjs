@@ -7,12 +7,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fetchAsset } from "../cli/lib/assets/fetch.mjs";
+import { fetchProjectAssets } from "../cli/lib/assets/index.mjs";
 import { writeWav } from "../cli/lib/audio/wav.mjs";
 import { costLedgerPath, meteredRequest, projectCosts } from "../cli/lib/core/costs.mjs";
 import { REMOTION_BIN, ffprobe } from "../cli/lib/core/ffmpeg.mjs";
 import { request } from "../cli/lib/core/http.mjs";
 import { buildMode } from "../cli/lib/core/production.mjs";
-import { readJson, writeJson } from "../cli/lib/core/project.mjs";
+import { loadProject, readJson, writeJson } from "../cli/lib/core/project.mjs";
 import { providerRegistry } from "../cli/lib/core/providers.mjs";
 import { hasLocalCostPolicy } from "../cli/lib/core/worker.mjs";
 import { lineHash, sceneSpeech, ttsConfig } from "../cli/lib/voice/tts.mjs";
@@ -67,6 +68,24 @@ test("free-only asset preparation blocks unknown URLs and generated requests wit
   const opts = { publicDir, context: { mode: "preview", spendPolicy: "free-only" } };
   await assert.rejects(fetchAsset({ id: "clip", url: "http://127.0.0.1:1/clip.mp4" }, opts), /clip URL: unknown cost is blocked/);
   await assert.rejects(fetchAsset({ id: "still", generate: { prompt: "a house" } }, opts), /still generate: paid cost is blocked/);
+});
+
+test("project asset fetching retains standalone and build failure handling", async (t) => {
+  const root = workspace(t);
+  writeJson(join(root, "onevideo.json"), { pipeline: "promo" });
+  const project = loadProject(root);
+  const manifest = { items: [{ id: "broken" }, { id: "other" }] };
+  writeJson(project.paths.assets, manifest);
+
+  const result = ov(root, "assets", "fetch", "--only", "broken");
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /broken: asset "broken" needs one of: url, query, generate/);
+  assert.doesNotMatch(result.stderr, /other/);
+  assert.match(result.stdout, /0 fetched, 1 failed/);
+
+  await assert.rejects(fetchProjectAssets(project, { aspect: 16 / 9, context: { spendPolicy: "free-only" } },
+    { log() {}, warn() {} }), /2 required asset\(s\) could not be prepared/);
+  assert.deepEqual(readJson(project.paths.assets), manifest);
 });
 
 test("allow-paid parses explicit boolean values without treating false as opt-in", (t) => {

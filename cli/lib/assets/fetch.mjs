@@ -7,6 +7,7 @@ import { normalizeLicense } from "../core/license.mjs";
 import { requireFreeRoute } from "../core/production.mjs";
 import { providerRegistry } from "../core/providers.mjs";
 import { generateImage, generateVideo } from "../generate/index.mjs";
+import { captureItem } from "./capture.mjs";
 import { DEFAULT_PROVIDER_ORDER, DEFAULT_VIDEO_PROVIDERS, fullUrl, scoreCandidate, search } from "./sources.mjs";
 import { clipFrames, cutClip, framesDir, pickClipWindow } from "./media.mjs";
 
@@ -46,7 +47,7 @@ const GENERATORS = providerRegistry([
 ]);
 
 const VISUAL_SOURCES = providerRegistry([
-  { id: "capture", capability: "asset", supports: (item) => Boolean(item.capture?.url), run: async (item, { publicDir }) => (await import("../../commands/media.mjs")).captureItem(item, publicDir) },
+  { id: "capture", capability: "asset", supports: (item) => Boolean(item.capture?.url), run: (item, { publicDir, gen }) => captureItem(item, { publicDir, onWarn: gen.onWarn }) },
   { id: "generate", capability: "asset", supports: (item) => Boolean(item.generate), run: fetchGenerated },
   { id: "existing", capability: "asset", supports: () => true, run: fetchExisting },
 ]);

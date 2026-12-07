@@ -3,9 +3,17 @@ import { sceneLines } from "../captions/lines.mjs";
 import { writeJson } from "../core/project.mjs";
 import { runTts } from "./tts.mjs";
 
-export async function prepareNarration(project, script, options) {
+export async function prepareNarration(project, script, options, { log, warn } = {}) {
   const timings = await runTts(project, script, options);
-  if (timings) writeJson(project.paths.timings, timings);
+  if (!timings) return timings;
+  writeJson(project.paths.timings, timings);
+  const n = Object.values(timings.scenes).reduce((k, s) => k + s.lines.length, 0);
+  log?.(`timings: ${Object.keys(timings.scenes).length} scenes, ${n} lines, narration ${timings.totalNarration.toFixed(1)}s → plan/timings.json`);
+  if (timings.acceptance) {
+    const a = timings.acceptance;
+    log?.(`pronunciation acceptance: ${a.status} (${a.passedScenes}/${a.checkedScenes} passed, ${a.failedScenes} failed, ${a.needsHumanScenes} needs human, ${a.notCoveredScenes} not covered; naturalness/emotion remain not_covered)`);
+    for (const f of a.findings ?? []) warn?.(`pronunciation [${f.scene}]: ${f.detail}`);
+  }
   return timings;
 }
 
