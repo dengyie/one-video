@@ -1,0 +1,28 @@
+{
+  "name": "documentary-verify-reveal",
+  "title": "长旁白口径复核：先揭示数据",
+  "description": "长旁白先用条形图按口播逐项揭示可比数值，再切到独立的 documentary-verify 短卡解释口径",
+  "tags": ["纪录片", "对比", "口径", "证据"],
+  "scenes": [
+    {
+      "type": "bar-compare",
+      "camera": "static",
+      "cues": {
+        "first": "{{first_cue}}",
+        "second": "{{second_cue}}"
+      },
+      "props": {
+        "title": "{{title}}",
+        "unit": "{{unit}}",
+        "sort": "none",
+        "items": "{{bars}}"
+      },
+      "shots": [
+        { "cue": "first", "zoom": 1, "evidence": [{ "claim": "{{first_claim}}", "shows": "{{first_shows}}" }] },
+        { "cue": "second", "zoom": 1, "evidence": [{ "claim": "{{second_claim}}", "shows": "{{second_shows}}" }] }
+      ],
+      "hold": 0.65
+    }
+  ],
+  "notes": "bars 填 JSON，条目 cue 引用 first 或 second；两场分别写旁白和 id，只比较同口径数值"
+}

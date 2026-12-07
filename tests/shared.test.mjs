@@ -4,12 +4,50 @@ import { captionAt, captionPageAt, captionSpokenCount, captionWindows } from "..
 import { closingFade } from "../shared/transition.mjs";
 import { musicVolumeProps } from "../shared/music-envelope.mjs";
 import { rightShotInset } from "../shared/camera.mjs";
+import { portraitBottomInset, portraitChartLayout, portraitChartText, portraitChartTicks, portraitFocusImage, portraitFocusZoom, projectFocusRegion } from "../shared/portrait.mjs";
 import {
   area, cameraMoving, captionBand, clampView, clearOf, cueOr, easeOut, inFrame, labelWidth, LABEL_H, mapViewAt,
   meets, overlap, paceOf, placePinLabels, revealAt, seenBox, seenSpan, textEms, viewAt, visibleOnGlobe, WIDE,
 } from "../shared/index.mjs";
 
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${a} ≉ ${b}`);
+
+test("portrait line charts reserve title and axis space, keep edge labels inside, and thin overlapping ticks", () => {
+  const width = 952, height = 1350;
+  const layout = portraitChartLayout(width, height, 1, "月".repeat(30), ["100", "100,000,000"], true);
+  assert.equal(layout.titleHeight, 128);
+  assert.equal(layout.svgHeight + layout.titleHeight, height);
+  assert.equal(layout.left + layout.plotWidth + 24, width);
+  assert.equal(layout.top + layout.plotHeight + 76, layout.svgHeight);
+  assert.ok(layout.left > portraitChartLayout(width, height, 1, undefined, ["100"], false).left);
+  const range = [4, width - 4];
+  const [first, crowded, middle, last] = [0, 60, 440, width].map((x) => portraitChartText("2024-12-31", x, 24, ...range));
+  assert.deepEqual(portraitChartTicks([first, crowded, middle, last], 12), [first, middle, last]);
+  near(first.left, range[0]);
+  near(last.left + last.width, range[1]);
+  const note = portraitChartText("地面站".repeat(40), width, 24, ...range);
+  assert.ok(note.fontSize < 24);
+  near(note.left + note.width, range[1]);
+});
+
+test("portrait focus projects an authored landscape region through the same image crop and zoom", () => {
+  near(portraitBottomInset(1920, 420), 499.2);
+  near(portraitBottomInset(1920, 540), 540);
+  const w = 1080, h = 1080;
+  const region = { x: 0.8, y: 0.53, w: 0.09, h: 0.28 };
+  assert.deepEqual(portraitFocusImage(w, h, 0.5, 0.5, 1), { x: 0, y: 236.25, w, h: 607.5 });
+  const z = portraitFocusZoom(w, h, region, 2.6);
+  const image = portraitFocusImage(w, h, 0.845, 0.67, z);
+  const box = projectFocusRegion(image, region);
+  near(image.x + image.w, w);
+  near(box.x, 518.4);
+  near(box.w, 252.72);
+  assert.ok(box.y >= 0 && box.y + box.h <= h);
+  const wide = { x: 0.08, y: 0.2, w: 0.8, h: 0.6 };
+  const capped = portraitFocusZoom(w, h, wide, 4);
+  const wideBox = projectFocusRegion(portraitFocusImage(w, h, 0.48, 0.5, capped), wide);
+  assert.ok(capped < 4 && wideBox.x >= 0 && wideBox.x + wideBox.w <= w);
+});
 
 test("caption timing: short gaps and overlaps switch at speech onset without opacity drops", () => {
   const a = { text: "山梁", start: 5.083, end: 9.133 };

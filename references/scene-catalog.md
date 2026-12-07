@@ -25,7 +25,7 @@
 | `scale-compare` | 数量级差距（嵌套圆，对数缩放镜头） | `items[{label,value}]`（2–6） | `shape`（circle/square）、`format`、`note`、`cue` |
 | `price-chart` | 股价/币价走势，笔尖带实时价格与涨跌幅 | `points[[x,y]]` 或 `candles[[x,o,h,l,c]]` | `events[{x,label,tone}]` 旗标、`drawCue`、`baseline`、`area`、`label` |
 | `map` | 地理：国家高亮、地点、航线、飞镜头；`mode:"globe"` 为旋转地球 | — | `views[{center:[lon,lat],zoom,cue}]`、`highlight[{id}]`（ISO 二位码/中文名/英文名/数字码；中国自动含台湾）、`pins`、`routes[{from,to}]`、`spin`、`fly` |
-| `focus` | 一张照片里逐个推近细节并手绘圈出 | `asset`、`regions[{x,y,w,h}]`（0–1 坐标） | 区域 `label`、`shape`（box/circle）、`zoom`、`cue`；`hold` 结尾拉回全图 |
+| `focus` | 一张照片里逐个推近细节并手绘圈出 | `asset`、`regions[{x,y,w,h}]`（0–1 坐标） | 区域 `label`、`shape`（box/circle）、`zoom`、`cue`；`hold` 结尾拉回全图。9:16 沿用 16:9 取景中的区域坐标，按区域重构画面，标签放在下方字幕带上方 |
 | `split` | 左右（竖屏为上下）对照，或 `mode:"pip"` 画中画 | `left`、`right`（`{asset,title,text,value,format,caption}`） | `ratio`、`corner`、各侧 `cue` |
 | `photo-stack` | 多张照片像相纸一样逐张落到桌面 | `items[{asset}]`（≤8） | `caption`、`cue`、`title` |
 | `footage` | 实拍做主角：全屏、变速、标题压在主体后面 | `asset` | `startFrom`、`ramp[{at,speed}]`（如 0.35 慢动作再回 1.6 倍；素材是图片——包括生视频失败顶上的静帧——时变速换成镜头：慢放段缓推，超过 3s 分两段，提速处快推，不打断手写 `shots` 正在进行的运动）、`title{text,behind,matte,style,kicker,size}`（`behind` 需先 `onevideo depth`；`size` 是上限，标题或 kicker 超出画宽时自动缩小，标题显示期间 `shots` 推近的部分也算在内，竖版不用另调）、`dim`、`tint`、`screen{asset,corners,t,blend,opacity,occlude,steps}`（把真实界面贴进实拍里的屏幕：四角透视映射，`steps[{at,asset,scroll}]` 让屏里换页（`asset`）或滚动长截图（`scroll` 0–1，配 `capture --full`），不写时间的接在上一步后 1.2s，`blend:"screen"` 保留屏幕反光，`occlude.asset` 黑白遮罩或 `occlude.matte` 深度挡住手指；角点用 `onevideo screen <asset>` 自动找，只适合机位固定的画面）、`windows{asset,count,t,stagger,gap,matte}`（竖条窗口依次打开露出另一张画面，主体按深度压在窗口前，默认 `matte: {mode: "near"}`：阈值取画面自身的远近分界，适合占满画面的人物；细高主体（火箭、塔）用 `subject`） |
@@ -153,6 +153,13 @@ onevideo lib recipe documentary-verify --id dates --set 'question=日期差还�
 ```
 
 来源条和脚注固定在左下安全区，与 `captionY` 0.85 的字幕分开；三条配方都保留 0.5–1.3 秒 `hold`，让观众读完来源与口径再切走。实拍需要变速时，粘贴后在 `props.ramp` 补上；照片细节不在画面中心时，改推近镜头的 `x`/`y`。
+
+长旁白不要整段压在 `documentary-verify` 一张卡上。先用可选的 `documentary-verify-reveal`（`bar-compare`）按两句口播揭示同口径数值，再切到原 `documentary-verify` 配方，短段落只说明可比性和限制。两场分别写进脚本和分镜，ID 对应一致；把 `first` / `second` 绑到数据揭示时的原词，把 `measure` / `caveat` 绑到复核段的原词。不要把不可比的量画在同一条形图上，也不要拉长 `hold` 代替新的画面信息。默认相邻画面事件超过 4.5 秒，rhythm 仍会提示，按旁白实测时序复核。
+
+```bash
+onevideo lib recipe documentary-verify-reveal --id date-values --set 'title=距离发射日多少天？,unit=日历日,bars=[{"label":"登月","value":4,"cue":"first"},{"label":"溅落","value":8,"cue":"second"}],first_cue=登月相差四天,second_cue=溅落相差八天,first_claim=landing-offset,first_shows=相对发射日登月的日期差为四天。,second_claim=return-offset,second_shows=相对发射日溅落的日期差为八天。'
+# 在 date-values 后接上面的 dates 复核场景；后者的旁白只保留口径说明。
+```
 
 ## 实拍视频素材
 

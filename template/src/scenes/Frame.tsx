@@ -6,6 +6,7 @@ import { clamp01, easeInOut, easeOut, easeOutBack, lerp } from "../engine/motion
 import type { Format, GradeSpec } from "../engine/types";
 import { MediaAsset, MediaFill, mediaGrade, mediaStyle } from "../components/Media";
 import { highlightInk } from "../../../shared/contrast.mjs";
+import { portraitBottomInset, portraitFocusImage, portraitFocusZoom, projectFocusRegion } from "../../../shared/portrait.mjs";
 
 // ── focus ────────────────────────────────────────────────────────────────────
 // One photo, the camera pushing into regions one by one: the rest dims, the region gets a
@@ -16,10 +17,13 @@ type Region = { x: number; y: number; w: number; h: number; label?: string; cue?
 export const FocusScene: React.FC<{ asset: string; regions: Region[]; hold?: number; grade?: GradeSpec | false }> = ({ asset, regions, hold = 0, grade }) => {
   const theme = useTheme();
   const scene = useScene();
-  const { u, width, height } = useLayout();
+  const { u, width, height, portrait, pad, top, bottom } = useLayout();
   const at = useRevealAt();
   const t = useTime();
   const starts = regions.map((r, i) => at(i, regions.length, r.cue));
+  const viewTop = scene.header ? top + 20 * u : pad;
+  const labelBottom = portraitBottomInset(height, bottom) + 14 * u;
+  const viewHeight = Math.max(1, height - viewTop - labelBottom - (regions.some((r) => r.label) ? 144 * u : 0));
   // Active region: the latest one whose cue has passed; zoom eases in over 0.9s.
   let cx = 0.5, cy = 0.5, z = 1;
   let active = -1;
@@ -31,7 +35,7 @@ export const FocusScene: React.FC<{ asset: string; regions: Region[]; hold?: num
     const target = r.zoom ?? Math.min(2.6, Math.max(1.15, 0.55 / Math.max(r.w, r.h)));
     cx = lerp(cx, r.x + r.w / 2, p);
     cy = lerp(cy, r.y + r.h / 2, p);
-    z = lerp(z, target, p);
+    z = lerp(z, portrait ? portraitFocusZoom(width, viewHeight, r, target) : target, p);
   }
   // Optional pull back to the full frame at the end.
   if (hold > 0) {
@@ -40,39 +44,57 @@ export const FocusScene: React.FC<{ asset: string; regions: Region[]; hold?: num
   }
   // Keep the zoomed frame inside the image.
   const half = 0.5 / z;
-  cx = Math.min(1 - half, Math.max(half, cx));
-  cy = Math.min(1 - half, Math.max(half, cy));
+  if (!portrait) {
+    cx = Math.min(1 - half, Math.max(half, cx));
+    cy = Math.min(1 - half, Math.max(half, cy));
+  }
   const tx = (0.5 - cx) * width * z, ty = (0.5 - cy) * height * z;
   const r = active >= 0 ? regions[active] : null;
   const rp = r ? easeOut((t - starts[active] - 0.7) / 0.5) : 0;
   // Region rect in screen space after the camera transform.
   const sx = (x: number) => (x - cx) * width * z + width / 2;
   const sy = (y: number) => (y - cy) * height * z + height / 2;
+  const projected = portrait ? portraitFocusImage(width, viewHeight, cx, cy, z) : null;
+  const box = r ? projected ? projectFocusRegion({ ...projected, y: projected.y + viewTop }, r)
+    : { x: sx(r.x), y: sy(r.y), w: r.w * width * z, h: r.h * height * z } : null;
   // A long label wraps inside the frame (portrait is narrow); above the region it grows upward.
   const lx = r ? Math.min(width - 520 * u, Math.max(40 * u, sx(r.x))) : 0;
   return (
     <div style={{ position: "absolute", inset: 0, overflow: "hidden" }}>
-      <div style={{ position: "absolute", inset: 0, transform: `translate(${tx}px, ${ty}px) scale(${z})` }}>
-        <MediaFill asset={asset} motion="none" dim={0.1} grade={grade} />
-      </div>
-      {r && (
+      {projected ? (
+        <>
+          <MediaFill asset={asset} motion="none" dim={0.55} blur={48} grade={grade} />
+          <div style={{ position: "absolute", left: 0, right: 0, top: viewTop, height: viewHeight, overflow: "hidden" }}>
+            <div style={{ position: "absolute", left: projected.x, top: projected.y, width: projected.w, height: projected.h }}>
+              <MediaFill asset={asset} motion="none" dim={0.1} grade={grade} />
+            </div>
+          </div>
+        </>
+      ) : (
+        <div style={{ position: "absolute", inset: 0, transform: `translate(${tx}px, ${ty}px) scale(${z})` }}>
+          <MediaFill asset={asset} motion="none" dim={0.1} grade={grade} />
+        </div>
+      )}
+      {r && box && (
         <>
           <svg width={width} height={height} style={{ position: "absolute", inset: 0 }}>
             <defs>
               <mask id={`fm-${scene.id}`}>
                 <rect width={width} height={height} fill="#fff" />
-                <rect x={sx(r.x)} y={sy(r.y)} width={r.w * width * z} height={r.h * height * z} rx={12 * u} fill="#000" />
+                <rect x={box.x} y={box.y} width={box.w} height={box.h} rx={12 * u} fill="#000" />
               </mask>
             </defs>
             <rect width={width} height={height} fill="#000" opacity={0.55 * rp} mask={`url(#fm-${scene.id})`} />
           </svg>
-          <div style={{ position: "absolute", left: sx(r.x), top: sy(r.y), width: r.w * width * z, height: r.h * height * z }}>
+          <div style={{ position: "absolute", left: box.x, top: box.y, width: box.w, height: box.h }}>
             {(r.shape ?? "box") === "circle"
               ? <Circle progress={rp} color={theme.colors.highlight} strokeWidth={5 * u} iterations={1} style={{ width: "100%", height: "100%" }}><div style={{ width: "100%", height: "100%" }} /></Circle>
               : <Box progress={rp} color={theme.colors.highlight} strokeWidth={5 * u} iterations={1} style={{ width: "100%", height: "100%" }}><div style={{ width: "100%", height: "100%" }} /></Box>}
           </div>
           {r.label && (
-            <div style={{
+            portrait ? <div style={{ position: "absolute", left: pad, right: pad, bottom: labelBottom, textAlign: "center", opacity: rp, transform: `translateY(${(1 - rp) * 14 * u}px)` }}>
+              <div style={{ display: "inline-block", overflowWrap: "anywhere", background: theme.colors.highlight, color: highlightInk(theme.colors.highlight), fontSize: 32 * u, fontWeight: 800, padding: `${8 * u}px ${18 * u}px`, borderRadius: 6 * u, textShadow: "none" }}>{r.label}</div>
+            </div> : <div style={{
               position: "absolute", left: lx, maxWidth: width - 40 * u - lx,
               ...(sy(r.y + r.h) + 18 * u > height - 220 * u ? { bottom: height - sy(r.y) + 26 * u } : { top: sy(r.y + r.h) + 18 * u }),
               opacity: rp, transform: `translateY(${(1 - rp) * 14 * u}px)`, background: theme.colors.highlight, color: highlightInk(theme.colors.highlight),

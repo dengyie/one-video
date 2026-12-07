@@ -1,0 +1,73 @@
+// @ts-check
+import { textEms } from "./labels.mjs";
+
+/** @param {number} height @param {number} inset */
+export const portraitBottomInset = (height, inset) => Math.max(inset, height * 0.26);
+
+/** @param {number} width @param {number} height @param {number} u
+ * @param {string | undefined} title @param {string[]} yTicks @param {boolean} hasXLabel */
+export function portraitChartLayout(width, height, u, title, yTicks, hasXLabel) {
+  const titleLines = title ? Math.max(1, Math.ceil(textEms(title, 0.72) * 40 * u / width)) : 0;
+  const titleHeight = titleLines ? (titleLines * 52 + 24) * u : 0;
+  const left = Math.max(80 * u, Math.min(width * 0.24, (24 * Math.max(0, ...yTicks.map((s) => textEms(s, 0.72))) + 24) * u));
+  const right = 24 * u, top = 124 * u, bottom = (hasXLabel ? 76 : 54) * u;
+  const svgHeight = Math.max(top + bottom + 1, height - titleHeight);
+  return { titleHeight, left, top, svgHeight, plotWidth: width - left - right, plotHeight: svgHeight - top - bottom };
+}
+
+/** @param {string} text @param {number} x @param {number} size
+ * @param {number} left @param {number} right */
+export function portraitChartText(text, x, size, left, right) {
+  const ems = textEms(text, 0.72);
+  const fontSize = ems ? Math.min(size, (right - left) / ems) : size;
+  const half = ems * fontSize / 2;
+  const center = Math.max(left + half, Math.min(right - half, x));
+  return { x: center, fontSize, left: center - half, width: 2 * half };
+}
+
+/** @template {{left: number, width: number}} T
+ * @param {T[]} labels @param {number} gap */
+export function portraitChartTicks(labels, gap) {
+  const sorted = [...labels].sort((a, b) => a.left - b.left);
+  const first = sorted[0], last = sorted.at(-1);
+  if (!first || first === last || !last) return sorted;
+  /** @param {T} a @param {T} b */
+  const fits = (a, b) => a.left + a.width + gap <= b.left;
+  if (!fits(first, last)) return [last];
+  const kept = [first];
+  for (const label of sorted.slice(1, -1)) {
+    if (fits(kept[kept.length - 1], label) && fits(label, last)) kept.push(label);
+  }
+  return [...kept, last];
+}
+
+/** @typedef {{x: number, y: number, w: number, h: number}} FocusRect */
+/** @param {number} width @param {number} height */
+function focusBase(width, height) {
+  const w = Math.min(width, height * 16 / 9);
+  return { w, h: w * 9 / 16 };
+}
+
+/** @param {number} width @param {number} height @param {FocusRect} region @param {number} zoom */
+export function portraitFocusZoom(width, height, region, zoom) {
+  const { w, h } = focusBase(width, height);
+  return Math.max(1, Math.min(zoom, 0.94 * width / (region.w * w), 0.94 * height / (region.h * h)));
+}
+
+/** @param {number} width @param {number} height @param {number} cx @param {number} cy @param {number} zoom
+ * @returns {FocusRect} */
+export function portraitFocusImage(width, height, cx, cy, zoom) {
+  const base = focusBase(width, height);
+  const w = base.w * zoom, h = base.h * zoom;
+  /** @param {number} span @param {number} image @param {number} center */
+  const offset = (span, image, center) => image <= span
+    ? (span - image) / 2
+    : Math.min(0, Math.max(span - image, span / 2 - center * image));
+  return { x: offset(width, w, cx), y: offset(height, h, cy), w, h };
+}
+
+/** @param {FocusRect} image @param {FocusRect} region @returns {FocusRect} */
+export const projectFocusRegion = (image, region) => ({
+  x: image.x + region.x * image.w, y: image.y + region.y * image.h,
+  w: region.w * image.w, h: region.h * image.h,
+});

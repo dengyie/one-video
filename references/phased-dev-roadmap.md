@@ -113,7 +113,7 @@
 - **主要改动目录**：`schemas/storyboard.schema.json`、`shared/transition.mjs`、`cli/lib/timeline/transitions.mjs`、`cli/lib/review/gates-pacing.mjs`、`template/src/engine/Visuals.tsx`。
 
 #### P4-B：9:16 竖屏构图重排与专项验收
-**状态：已合入（[PR #112](https://github.com/dengyie/one-video/pull/112)）；`line-chart`、`focus` 竖屏重排与 `gates-tableau` 未改动（P0 无对应场景，未发现缺口），见 §8。**
+**状态：已合入（[PR #112](https://github.com/dengyie/one-video/pull/112)）；`line-chart`、`focus` 竖屏重排后续补齐，见 §8。**
 
 现状：`cli/lib/timeline/aspect.mjs`（`withAspect`）和 `cli/lib/voice/variant.mjs` 已支持独立编译 `9:16` 时间线与配音/字幕变体，`tableau` 已有 `reframe`，但通用纪录片实拍、图表与证据叠层在 9:16 下缺少系统化构图保障与固定回归基线。
 - **自适应重排规则**：针对 9:16 补齐高频场景（`footage`、`media`、`focus`、`line-chart`、`bar-compare` 及 P3-B 证据配方）的画面裁切锚点、图表标签密度、来源条与安全区布局策略；完善 `gates-layout` / `gates-tableau` 在竖屏下的溢出与遮挡检测。
@@ -152,10 +152,10 @@
 
 ## 8. 收口状态与遗留项
 
-P2–P4 全部子阶段已合入 `main`，本路线图内没有待开发阶段；另有 CLI 命令解耦（[PR #113](https://github.com/dengyie/one-video/pull/113)）把命令间调用改为调用 `cli/lib/*`。新工作需先写设计文档再立项。以下为各 PR 明确记录的未做项，均非阻塞，有真实样本证明需要时再单独开 PR：
+P2–P4 全部子阶段已合入 `main`，本路线图内没有待开发阶段；另有 CLI 命令解耦（[PR #113](https://github.com/dengyie/one-video/pull/113)）把命令间调用改为调用 `cli/lib/*`。新工作需先写设计文档再立项。以下为收口跟进项和剩余的非阻塞验收项：
 
-- **P4-B 竖屏覆盖面**：`line-chart`、`focus` 的竖屏构图与 `gates-tableau` 未改动；P0 没有这两种场景，需在含这些场景的 9:16 样本上出现问题后再补。
-- **P3-B 复核配方节奏**：`documentary-verify` 单卡覆盖长旁白会触发 rhythm 提示；宜放在数据揭示后的短段落，或与 `bar-compare` 搭配。
+- **P4-B 竖屏覆盖面**：已补齐 `line-chart` 的标题与轴区留白、横轴标签避让、边缘标注，以及 `focus` 的素材/遮罩/标记投影和字幕安全区。16:9 布局不变。`gates-tableau` 仍只检查 tableau，现有规则已经使用画幅几何；没有对应的新增回归样本。
+- **P3-B 复核配方节奏**：已新增可选的 [`documentary-verify-reveal`](scene-catalog.md)；长旁白先用口播驱动的 `bar-compare` 揭示数据，随后用原 `documentary-verify` 短卡说明口径，仍遵守现有 rhythm 阈值。
 - **Postman 像素回归**：`ONEVIDEO_RENDER_REGRESSION=1` 在 Devin VM 上与 `origin/main` 同分失败（环境漂移，非代码回归），需在固定渲染环境重建基线后再接入门禁。
 - **人工试听**：P3-A / P2-B 等验收只做了技术 QC（响度、峰值、对比度），未做人耳试听。
 - 其余延后能力见 §7。
