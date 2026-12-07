@@ -430,7 +430,7 @@ export const LineChartScene: React.FC<{ title?: string; xLabel?: string; yLabel?
             const o = easeOut((t - at) / 0.5);
             const x = X(xVal(pt[0])), y = Y(Number(pt[1]));
             const note = layout ? bounded(a.label, x, 24 * u) : null;
-            const noteY = note ? portraitChartNoteY(note, y - 80 * u, lines, u) : y - 80 * u;
+            const noteY = layout && note ? portraitChartNoteY(note, y - 80 * u, lines, u, [note.fontSize + 4 * u - layout.top, H - 4 * u]) : y - 80 * u;
             return (
               <g key={k} opacity={o}>
                 <circle cx={x} cy={y} r={9 * u * o} fill={theme.colors.highlight} />

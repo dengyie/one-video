@@ -31,8 +31,8 @@ export const portraitChartTipLabel = (text, x, size, left, right, annotated) =>
   annotated ? null : portraitChartText(text, x, size, left, right);
 
 /** @param {{left: number, width: number}} note @param {number} baseline
- * @param {number[][][]} lines @param {number} u */
-export function portraitChartNoteY(note, baseline, lines, u) {
+ * @param {number[][][]} lines @param {number} u @param {[number, number]} bounds */
+export function portraitChartNoteY(note, baseline, lines, u, [minY, maxY]) {
   const left = note.left - 8 * u, right = note.left + note.width + 8 * u;
   for (const points of lines) {
     for (let i = 1; i < points.length; i++) {
@@ -45,7 +45,7 @@ export function portraitChartNoteY(note, baseline, lines, u) {
       baseline = Math.min(baseline, top - 64 * u);
     }
   }
-  return baseline;
+  return Math.max(minY, Math.min(maxY, baseline));
 }
 
 /** @param {{label: string, plotX: number}[]} labels @param {number} size

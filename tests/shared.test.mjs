@@ -53,11 +53,18 @@ test("portrait line chart callouts lift above segments crossing the text span", 
   const note = { left: 200, width: 120 };
   const slope = [[140, 40], [340, 240]];
   const outside = [[0, 30], [100, 20]];
-  assert.equal(portraitChartNoteY(note, 150, [outside], 1), 150);
-  assert.equal(portraitChartNoteY(note, 150, [outside, slope], 1), 28);
-  assert.equal(portraitChartNoteY(note, 150, [[...slope].reverse()], 1), 28);
-  assert.equal(portraitChartNoteY(note, 0, [slope], 1), 0);
-  assert.equal(portraitChartNoteY(note, 150, [[[250, 80], [250, 20]]], 1), -44);
+  const layout = (baseline, lines) => portraitChartNoteY(note, baseline, lines, 1, [-96, 300]);
+  assert.equal(layout(150, [outside]), 150);
+  assert.equal(layout(150, [outside, slope]), 28);
+  assert.equal(layout(150, [[...slope].reverse()]), 28);
+  assert.equal(layout(0, [slope]), 0);
+  assert.equal(layout(150, [[[250, 80], [250, 20]]]), -44);
+});
+
+test("portrait line chart callouts stay inside the chart when a segment exceeds the axis range", () => {
+  const note = { left: 0, width: 200 };
+  assert.equal(portraitChartNoteY(note, 120, [[[0, 400], [100, -450], [200, 200]]], 1, [-96, 496]), -96);
+  assert.equal(portraitChartNoteY(note, 560, [], 1, [-96, 496]), 496);
 });
 
 test("portrait focus projects an authored landscape region through the same image crop and zoom", () => {
