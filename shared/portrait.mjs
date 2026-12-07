@@ -65,22 +65,28 @@ export function portraitChartTicks(labels, gap) {
 }
 
 /** @typedef {{x: number, y: number, w: number, h: number}} FocusRect */
-/** @param {number} width @param {number} height */
-function focusBase(width, height) {
-  const w = Math.min(width, height * 16 / 9);
-  return { w, h: w * 9 / 16 };
+/** @template {FocusRect} T @param {T} region @param {number} sourceAspect @param {number} regionAspect */
+export function focusRegionInMedia(region, sourceAspect, regionAspect) {
+  const w = Math.min(1, regionAspect / sourceAspect), h = Math.min(1, sourceAspect / regionAspect);
+  return { ...region, ...projectFocusRegion({ x: (1 - w) / 2, y: (1 - h) / 2, w, h }, region) };
 }
 
-/** @param {number} width @param {number} height @param {FocusRect} region @param {number} zoom */
-export function portraitFocusZoom(width, height, region, zoom) {
-  const { w, h } = focusBase(width, height);
+/** @param {number} width @param {number} height @param {number} aspect */
+function focusBase(width, height, aspect) {
+  const w = Math.min(width, height * aspect);
+  return { w, h: w / aspect };
+}
+
+/** @param {number} width @param {number} height @param {number} aspect @param {FocusRect} region @param {number} zoom */
+export function portraitFocusZoom(width, height, aspect, region, zoom) {
+  const { w, h } = focusBase(width, height, aspect);
   return Math.max(1, Math.min(zoom, 0.94 * width / (region.w * w), 0.94 * height / (region.h * h)));
 }
 
-/** @param {number} width @param {number} height @param {number} cx @param {number} cy @param {number} zoom
+/** @param {number} width @param {number} height @param {number} aspect @param {number} cx @param {number} cy @param {number} zoom
  * @returns {FocusRect} */
-export function portraitFocusImage(width, height, cx, cy, zoom) {
-  const base = focusBase(width, height);
+export function portraitFocusImage(width, height, aspect, cx, cy, zoom) {
+  const base = focusBase(width, height, aspect);
   const w = base.w * zoom, h = base.h * zoom;
   /** @param {number} span @param {number} image @param {number} center */
   const offset = (span, image, center) => image <= span

@@ -25,7 +25,7 @@
 | `scale-compare` | 数量级差距（嵌套圆，对数缩放镜头） | `items[{label,value}]`（2–6） | `shape`（circle/square）、`format`、`note`、`cue` |
 | `price-chart` | 股价/币价走势，笔尖带实时价格与涨跌幅 | `points[[x,y]]` 或 `candles[[x,o,h,l,c]]` | `events[{x,label,tone}]` 旗标、`drawCue`、`baseline`、`area`、`label` |
 | `map` | 地理：国家高亮、地点、航线、飞镜头；`mode:"globe"` 为旋转地球 | — | `views[{center:[lon,lat],zoom,cue}]`、`highlight[{id}]`（ISO 二位码/中文名/英文名/数字码；中国自动含台湾）、`pins`、`routes[{from,to}]`、`spin`、`fly` |
-| `focus` | 一张照片里逐个推近细节并手绘圈出 | `asset`、`regions[{x,y,w,h}]`（0–1 坐标） | 区域 `label`、`shape`（box/circle）、`zoom`、`cue`；`hold` 结尾拉回全图。9:16 沿用 16:9 取景中的区域坐标，按区域重构画面，标签放在下方字幕带上方 |
+| `focus` | 一张照片里逐个推近细节并手绘圈出 | `asset`、`regions[{x,y,w,h}]`（0–1 坐标） | 区域 `label`、`shape`（box/circle）、`zoom`、`cue`；`hold` 结尾拉回全图。9:16 将原项目取景中的区域投影到素材上，再按区域重构画面，标签放在下方字幕带上方 |
 | `split` | 左右（竖屏为上下）对照，或 `mode:"pip"` 画中画 | `left`、`right`（`{asset,title,text,value,format,caption}`） | `ratio`、`corner`、各侧 `cue` |
 | `photo-stack` | 多张照片像相纸一样逐张落到桌面 | `items[{asset}]`（≤8） | `caption`、`cue`、`title` |
 | `footage` | 实拍做主角：全屏、变速、标题压在主体后面 | `asset` | `startFrom`、`ramp[{at,speed}]`（如 0.35 慢动作再回 1.6 倍；素材是图片——包括生视频失败顶上的静帧——时变速换成镜头：慢放段缓推，超过 3s 分两段，提速处快推，不打断手写 `shots` 正在进行的运动）、`title{text,behind,matte,style,kicker,size}`（`behind` 需先 `onevideo depth`；`size` 是上限，标题或 kicker 超出画宽时自动缩小，标题显示期间 `shots` 推近的部分也算在内，竖版不用另调）、`dim`、`tint`、`screen{asset,corners,t,blend,opacity,occlude,steps}`（把真实界面贴进实拍里的屏幕：四角透视映射，`steps[{at,asset,scroll}]` 让屏里换页（`asset`）或滚动长截图（`scroll` 0–1，配 `capture --full`），不写时间的接在上一步后 1.2s，`blend:"screen"` 保留屏幕反光，`occlude.asset` 黑白遮罩或 `occlude.matte` 深度挡住手指；角点用 `onevideo screen <asset>` 自动找，只适合机位固定的画面）、`windows{asset,count,t,stagger,gap,matte}`（竖条窗口依次打开露出另一张画面，主体按深度压在窗口前，默认 `matte: {mode: "near"}`：阈值取画面自身的远近分界，适合占满画面的人物；细高主体（火箭、塔）用 `subject`） |

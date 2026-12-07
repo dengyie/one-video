@@ -62,7 +62,7 @@ export function compileWatermark(wm, { assetById, usedAssets, icons, errors, roo
   return w;
 }
 
-export function compileTimeline({ config, script, storyboard, timings, assets, research, root, musicCatalog }) {
+export function compileTimeline({ config, authoredConfig = config, script, storyboard, timings, assets, research, root, musicCatalog }) {
   const errors = [];
   const warnings = [];
   const fps = config.fps ?? 30;
@@ -116,7 +116,7 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
     errors.push(error.message);
   }
   const bgm = resolveMusic(config.music, { root, cut, script, duration: cutDuration, fps, catalogMusic, dryHits: () => {
-    const dry = compileTimeline({ config: { ...config, music: { ...config.music, offset: 0 }, beats: { ...config.beats, snap: false } }, script, storyboard, timings, assets, research, root, musicCatalog });
+    const dry = compileTimeline({ config: { ...config, music: { ...config.music, offset: 0 }, beats: { ...config.beats, snap: false } }, authoredConfig, script, storyboard, timings, assets, research, root, musicCatalog });
     return dry.timeline ? hardCuts(dry.timeline) : [];
   } });
   const { beats, downbeats } = bgm;
@@ -185,6 +185,12 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
     }
 
     const props = structuredClone(sb.props ?? {});
+    if (sb.type === "focus" && height >= width * 1.5) {
+      const [w, h] = authoredConfig.width && authoredConfig.height
+        ? [authoredConfig.width, authoredConfig.height]
+        : DIMENSIONS[authoredConfig.aspect ?? "16:9"] ?? DIMENSIONS["16:9"];
+      props.regionAspect = w / h;
+    }
     const ctx = { cues, lines, duration, start, beats, downbeats, snap };
     let inheritedCamera = false;
     // A canvas scene with `inherit` continues the previous canvas: same world, camera picks up

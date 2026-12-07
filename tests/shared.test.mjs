@@ -4,7 +4,7 @@ import { captionAt, captionPageAt, captionSpokenCount, captionWindows } from "..
 import { closingFade } from "../shared/transition.mjs";
 import { musicVolumeProps } from "../shared/music-envelope.mjs";
 import { rightShotInset } from "../shared/camera.mjs";
-import { portraitBottomInset, portraitChartLayout, portraitChartNoteY, portraitChartText, portraitChartTicks, portraitChartTipLabel, portraitFocusImage, portraitFocusZoom, projectFocusRegion } from "../shared/portrait.mjs";
+import { focusRegionInMedia, portraitBottomInset, portraitChartLayout, portraitChartNoteY, portraitChartText, portraitChartTicks, portraitChartTipLabel, portraitFocusImage, portraitFocusZoom, projectFocusRegion } from "../shared/portrait.mjs";
 import {
   area, cameraMoving, captionBand, clampView, clearOf, cueOr, easeOut, inFrame, labelWidth, LABEL_H, mapViewAt,
   meets, overlap, paceOf, placePinLabels, revealAt, seenBox, seenSpan, textEms, viewAt, visibleOnGlobe, WIDE,
@@ -51,19 +51,34 @@ test("portrait focus projects an authored landscape region through the same imag
   near(portraitBottomInset(1920, 420), 499.2);
   near(portraitBottomInset(1920, 540), 540);
   const w = 1080, h = 1080;
+  const aspect = 16 / 9;
   const region = { x: 0.8, y: 0.53, w: 0.09, h: 0.28 };
-  assert.deepEqual(portraitFocusImage(w, h, 0.5, 0.5, 1), { x: 0, y: 236.25, w, h: 607.5 });
-  const z = portraitFocusZoom(w, h, region, 2.6);
-  const image = portraitFocusImage(w, h, 0.845, 0.67, z);
+  assert.deepEqual(portraitFocusImage(w, h, aspect, 0.5, 0.5, 1), { x: 0, y: 236.25, w, h: 607.5 });
+  const z = portraitFocusZoom(w, h, aspect, region, 2.6);
+  const image = portraitFocusImage(w, h, aspect, 0.845, 0.67, z);
   const box = projectFocusRegion(image, region);
   near(image.x + image.w, w);
   near(box.x, 518.4);
   near(box.w, 252.72);
   assert.ok(box.y >= 0 && box.y + box.h <= h);
   const wide = { x: 0.08, y: 0.2, w: 0.8, h: 0.6 };
-  const capped = portraitFocusZoom(w, h, wide, 4);
-  const wideBox = projectFocusRegion(portraitFocusImage(w, h, 0.48, 0.5, capped), wide);
+  const capped = portraitFocusZoom(w, h, aspect, wide, 4);
+  const wideBox = projectFocusRegion(portraitFocusImage(w, h, aspect, 0.48, 0.5, capped), wide);
   assert.ok(capped < 4 && wideBox.x >= 0 && wideBox.x + wideBox.w <= w);
+});
+
+test("portrait focus preserves the source pixels of a region authored against the project's cover crop", () => {
+  const region = { x: 0.1, y: 0.1, w: 0.2, h: 0.3 };
+  const portrait = 9 / 16, photo = 3 / 4;
+  assert.deepEqual(focusRegionInMedia(region, portrait, portrait), region);
+  const target = focusRegionInMedia(region, photo, portrait);
+  near(target.x, 0.2);
+  near(target.w, 0.15);
+  near(target.y, 0.1);
+  const image = portraitFocusImage(1080, 1000, photo, 0.5, 0.5, 1);
+  assert.deepEqual(image, { x: 165, y: 0, w: 750, h: 1000 });
+  near(projectFocusRegion(image, target).x, 315);
+  near(focusRegionInMedia(region, 16 / 9, portrait).x, 0.3734375);
 });
 
 test("caption timing: short gaps and overlaps switch at speech onset without opacity drops", () => {

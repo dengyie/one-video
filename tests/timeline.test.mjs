@@ -15,6 +15,19 @@ import { readWav } from "../cli/lib/audio/wav.mjs";
 import { collectAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
 import { validateNamed } from "../cli/lib/core/schema.mjs";
 
+test("portrait focus retains the authoring frame for native projects and aspect variants", () => {
+  const props = { asset: "photo", regions: [{ x: 0.1, y: 0.1, w: 0.2, h: 0.3 }] };
+  const cut = (aspect, authoredConfig) => compileTimeline({
+    config: { aspect }, authoredConfig,
+    script: { scenes: [{ id: "f" }] },
+    storyboard: { scenes: [{ id: "f", type: "focus", props, duration: 4 }] },
+    assets: { items: [{ id: "photo", kind: "image", file: "photo.jpg" }] },
+  }).timeline.scenes[0].props;
+  assert.equal(cut("9:16").regionAspect, 9 / 16);
+  assert.equal(cut("9:16", { aspect: "16:9" }).regionAspect, 16 / 9);
+  assert.deepEqual(cut("16:9"), props);
+});
+
 test("a re-timed cut gets its own story arrangement long enough to play without looping", () => {
   const { root } = example({ media: ["music/bgm.wav"] });
   const base = join(root, "public", "music", "bgm.wav");

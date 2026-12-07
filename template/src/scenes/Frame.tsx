@@ -1,12 +1,13 @@
 import React from "react";
+import { staticFile } from "remotion";
 import { Box, Circle } from "@remotion/rough-notation";
 import { colorAt, useLayout, useRevealAt, useScene, useTheme, useTime, useTimeline } from "../engine/context";
 import { fmtCount } from "../engine/format";
 import { clamp01, easeInOut, easeOut, easeOutBack, lerp } from "../engine/motion";
 import type { Format, GradeSpec } from "../engine/types";
-import { MediaAsset, MediaFill, mediaGrade, mediaStyle } from "../components/Media";
+import { MediaAsset, MediaFill, mediaGrade, mediaStyle, seqSrc, useMediaSize } from "../components/Media";
 import { highlightInk } from "../../../shared/contrast.mjs";
-import { portraitBottomInset, portraitFocusImage, portraitFocusZoom, projectFocusRegion } from "../../../shared/portrait.mjs";
+import { focusRegionInMedia, portraitBottomInset, portraitFocusImage, portraitFocusZoom, projectFocusRegion } from "../../../shared/portrait.mjs";
 
 // ── focus ────────────────────────────────────────────────────────────────────
 // One photo, the camera pushing into regions one by one: the rest dims, the region gets a
@@ -14,8 +15,9 @@ import { portraitBottomInset, portraitFocusImage, portraitFocusZoom, projectFocu
 
 type Region = { x: number; y: number; w: number; h: number; label?: string; cue?: string; shape?: "box" | "circle"; zoom?: number };
 
-export const FocusScene: React.FC<{ asset: string; regions: Region[]; hold?: number; grade?: GradeSpec | false }> = ({ asset, regions, hold = 0, grade }) => {
+export const FocusScene: React.FC<{ asset: string; regions: Region[]; regionAspect?: number; hold?: number; grade?: GradeSpec | false }> = ({ asset, regions, regionAspect, hold = 0, grade }) => {
   const theme = useTheme();
+  const media = useTimeline().assets[asset];
   const scene = useScene();
   const { u, width, height, portrait, pad, top, bottom } = useLayout();
   const at = useRevealAt();
@@ -24,6 +26,10 @@ export const FocusScene: React.FC<{ asset: string; regions: Region[]; hold?: num
   const viewTop = scene.header ? top + 20 * u : pad;
   const labelBottom = portraitBottomInset(height, bottom) + 14 * u;
   const viewHeight = Math.max(1, height - viewTop - labelBottom - (regions.some((r) => r.label) ? 144 * u : 0));
+  const size = useMediaSize(portrait && media ? (media.seq ? seqSrc(media, 0) : staticFile(media.src)) : null, media?.kind === "video" && !media.seq);
+  const sourceAspect = size ? size.width / size.height : 16 / 9;
+  const authoredAspect = regionAspect ?? (sourceAspect <= 1 ? width / height : 16 / 9);
+  const targets = portrait ? regions.map((r) => focusRegionInMedia(r, sourceAspect, authoredAspect)) : regions;
   // Active region: the latest one whose cue has passed; zoom eases in over 0.9s.
   let cx = 0.5, cy = 0.5, z = 1;
   let active = -1;
@@ -31,11 +37,12 @@ export const FocusScene: React.FC<{ asset: string; regions: Region[]; hold?: num
     const p = easeInOut((t - starts[i]) / 0.9);
     if (p <= 0) break;
     active = i;
-    const r = regions[i];
-    const target = r.zoom ?? Math.min(2.6, Math.max(1.15, 0.55 / Math.max(r.w, r.h)));
+    const r = targets[i];
+    const { w, h } = regions[i];
+    const target = r.zoom ?? Math.min(2.6, Math.max(1.15, 0.55 / Math.max(w, h)));
     cx = lerp(cx, r.x + r.w / 2, p);
     cy = lerp(cy, r.y + r.h / 2, p);
-    z = lerp(z, portrait ? portraitFocusZoom(width, viewHeight, r, target) : target, p);
+    z = lerp(z, portrait ? portraitFocusZoom(width, viewHeight, sourceAspect, r, target) : target, p);
   }
   // Optional pull back to the full frame at the end.
   if (hold > 0) {
@@ -49,12 +56,12 @@ export const FocusScene: React.FC<{ asset: string; regions: Region[]; hold?: num
     cy = Math.min(1 - half, Math.max(half, cy));
   }
   const tx = (0.5 - cx) * width * z, ty = (0.5 - cy) * height * z;
-  const r = active >= 0 ? regions[active] : null;
+  const r = active >= 0 ? targets[active] : null;
   const rp = r ? easeOut((t - starts[active] - 0.7) / 0.5) : 0;
   // Region rect in screen space after the camera transform.
   const sx = (x: number) => (x - cx) * width * z + width / 2;
   const sy = (y: number) => (y - cy) * height * z + height / 2;
-  const projected = portrait ? portraitFocusImage(width, viewHeight, cx, cy, z) : null;
+  const projected = portrait ? portraitFocusImage(width, viewHeight, sourceAspect, cx, cy, z) : null;
   const box = r ? projected ? projectFocusRegion({ ...projected, y: projected.y + viewTop }, r)
     : { x: sx(r.x), y: sy(r.y), w: r.w * width * z, h: r.h * height * z } : null;
   // A long label wraps inside the frame (portrait is narrow); above the region it grows upward.
