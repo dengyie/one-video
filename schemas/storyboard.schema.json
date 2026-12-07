@@ -16,6 +16,30 @@
     }
   },
   "$defs": {
+    "captionStyle": {
+      "enum": ["line", "karaoke", "kinetic", "word-cards"]
+    },
+    "captionPreset": {
+      "enum": ["default", "documentary-bar", "clean-lower", "archive-strip"]
+    },
+    "grade": {
+      "oneOf": [
+        { "const": false },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "preset": { "enum": ["none", "neutral", "archival-clean", "archival-warm", "archival-mono", "documentary-matte"] },
+            "exposure": { "type": "number", "minimum": -0.5, "maximum": 0.5 },
+            "contrast": { "type": "number", "minimum": -0.4, "maximum": 0.4 },
+            "saturation": { "type": "number", "minimum": -1, "maximum": 0.5 },
+            "temperature": { "type": "number", "minimum": -0.5, "maximum": 0.5 },
+            "tint": { "type": "number", "minimum": -0.3, "maximum": 0.3 },
+            "fade": { "type": "number", "minimum": 0, "maximum": 0.35 }
+          }
+        }
+      ]
+    },
     "transitionType": {
       "enum": [
         "fade",
@@ -317,6 +341,10 @@
           "$ref": "#/$defs/transition",
           "description": "transition into this scene; wins over the previous scene's exit"
         },
+        "transitionIntent": {
+          "enum": ["same-space", "evidence-drill", "chapter-break", "time-jump"],
+          "description": "editorial intent into this scene; explicit enter and previous exit win"
+        },
         "camera": {
           "$ref": "#/$defs/camera"
         },
@@ -356,6 +384,7 @@
             "asset"
           ],
           "properties": {
+            "grade": { "$ref": "#/$defs/grade" },
             "asset": {
               "type": "string"
             },
@@ -387,6 +416,30 @@
         },
         "captions": {
           "type": "boolean"
+        },
+        "captionStyle": {
+          "$ref": "#/$defs/captionStyle"
+        },
+        "captionPreset": {
+          "$ref": "#/$defs/captionPreset"
+        },
+        "captionCues": {
+          "description": "Overrides for individual caption lines, keyed by names in scene.cues.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": false,
+            "properties": {
+              "style": { "$ref": "#/$defs/captionStyle" },
+              "preset": { "$ref": "#/$defs/captionPreset" }
+            }
+          }
+        },
+        "captionEmphasis": {
+          "description": "Exact phrases to emphasize in this scene's rendered captions without changing spoken text.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "pattern": "\\S" }
         },
         "captionY": {
           "description": "Top edge of narration captions as a fraction of frame height, by aspect. Device scenes keep their reserved caption slot.",
@@ -1476,6 +1529,7 @@
       ],
       "additionalProperties": false,
       "properties": {
+        "grade": { "$ref": "#/$defs/grade" },
         "asset": {
           "type": "string"
         },
@@ -2072,6 +2126,7 @@
       ],
       "additionalProperties": false,
       "properties": {
+        "grade": { "$ref": "#/$defs/grade" },
         "asset": {
           "type": "string"
         },
@@ -2144,6 +2199,7 @@
       ],
       "additionalProperties": false,
       "properties": {
+        "grade": { "$ref": "#/$defs/grade" },
         "mode": {
           "enum": [
             "split",
@@ -2236,6 +2292,7 @@
       ],
       "additionalProperties": false,
       "properties": {
+        "grade": { "$ref": "#/$defs/grade" },
         "title": {
           "type": "string"
         },
@@ -2272,6 +2329,7 @@
       ],
       "additionalProperties": false,
       "properties": {
+        "grade": { "$ref": "#/$defs/grade" },
         "asset": {
           "type": "string"
         },
@@ -2592,6 +2650,7 @@
       ],
       "additionalProperties": false,
       "properties": {
+        "grade": { "$ref": "#/$defs/grade" },
         "asset": {
           "type": "string"
         },

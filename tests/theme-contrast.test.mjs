@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { contrastRatio, highlightInk, relativeLuminance } from "../shared/contrast.mjs";
+import { canvasItemUsesSurface, resolveCanvasBarColors, resolveCanvasItemInk, resolveLabelFont, resolveSurface } from "../shared/theme.mjs";
+import { mergeTheme } from "../cli/lib/timeline/index.mjs";
 import { ROOT } from "./helpers.mjs";
 
 test("WCAG contrast uses linear sRGB luminance for opaque hex colors", () => {
@@ -32,4 +34,111 @@ test("field-journal text, annotation and series colors clear 4.5:1 on its opaque
       assert.ok(contrastRatio(ink, bg) >= 4.5, `${ink} on ${bg}`);
     }
   }
+});
+
+test("existing styles and old timelines retain the original surface, ink, and inherited label font", () => {
+  const defaults = {
+    mediaCard: "rgba(6,10,24,0.58)", header: "transparent", lowerThird: "rgba(6,10,24,0.78)",
+    stamp: "rgba(0,0,0,0.25)", mediaNote: "rgba(0,0,0,0.45)", credit: "transparent", tag: "rgba(6,10,24,0.8)",
+  };
+  for (const file of readdirSync(join(ROOT, "styles")).filter((file) => file !== "print-archive.json")) {
+    const preset = JSON.parse(readFileSync(join(ROOT, "styles", file), "utf8"));
+    for (const theme of [preset, mergeTheme(preset, { colors: { text: "#DDD", muted: "#999", surface: "#222" }, fonts: { body: "serif" } })]) {
+      for (const [role, background] of Object.entries({ ...defaults, card: theme.colors.surface })) {
+        assert.deepEqual(resolveSurface(theme.colors, role), {
+          background, ink: undefined, color: theme.colors.text, muted: theme.colors.muted,
+        }, `${file}: ${role}`);
+      }
+      assert.equal(resolveLabelFont(theme.fonts), theme.fonts.body, file);
+    }
+  }
+});
+
+test("opt-in surface pairs resolve independently and project overrides win", () => {
+  const preset = JSON.parse(readFileSync(join(ROOT, "styles", "print-archive.json"), "utf8"));
+  const pairs = {
+    card: ["surface", "onSurface"], mediaCard: ["surfaceElevated", "onSurfaceElevated"], header: ["header", "onHeader"],
+    lowerThird: ["overlay", "onOverlay"], stamp: ["overlay", "onOverlay"], mediaNote: ["overlay", "onOverlay"],
+    tag: ["labelSurface", "onLabel"], credit: ["labelSurface", "onLabel"],
+  };
+  for (const [role, [surface, foreground]] of Object.entries(pairs)) {
+    const { background, color, muted } = resolveSurface(preset.colors, role);
+    assert.equal(background, preset.colors[surface], role);
+    assert.equal(color, preset.colors[foreground], role);
+    assert.equal(muted, color);
+    assert.ok(contrastRatio(background, color) >= 4.5, role);
+  }
+  for (const bg of [preset.colors.bg, preset.colors.bgAlt]) {
+    for (const ink of [preset.colors.text, preset.colors.muted, ...preset.palette]) {
+      assert.ok(contrastRatio(bg, ink) >= 4.5, `${ink} on ${bg}`);
+    }
+  }
+  assert.equal(resolveLabelFont(preset.fonts), preset.fonts.label);
+  const project = mergeTheme(preset, { colors: { onSurface: "#101010" }, fonts: { label: "monospace" } });
+  assert.equal(resolveSurface(project.colors, "card").color, "#101010");
+  assert.equal(resolveSurface(project.colors, "mediaCard").color, preset.colors.onSurfaceElevated);
+  assert.equal(resolveLabelFont(project.fonts), "monospace");
+  assert.equal(resolveSurface(project.colors, "card").background, preset.colors.surface);
+});
+
+const mix = (fg, bg, alpha) => "#" + [1, 3, 5].map((i) => {
+  const channel = (hex) => parseInt(hex.slice(i, i + 2), 16);
+  return Math.round(channel(fg) * alpha + channel(bg) * (1 - alpha)).toString(16).padStart(2, "0");
+}).join("");
+
+test("print-archive caption ink stays legible on the default plate even over white", () => {
+  const { colors, captionBg } = JSON.parse(readFileSync(join(ROOT, "styles", "print-archive.json"), "utf8"));
+  assert.equal(captionBg, undefined);
+  const plate = mix("#000000", "#ffffff", 0.86);
+  const inks = {
+    line: colors.text,
+    karaokeUpcoming: mix(colors.text, plate, 0.78),
+    karaokeSpoken: colors.highlight,
+    kineticKey: mix(mix(colors.accent, "#ffffff", 0.55), plate, 0.8),
+  };
+  for (const [mode, ink] of Object.entries(inks)) {
+    assert.ok(contrastRatio(ink, plate) >= 4.5, `${mode}: ${ink} on ${plate}`);
+  }
+});
+
+test("print-archive canvas labels and values and inactive bullet markers contrast on paper", () => {
+  const { colors } = JSON.parse(readFileSync(join(ROOT, "styles", "print-archive.json"), "utf8"));
+  const paper = resolveSurface(colors, "card");
+  for (const type of ["stat", "bar"]) {
+    assert.equal(canvasItemUsesSurface(type), true);
+    const { label, value } = resolveCanvasItemInk(colors, type);
+    assert.ok(contrastRatio(paper.background, label) >= 4.5);
+    assert.ok(contrastRatio(paper.background, value) >= 4.5);
+  }
+  for (const stage of [colors.bg, colors.bgAlt]) {
+    assert.ok(contrastRatio(mix(paper.background, stage, 0.72), mix(paper.color, stage, 0.72)) >= 4.5);
+  }
+});
+
+test("untyped canvas stats use stage ink rather than ink from an undrawn surface", () => {
+  const { colors } = JSON.parse(readFileSync(join(ROOT, "styles", "print-archive.json"), "utf8"));
+  assert.equal(canvasItemUsesSurface(undefined), false);
+  const { label, value } = resolveCanvasItemInk(colors, undefined);
+  assert.equal(label, colors.muted);
+  assert.equal(value, colors.accent);
+  for (const stage of [colors.bg, colors.bgAlt]) {
+    assert.ok(contrastRatio(label, stage) >= 4.5);
+    assert.ok(contrastRatio(value, stage) >= 4.5);
+  }
+});
+
+test("print-archive partial canvas bar fill contrasts against its track", () => {
+  const { colors } = JSON.parse(readFileSync(join(ROOT, "styles", "print-archive.json"), "utf8"));
+  const preferred = resolveCanvasItemInk(colors, "bar").value;
+  const bar = resolveCanvasBarColors(colors, preferred);
+  assert.deepEqual(bar, { fill: preferred, track: colors.border });
+  assert.ok(contrastRatio(bar.fill, bar.track) >= 3);
+  for (const [fill, border] of [
+    [preferred, preferred], ["#fff", "#eee"], ["#333", "#000"], ["navy", "#eee"],
+    [preferred, "rgba(0,0,0,0.2)"], ["navy", "currentColor"],
+  ]) {
+    const resolved = resolveCanvasBarColors({ ...colors, border }, fill);
+    assert.ok(contrastRatio(resolved.fill, resolved.track) >= 3, `${fill} on ${border}`);
+  }
+  assert.deepEqual(resolveCanvasBarColors({ border: "#111" }, "#111"), { fill: "#111", track: "#111" });
 });

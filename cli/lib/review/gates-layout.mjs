@@ -7,7 +7,7 @@ import { captionBand, seenBox, viewAt } from "../../../shared/camera.mjs";
 import { meets } from "../../../shared/boxes.mjs";
 import { textEms } from "../../../shared/labels.mjs";
 import { paceOf } from "../../../shared/reveal.mjs";
-import { authoredCaptionBox, deviceCaptionSlot } from "../../../shared/safe-layout.mjs";
+import { authoredCaptionBox, deviceCaptionSlot, lowerThirdBox, presetCaptionBox } from "../../../shared/safe-layout.mjs";
 import { LAID_OUT_ZOOM, laidOut } from "../timeline/shots.mjs";
 import { mapBoxes } from "./map-model.mjs";
 import { assetRefs } from "./gates-plan.mjs";
@@ -26,6 +26,8 @@ const TEXT_TYPES = new Set([...STATIC_TYPES, "kinetic"]);
 export const LAYOUT_DEFAULTS = { minSticker: 240, maxTextZoom: 1.25 };
 
 function overlayBox(o, width, height) {
+  // A lower-third (source strip, name plate) hangs from its top-left corner, sized from its text.
+  if (o.type === "lower-third" && !o.on) return lowerThirdBox(o, width, height);
   if (o.on || (!BOXED.has(o.type) && o.type !== "word") || (o.x === undefined && o.y === undefined)) return null;
   const u = Math.min(width, height) / 1080;
   const x = o.x ?? 0.5, y = o.y ?? 0.5;
@@ -51,9 +53,13 @@ export function layoutGate(timeline, config) {
   const spoken = timeline.captions?.enabled !== false && timeline.captions?.style !== "none" ? timeline.captions.items ?? [] : [];
   for (const sc of timeline.scenes) {
     const slot = sc.type === "device" ? { ...deviceCaptionSlot(height, Math.min(width, height) / 1080, portrait), height } : undefined;
-    const captions = spoken.filter((c) => c.scene === sc.id && (slot || !c.top)).map((c) => ({
-      ...c, box: !slot && c.y !== undefined ? authoredCaptionBox(c.text, c.y, width, height, portrait) : undefined,
-    }));
+    const captions = spoken.filter((c) => c.scene === sc.id).flatMap((c) => {
+      const preset = c.preset ?? timeline.captions.preset;
+      if (!slot && preset === undefined && c.top) return [];
+      const box = slot ? undefined : preset !== undefined ? presetCaptionBox(c, width, height, portrait, preset)
+        : c.y !== undefined ? authoredCaptionBox(c.text, c.y, width, height, portrait) : undefined;
+      return [{ ...c, box }];
+    });
     const placed = [];
     const boxes = (sc.overlays ?? []).map((o) => overlayBox(o, width, height));
     for (const [i, o] of (sc.overlays ?? []).entries()) {

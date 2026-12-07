@@ -4,11 +4,12 @@ import { fmt, fmtCount } from "../engine/format";
 import { Roll } from "../components/Roll";
 import { clamp01, easeInOut, easeOut, lerp } from "../engine/motion";
 import type { Format } from "../engine/types";
-import { Card } from "../components/Card";
+import { Card, useCardSurface } from "../components/Card";
 import { Stage, Title } from "./Stage";
 import { statCardColumns } from "../../../shared/safe-layout.mjs";
 import { linePointTimes, lineProgress } from "../../../shared/line-reveal.mjs";
 import { barRaceSwapDuration } from "../../../shared/bar-race.mjs";
+import { resolveLabelFont } from "../../../shared/theme.mjs";
 
 // Count-ups finish fast: the number should be readable while the voice is still saying it.
 const COUNT = 0.8;
@@ -34,6 +35,8 @@ type StatCard = { value: number; from?: number; format?: Format; label: string; 
 
 export const StatCardsScene: React.FC<{ columns?: number; cards: StatCard[] }> = ({ columns, cards }) => {
   const theme = useTheme();
+  const { ink, muted } = useCardSurface();
+  const labelFont = resolveLabelFont(theme.fonts);
   const { u, portrait, width, pad } = useLayout();
   const at = useRevealAt();
   const t = useTime();
@@ -57,11 +60,11 @@ export const StatCardsScene: React.FC<{ columns?: number; cards: StatCard[] }> =
           const no = c.noteCue ? easeOut((t - Math.max(s, cueOr(scene, c.noteCue, s))) / 0.4) : 1;
           return (
             <Card key={i} o={o} accent={color} anchor={[`card${i + 1}`, c.cue].filter(Boolean).join(" ")} style={{ textAlign: "left", padding: `${34 * u}px ${inset}px`, overflowWrap: "anywhere" }}>
-              <div style={{ fontSize: 28 * u * Math.max(0.85, big * 0.9), color: theme.colors.muted, textWrap: "balance" }}>{c.label}</div>
-              <div style={{ fontFamily: theme.fonts.number, fontSize: valueSize, fontWeight: 800, color, marginTop: 10 * u, lineHeight: 1.05, whiteSpace: "nowrap" }}>
+              <div style={{ fontFamily: labelFont, fontSize: 28 * u * Math.max(0.85, big * 0.9), color: muted, textWrap: "balance" }}>{c.label}</div>
+              <div style={{ fontFamily: theme.fonts.number, fontSize: valueSize, fontWeight: 800, color: c.color ?? ink ?? color, marginTop: 10 * u, lineHeight: 1.05, whiteSpace: "nowrap" }}>
                 {c.from === undefined && t - s < COUNT ? <Roll text={fmtCount(c.value, c.value, c.format)} p={easeOut((t - s) / COUNT)} was={easeOut((t - 1 / fps - s) / COUNT)} /> : fmtCount(v, c.value, c.format)}
               </div>
-              {c.note && <div style={{ fontSize: 22 * u, color: theme.colors.muted, marginTop: 12 * u, lineHeight: 1.4, opacity: no, transform: `translateY(${(1 - no) * 10 * u}px)` }}>{c.note}</div>}
+              {c.note && <div style={{ fontFamily: labelFont, fontSize: 22 * u, color: muted, marginTop: 12 * u, lineHeight: 1.4, opacity: no, transform: `translateY(${(1 - no) * 10 * u}px)` }}>{c.note}</div>}
             </Card>
           );
         })}
@@ -76,6 +79,7 @@ export const BarCompareScene: React.FC<{ title?: string; unit?: string; format?:
   title, unit, format, sort = "desc", max, items,
 }) => {
   const theme = useTheme();
+  const labelFont = resolveLabelFont(theme.fonts);
   const { u, portrait } = useLayout();
   const at = useRevealAt();
   const t = useTime();
@@ -85,10 +89,13 @@ export const BarCompareScene: React.FC<{ title?: string; unit?: string; format?:
   const anyHi = items.some((x) => x.highlight);
   const rowH = Math.min(portrait ? 110 : 90, (portrait ? 1100 : 640) / rows.length) * u;
   const labelW = (portrait ? 260 : 320) * u;
+  const labelSize = Math.min(32, rowH / u * 0.42) * u;
+  // A portrait frame is too narrow for a long label beside its bar: every label then sits above its bar, in full.
+  const stacked = portrait && rows.some((r) => textEms(r.label) * labelSize + 22 * u > labelW);
   return (
     <Stage center>
       <Title text={title} />
-      {unit && <div style={{ fontSize: 22 * u, color: theme.colors.muted, marginTop: -14 * u, marginBottom: 20 * u }}>单位：{unit}</div>}
+      {unit && <div style={{ fontFamily: labelFont, fontSize: 22 * u, color: theme.colors.muted, marginTop: -14 * u, marginBottom: 20 * u }}>单位：{unit}</div>}
       <div style={{ display: "flex", flexDirection: "column" }}>
         {rows.map((r, i) => {
           const s = at(items.indexOf(r), items.length, r.cue);
@@ -96,11 +103,11 @@ export const BarCompareScene: React.FC<{ title?: string; unit?: string; format?:
           const color = r.color ?? (r.highlight ? theme.colors.accent : anyHi ? theme.colors.muted : colorAt(theme, items.indexOf(r)));
           const w = Math.max(0.004, Math.abs(r.value) / top) * p;
           return (
-            <div key={r.label} data-anchor={[`bar${items.indexOf(r) + 1}`, r.cue].filter(Boolean).join(" ")} style={{ height: rowH, display: "flex", alignItems: "center", opacity: clamp01((t - s) / 0.3) }}>
-              <div style={{ width: labelW, flex: "none", textAlign: "right", paddingRight: 22 * u, fontSize: Math.min(32, rowH / u * 0.42) * u, fontWeight: r.highlight ? 700 : 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+            <div key={r.label} data-anchor={[`bar${items.indexOf(r) + 1}`, r.cue].filter(Boolean).join(" ")} style={{ height: stacked ? rowH + labelSize * 1.3 : rowH, display: "flex", flexDirection: stacked ? "column" : "row", alignItems: stacked ? "stretch" : "center", justifyContent: "center", opacity: clamp01((t - s) / 0.3) }}>
+              <div style={{ ...(stacked ? { textAlign: "left" } : { width: labelW, flex: "none", textAlign: "right", paddingRight: 22 * u }), fontFamily: labelFont, fontSize: labelSize, fontWeight: r.highlight ? 700 : 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                 {r.label}
               </div>
-              <div style={{ flex: 1, display: "flex", alignItems: "center" }}>
+              <div style={{ flex: stacked ? "none" : 1, height: stacked ? rowH : undefined, display: "flex", alignItems: "center" }}>
                 <div
                   style={{
                     width: `${w * 78}%`,
@@ -112,7 +119,7 @@ export const BarCompareScene: React.FC<{ title?: string; unit?: string; format?:
                 />
                 <div style={{ marginLeft: 16 * u, fontFamily: theme.fonts.number, fontSize: Math.min(30, rowH / u * 0.4) * u, fontWeight: 600, whiteSpace: "nowrap", color: r.highlight ? color : theme.colors.text }}>
                   {fmtCount(r.value * p, r.value, format)}
-                  {r.note && <span style={{ fontFamily: theme.fonts.body, fontSize: 20 * u, color: theme.colors.muted, marginLeft: 12 * u }}>{r.note}</span>}
+                  {r.note && <span style={{ fontFamily: labelFont, fontSize: 20 * u, color: theme.colors.muted, marginLeft: 12 * u }}>{r.note}</span>}
                 </div>
               </div>
             </div>
@@ -245,7 +252,7 @@ export const BarRaceScene: React.FC<{ title?: string; unit?: string; format?: Fo
           {groups.length > 0 && (
             <div style={{ display: "flex", gap: 20 * u, justifyContent: "flex-end", marginTop: 14 * u }}>
               {groups.map((g, k) => (
-                <div key={g} style={{ display: "flex", alignItems: "center", gap: 8 * u, fontSize: 22 * u, color: theme.colors.muted }}>
+                <div key={g} style={{ display: "flex", alignItems: "center", gap: 8 * u, fontFamily: resolveLabelFont(theme.fonts), fontSize: 22 * u, color: theme.colors.muted }}>
                   <div style={{ width: 16 * u, height: 16 * u, borderRadius: 4 * u, background: groupColors[g] ?? colorAt(theme, k) }} />
                   {g}
                 </div>
@@ -481,14 +488,14 @@ export const ShareScene: React.FC<{ title?: string; unit?: string; format?: Form
         <div style={{ display: "flex", flexDirection: "column", gap: 20 * u * k, minWidth: 420 * u }}>
           {totalRow && (
             <div data-anchor="total" style={{ display: "flex", alignItems: "baseline", gap: 18 * u, paddingBottom: 14 * u * k, borderBottom: `${2 * u}px solid ${theme.colors.muted}`, opacity: totalP, transform: `translateY(${(1 - totalP) * 12 * u}px)` }}>
-              <div style={{ flex: 1, fontSize: 34 * u * k, color: theme.colors.muted }}>{totalRow.label ?? "合计"}</div>
+              <div style={{ flex: 1, fontFamily: resolveLabelFont(theme.fonts), fontSize: 34 * u * k, color: theme.colors.muted }}>{totalRow.label ?? "合计"}</div>
               <div style={{ fontFamily: theme.fonts.number, fontSize: 64 * u * k, fontWeight: 800 }}>{fmt(total, format)}{unit ? ` ${unit}` : ""}</div>
             </div>
           )}
           {arcs.map((a) => (
             <div key={a.s.label} data-anchor={[`seg${a.i + 1}`, a.s.cue].filter(Boolean).join(" ")} style={{ display: "flex", alignItems: "center", gap: 18 * u, opacity: Math.max(0.3, a.p), transform: `translateX(${(1 - a.p) * 12 * u}px)` }}>
               <div style={{ width: 26 * u * k, height: 26 * u * k, borderRadius: 6 * u, background: a.color }} />
-              <div style={{ flex: 1, fontSize: 38 * u * k }}>{a.s.label}</div>
+              <div style={{ flex: 1, fontFamily: resolveLabelFont(theme.fonts), fontSize: 38 * u * k }}>{a.s.label}</div>
               <div style={{ fontFamily: theme.fonts.number, fontSize: 40 * u * k, fontWeight: 700 }}>{pct(a.s.value)}</div>
               <div style={{ fontFamily: theme.fonts.number, fontSize: 28 * u * k, color: theme.colors.muted, minWidth: 160 * u, textAlign: "right" }}>
                 {fmt(a.s.value, format)}{unit ? ` ${unit}` : ""}

@@ -79,6 +79,7 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
   const narration = [];
   const chapters = [];
   const boundaries = [];
+  const soundBoundaries = [];
   let consecutiveFades = 0;
 
   const sfxPlan = createSfxCuePlan(config.sfx, fps);
@@ -127,9 +128,13 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
     const start = from / fps;
     const chapter = sb.chapter ?? sc.chapter;
     const prev = scenes.at(-1);
-    const boundary = prev && boundaryTransition(prev, { ...sb, durationInFrames }, theme, fps, { chapterTurn: Boolean(chapter), consecutiveFades });
+    const next = { ...sb, durationInFrames };
+    const boundaryOptions = { chapterTurn: Boolean(chapter), consecutiveFades };
+    const boundary = prev && boundaryTransition(prev, next, theme, fps, boundaryOptions);
+    const soundBoundary = boundary?.intent ? boundaryTransition(prev, next, theme, fps, { ...boundaryOptions, useIntent: false }) : boundary;
     boundaries.push(boundary);
-    consecutiveFades = boundary?.type === "fade" ? consecutiveFades + 1 : 0;
+    soundBoundaries.push(soundBoundary);
+    consecutiveFades = soundBoundary?.type === "fade" ? consecutiveFades + 1 : 0;
 
     const cues = {};
     for (const [name, at] of Object.entries(sb.cues ?? {})) {
@@ -263,6 +268,7 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
       audio: tm?.file ?? null,
       enter: sb.enter ?? null,
       exit: sb.exit ?? null,
+      ...(prev && sb.transitionIntent ? { transitionIntent: sb.transitionIntent } : {}),
       transitionIn: null,
       transitionOut: null,
       camera: { ...CAMERA_DEFAULT, ...(normCamera(theme.camera) ?? {}), ...(normCamera(sb.camera) ?? {}) },
@@ -282,15 +288,15 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
     const prev = scenes[i - 1];
     if (!prev) { sc.transitionIn = edge(normTransition(sc.enter)?.type ?? "fade", 0.45); return; }
     const b = boundaries[i];
-    const easing = b.easing ? { easing: b.easing } : {};
-    sc.transitionIn = { type: b.type, frames: b.frames, lead: b.lead, direction: b.direction, ...easing };
-    prev.transitionOut = { type: b.type, frames: b.frames, tail: b.frames - b.lead, direction: b.direction, nextOpaque: sc.opaque, ...easing };
+    const presentation = { ...(b.easing ? { easing: b.easing } : {}), ...(b.intent ? { intent: b.intent } : {}) };
+    sc.transitionIn = { type: b.type, frames: b.frames, lead: b.lead, direction: b.direction, ...presentation };
+    prev.transitionOut = { type: b.type, frames: b.frames, tail: b.frames - b.lead, direction: b.direction, nextOpaque: sc.opaque, ...presentation };
     // Through dives at the outgoing subject: an authored [x, y] on screen, else the depth map's.
     if (b.type === "through") {
       const focus = b.focus ? { x: b.focus[0], y: b.focus[1], layer: "screen" } : subjectFocus(root, prev, usedAssets, fps, width, height);
       if (focus) sc.transitionIn.focus = prev.transitionOut.focus = focus;
     }
-    sfxPlan.boundary(b, sc.from, sc.id);
+    sfxPlan.boundary(soundBoundaries[i], sc.from, sc.id);
   });
   // Text over media: a word without an authored x steps aside from the depth subject, and gets a
   // scrim when the background under it leaves less than 4.5:1.
@@ -300,7 +306,7 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
       const at = Math.min(sc.duration, o.t + 0.3);
       const d = depthAt(root, sc, usedAssets, fps, at);
       if (d && o.x === undefined) { const x = dodgeX(d, o, width, height); if (x !== null) o.x = x; }
-      const g = o.scrim === undefined && lumaAt(root, sc, usedAssets, fps, at);
+      const g = o.scrim === undefined && lumaAt(root, sc, usedAssets, fps, at, config.grade);
       if (g) {
         const bg = boxMean(g.px, g.w, g.h, wordBox(o, width, height), width, height) * (g.fill ? 1 : 1 - (sc.backdrop?.dim ?? 0));
         const k = scrimFor(hexLuminance(o.color ?? theme.colors?.text), bg);
@@ -333,8 +339,13 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
     }
   }
   const aspect = config.aspect ?? "16:9";
+  const captionScenes = new Map(storyboard.scenes.map((sc) => [sc.id, sc]));
   const captionY = new Map(storyboard.scenes.map((sc) => [sc.id, sc.captionY?.[aspect]]));
-  const captions = compileCaptions(scenes, config.captions, { root, usedAssets, fps, width, height, captionY, speechPauses: voiceTake.speechPauses, spokenWords: voiceTake.spokenWords });
+  const captions = compileCaptions(scenes, config.captions, {
+    root, usedAssets, fps, width, height, captionY, captionScenes, errors,
+    captionCueTime: (at, scene) => resolveAt(at, scene.lines, scene.durationInFrames / fps, 0),
+    speechPauses: voiceTake.speechPauses, spokenWords: voiceTake.spokenWords,
+  });
   const last = scenes[scenes.length - 1];
   if (last) last.transitionOut = { type: normTransition(last.exit)?.type === "cut" ? "cut" : "fade", frames: normTransition(last.exit)?.type === "cut" ? 0 : Math.round(0.6 * fps), tail: 0, direction: "left", nextOpaque: false };
   const soundDirection = config.soundDirection === true ? compileSoundDirection(cut, scenes, fps) : undefined;
@@ -371,6 +382,7 @@ export function compileTimeline({ config, script, storyboard, timings, assets, r
     lottie: Object.fromEntries(Object.entries(lottie).filter(([k]) => scenes.some((sc) => sc.overlays?.some((o) => o.src === k)))),
     libraryCredits,
     look: config.look ?? theme.look ?? null,
+    ...(config.grade !== undefined && { grade: config.grade }),
     beats: music ? beats.filter((b) => b <= totalFrames / fps) : [],
     scenes,
   };

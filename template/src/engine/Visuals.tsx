@@ -3,7 +3,7 @@ import { AbsoluteFill, Sequence, useCurrentFrame, useVideoConfig } from "remotio
 import { noise2D } from "@remotion/noise";
 import type { Camera, Direction, Focus, Scene, Shot, Theme, Transition } from "./types";
 import { SceneContext, useLayout, useTimeline } from "./context";
-import { clamp01, easeInOut, easeOut } from "./motion";
+import { clamp01, easeInOut } from "./motion";
 import { cutBetween, farther, viewAt, viewTransform, viewVelocity } from "./camera";
 import { MotionBlur } from "../components/MotionBlur";
 import { Backdrop } from "../components/Backdrop";
@@ -12,7 +12,7 @@ import { Header } from "../components/Header";
 import { Overlays } from "../components/Overlay";
 import { SCENES } from "../scenes";
 import { canvasBackdrop } from "../scenes/Canvas";
-import { closingFade, dipOpacity, transitionProgress, whipBlur, zoomScale } from "../../../shared/transition.mjs";
+import { closingFade, dipOpacity, throughScale, transitionProgress, whipBlur, wipeMask, zoomScale } from "../../../shared/transition.mjs";
 
 // Unit vector the incoming scene travels along: "left" means it enters from the right.
 const DIR: Record<Direction, [number, number]> = { left: [1, 0], right: [-1, 0], up: [0, 1], down: [0, -1] };
@@ -54,20 +54,13 @@ function presentation(type: Transition, side: "in" | "out", p: number, dir: Dire
     case "punch": return { style: inS ? { opacity: Math.min(1, p * 1.6), transform: `scale(${0.85 + 0.15 * p})` } : { opacity: 1 - p, transform: `scale(${1 + 0.3 * p})` } };
     case "iris": return { style: inS ? { clipPath: `circle(${p * 72}% at 50% 50%)` } : { opacity: fadeOut } };
     case "clock": return { style: inS ? { clipPath: p >= 1 ? undefined : clockPolygon(p) } : { opacity: fadeOut } };
-    case "wipe": {
-      const e = p * 100;
-      const horiz = dy === 0;
-      // The edge travels along dir; each side keeps the part the edge hasn't / has passed.
-      const inClip = horiz ? (dx > 0 ? `inset(0 0 0 ${100 - e}%)` : `inset(0 ${100 - e}% 0 0)`) : dy > 0 ? `inset(${100 - e}% 0 0 0)` : `inset(0 0 ${100 - e}% 0)`;
-      const outClip = horiz ? (dx > 0 ? `inset(0 ${e}% 0 0)` : `inset(0 0 0 ${e}%)`) : dy > 0 ? `inset(0 0 ${e}% 0)` : `inset(${e}% 0 0 0)`;
-      return { style: { clipPath: inS ? inClip : outClip } };
-    }
+    case "wipe": return { style: { clipPath: wipeMask(side, p, dx, dy) } };
     // Through: the camera dives into the outgoing frame's centre (where the shot track has put
     // the subject) until it blurs into the next scene, which settles back from an overshoot. The
     // next scene only shows from p 0.3, so the dive has read (≈1.5×) before it is covered.
     case "through": return { style: inS
-      ? { opacity: clamp01((p - 0.3) / 0.4), transform: `scale(${1.35 - 0.35 * easeOut(p)})` }
-      : { opacity: covered ? 1 : 1 - clamp01((p - 0.6) / 0.4), transform: `scale(${1 + 3 * p ** 1.5})`, filter: `blur(${(p * p * 0.012 * w).toFixed(1)}px)` } };
+      ? { opacity: clamp01((p - 0.3) / 0.4), transform: `scale(${throughScale(side, p)})` }
+      : { opacity: covered ? 1 : 1 - clamp01((p - 0.6) / 0.4), transform: `scale(${throughScale(side, p)})`, filter: `blur(${(p * p * 0.012 * w).toFixed(1)}px)` } };
     case "dip": return { style: {} };
     default: return { style: { opacity: inS ? p : fadeOut } };
   }
@@ -122,18 +115,25 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
   const tout = scene.transitionOut;
   let look: Look = { style: {} };
   let active: Transition | null = null;
+  let progress = 0;
   let dip: number | undefined;
   let out = false;
   if (tin && tin.frames > 0 && frame < tin.frames) {
     active = tin.type;
     if (tin.type === "dip") dip = dipOpacity("in", frame, tin.frames, tin.lead, tin.easing);
-    else look = presentation(tin.type, "in", transitionProgress(frame, tin.frames, tin.easing), tin.direction, width, height, false);
+    else {
+      progress = transitionProgress(frame, tin.frames, tin.easing);
+      look = presentation(tin.type, "in", progress, tin.direction, width, height, false);
+    }
   } else if (tout && tout.frames > 0 && frame >= length - tout.frames) {
     active = tout.type;
     out = true;
     const local = frame - (length - tout.frames);
     if (tout.type === "dip") dip = dipOpacity("out", local, tout.frames, tout.frames - tout.tail, tout.easing);
-    else if (tout.type !== "fade" || scene !== tl.scenes.at(-1)) look = presentation(tout.type, "out", transitionProgress(local, tout.frames, tout.easing), tout.direction, width, height, tout.nextOpaque);
+    else if (tout.type !== "fade" || scene !== tl.scenes.at(-1)) {
+      progress = transitionProgress(local, tout.frames, tout.easing);
+      look = presentation(tout.type, "out", progress, tout.direction, width, height, tout.nextOpaque);
+    }
   }
   const solid = !scene.opaque && active !== null && SOLID.includes(active);
   const t = (frame - (tin?.lead ?? 0)) / fps;
@@ -152,10 +152,27 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
   const vel = shots && !cutBetween(shots, t - 1 / fps, t) ? viewVelocity(viewAt(shots, t - 1 / fps), view, width, height) : { vx: 0, vy: 0, radial: 0 };
   const filterId = `whip-${scene.id}`;
   let style: React.CSSProperties = { ...look.style };
+  let foregroundMotion: React.CSSProperties | undefined;
+  let backdropMotion: React.CSSProperties | undefined;
+  if (active === "through" && (out ? tout : tin)?.intent === "evidence-drill") {
+    const { transform, transformOrigin, filter, ...composite } = style;
+    style = composite;
+    foregroundMotion = { transform, transformOrigin, filter };
+    backdropMotion = { transform: `scale(${throughScale(out ? "out" : "in", progress, 0.35)})`, transformOrigin };
+  }
   if (look.whip) style.filter = `url(#${filterId})`;
   // Text over a photo gets a soft shadow (inherited by every label in the scene).
   const shadow: React.CSSProperties = scene.backdrop ? { textShadow: "0 2px 14px rgba(0,0,0,0.6)" } : {};
   const [dx, dy] = DIR[(out ? tout : tin)?.direction ?? "left"] ?? DIR.left;
+  const backdrop = shots ? <AbsoluteFill style={{ transform: viewTransform(farther(view, 0.55), width, height) }}>{children}</AbsoluteFill>
+    : scene.type === "canvas" && scene.backdrop ? <AbsoluteFill style={{ transform: canvasBackdrop(scene.props, t, width, height, u) }}>{children}</AbsoluteFill>
+    : children;
+  const foreground = (
+    <MotionBlur id={scene.id} vx={vel.vx} vy={vel.vy} radial={vel.radial} style={{ transform: viewTransform(view, width, height) }}>
+      <AbsoluteFill style={{ transform: cam || undefined }}>{content}</AbsoluteFill>
+      <Overlays />
+    </MotionBlur>
+  );
   return (
     <>
       {dip !== undefined && out && <AbsoluteFill style={{ backgroundColor: "#000" }} />}
@@ -168,13 +185,8 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
           </svg>
         ) : null}
         {solid && base}
-        {shots ? <AbsoluteFill style={{ transform: viewTransform(farther(view, 0.55), width, height) }}>{children}</AbsoluteFill>
-          : scene.type === "canvas" && scene.backdrop ? <AbsoluteFill style={{ transform: canvasBackdrop(scene.props, t, width, height, u) }}>{children}</AbsoluteFill>
-          : children}
-        <MotionBlur id={scene.id} vx={vel.vx} vy={vel.vy} radial={vel.radial} style={{ transform: viewTransform(view, width, height) }}>
-          <AbsoluteFill style={{ transform: cam || undefined }}>{content}</AbsoluteFill>
-          <Overlays />
-        </MotionBlur>
+        {backdropMotion ? <AbsoluteFill style={backdropMotion}>{backdrop}</AbsoluteFill> : backdrop}
+        {foregroundMotion ? <AbsoluteFill style={foregroundMotion}>{foreground}</AbsoluteFill> : foreground}
         {/* The header is frame chrome: it rides the transition but not the camera, so a push-in cannot crop it. */}
         {header}
       </AbsoluteFill>
@@ -198,7 +210,7 @@ const SceneVisual: React.FC<{ scene: Scene; theme: Theme }> = ({ scene, theme })
           header={scene.header && <Header title={scene.header.title} subtitle={scene.header.subtitle} />}
         >
           {scene.backdrop
-            ? <><MediaFill asset={scene.backdrop.asset} motion={scene.backdrop.motion} dim={scene.backdrop.dim} blur={scene.backdrop.blur} startFrom={scene.backdrop.startFrom} /><Credit asset={scene.backdrop.asset} corner="bottom-right" /></>
+            ? <><MediaFill asset={scene.backdrop.asset} motion={scene.backdrop.motion} dim={scene.backdrop.dim} blur={scene.backdrop.blur} startFrom={scene.backdrop.startFrom} grade={scene.backdrop.grade} /><Credit asset={scene.backdrop.asset} corner="bottom-right" /></>
             : scene.background && scene.background !== "default" && scene.background !== theme.background && <Backdrop variant={scene.background} />}
         </SceneFrame>
       </SceneContext.Provider>

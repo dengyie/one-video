@@ -1,4 +1,5 @@
-import type { TransitionEasing } from "../../../shared/transition.mjs";
+import type { TransitionEasing, TransitionIntent } from "../../../shared/transition.mjs";
+import type { SurfaceColors } from "../../../shared/theme.mjs";
 
 export type Format = { prefix?: string; suffix?: string; decimals?: number; compact?: "none" | "zh" | "en" };
 
@@ -7,9 +8,9 @@ export type Theme = {
   colors: {
     bg: string; bgAlt: string; surface: string; border: string; text: string; muted: string;
     accent: string; accent2: string; positive: string; negative: string; highlight: string;
-  };
+  } & SurfaceColors;
   palette: string[];
-  fonts: { body: string; number: string; display?: string };
+  fonts: { body: string; number: string; display?: string; label?: string };
   background: Background;
   radius: number;
   titleLayout?: "classic" | "editorial";
@@ -28,8 +29,8 @@ export type TransitionSpec = { type: Transition; duration?: number; direction?: 
 // `focus`: where a through transition dives, in frame coordinates of the outgoing scene's layer
 // before its shot track ("screen": already on screen).
 export type Focus = { x: number; y: number; layer: "content" | "backdrop" | "screen" };
-export type TransitionIn = { type: Transition; frames: number; lead: number; direction: Direction; easing?: TransitionEasing; focus?: Focus };
-export type TransitionOut = { type: Transition; frames: number; tail: number; direction: Direction; easing?: TransitionEasing; nextOpaque: boolean; focus?: Focus };
+export type TransitionIn = { type: Transition; frames: number; lead: number; direction: Direction; easing?: TransitionEasing; focus?: Focus; intent?: TransitionIntent };
+export type TransitionOut = { type: Transition; frames: number; tail: number; direction: Direction; easing?: TransitionEasing; nextOpaque: boolean; focus?: Focus; intent?: TransitionIntent };
 export type CameraMove = "static" | "drift" | "push" | "pull" | "pan-left" | "pan-right" | "rise" | "handheld";
 export type Camera = { move: CameraMove; amount?: number };
 export type Background = "default" | "plain" | "grid" | "stars" | "aurora" | "particles" | "waves" | "media";
@@ -57,6 +58,8 @@ export type Line = { text: string; start: number; end: number };
 // `zoom`, reached at scene time `t` either by a hard cut or an `ease`-second move.
 export type Shot = { t: number; zoom: number; x: number; y: number; rotate: number; cut: boolean; ease: number };
 
+export type GradeSpec = import("../../../shared/grade.mjs").GradeSpec;
+
 export type Scene = {
   id: string;
   type: string;
@@ -67,13 +70,14 @@ export type Scene = {
   audio: string | null;
   enter: Transition | TransitionSpec | null;
   exit: Transition | TransitionSpec | null;
+  transitionIntent?: TransitionIntent;
   transitionIn: TransitionIn | null;
   transitionOut: TransitionOut | null;
   camera: Camera;
   opaque: boolean;
   header: { title: string; subtitle?: string } | null;
   background: Background | null;
-  backdrop: { asset: string; dim: number; blur: number; motion: "in" | "out" | "left" | "right" | "up" | "none"; startFrom: number } | null;
+  backdrop: { asset: string; dim: number; blur: number; motion: "in" | "out" | "left" | "right" | "up" | "none"; startFrom: number; grade?: GradeSpec | false } | null;
   captions: boolean;
   cues: Record<string, number>;
   lines: Line[];
@@ -84,7 +88,7 @@ export type Scene = {
 
 // Video assets carry a JPEG sequence (seq/0001.jpg…, `frames` long at `fps`) when one was extracted.
 // `depth` is a near-is-white depth map (an image, or a sequence dir for a video) when one was made.
-export type Asset = { src: string; kind: "image" | "video"; credit: string | null; generated?: boolean; seq?: string; frames?: number; fps?: number; depth?: string; depthStep?: number; depthFrames?: number; luma?: string; pages?: number };
+export type Asset = { src: string; kind: "image" | "video"; credit: string | null; generated?: boolean; seq?: string; frames?: number; fps?: number; depth?: string; depthStep?: number; depthFrames?: number; luma?: string; pages?: number; grade?: GradeSpec | false };
 
 // The channel mark (compiled from onevideo.json; a bare string there becomes { text }).
 export type Watermark = {
@@ -110,7 +114,11 @@ export type Timeline = {
   captions: {
     enabled: boolean;
     style: "line" | "karaoke" | "kinetic" | "word-cards" | "none";
+    preset?: import("../../../shared/safe-layout.mjs").CaptionPreset;
     items: { scene: string; text: string; start: number; end: number; top?: boolean; y?: number;
+      style?: Exclude<Timeline["captions"]["style"], "none">;
+      preset?: import("../../../shared/safe-layout.mjs").CaptionPreset;
+      emphasis?: import("../../../shared/caption-emphasis.mjs").CaptionEmphasisSpan[];
       words?: import("../../../shared/caption-timing.mjs").CaptionWord[];
       pages?: import("../../../shared/caption-timing.mjs").CaptionPage[];
       cardSilences?: import("../../../shared/caption-timing.mjs").CaptionSilence[] }[];
@@ -126,6 +134,7 @@ export type Timeline = {
   lottie?: Record<string, any>;
   libraryCredits?: string[];
   look?: Look | null;
+  grade?: GradeSpec | false;
   // Music beat times in seconds (empty without music); shots and cues can snap to them.
   beats?: number[];
   scenes: Scene[];

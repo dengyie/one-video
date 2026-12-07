@@ -8,6 +8,8 @@ import type { Overlay } from "../engine/types";
 import { Icon } from "./Icon";
 import { cameraMoving } from "../engine/camera";
 import { logProbe, probeBoxes } from "../engine/probe";
+import { resolveLabelFont, resolveSurface } from "../../../shared/theme.mjs";
+import { LOWER_THIRD as LT } from "../../../shared/safe-layout.mjs";
 
 // Overlay layer: motion graphics placed on top of any scene at a cue (compiled to `t`, seconds
 // scene-relative, and `end`). Positions are fractions of the frame; sizes are layout units.
@@ -139,13 +141,14 @@ const OverlayView: React.FC<{ o: Overlay; i: number; local: number; out: number 
     case "mark": return <Mark o={o} color={color} local={local} out={out} box={box} />;
     case "callout": return <Callout o={o} color={color} local={local} out={out} px={x} py={y} />;
     case "stamp": {
+      const stamp = resolveSurface(theme.colors, "stamp");
       const p = clamp01(local / 0.28);
       const s = lerp(2.2, 1, easeOut(p));
       const shake = local < 0.45 && local > 0.26 ? Math.sin(local * 90) * 6 * u * (0.45 - local) / 0.2 : 0;
       return at(
         <div style={{
-          border: `${6 * u}px solid ${color}`, color, borderRadius: 12 * u, padding: `${10 * u}px ${30 * u}px`,
-          fontSize: (o.size ?? 72) * u, fontWeight: 900, letterSpacing: 4 * u, whiteSpace: "nowrap", background: "rgba(0,0,0,0.25)",
+          border: `${6 * u}px solid ${color}`, color: o.color ?? stamp.ink ?? color, borderRadius: 12 * u, padding: `${10 * u}px ${30 * u}px`,
+          fontSize: (o.size ?? 72) * u, fontWeight: 900, letterSpacing: 4 * u, whiteSpace: "nowrap", background: stamp.background,
           transform: `rotate(${o.rotate ?? -8}deg) translateX(${shake}px)`, textShadow: "none",
         }}>{o.text}</div>,
         s,
@@ -153,14 +156,15 @@ const OverlayView: React.FC<{ o: Overlay; i: number; local: number; out: number 
       );
     }
     case "lower-third": {
+      const panel = resolveSurface(theme.colors, "lowerThird");
       const p = easeOut(local / 0.5);
       return (
         <div style={{ position: "absolute", left: (o.x ?? 0.06) * width, top: (o.y ?? 0.72) * height, opacity: out, overflow: "hidden" }}>
           <div style={{ display: "flex", alignItems: "stretch", transform: `translateX(${(p - 1) * 110}%)` }}>
-            <div style={{ width: 10 * u, background: color, borderRadius: 4 * u }} />
-            <div style={{ background: "rgba(6,10,24,0.78)", padding: `${14 * u}px ${28 * u}px`, borderRadius: `0 ${10 * u}px ${10 * u}px 0` }}>
-              <div style={{ fontSize: 44 * u, fontWeight: 800, whiteSpace: "nowrap" }}>{o.text}</div>
-              {o.subtitle && <div style={{ fontSize: 28 * u, color: theme.colors.muted, marginTop: 4 * u, whiteSpace: "nowrap", opacity: easeOut((local - 0.25) / 0.4) }}>{o.subtitle}</div>}
+            <div style={{ width: LT.bar * u, background: color, borderRadius: 4 * u }} />
+            <div style={{ background: panel.background, color: panel.color, padding: `${LT.padY * u}px ${LT.padX * u}px`, borderRadius: `0 ${LT.radius * u}px ${LT.radius * u}px 0` }}>
+              <div style={{ fontSize: LT.title * u, fontWeight: 800, whiteSpace: "nowrap" }}>{o.text}</div>
+              {o.subtitle && <div style={{ fontFamily: resolveLabelFont(theme.fonts), fontSize: LT.subtitle * u, color: panel.muted, marginTop: LT.gap * u, whiteSpace: "nowrap", opacity: easeOut((local - 0.25) / 0.4) }}>{o.subtitle}</div>}
             </div>
           </div>
         </div>
@@ -183,11 +187,12 @@ const OverlayView: React.FC<{ o: Overlay; i: number; local: number; out: number 
 
 const Tag: React.FC<{ text: string; style?: React.CSSProperties; color?: string }> = ({ text, style, color }) => {
   const theme = useTheme();
+  const label = resolveSurface(theme.colors, "tag");
   const { u } = useLayout();
   return (
     <div style={{
-      background: "rgba(6,10,24,0.8)", border: `1px solid ${color ?? theme.colors.border}`, borderRadius: 8 * u, padding: `${8 * u}px ${18 * u}px`,
-      fontSize: 30 * u, fontWeight: 700, whiteSpace: "nowrap", color: theme.colors.text, ...style,
+      background: label.background, border: `1px solid ${color ?? theme.colors.border}`, borderRadius: 8 * u, padding: `${8 * u}px ${18 * u}px`,
+      fontFamily: resolveLabelFont(theme.fonts), fontSize: 30 * u, fontWeight: 700, whiteSpace: "nowrap", color: label.color, ...style,
     }}>{text}</div>
   );
 };
@@ -333,6 +338,8 @@ const Mark: React.FC<{ o: Overlay; color: string; local: number; out: number; bo
 
 // Point marker with a leader line to a label box.
 const Callout: React.FC<{ o: Overlay; color: string; local: number; out: number; px: number; py: number }> = ({ o, color, local, out, px, py }) => {
+  const theme = useTheme();
+  const label = resolveSurface(theme.colors, "tag");
   const { u, width, height } = useLayout();
   const right = (o.side ?? (px < width * 0.6 ? "right" : "left")) === "right";
   const lx = px + (right ? 1 : -1) * 160 * u, ly = py - 110 * u;
@@ -350,7 +357,7 @@ const Callout: React.FC<{ o: Overlay; color: string; local: number; out: number;
       {o.text && (
         <div style={{ position: "absolute", left: lx, top: ly, transform: `translate(${right ? "0" : "-100%"}, -50%) translateY(${(1 - tag) * 10 * u}px)`, opacity: tag }}>
           <Tag text={o.text} color={color} />
-          {o.subtitle && <div style={{ fontSize: 24 * u, marginTop: 6 * u, textAlign: right ? "left" : "right", opacity: 0.85 }}>{o.subtitle}</div>}
+          {o.subtitle && <div style={{ fontFamily: resolveLabelFont(theme.fonts), background: theme.colors.labelSurface === undefined ? undefined : label.background, color: label.color, fontSize: 24 * u, marginTop: 6 * u, textAlign: right ? "left" : "right", opacity: 0.85 }}>{o.subtitle}</div>}
         </div>
       )}
     </div>

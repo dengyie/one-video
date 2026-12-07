@@ -5,7 +5,9 @@ import { join } from "node:path";
 import { compileTimeline, phraseTime, resolveAt, mergeTheme, researchSources, sourceList, credit, CUE_LEAD, boundaryTransition, transitionSfx } from "../cli/lib/timeline/index.mjs";
 import { example, ROOT } from "./helpers.mjs";
 import { compileCaptions } from "../cli/lib/captions/compile.mjs";
+import { toSrt, toVtt } from "../cli/lib/captions/subtitles.mjs";
 import { mutedBackdrop, placeCaptions } from "../cli/lib/captions/layout.mjs";
+import { captionPresentationAt } from "../shared/caption-timing.mjs";
 import { linePointTimes, lineProgress, lineSegmentStart } from "../shared/line-reveal.mjs";
 import { prepareCutMusic, loadMusicGrid, compileMusic } from "../cli/lib/audio/music.mjs";
 import { beatsFile, gridBeats } from "../cli/lib/audio/beats.mjs";
@@ -103,6 +105,62 @@ test("compiled defaults break fade chains at chapter turns without overriding an
   const cut = cuts.indexOf("cut") + 1;
   ex.storyboard.scenes[cut].enter = "fade";
   assert.equal(render()[cut].transitionIn.type, "fade");
+});
+
+test("grades pass through the timeline without changing timing, captions or audio", () => {
+  const ex = example();
+  const { config, script, timings } = ex;
+  const asset = ex.fetchedAssets.items[0];
+  const source = { asset: asset.id };
+  const storyboard = { scenes: script.scenes.map(({ id }) => ({ id, type: "media", props: { ...source }, backdrop: { ...source } })) };
+  const args = { config, script, timings, storyboard, assets: { items: [asset] } };
+  const compile = (input) => {
+    const { timeline, errors } = compileTimeline(input);
+    assert.deepEqual(errors, []);
+    return timeline;
+  };
+  const baseline = compile(args);
+  const scene = storyboard.scenes[0];
+  const input = {
+    ...args,
+    config: { ...config, grade: { preset: "neutral" } },
+    assets: { items: [{ ...asset, grade: { temperature: -0.1 } }] },
+    storyboard: { scenes: [{ ...scene, props: { ...scene.props, grade: { exposure: 0.1 } }, backdrop: { ...scene.backdrop, grade: false } }, ...storyboard.scenes.slice(1)] },
+  };
+  const graded = compile(input);
+  assert.deepEqual(graded.grade, input.config.grade);
+  assert.deepEqual(graded.assets[asset.id].grade, input.assets.items[0].grade);
+  assert.deepEqual(graded.scenes[0].props.grade, input.storyboard.scenes[0].props.grade);
+  assert.equal(graded.scenes[0].backdrop.grade, false);
+  delete graded.grade;
+  delete graded.assets[asset.id].grade;
+  delete graded.scenes[0].props.grade;
+  delete graded.scenes[0].backdrop.grade;
+  assert.deepEqual(graded, baseline);
+});
+
+test("word scrims follow the effective grade on footage and backdrops", () => {
+  const { root, fetchedAssets } = example();
+  const asset = fetchedAssets.items[0];
+  const source = { asset: asset.id };
+  writeFileSync(join(root, "public", asset.file.replace(/\.jpg$/, ".luma.json")), JSON.stringify({ w: 1, h: 1, frames: [Buffer.of(100).toString("base64")] }));
+  const word = { type: "word", text: "AB", color: "#ffffff", at: 1 };
+  const footage = { id: "clip", type: "footage", props: { ...source, dim: 0 }, overlays: [word] };
+  const backdrop = { id: "plate", type: "title", props: { title: "Plate" }, backdrop: { ...source, dim: 0 }, overlays: [word] };
+  const grade = { exposure: 0.5 };
+  const scrims = (scenes, projectGrade, assetGrade) => {
+    const { timeline, errors } = compileTimeline({
+      root, config: { grade: projectGrade }, assets: { items: [{ ...asset, grade: assetGrade }] },
+      script: { scenes: scenes.map(({ id }) => ({ id })) }, storyboard: { scenes },
+    });
+    assert.deepEqual(errors, []);
+    return timeline.scenes.map((s) => s.overlays[0].scrim);
+  };
+  assert.deepEqual(scrims([footage, backdrop]), [undefined, undefined]);
+  assert.deepEqual(scrims([footage, backdrop], grade), [0.51, 0.51]);
+  assert.deepEqual(scrims([{ ...footage, props: { ...footage.props, grade: false } },
+    { ...backdrop, backdrop: { ...backdrop.backdrop, grade: { exposure: 0 } } }], undefined, grade), [undefined, undefined]);
+  assert.deepEqual(scrims([{ ...footage, overlays: [{ ...word, scrim: 0 }] }], grade), [0]);
 });
 
 test("mixed-source scenes dissolve across the visual cut without shifting narration or captions", () => {
@@ -246,6 +304,99 @@ test("compileTimeline drops the caption under a quote the narrator reads aloud",
   assert.equal(run((s) => ({ props: { ...s.props, text: line }, captions: true })), true, "an explicit captions flag wins");
 });
 
+test("caption presets and author emphasis are opt-in and compile from the aligned line text only", () => {
+  const ex = example();
+  const plain = compileTimeline({ ...ex, assets: ex.fetchedAssets });
+  assert.deepEqual(plain.errors, []);
+  assert.deepEqual(Object.keys(plain.timeline.captions), ["enabled", "style", "items"]);
+  assert.ok(plain.timeline.captions.items.every((c) => !Object.hasOwn(c, "emphasis")));
+  const { scene, text } = plain.timeline.captions.items[0];
+  const phrase = Array.from(text).slice(0, 3).join("");
+  const storyboard = { ...ex.storyboard, scenes: ex.storyboard.scenes.map((sc) => sc.id === scene
+    ? { ...sc, captionEmphasis: [phrase, "no matching phrase"] } : sc) };
+  const enhanced = compileTimeline({ ...ex, assets: ex.fetchedAssets, storyboard, config: {
+    ...ex.config, captions: { ...ex.config.captions, preset: "archive-strip" },
+  } });
+  assert.deepEqual(enhanced.errors, []);
+  const { preset, items, ...track } = enhanced.timeline.captions;
+  assert.equal(preset, "archive-strip");
+  assert.deepEqual(items[0].emphasis[0], { start: 0, end: phrase.length });
+  assert.ok(items.filter((c) => c.scene !== scene).every((c) => !Object.hasOwn(c, "emphasis")));
+  assert.deepEqual({ ...enhanced.timeline, captions: { ...track, items: items.map(({ emphasis, ...item }) => item) } }, plain.timeline);
+});
+
+test("caption styles inherit per field and a phrase cue targets the line before visual lead is applied", () => {
+  const config = { captions: { style: "word-cards", preset: "documentary-bar" } };
+  const script = { scenes: [{ id: "a" }, { id: "b" }] };
+  const scene = { id: "a", type: "title", cues: { result: "结果", reset: 2 } };
+  const lines = [
+    { text: "开场。", start: 0, end: 1 },
+    { text: "结果是 NASA 8天。", start: 1, end: 2 },
+    { text: "结尾。", start: 2, end: 3 },
+  ];
+  const run = (a) => compileTimeline({ config, script,
+    storyboard: { scenes: [a, { id: "b", type: "title" }] },
+    timings: { scenes: { a: { duration: 3, lines }, b: { duration: 3, lines } } },
+  });
+  const plain = run(scene);
+  const styled = run({ ...scene, captionStyle: "kinetic", captionPreset: "archive-strip",
+    captionCues: { result: { style: "word-cards" }, reset: { preset: "default" } } });
+  assert.deepEqual(styled.errors, []);
+  assert.equal(styled.timeline.scenes[0].cues.result, 1 - CUE_LEAD);
+  const before = plain.timeline.captions.items;
+  const after = styled.timeline.captions.items;
+  assert.ok(before.every((line) => !Object.hasOwn(line, "style") && !Object.hasOwn(line, "preset")));
+  assert.deepEqual(after.slice(0, 3).map(({ style, preset, pages }) => [style, preset, !!pages]), [
+    ["kinetic", "archive-strip", true], [undefined, "archive-strip", true], ["kinetic", "default", true],
+  ]);
+  assert.deepEqual(after.map((item) => item.pages), before.map((item) => item.pages));
+  assert.deepEqual(after.slice(3), before.slice(3));
+  assert.deepEqual(after.map((item) => item.words), before.map((item) => item.words));
+  assert.equal(toSrt(after), toSrt(before));
+  assert.equal(toVtt(after), toVtt(before));
+  const invalid = run({ ...scene, cues: { ...scene.cues, also: 1.5, hold: 3.01 },
+    captionCues: { missing: { style: "line" }, result: { style: "line" }, also: { style: "karaoke" }, hold: { preset: "default" } } });
+  assert.deepEqual(invalid.errors, [
+    'scene "a" captionCues."missing": unknown cue "missing"',
+    'scene "a" captionCues."also": multiple overrides target caption line 2',
+    'scene "a" captionCues."hold": cue is outside a caption line',
+  ]);
+});
+
+test("caption overrides keep the project presentation text at each frame", () => {
+  const text = "到溅落这一天，日期相差8天。";
+  const scenes = [{ id: "dates", from: 0, lines: [{ text, start: 0, end: 4 }] }];
+  const run = (style, override) => compileCaptions(scenes, { style }, {
+    width: 1920, height: 1080, fps: 30, place: () => {},
+    captionScenes: new Map([["dates", { captionStyle: override }]]),
+  }).items[0];
+  for (const [project, override] of [["line", "word-cards"], ["word-cards", "line"]]) {
+    const before = run(project);
+    const after = run(project, override);
+    assert.equal(after.style, override);
+    assert.deepEqual(after.pages, before.pages);
+    if (project === "word-cards") assert.ok(before.pages.length > 1);
+    for (let frame = 0; frame < 120; frame++) {
+      const result = captionPresentationAt(after, frame / 30, override === "word-cards");
+      assert.equal(result.text, captionPresentationAt(before, frame / 30, false).text);
+      if (override === "word-cards") assert.equal(result.card.page.words.map((word) => word.text).join(""), text);
+    }
+  }
+});
+
+test("end-relative caption cues at a shared boundary select the following line", () => {
+  const lines = [{ text: "First", start: 0, end: 0.1 }, { text: "Second", start: 0.1, end: 2.3 }];
+  const { timeline, errors } = compileTimeline({
+    config: {},
+    script: { scenes: [{ id: "a" }] },
+    storyboard: { scenes: [{ id: "a", type: "title", hold: 0, cues: { boundary: -2.2 },
+      captionCues: { boundary: { style: "kinetic" } } }] },
+    timings: { scenes: { a: { duration: 2.3, lines } } },
+  });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(timeline.captions.items.map(({ style }) => style), [undefined, "kinetic"]);
+});
+
 test("compileTimeline reports a cue phrase missing from narration", () => {
   const ex = example();
   const sb = structuredClone(ex.storyboard);
@@ -337,6 +488,51 @@ test("compiling an internal easing writes both sides but does not change timing 
   assert.deepEqual(b.transitionIn, { ...before.timeline.scenes[1].transitionIn, easing: "ease-out" });
   assert.deepEqual(a.transitionIn, before.timeline.scenes[0].transitionIn);
   assert.deepEqual(b.transitionOut, before.timeline.scenes[1].transitionOut);
+});
+
+test("editorial intents apply above continuity and defaults but below both explicit sides", () => {
+  const prev = { type: "canvas", durationInFrames: 90 };
+  const next = { type: "canvas", props: { inherit: true }, durationInFrames: 20 };
+  const theme = { transition: "whip", chapterTransition: "slide" };
+  const join = (a, b) => boundaryTransition(a, b, theme, 30, { chapterTurn: true, consecutiveFades: 2 });
+  for (const [transitionIntent, type] of [["same-space", "fade"], ["evidence-drill", "through"], ["chapter-break", "wipe"], ["time-jump", "dip"]]) {
+    const b = join(prev, { ...next, transitionIntent });
+    assert.deepEqual([b.type, b.intent, b.frames, b.lead], [type, transitionIntent, 8, 4]);
+  }
+  const intended = { ...next, transitionIntent: "evidence-drill" };
+  assert.equal(join({ ...prev, exit: "cut" }, intended).type, "cut");
+  assert.equal(join({ ...prev, exit: "cut" }, { ...intended, enter: "zoom" }).type, "zoom");
+  assert.equal(join(prev, { ...intended, enter: "zoom" }).intent, undefined);
+  assert.equal(join({ ...prev, type: "device" }, { ...next, type: "device", transitionIntent: "same-space" }).frames, 0);
+});
+
+test("intent compiles paired visual metadata without changing default SFX or the rest of the cut", () => {
+  const ex = example();
+  const storyboard = { scenes: structuredClone(ex.storyboard.scenes.slice(0, 3)) };
+  const script = { scenes: ex.script.scenes.slice(0, 3) };
+  for (const sc of storyboard.scenes) {
+    delete sc.enter;
+    delete sc.exit;
+  }
+  const config = { ...ex.config, soundDirection: false, theme: { transition: "wipe", chapterTransition: "wipe" }, sfx: { transition: { wipe: "whoosh", through: "pop" } } };
+  const compile = () => compileTimeline({ ...ex, config, storyboard, script, assets: ex.fetchedAssets });
+  const before = compile();
+  storyboard.scenes[0].transitionIntent = "chapter-break";
+  assert.equal(JSON.stringify(compile().timeline), JSON.stringify(before.timeline));
+  storyboard.scenes[1].transitionIntent = "evidence-drill";
+  const after = compile();
+  assert.deepEqual(before.errors, []);
+  assert.deepEqual(after.errors, []);
+  assert.ok(before.timeline.sfx.length > 0);
+  for (const key of ["narration", "captions", "music", "sfx", "totalFrames"]) assert.deepEqual(after.timeline[key], before.timeline[key]);
+  const [a, b, c] = after.timeline.scenes;
+  assert.equal(a.transitionOut.intent, "evidence-drill");
+  assert.equal(b.transitionIn.intent, "evidence-drill");
+  assert.equal(a.transitionOut.frames, b.transitionIn.frames);
+  assert.equal(a.transitionOut.tail + b.transitionIn.lead, b.transitionIn.frames);
+  assert.deepEqual(b.transitionOut, before.timeline.scenes[1].transitionOut);
+  assert.deepEqual(c, before.timeline.scenes[2]);
+  assert.deepEqual(after.timeline.scenes.map(({ from, durationInFrames }) => [from, durationInFrames]), before.timeline.scenes.map(({ from, durationInFrames }) => [from, durationInFrames]));
 });
 
 test("the editorial example compiles its wipe only when opted in, without retiming scenes", () => {

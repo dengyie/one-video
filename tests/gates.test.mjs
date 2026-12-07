@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { lowerThirdBox } from "../shared/safe-layout.mjs";
 import assert from "node:assert/strict";
 import { schemaGate, numbersGate, captionGate, storyboardGate, rateGate, assetsGate, budgetGate, timingsGate, normalizeLicense, summarize, questionGate, echoGate, layoutGate, fitOverlays, densityGate, drawnGate } from "../cli/lib/review/gates.mjs";
 import { revealGate, rhythmGate, screenEvents, footageUpscaleGate } from "../cli/lib/review/gates.mjs";
@@ -296,6 +297,27 @@ test("fitOverlays moves overlays placed for 16:9 out of a 9:16 caption band and 
   assert.deepEqual(fitOverlays(tl, {}), [], "nothing left to move");
 });
 
+test("layoutGate sizes lower-thirds and fitOverlays lifts portrait source strips clear of captions and each other", () => {
+  const strip = (text, x, y, subtitle) => ({ type: "lower-third", text, ...(subtitle && { subtitle }), x, y, t: 0, end: 6 });
+  const timeline = (width, height) => ({ width, height, aspect: height > width ? "9:16" : "16:9",
+    captions: { enabled: true, style: "line", items: [{ scene: "dates", text: "这里比较的是日期，不是精确飞行时长。", start: 1, end: 4, y: 0.85 }] },
+    scenes: [{ id: "dates", type: "bar-compare", start: 0, duration: 6, shots: [{ t: 0, zoom: 1, x: 0.5, y: 0.5 }],
+      overlays: [strip("数据来源：NASA", 0.045, 0.72, "Apollo 11 任务记录"), strip("日期差 ≠ 精确航时", 0.64, 0.72)] }] });
+  const wide = timeline(1920, 1080);
+  assert.deepEqual(layoutGate(wide, {}), [], "16:9 strips above the caption stay clear");
+  assert.deepEqual(fitOverlays(wide, {}), []);
+  const tall = timeline(1080, 1920);
+  tall.captions.items[0].y = undefined;
+  const before = layoutGate(tall, {}).map((i) => i.msg).join("\n");
+  assert.match(before, /overlay 0 \(lower-third "数据来源：NASA"\) sits in the caption band/);
+  assert.match(before, /overlay 1 \(lower-third "日期差 ≠ 精确航时"\) runs off the frame/);
+  fitOverlays(tall, {});
+  assert.deepEqual(layoutGate(tall, {}).filter((i) => i.level !== "info"), []);
+  const [a, b] = tall.scenes[0].overlays;
+  assert.ok(a.y < 0.72 && b.y < 0.72 && b.x < 0.64);
+  assert.ok(lowerThirdBox(b, 1080, 1920)[2] <= 0.98, "pulled inside the frame");
+});
+
 test("fitOverlays moves a stranded word down below an authored top-edge caption", () => {
   const word = { type: "word", text: "脚印", x: 0.5, y: 0.05, size: 60, t: 0, end: 3 };
   const timeline = { width: 1080, height: 1920,
@@ -357,6 +379,26 @@ test("portrait device overlays check the reserved caption slot, not the ordinary
   }, {}).filter((i) => /caption band/.test(i.msg));
   assert.deepEqual(run(0.75), []);
   assert.equal(run(0.90).length, 1);
+});
+
+test("preset collisions track the padded plate, top flip and authored/device precedence", () => {
+  const run = (preset, y, item = {}, type = "media") => layoutGate({
+    width: 1920, height: 1080,
+    captions: { preset, enabled: true, style: "line", items: [{ scene: "a", text: "旁白", start: 0, end: 3, ...item }] },
+    scenes: [{ id: "a", type, start: 0, duration: 3,
+      overlays: [{ type: "word", text: "标签", x: 0.5, y, size: 16, t: 0, end: 3 }] }],
+  }, {}).some((i) => /caption band/.test(i.msg));
+  assert.equal(run("archive-strip", 0.873), true);
+  assert.equal(run("clean-lower", 0.873), false);
+  assert.equal(run("clean-lower", 0.873, { preset: "archive-strip" }), true);
+  assert.equal(run("archive-strip", 0.873, { preset: "clean-lower" }), false);
+  assert.equal(run("documentary-bar", 0.868), true);
+  assert.equal(run("default", 0.868), false);
+  assert.equal(run("archive-strip", 0.102, { top: true }), true);
+  assert.equal(run(undefined, 0.102, { top: true }), false);
+  assert.equal(run("archive-strip", 0.422, { y: 0.4, top: true }), true);
+  assert.equal(run("archive-strip", 0.422, { y: 0.4, top: true }, "device"), false);
+  assert.equal(run("archive-strip", 0.88, { y: 0.4, top: true }, "device"), true);
 });
 
 test("layoutGate does not reserve a device caption slot for a scene with captions disabled", () => {
@@ -578,6 +620,36 @@ test("matchGates: a note a timeline gate also flags, in its scene and stretch, i
   const early = [{ t: 1, scene: "a", issue: "字幕位置不统一" }, { t: 3, scene: "a", issue: "开场画面无新变化" }];
   assert.equal(matchGates(early, [opening]), 1);
   assert.equal(early[1].gate.gate, "opening", "only a stall or late reveal meets the opening gate");
+});
+
+test("rhythmGate: editorial continuity warns only on a disruptive presentation and fixes its owner", () => {
+  const tl = lookTl();
+  const [prev, next] = tl.scenes;
+  Object.assign(next, { transitionIntent: "same-space", enter: "wipe", transitionIn: { type: "wipe" } });
+  const continuity = () => rhythmGate(tl, {}).find((i) => i.msg.includes("continues one space"));
+  assert.deepEqual(continuity().fix, { scene: next.id, path: ["enter"], value: "fade" });
+  next.transitionIn.type = "fade";
+  assert.equal(continuity(), undefined);
+  Object.assign(prev, { type: "canvas", props: {} });
+  Object.assign(next, { type: "canvas", props: { inherit: true }, enter: null, transitionIntent: "time-jump", transitionIn: { type: "dip", intent: "time-jump" } });
+  assert.deepEqual(continuity().fix, { scene: next.id, path: ["transitionIntent"], value: "same-space" });
+});
+
+test("rhythmGate: editorial continuity keeps the winning transition's authored options", () => {
+  const tl = lookTl();
+  const [prev, next] = tl.scenes;
+  prev.exit = { type: "wipe", duration: 0.6, direction: "up", sfx: false };
+  Object.assign(next, {
+    transitionIntent: "same-space",
+    enter: { type: "wipe", duration: 0.8, easing: "linear", sfx: null },
+    transitionIn: { type: "wipe" },
+  });
+  const fix = () => rhythmGate(tl, {}).find((i) => i.msg.includes("continues one space")).fix;
+  assert.deepEqual(fix(), { scene: next.id, path: ["enter"], value: { ...next.enter, type: "fade" } });
+  assert.equal(next.enter.type, "wipe");
+  next.enter = null;
+  assert.deepEqual(fix(), { scene: prev.id, path: ["exit"], value: { ...prev.exit, type: "fade" } });
+  assert.equal(prev.exit.type, "wipe");
 });
 
 test("rhythmGate: a still stretch names the narration line to cue a reveal on", () => {

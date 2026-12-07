@@ -1,0 +1,64 @@
+{
+  "remotion": "4.0.541",
+  "browser": "Chromium 158.0.8127.2",
+  "font": "Noto Sans CJK SC: 131334",
+  "samples": [
+    {
+      "scene": "launch",
+      "frame": 366,
+      "fps": 30,
+      "aspect": "9:16",
+      "width": 270,
+      "height": 480,
+      "scale": 0.25
+    },
+    {
+      "scene": "bootprint",
+      "frame": 658,
+      "fps": 30,
+      "aspect": "9:16",
+      "width": 270,
+      "height": 480,
+      "scale": 0.25
+    },
+    {
+      "scene": "dates",
+      "frame": 1130,
+      "fps": 30,
+      "aspect": "9:16",
+      "width": 270,
+      "height": 480,
+      "scale": 0.25
+    }
+  ],
+  "overlays": [
+    {
+      "scene": "launch",
+      "i": 0,
+      "type": "lower-third",
+      "x": 0.07,
+      "y": 0.64
+    },
+    {
+      "scene": "bootprint",
+      "i": 0,
+      "type": "lower-third",
+      "x": 0.13,
+      "y": 0.62
+    },
+    {
+      "scene": "dates",
+      "i": 0,
+      "type": "lower-third",
+      "x": 0.045,
+      "y": 0.66
+    },
+    {
+      "scene": "dates",
+      "i": 1,
+      "type": "lower-third",
+      "x": 0.56,
+      "y": 0.69
+    }
+  ]
+}

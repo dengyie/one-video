@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { processSfx, finalizeSfx, resolveSfx, mergeCatalogs, searchCatalog, verifyCatalog, loadCatalog, entryPath } from "../cli/lib/library/catalog.mjs";
@@ -166,7 +166,7 @@ test("recipes: every recipe fills to a valid storyboard", async () => {
   assert.ok(recipes.length >= 10);
   for (const r of recipes) {
     assert.ok(r.name && r.title && r.description, `${r.name}: name/title/description`);
-    const vars = Object.fromEntries(recipeSlots(r).map((k) => [k, k === "corners" ? "[[0.4,0.2],[0.6,0.2],[0.6,0.8],[0.4,0.8]]" : "a"]));
+    const vars = Object.fromEntries(recipeSlots(r).map((k) => [k, k === "corners" ? "[[0.4,0.2],[0.6,0.2],[0.6,0.8],[0.4,0.8]]" : k === "grade" ? "archival-clean" : "a"]));
     const { scenes, missing } = fillRecipe(r, { id: "x", vars });
     assert.deepEqual(missing, []);
     assert.equal(scenes[0].id, "x");
@@ -189,5 +189,54 @@ test("field journal's evidence and detail are editable recipes with real storybo
     assert.deepEqual(filled.missing, []);
     assert.deepEqual(schemaGate("storyboard", { scenes: filled.scenes }), []);
     assert.deepEqual(filled.scenes, [scenes.find((s) => s.id === id)]);
+  }
+});
+
+test("documentary evidence recipes fill the P0 baseline's locate, reveal and verify shots and pass validate", async () => {
+  const { loadRecipes, fillRecipe } = await import("../cli/lib/library/catalog.mjs");
+  const { schemaGate } = await import("../cli/lib/review/gates.mjs");
+  const { checkProject } = await import("../cli/lib/review/check.mjs");
+  const { loadProject } = await import("../cli/lib/core/project.mjs");
+  const recipes = loadRecipes();
+  const fill = (name, id, vars) => {
+    const filled = fillRecipe(recipes.find((r) => r.name === name), { id, vars });
+    assert.deepEqual(filled.missing, [], name);
+    assert.deepEqual(schemaGate("storyboard", { scenes: filled.scenes }), [], name);
+    return filled.scenes[0];
+  };
+  const launch = fill("documentary-locate", "launch", {
+    asset: "launch-film", grade: "archival-clean", source: "NASA 档案实拍", place: "发射台 E-8 摄影机", date: "1969-07-16",
+    claim: "launch-date", shows: "发射档案实拍和 NASA 发射日期来源条。",
+  });
+  const bootprint = fill("documentary-reveal", "bootprint", {
+    asset: "bootprint-photo", grade: "archival-mono", source: "NASA 月面照片", catalog: "档案编号 AS11-40-5877",
+    detail_cue: "靴底的纹路", claim: "bootprint-photo", shows: "NASA 原始靴印照片及其档案编号。",
+  });
+  const dates = fill("documentary-verify", "dates", {
+    question: "日期差还是飞行时长？", measure_cue: "日期相差4天", caveat_cue: "这里比较的是日期",
+    measure: "日期差", measure_basis: "按日历日计 · 以 7 月 16 日为起点", measure_reading: "登月 +4 天 · 溅落 +8 天",
+    other: "精确航时", other_basis: "按发射到溅落的时分秒计", other_reading: "本片未作比较",
+    source: "数据来源：NASA", scope: "口径：日历日期差，不是精确飞行时长", claim: "landing-offset", shows: "相对发射日，7 月 20 日登月的日期差为 4 天。",
+    caveat_claim: "return-offset", caveat_shows: "同一日历口径下 7 月 24 日溅落为 +8 天，并注明不是精确航时。",
+  });
+  assert.equal(launch.overlays[0].subtitle, "发射台 E-8 摄影机 · 1969-07-16");
+  assert.deepEqual(launch.props.grade, { preset: "archival-clean" });
+  assert.equal(bootprint.cues.detail, "靴底的纹路");
+  assert.ok(bootprint.shots.some((s) => s.cue === "detail" && s.zoom > 1));
+  assert.equal(dates.props.right.cue, "caveat");
+  assert.match(dates.overlays[0].subtitle, /口径/);
+
+  const dir = mkdtempSync(join(tmpdir(), "onevideo-p3b-"));
+  try {
+    cpSync(join(ROOT, "examples", "p0-documentary"), dir, { recursive: true });
+    const file = join(dir, "plan", "storyboard.json");
+    const board = JSON.parse(readFileSync(file, "utf8"));
+    const recipe = { launch, bootprint, dates };
+    board.scenes = board.scenes.map((s) => recipe[s.id] ?? s);
+    writeFileSync(file, JSON.stringify(board, null, 2));
+    const { errors } = checkProject(loadProject(dir));
+    assert.deepEqual(errors, []);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

@@ -24,6 +24,27 @@ test("tts.loudness accepts a LUFS number or false", () => {
   assert.ok(validateNamed("project", { ...base, tts: { loudness: 0 } }).length);
 });
 
+test("documentary presets, caption styles and literal emphasis are schema-checked", () => {
+  const base = JSON.parse(readFileSync(join(ROOT, "examples", "p0-documentary", "onevideo.json"), "utf8"));
+  const project = (preset) => validateNamed("project", { ...base, captions: { preset } });
+  for (const preset of ["default", "documentary-bar", "clean-lower", "archive-strip"]) {
+    assert.deepEqual(project(preset), []);
+  }
+  for (const preset of ["word-cards", "", null, 123]) assert.ok(project(preset).some((e) => e.includes("captions.preset")));
+  const storyboard = (fields) => validateNamed("storyboard", { scenes: [{ id: "launch", type: "title", ...fields }] });
+  assert.deepEqual(storyboard({ captionEmphasis: ["阿波罗十一号", "NASA E-8", "8天"] }), []);
+  for (const captionEmphasis of ["NASA", [""], [" "], [8]]) {
+    assert.ok(storyboard({ captionEmphasis }).some((e) => e.includes("captionEmphasis")));
+  }
+  assert.deepEqual(storyboard({ captionPreset: "documentary-bar", captionStyle: "line",
+    cues: { result: "8天" }, captionCues: { result: { style: "word-cards", preset: "default" } } }), []);
+  for (const [field, value] of [["captionPreset", "word-cards"], ["captionStyle", "documentary-bar"],
+    ["captionCues", { result: {} }], ["captionCues", { result: { style: "none" } }],
+    ["captionCues", { result: { preset: "kinetic" } }], ["captionCues", { result: { y: 0.5 } }]]) {
+    assert.ok(storyboard({ [field]: value }).some((e) => e.includes(field)));
+  }
+});
+
 test("theme validates consumed visual tokens without requiring a full preset or dropping extensions", () => {
   const base = JSON.parse(readFileSync(join(ROOT, "examples", "spacex-ipo", "onevideo.json"), "utf8"));
   const issues = (theme) => validateNamed("project", { ...base, theme });
@@ -44,6 +65,18 @@ test("theme validates consumed visual tokens without requiring a full preset or 
   ]) assert.ok(issues(theme).some((e) => e.includes(field)), JSON.stringify(theme));
 });
 
+test("paired semantic surface and label font overrides accept CSS strings only", () => {
+  const base = JSON.parse(readFileSync(join(ROOT, "examples", "spacex-ipo", "onevideo.json"), "utf8"));
+  const issues = (theme) => validateNamed("project", { ...base, theme });
+  for (const key of ["surface", "onSurface", "surfaceElevated", "onSurfaceElevated", "header", "onHeader",
+    "overlay", "onOverlay", "labelSurface", "onLabel"]) {
+    assert.deepEqual(issues({ colors: { [key]: "#fff" } }), []);
+    assert.ok(issues({ colors: { [key]: 0 } }).some((e) => e.includes(`colors.${key}`)));
+  }
+  assert.deepEqual(issues({ fonts: { label: "monospace" } }), []);
+  assert.ok(issues({ fonts: { label: "" } }).some((e) => e.includes("fonts.label")));
+});
+
 test("transition easing validates in both project defaults and authored scene boundaries", () => {
   const config = JSON.parse(readFileSync(join(ROOT, "examples", "editorial-documentary", "onevideo.json"), "utf8"));
   const project = (transition) => validateNamed("project", { ...config, theme: { transition, chapterTransition: transition } });
@@ -56,6 +89,38 @@ test("transition easing validates in both project defaults and authored scene bo
     assert.ok(project({ type: "wipe", easing }).length);
     assert.ok(storyboard({ type: "wipe", easing }).length);
   }
+});
+
+test("only known editorial intents are accepted on storyboard scenes", () => {
+  const check = (transitionIntent) => validateNamed("storyboard", { scenes: [{ id: "test", type: "title", transitionIntent }] });
+  for (const intent of ["same-space", "evidence-drill", "chapter-break", "time-jump"]) assert.deepEqual(check(intent), []);
+  for (const intent of ["zoom", null, { type: "same-space" }]) assert.ok(check(intent).some((e) => e.includes("transitionIntent")));
+});
+
+test("only project, assets, media scene props and backdrops accept a valid grade", async () => {
+  const { schemaGate } = await import("../cli/lib/review/gates.mjs");
+  const project = { name: "grade", title: "Grade", style: "documentary", pipeline: "documentary", aspect: "16:9" };
+  const asset = { id: "archive", kind: "image" };
+  const media = { asset: asset.id };
+  const scenes = {
+    media, footage: media, parallax: media,
+    focus: { ...media, regions: [{ x: 0, y: 0, w: 0.5, h: 0.5 }] },
+    split: { left: media, right: { text: "NASA" } },
+    "photo-stack": { items: [media] },
+  };
+  const check = (grade) => [
+    schemaGate("project", { ...project, grade }),
+    schemaGate("assets", { items: [{ ...asset, grade }] }),
+    schemaGate("storyboard", { scenes: [{ id: "chart", type: "title", props: { title: "Title" }, backdrop: { ...media, grade } }] }),
+    ...Object.entries(scenes).map(([type, props]) => schemaGate("storyboard", { scenes: [{ id: "media", type, props: { ...props, grade } }] })),
+  ];
+  for (const grade of [false, {}, { preset: "none" }, { preset: "archival-warm", exposure: -0.5, contrast: 0.4, saturation: -1, temperature: 0.5, tint: -0.3, fade: 0.35 }]) {
+    for (const issues of check(grade)) assert.deepEqual(issues, []);
+  }
+  for (const grade of [true, null, { preset: "unknown" }, { exposure: 0.51 }, { contrast: -0.41 }, { saturation: -1.01 }, { temperature: 0.51 }, { tint: -0.31 }, { fade: -0.01 }, { gamma: 1 }]) {
+    for (const issues of check(grade)) assert.ok(issues.length > 0, JSON.stringify(grade));
+  }
+  assert.ok(schemaGate("storyboard", { scenes: [{ id: "title", type: "title", props: { title: "Title", grade: false } }] }).length);
 });
 
 test("every pipeline stage points at an existing director and every style parses", () => {

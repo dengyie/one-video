@@ -5,6 +5,21 @@ import { textEms } from "./labels.mjs";
 /** @param {number} height @param {number} u @param {boolean} portrait */
 export const deviceViewportHeight = (height, u, portrait) => height - (portrait ? 390 : 220) * u;
 
+/** Lower-third metrics in short-edge units, shared by the renderer and the pre-render layout gate. */
+export const LOWER_THIRD = { bar: 10, padX: 28, padY: 14, title: 44, subtitle: 28, gap: 4, radius: 10, lineHeight: 1.45 };
+
+/** Lower-third box in screen fractions, anchored at its top-left (x, y) like the renderer.
+ * @param {{text?: string, subtitle?: string, x?: number, y?: number}} o @param {number} width @param {number} height
+ * @returns {[number, number, number, number]} */
+export function lowerThirdBox(o, width, height) {
+  const u = Math.min(width, height) / 1080, m = LOWER_THIRD;
+  const text = Math.max(textEms(o.text ?? "") * m.title, o.subtitle ? textEms(o.subtitle) * m.subtitle : 0);
+  const w = (m.bar + 2 * m.padX + text) * u / width;
+  const h = (2 * m.padY + m.title * m.lineHeight + (o.subtitle ? m.gap + m.subtitle * m.lineHeight : 0)) * u / height;
+  const x = o.x ?? 0.06, y = o.y ?? 0.72;
+  return [x, y, x + w, y + h];
+}
+
 /** @param {boolean} portrait */
 const captionWidth = (portrait) => portrait ? 0.88 : 0.8;
 
@@ -15,21 +30,49 @@ export const deviceCaptionSlot = (height, u, portrait) => ({
   width: captionWidth(portrait),
 });
 
-/** @param {number} u @param {boolean} portrait */
-export const captionPlateMetrics = (u, portrait) => ({
-  fontSize: (portrait ? 54 : 42) * u,
-  lineHeight: 1.35,
-  padX: 28 * u,
-  padY: 10 * u,
-  letterSpacing: 0.5 * u,
-});
+const CAPTION_PLATES = {
+  default: { padX: 28, padY: 10, radius: 12, shadow: [1, 2, 0.9], top: 46, bottom: 46, opacity: null },
+  "documentary-bar": { padX: 36, padY: 14, radius: 8, shadow: [1, 3, 0.9], top: 58, bottom: 58, opacity: 0.91 },
+  "clean-lower": { padX: 20, padY: 7, radius: 4, shadow: [1, 2, 0.85], top: 28, bottom: 28, opacity: 0.84 },
+  "archive-strip": { padX: 30, padY: 8, radius: 0, shadow: [1, 1, 0.8], top: 76, bottom: 76, opacity: 0.94 },
+};
+
+/** @typedef {keyof typeof CAPTION_PLATES} CaptionPreset */
+
+/** @param {CaptionPreset} [preset] */
+const captionPlate = (preset = "default") => Object.hasOwn(CAPTION_PLATES, preset) ? CAPTION_PLATES[preset] : CAPTION_PLATES.default;
+
+/** @param {number} u @param {boolean} portrait @param {CaptionPreset} [preset] */
+export function captionPlateMetrics(u, portrait, preset) {
+  const { padX, padY, radius, shadow: [shadowY, blur, alpha], opacity } = captionPlate(preset);
+  return {
+    fontSize: (portrait ? 54 : 42) * u,
+    lineHeight: 1.35,
+    padX: padX * u,
+    padY: padY * u,
+    letterSpacing: 0.5 * u,
+    borderRadius: radius * u,
+    textShadow: `0 ${shadowY * u}px ${blur * u}px rgba(0,0,0,${alpha})`,
+    plate: opacity === null ? undefined : { background: `rgba(0,0,0,${opacity})`, color: "#fff" },
+    highlight: opacity === null ? undefined : "#ffdf77",
+  };
+}
+
+/** @param {number} height @param {number} u @param {boolean} portrait
+ * @param {{top?: boolean, y?: number}} item @param {CaptionPreset} [preset] */
+export function captionAnchor(height, u, portrait, item, preset) {
+  const { top, bottom } = captionPlate(preset);
+  if (item.y !== undefined) return { top: item.y * height };
+  if (item.top) return { top: (top + (portrait ? 174 : 0)) * u };
+  return { bottom: (bottom + (portrait ? 254 : 0)) * u };
+}
 
 /** Authored caption plate in screen fractions. Glyph widths and line breaks are estimated for the
  * pre-render gate; the line height and padding are the renderer's.
  * @param {string} text @param {number} y @param {number} width @param {number} height
- * @param {boolean} portrait @returns {[number, number, number, number]} */
-export function authoredCaptionBox(text, y, width, height, portrait) {
-  const { fontSize, lineHeight, padX, padY, letterSpacing } = captionPlateMetrics(Math.min(width, height) / 1080, portrait);
+ * @param {boolean} portrait @param {CaptionPreset} [preset] @returns {[number, number, number, number]} */
+export function authoredCaptionBox(text, y, width, height, portrait, preset) {
+  const { fontSize, lineHeight, padX, padY, letterSpacing } = captionPlateMetrics(Math.min(width, height) / 1080, portrait, preset);
   const limit = width * captionWidth(portrait) - 2 * padX;
   let rows = 1, row = 0, space = 0;
   const tokens = text.trim().match(/[\u2e80-\uffef]|[^\s\u2e80-\uffef]+|\s+/gu) ?? [];
@@ -42,6 +85,16 @@ export function authoredCaptionBox(text, y, width, height, portrait) {
   }
   const half = ((rows > 1 ? limit : Math.min(limit, row)) + 2 * padX) / width / 2;
   return [0.5 - half, y, 0.5 + half, y + (rows * fontSize * lineHeight + 2 * padY) / height];
+}
+
+/** @param {{text: string, top?: boolean, y?: number}} item @param {number} width
+ * @param {number} height @param {boolean} portrait @param {CaptionPreset} preset
+ * @returns {[number, number, number, number]} */
+export function presetCaptionBox(item, width, height, portrait, preset) {
+  const { top, bottom } = captionAnchor(height, Math.min(width, height) / 1080, portrait, item, preset);
+  const [left, , right, plateHeight] = authoredCaptionBox(item.text, 0, width, height, portrait, preset);
+  const y = top !== undefined ? top / height : 1 - (bottom ?? 0) / height - plateHeight;
+  return [left, y, right, y + plateHeight];
 }
 
 /** @param {number} count @param {number | undefined} columns @param {boolean} portrait */

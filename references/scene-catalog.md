@@ -46,6 +46,7 @@
 - **纯代码可用的场景**（`graphics` 流水线 / `drawn: true`）：title、chapter、stat-cards、bar-compare、bar-race、line-chart、share、timeline、compare、quote（不带 `asset`）、bullets、sources、kinetic、headline、unit-grid、scale-compare、price-chart、map、canvas（不含 image 元素）。media、focus、split、photo-stack、footage、parallax、device、match-cut 需要素材，drawn 门控会报错。
 - **逐场混剪**：在同一个非纯绘制项目里，每个场景独立选画面。`footage` 和 `media` 的 `props.asset` 都可以指向 `plan/assets.json` 中的实拍视频（`kind: "video"`）、实拍照片（`kind: "image"`）和 AI 插画（`generate`，取回后仍是图片，许可记为 `generated`）。也可以接一个不引用素材的 `canvas` 或 `tableau` 场景。下一场的 `enter: { "type": "fade", "duration": 0.6 }` 会让画面在接缝两侧重叠，旁白和字幕仍按原时间轴播放。实拍片段取回时去掉原声；静帧可通过 `shots` 推拉，使用 `media` 的 `fit: "contain"` 避免画幅裁掉主体。完整示例见 [月面留下的脚印](../examples/mixed-source/README.md)。
 - 9:16 构图：`media` 可用 `props.portraitFit` 覆盖 `fit`。`footage` 的 `props.portraitBackdropBlur`（1–40）保留前景原片的完整画宽，背景以同一帧铺满并虚化，避免把横拍旧素材硬放大；其他画幅仍铺满画面。
+- 9:16 来源条与图表：`lower-third` 按文字估算宽高后参与 layout 门控；为 16:9 写的位置落进竖屏字幕带或出画时，`--aspect 9:16` 编译自动上移 / 内收（也可用 `aspects["9:16"]` 手写）。`bar-compare` 竖屏下标签过长时整组移到条形上方完整显示。
 - `hold`：旁白结束后停留的时间（默认 0.5s）；`duration` / `minDuration` 给无旁白或需要更长停留的场景。
 - `sfx: [{sound, at}]`：`at` 同 cue 语法。
 - `intent`：一句话写明这个画面要让观众记住什么，方便审稿。
@@ -107,6 +108,12 @@
 
 `onevideo.json` 里 `"look": {"grain": 0.35, "vignette": 0.6, "leak": 0.4}`（0–1）：颗粒噪点、暗角、漏光。纪录片/实拍素材多的片子开，纯数据图表片可只开 vignette。
 
+## 媒体调色 `grade`
+
+在 `onevideo.json` 设置项目默认值，在 `plan/assets.json` 的素材条目校准单个来源，在 `footage`、`media`、`focus`、`split`、`photo-stack`、`parallax` 的 `props.grade` 覆写镜头的媒体，或用 `backdrop.grade` 单独校准底图。
+
+例如，实拍素材可用 `"grade": { "preset": "neutral", "temperature": -0.08 }`，档案镜头可用 `"grade": { "preset": "archival-warm", "exposure": 0.04 }`。参数逐项合并：镜头优先于素材，素材优先于项目；任何适用层的 `false` 或 `{ "preset": "none" }` 都关闭该媒体的调色。调色只作用于媒体，不改变数据图、字幕、来源条和水印；透明文字或底板仍会与调色后的背景混合，需运行 `onevideo preview` 复查对比度。全片 `look` 独立。完整参数见[分素材与分镜调色设计](color-grading-design.md)。
+
 ## 场景配方 `lib recipe`
 
 `library/recipes/` 存有可编辑的经典镜头组合（场景、叠层、音效等），直接取用再填空：
@@ -126,6 +133,26 @@ onevideo lib recipe field-journal-detail --id detail --set 'title=两处读数,c
 ```
 
 先确认镜头传递哪条信息；折线标注应指向真实数据点，画布以元素 ID 对焦以便横竖屏各自拟合。让运动推动从总览到证据的视线变化，落定后留时间阅读，不用装饰代替信息。
+
+### 纪录片证据配方：定位 → 揭示 → 复核
+
+三条配方把纪录片里“这是什么、证据在哪、口径是什么”拆成三个可粘贴的 16:9 分镜，只用已有的 `footage`、`media`、`compare`、`lower-third` 与镜头 `shots`，不新增场景类型。每条都带 `shots[].evidence`，与 `plan/script.json` 的 `claims` 绑定，`onevideo validate` 会检查关键论断有无画面证据。
+
+| 配方 | 场景 | 何时用 | 槽位 |
+| --- | --- | --- | --- |
+| `documentary-locate` 档案定位 | `footage` + 左下来源条 | 段落第一次出现档案实拍或照片，先交代出处、地点与日期 | `asset` `grade` `source` `place` `date` `claim` `shows` |
+| `documentary-reveal` 证据揭示 | `media`（`contain` 保留完整画幅）+ 编号来源条 + cue 推近 | 档案照片里有需要看清的细节；先看全貌和编号，旁白说到细节时推近 1.15× | `asset` `grade` `source` `catalog` `detail_cue` `claim` `shows` |
+| `documentary-verify` 口径复核 | `compare` 双栏 + 来源/口径脚注 | 两个容易混淆的量（日期差与精确航时、名义值与实际值）需要并排说清；右栏在口径句出现 | `question` `measure` `measure_basis` `measure_reading` `measure_cue` `other` `other_basis` `other_reading` `caveat_cue` `source` `scope` `claim` `shows` `caveat_claim` `caveat_shows` |
+
+`grade` 填 [调色预设](color-grading-design.md) 名（`archival-clean`、`archival-warm`、`archival-mono`、`documentary-matte`、`neutral`，`none` 关闭）；`*_cue` 填旁白里的原词，镜头和栏位在说到它时出现。以 `examples/p0-documentary` 为例：
+
+```bash
+onevideo lib recipe documentary-locate --id launch --set 'asset=launch-film,grade=archival-clean,source=NASA 档案实拍,place=发射台 E-8 摄影机,date=1969-07-16,claim=launch-date,shows=发射档案实拍和 NASA 发射日期来源条。'
+onevideo lib recipe documentary-reveal --id bootprint --set 'asset=bootprint-photo,grade=archival-mono,source=NASA 月面照片,catalog=档案编号 AS11-40-5877,detail_cue=靴底的纹路,claim=bootprint-photo,shows=NASA 原始靴印照片及其档案编号。'
+onevideo lib recipe documentary-verify --id dates --set 'question=日期差还是飞行时长？,measure=日期差,measure_basis=按日历日计 · 以 7 月 16 日为起点,measure_reading=登月 +4 天 · 溅落 +8 天,measure_cue=日期相差4天,other=精确航时,other_basis=按发射到溅落的时分秒计,other_reading=本片未作比较,caveat_cue=这里比较的是日期,source=数据来源：NASA,scope=口径：日历日期差，不是精确飞行时长,claim=landing-offset,shows=相对发射日，7 月 20 日登月的日期差为 4 天。,caveat_claim=return-offset,caveat_shows=同一日历口径下 7 月 24 日溅落为 +8 天，并注明不是精确航时。'
+```
+
+来源条和脚注固定在左下安全区，与 `captionY` 0.85 的字幕分开；三条配方都保留 0.5–1.3 秒 `hold`，让观众读完来源与口径再切走。实拍需要变速时，粘贴后在 `props.ramp` 补上；照片细节不在画面中心时，改推近镜头的 `x`/`y`。
 
 ## 实拍视频素材
 

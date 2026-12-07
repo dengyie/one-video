@@ -1,7 +1,9 @@
 import React from "react";
 import { AbsoluteFill, Img, OffthreadVideo, staticFile, useCurrentFrame } from "remotion";
 import { useLayout, useScene, useTheme, useTime, useTimeline } from "../engine/context";
-import type { Asset } from "../engine/types";
+import type { Asset, GradeSpec } from "../engine/types";
+import { combineMediaFilter, gradeToMediaStyle, resolveGrade } from "../../../shared/grade.mjs";
+import { resolveLabelFont, resolveSurface } from "../../../shared/theme.mjs";
 
 // 1-based index into a clip's frame sequence at source time `s` seconds (held at the last frame).
 export const seqIndex = (a: Asset, s: number) => Math.min(a.frames ?? 1, Math.max(1, Math.floor(s * (a.fps ?? 30)) + 1));
@@ -40,9 +42,21 @@ export const ClipVideo: React.FC<{ a: Asset; style: React.CSSProperties; startFr
 
 export type Motion = "in" | "out" | "left" | "right" | "up" | "none";
 
+export const mediaGrade = (project: GradeSpec | false | undefined, asset: Asset, scene?: GradeSpec | false) =>
+  gradeToMediaStyle(resolveGrade(project, asset.grade, scene)).filter;
+
+export function mediaStyle(style: React.CSSProperties, gradeFilter?: string, blurPx?: number) {
+  if (!gradeFilter && !blurPx) return style;
+  return { ...style, filter: [combineMediaFilter(gradeFilter, blurPx), style.filter].filter(Boolean).join(" ") };
+}
+
+export const MediaAsset: React.FC<React.ComponentProps<typeof ClipVideo>> = ({ a, style, ...video }) => a.kind === "video"
+  ? <ClipVideo a={a} style={style} {...video} />
+  : <Img src={staticFile(a.src)} style={style} />;
+
 // Full-bleed image/video with a slow Ken Burns move over the scene length.
-export const MediaFill: React.FC<{ asset: string; motion?: Motion; fit?: "cover" | "contain"; dim?: number; blur?: number; startFrom?: number; muted?: boolean }> = ({
-  asset, motion = "in", fit = "cover", dim = 0.35, blur = 0, startFrom = 0, muted = true,
+export const MediaFill: React.FC<{ asset: string; motion?: Motion; fit?: "cover" | "contain"; dim?: number; blur?: number; startFrom?: number; muted?: boolean; grade?: GradeSpec | false }> = ({
+  asset, motion = "in", fit = "cover", dim = 0.35, blur = 0, startFrom = 0, muted = true, grade,
 }) => {
   const tl = useTimeline();
   const scene = useScene();
@@ -60,12 +74,10 @@ export const MediaFill: React.FC<{ asset: string; motion?: Motion; fit?: "cover"
     motion === "right" ? `scale(${1 + z}) translateX(${(p - 0.5) * z * 50}%)` :
     motion === "up" ? `scale(${1 + z}) translateY(${(0.5 - p) * z * 50}%)` : "none";
   // A blurred backdrop is scaled a little more so the soft edge never shows.
-  const style: React.CSSProperties = { width: "100%", height: "100%", objectFit: fit, transform: blur > 0 ? `${tf === "none" ? "" : tf} scale(1.06)` : tf, filter: blur > 0 ? `blur(${blur * u}px)` : undefined };
+  const style = mediaStyle({ width: "100%", height: "100%", objectFit: fit, transform: blur > 0 ? `${tf === "none" ? "" : tf} scale(1.06)` : tf }, mediaGrade(tl.grade, a, grade), Math.max(0, blur) * u);
   return (
     <AbsoluteFill style={{ backgroundColor: theme.colors.bg, overflow: "hidden" }}>
-      {a.kind === "video"
-        ? <ClipVideo a={a} style={style} startFrom={startFrom} muted={muted} />
-        : <Img src={staticFile(a.src)} style={style} />}
+      <MediaAsset a={a} style={style} startFrom={startFrom} muted={muted} />
       <AbsoluteFill style={{ background: `linear-gradient(180deg, rgba(0,0,0,${dim * 0.6}) 0%, rgba(0,0,0,${dim}) 60%, rgba(0,0,0,${Math.min(0.9, dim + 0.3)}) 100%)` }} />
     </AbsoluteFill>
   );
@@ -73,6 +85,7 @@ export const MediaFill: React.FC<{ asset: string; motion?: Motion; fit?: "cover"
 
 export const Credit: React.FC<{ asset: string; corner?: "top-left" | "bottom-right" }> = ({ asset, corner = "top-left" }) => {
   const tl = useTimeline();
+  const label = resolveSurface(tl.theme.colors, "credit");
   const { u, pad, portrait } = useLayout();
   const c = tl.assets[asset]?.credit;
   if (!c) return null;
@@ -81,7 +94,7 @@ export const Credit: React.FC<{ asset: string; corner?: "top-left" | "bottom-rig
     ? { right: pad, bottom: (portrait ? 40 : 12) * u, fontSize: 14 * u, textAlign: "right" }
     : { left: pad, top: (portrait ? 64 : 24) * u, fontSize: 16 * u };
   return (
-    <div data-probe="skip" style={{ position: "absolute", ...place, color: "rgba(255,255,255,0.6)", textShadow: "0 1px 3px rgba(0,0,0,0.8)", maxWidth: "60%" }}>
+    <div data-probe="skip" style={{ position: "absolute", ...place, background: label.background, color: label.ink ?? "rgba(255,255,255,0.6)", fontFamily: resolveLabelFont(tl.theme.fonts), textShadow: label.ink === undefined ? "0 1px 3px rgba(0,0,0,0.8)" : undefined, maxWidth: "60%" }}>
       {c}
     </div>
   );

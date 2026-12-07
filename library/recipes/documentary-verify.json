@@ -1,0 +1,87 @@
+{
+  "name": "documentary-verify",
+  "title": "口径复核：双栏对照 + 来源与口径脚注",
+  "description": "纪录片证据第三步：左右两栏把容易混淆的两个量分开（如日期差与精确航时），按旁白依次出现，底部脚注写明数据来源与统计口径",
+  "tags": [
+    "纪录片",
+    "对比",
+    "口径",
+    "脚注",
+    "证据",
+    "16:9"
+  ],
+  "scenes": [
+    {
+      "type": "compare",
+      "enter": {
+        "type": "fade",
+        "duration": 0.45
+      },
+      "camera": "static",
+      "cues": {
+        "measure": "{{measure_cue}}",
+        "caveat": "{{caveat_cue}}"
+      },
+      "props": {
+        "title": "{{question}}",
+        "vs": "≠",
+        "left": {
+          "title": "{{measure}}",
+          "subtitle": "{{measure_basis}}",
+          "items": [
+            "{{measure_reading}}"
+          ],
+          "cue": "measure"
+        },
+        "right": {
+          "title": "{{other}}",
+          "subtitle": "{{other_basis}}",
+          "items": [
+            "{{other_reading}}"
+          ],
+          "cue": "caveat"
+        }
+      },
+      "captionY": {
+        "16:9": 0.85
+      },
+      "overlays": [
+        {
+          "type": "lower-third",
+          "text": "{{source}}",
+          "subtitle": "{{scope}}",
+          "x": 0.045,
+          "y": 0.72,
+          "at": 0.6
+        }
+      ],
+      "shots": [
+        {
+          "at": 0,
+          "zoom": 1
+        },
+        {
+          "cue": "measure",
+          "zoom": 1,
+          "evidence": [
+            {
+              "claim": "{{claim}}",
+              "shows": "{{shows}}"
+            }
+          ]
+        },
+        {
+          "cue": "caveat",
+          "zoom": 1,
+          "evidence": [
+            {
+              "claim": "{{caveat_claim}}",
+              "shows": "{{caveat_shows}}"
+            }
+          ]
+        }
+      ],
+      "hold": 1.3
+    }
+  ]
+}

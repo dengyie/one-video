@@ -1,0 +1,52 @@
+{
+  "name": "documentary-locate",
+  "title": "档案定位：实拍/档案 + 时间地点来源条",
+  "description": "纪录片证据第一步：全屏档案实拍或照片，左下来源条交代出处、地点与日期，并把画面绑定到脚本论断",
+  "tags": [
+    "纪录片",
+    "档案",
+    "来源条",
+    "证据",
+    "16:9"
+  ],
+  "scenes": [
+    {
+      "type": "footage",
+      "enter": "cut",
+      "camera": "static",
+      "props": {
+        "asset": "{{asset}}",
+        "dim": 0,
+        "grade": {
+          "preset": "{{grade}}"
+        }
+      },
+      "captionY": {
+        "16:9": 0.85
+      },
+      "overlays": [
+        {
+          "type": "lower-third",
+          "text": "{{source}}",
+          "subtitle": "{{place}} · {{date}}",
+          "x": 0.045,
+          "y": 0.7,
+          "at": 0.5
+        }
+      ],
+      "shots": [
+        {
+          "at": 0,
+          "zoom": 1,
+          "evidence": [
+            {
+              "claim": "{{claim}}",
+              "shows": "{{shows}}"
+            }
+          ]
+        }
+      ],
+      "hold": 0.5
+    }
+  ]
+}

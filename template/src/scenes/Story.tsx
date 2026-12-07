@@ -3,11 +3,12 @@ import { colorAt, cueOr, fitFont, useLayout, useRevealAt, useScene, useTheme, us
 import { fmtCount } from "../engine/format";
 import { clamp01, easeOut, lerp } from "../engine/motion";
 import type { Format } from "../engine/types";
-import { Card } from "../components/Card";
+import { Card, useCardSurface } from "../components/Card";
 import { Credit, MediaFill, type Motion } from "../components/Media";
 import { Img, staticFile } from "remotion";
 import { useTimeline } from "../engine/context";
 import { Stage, Title } from "./Stage";
+import { resolveLabelFont, resolveSurface } from "../../../shared/theme.mjs";
 
 type Event = { date: string; title: string; note?: string; highlight?: boolean; cue?: string };
 
@@ -76,23 +77,24 @@ export const TimelineScene: React.FC<{ title?: string; events: Event[] }> = ({ t
   );
 };
 
-export const MediaScene: React.FC<{ asset: string; caption?: string; title?: string; subtitle?: string; motion?: Motion; fit?: "cover" | "contain"; portraitFit?: "cover" | "contain"; dim?: number; startFrom?: number; muted?: boolean }> = ({
-  asset, caption, title, subtitle, motion, fit, portraitFit, dim, startFrom, muted,
+export const MediaScene: React.FC<{ asset: string; caption?: string; title?: string; subtitle?: string; motion?: Motion; fit?: "cover" | "contain"; portraitFit?: "cover" | "contain"; dim?: number; startFrom?: number; muted?: boolean; grade?: React.ComponentProps<typeof MediaFill>["grade"] }> = ({
+  asset, caption, title, subtitle, motion, fit, portraitFit, dim, startFrom, muted, grade,
 }) => {
   const theme = useTheme();
+  const note = resolveSurface(theme.colors, "mediaNote");
   const { aspect } = useTimeline();
   const { u, pad, portrait, bottom } = useLayout();
   const o = easeOut((useTime() - 0.4) / 0.7);
   return (
     <>
-      <MediaFill asset={asset} motion={motion} fit={aspect === "9:16" ? (portraitFit ?? fit) : fit} dim={dim ?? (title ? 0.5 : 0.25)} startFrom={startFrom} muted={muted} />
+      <MediaFill asset={asset} motion={motion} fit={aspect === "9:16" ? (portraitFit ?? fit) : fit} dim={dim ?? (title ? 0.5 : 0.25)} startFrom={startFrom} muted={muted} grade={grade} />
       <Credit asset={asset} />
       {(title || subtitle || caption) && (
         <div style={{ position: "absolute", left: pad, right: pad, bottom: bottom + 20 * u, opacity: o, transform: `translateY(${(1 - o) * 24 * u}px)` }}>
           {title && <div style={{ fontSize: (portrait ? 72 : 76) * u, fontWeight: 800, textShadow: "0 4px 16px rgba(0,0,0,0.6)" }}>{title}</div>}
           {subtitle && <div style={{ fontSize: 34 * u, color: theme.colors.text, opacity: 0.85, marginTop: 10 * u, textShadow: "0 2px 8px rgba(0,0,0,0.7)" }}>{subtitle}</div>}
           {caption && (
-            <div style={{ display: "inline-block", marginTop: 18 * u, fontSize: 24 * u, padding: `${6 * u}px ${14 * u}px`, borderLeft: `${4 * u}px solid ${theme.colors.accent}`, background: "rgba(0,0,0,0.45)" }}>{caption}</div>
+            <div style={{ display: "inline-block", marginTop: 18 * u, fontFamily: resolveLabelFont(theme.fonts), fontSize: 24 * u, padding: `${6 * u}px ${14 * u}px`, borderLeft: `${4 * u}px solid ${theme.colors.accent}`, background: note.background, color: note.color }}>{caption}</div>
           )}
         </div>
       )}
@@ -104,6 +106,7 @@ type Side = { title: string; subtitle?: string; value?: number; format?: Format;
 
 const CompareSide: React.FC<{ side: Side; at: number; color: string; valueSize: number; anchor: string }> = ({ side, at, color, valueSize, anchor }) => {
   const theme = useTheme();
+  const { ink, muted } = useCardSurface();
   const tl = useTimeline();
   const { u } = useLayout();
   const t = useTime();
@@ -113,8 +116,8 @@ const CompareSide: React.FC<{ side: Side; at: number; color: string; valueSize: 
   return (
     <Card o={o} accent={color} anchor={anchor} style={{ flex: 1, display: "flex", flexDirection: "column", gap: 16 * u, padding: `${40 * u}px ${44 * u}px` }}>
       {a && a.kind === "image" && <Img src={staticFile(a.src)} style={{ width: "100%", height: 220 * u, objectFit: "cover", borderRadius: 10 * u }} />}
-      <div style={{ fontSize: 50 * u, fontWeight: 800, color }}>{side.title}</div>
-      {side.subtitle && <div style={{ fontSize: 30 * u, color: theme.colors.muted }}>{side.subtitle}</div>}
+      <div style={{ fontSize: 50 * u, fontWeight: 800, color: side.color ?? ink ?? color }}>{side.title}</div>
+      {side.subtitle && <div style={{ fontFamily: resolveLabelFont(theme.fonts), fontSize: 30 * u, color: muted }}>{side.subtitle}</div>}
       {side.value !== undefined && (
         <div data-anchor={`${anchor}-value`} style={{ fontFamily: theme.fonts.number, fontSize: valueSize, fontWeight: 800, lineHeight: 1.05, whiteSpace: "nowrap", alignSelf: "flex-start" }}>{fmtCount(side.value * easeOut((t - at - 0.1) / 0.8), side.value, side.format)}</div>
       )}
