@@ -30,6 +30,24 @@ export function portraitChartText(text, x, size, left, right) {
 export const portraitChartTipLabel = (text, x, size, left, right, annotated) =>
   annotated ? null : portraitChartText(text, x, size, left, right);
 
+/** @param {{left: number, width: number}} note @param {number} baseline
+ * @param {number[][][]} lines @param {number} u */
+export function portraitChartNoteY(note, baseline, lines, u) {
+  const left = note.left - 8 * u, right = note.left + note.width + 8 * u;
+  for (const points of lines) {
+    for (let i = 1; i < points.length; i++) {
+      const [x1, y1] = points[i - 1], [x2, y2] = points[i];
+      const from = Math.max(left, Math.min(x1, x2));
+      const to = Math.min(right, Math.max(x1, x2));
+      if (from > to) continue;
+      const slope = x1 === x2 ? 0 : (y2 - y1) / (x2 - x1);
+      const top = x1 === x2 ? Math.min(y1, y2) : y1 + (slope < 0 ? to - x1 : from - x1) * slope;
+      baseline = Math.min(baseline, top - 64 * u);
+    }
+  }
+  return baseline;
+}
+
 /** @template {{left: number, width: number}} T
  * @param {T[]} labels @param {number} gap */
 export function portraitChartTicks(labels, gap) {

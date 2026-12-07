@@ -4,7 +4,7 @@ import { captionAt, captionPageAt, captionSpokenCount, captionWindows } from "..
 import { closingFade } from "../shared/transition.mjs";
 import { musicVolumeProps } from "../shared/music-envelope.mjs";
 import { rightShotInset } from "../shared/camera.mjs";
-import { portraitBottomInset, portraitChartLayout, portraitChartText, portraitChartTicks, portraitChartTipLabel, portraitFocusImage, portraitFocusZoom, projectFocusRegion } from "../shared/portrait.mjs";
+import { portraitBottomInset, portraitChartLayout, portraitChartNoteY, portraitChartText, portraitChartTicks, portraitChartTipLabel, portraitFocusImage, portraitFocusZoom, projectFocusRegion } from "../shared/portrait.mjs";
 import {
   area, cameraMoving, captionBand, clampView, clearOf, cueOr, easeOut, inFrame, labelWidth, LABEL_H, mapViewAt,
   meets, overlap, paceOf, placePinLabels, revealAt, seenBox, seenSpan, textEms, viewAt, visibleOnGlobe, WIDE,
@@ -34,6 +34,17 @@ test("portrait line chart tip values yield to annotations on the same point", ()
   const tip = ["845", 928, 48, 4, 948];
   assert.equal(portraitChartTipLabel(...tip, true), null);
   assert.deepEqual(portraitChartTipLabel(...tip, false), portraitChartText(...tip));
+});
+
+test("portrait line chart callouts lift above segments crossing the text span", () => {
+  const note = { left: 200, width: 120 };
+  const slope = [[140, 40], [340, 240]];
+  const outside = [[0, 30], [100, 20]];
+  assert.equal(portraitChartNoteY(note, 150, [outside], 1), 150);
+  assert.equal(portraitChartNoteY(note, 150, [outside, slope], 1), 28);
+  assert.equal(portraitChartNoteY(note, 150, [[...slope].reverse()], 1), 28);
+  assert.equal(portraitChartNoteY(note, 0, [slope], 1), 0);
+  assert.equal(portraitChartNoteY(note, 150, [[[250, 80], [250, 20]]], 1), -44);
 });
 
 test("portrait focus projects an authored landscape region through the same image crop and zoom", () => {
