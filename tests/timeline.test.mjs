@@ -490,6 +490,51 @@ test("compiling an internal easing writes both sides but does not change timing 
   assert.deepEqual(b.transitionOut, before.timeline.scenes[1].transitionOut);
 });
 
+test("editorial intents apply above continuity and defaults but below both explicit sides", () => {
+  const prev = { type: "canvas", durationInFrames: 90 };
+  const next = { type: "canvas", props: { inherit: true }, durationInFrames: 20 };
+  const theme = { transition: "whip", chapterTransition: "slide" };
+  const join = (a, b) => boundaryTransition(a, b, theme, 30, { chapterTurn: true, consecutiveFades: 2 });
+  for (const [transitionIntent, type] of [["same-space", "fade"], ["evidence-drill", "through"], ["chapter-break", "wipe"], ["time-jump", "dip"]]) {
+    const b = join(prev, { ...next, transitionIntent });
+    assert.deepEqual([b.type, b.intent, b.frames, b.lead], [type, transitionIntent, 8, 4]);
+  }
+  const intended = { ...next, transitionIntent: "evidence-drill" };
+  assert.equal(join({ ...prev, exit: "cut" }, intended).type, "cut");
+  assert.equal(join({ ...prev, exit: "cut" }, { ...intended, enter: "zoom" }).type, "zoom");
+  assert.equal(join(prev, { ...intended, enter: "zoom" }).intent, undefined);
+  assert.equal(join({ ...prev, type: "device" }, { ...next, type: "device", transitionIntent: "same-space" }).frames, 0);
+});
+
+test("intent compiles paired visual metadata without changing default SFX or the rest of the cut", () => {
+  const ex = example();
+  const storyboard = { scenes: structuredClone(ex.storyboard.scenes.slice(0, 3)) };
+  const script = { scenes: ex.script.scenes.slice(0, 3) };
+  for (const sc of storyboard.scenes) {
+    delete sc.enter;
+    delete sc.exit;
+  }
+  const config = { ...ex.config, soundDirection: false, theme: { transition: "wipe", chapterTransition: "wipe" }, sfx: { transition: { wipe: "whoosh", through: "pop" } } };
+  const compile = () => compileTimeline({ ...ex, config, storyboard, script, assets: ex.fetchedAssets });
+  const before = compile();
+  storyboard.scenes[0].transitionIntent = "chapter-break";
+  assert.equal(JSON.stringify(compile().timeline), JSON.stringify(before.timeline));
+  storyboard.scenes[1].transitionIntent = "evidence-drill";
+  const after = compile();
+  assert.deepEqual(before.errors, []);
+  assert.deepEqual(after.errors, []);
+  assert.ok(before.timeline.sfx.length > 0);
+  for (const key of ["narration", "captions", "music", "sfx", "totalFrames"]) assert.deepEqual(after.timeline[key], before.timeline[key]);
+  const [a, b, c] = after.timeline.scenes;
+  assert.equal(a.transitionOut.intent, "evidence-drill");
+  assert.equal(b.transitionIn.intent, "evidence-drill");
+  assert.equal(a.transitionOut.frames, b.transitionIn.frames);
+  assert.equal(a.transitionOut.tail + b.transitionIn.lead, b.transitionIn.frames);
+  assert.deepEqual(b.transitionOut, before.timeline.scenes[1].transitionOut);
+  assert.deepEqual(c, before.timeline.scenes[2]);
+  assert.deepEqual(after.timeline.scenes.map(({ from, durationInFrames }) => [from, durationInFrames]), before.timeline.scenes.map(({ from, durationInFrames }) => [from, durationInFrames]));
+});
+
 test("the editorial example compiles its wipe only when opted in, without retiming scenes", () => {
   const root = join(ROOT, "examples", "editorial-documentary");
   const read = (path) => JSON.parse(readFileSync(join(root, path), "utf8"));

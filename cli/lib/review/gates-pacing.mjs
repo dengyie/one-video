@@ -1,7 +1,7 @@
 // Pacing gates, run on the compiled timeline: the hook, screen rhythm (still stretches and their
 // fixes), transition variety, device holds, the audience question and screen text echoing the voice.
 import { normalizeForMatch } from "../core/text.mjs";
-import { OVERLAY_EFFECTS, REFRAMING, named, propTimes, sameWorld, screenEvents } from "../timeline/index.mjs";
+import { OVERLAY_EFFECTS, REFRAMING, named, propTimes, sameDevice, sameWorld, screenEvents } from "../timeline/index.mjs";
 import { LAID_OUT_ZOOM, laidOut, weakMove } from "../timeline/shots.mjs";
 import { CUE_LEAD, phraseTime } from "../timeline/cues.mjs";
 import { numberReveals } from "./reveals.mjs";
@@ -169,7 +169,21 @@ export function rhythmGate(timeline, config) {
   for (const [i, sc] of timeline.scenes.entries()) {
     const prev = timeline.scenes[i - 1];
     const type = sc.transitionIn?.type;
-    if (!prev || !sameWorld(prev, sc) || !REFRAMING.has(type)) continue;
+    if (!prev) continue;
+    const inherited = sameWorld(prev, sc);
+    const intent = sc.transitionIntent;
+    const continuing = inherited || intent === "same-space" || (intent && sameDevice(prev, sc));
+    const reframes = REFRAMING.has(type);
+    const interrupts = intent === "time-jump" && type === "dip";
+    if (!continuing || (!reframes && !interrupts)) continue;
+    if (intent) {
+      const authored = sc.enter ?? prev.exit;
+      const fade = authored && typeof authored === "object" ? { ...authored, type: "fade" } : "fade";
+      const own = sc.transitionIn?.intent && intent !== "same-space" ? { scene: sc.id, path: ["transitionIntent"], value: "same-space" }
+        : sc.enter ? { scene: sc.id, path: ["enter"], value: fade } : { scene: prev.id, path: ["exit"], value: fade };
+      out.push(issue("warn", "rhythm", `"${prev.id}" → "${sc.id}" continues one space but joins with "${type}" (${intent}) — use a cut or fade to preserve continuity`, { scene: sc.id, from: sc.start - 0.5, to: sc.start + 0.5, field: own.path[0] }, own));
+      continue;
+    }
     const own = sc.enter ? { scene: sc.id, path: ["enter"] } : { scene: prev.id, path: ["exit"] };
     out.push(issue("warn", "rhythm", `"${prev.id}" → "${sc.id}" continues one world (inherit) but joins with "${type}": the frame leaves and lands back on the same place, which reads as a glitch — use fade or dip (or a cut when the new framing is clearly different)`, { scene: sc.id, from: sc.start - 0.5, to: sc.start + 0.5, field: own.path[0] }, { ...own, value: "fade" }));
   }
