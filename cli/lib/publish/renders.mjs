@@ -9,6 +9,7 @@ import { qcBoundsPath, readQcBounds, writeQcBounds } from "../core/qc-bounds.mjs
 import { moveDeliveryStems, removeDeliveryStems } from "../core/render-stems.mjs";
 
 export const KEEP_VERSIONS = 8;
+export const videoPath = (project) => join(project.paths.out, `${project.config.name}.mp4`);
 const logPath = (project) => join(project.paths.out, "renders.json");
 const renderPath = (project, file) => relative(project.root, file).split(sep).join("/");
 export const readRenders = (project) => (readJson(logPath(project), { renders: [] }).renders ?? []).map((entry) => {

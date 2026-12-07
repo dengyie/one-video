@@ -7,8 +7,7 @@ import { UserError, loadProject, readJson, writeJson, log, warn } from "../lib/c
 import { ask, imagePart, llmConfig } from "../lib/llm/client.mjs";
 import { lookPrompt, sceneLine } from "../lib/prompts/index.mjs";
 import { busyWindows, cellTime, sceneAt, sheetPlan, writeSheets } from "../lib/vision/sheet.mjs";
-import { resolveVideo } from "../lib/publish/renders.mjs";
-import { videoPath } from "./render.mjs";
+import { resolveVideo, videoPath } from "../lib/publish/renders.mjs";
 import { checkNotes, checkTone, matchGates, meanLuma, median, mergePasses, storyboardSpot, toneOf } from "../lib/review/look-check.mjs";
 import { deviceGate, layoutGate, openingGate, rhythmGate } from "../lib/review/gates.mjs";
 import { frameRgb } from "../lib/vision/screen.mjs";

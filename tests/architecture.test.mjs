@@ -1,22 +1,39 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { ROOT } from "./helpers.mjs";
 import { inspectClipPrompt, lookPrompt, pickTakePrompt, sceneLine } from "../cli/lib/prompts/index.mjs";
 
-const LIB = join(ROOT, "cli", "lib");
+const CLI = join(ROOT, "cli");
+const LIB = join(CLI, "lib");
 // Domain → domains it may import (see references/architecture.md). assets ↔ generate is allowed
 // at file level only: fetch calls generation, generated clips use assets/media.
 const ALLOWED = {
   prompts: [], core: [], llm: ["core"], audio: ["core"], vision: ["core"], library: ["audio", "core"],
   captions: ["vision", "core"], voice: ["captions", "audio", "core"],
-  generate: ["prompts", "llm", "vision", "assets", "core"], assets: ["generate", "prompts", "core"], archive: ["core"],
+  generate: ["prompts", "llm", "vision", "assets", "core"], assets: ["generate", "llm", "prompts", "vision", "core"], archive: ["core"],
   timeline: ["captions", "vision", "library", "audio", "assets", "core"],
   review: ["timeline", "captions", "voice", "library", "core"], publish: ["review", "timeline", "captions", "voice", "core"],
+  soundtrack: ["audio", "core", "library", "review", "timeline"],
 };
 
-const imports = (file) => [...readFileSync(file, "utf8").matchAll(/(?:from|import\()\s*["'](\.[^"']+)["']/g)].map((m) => m[1]);
+const imports = (file) => [...readFileSync(file, "utf8").matchAll(/\b(?:from|import\s*\(?)\s*["'](\.[^"']+)["']/g)].map((m) => m[1]);
+
+test("CLI commands are only imported by the dispatcher", () => {
+  const dispatcher = join(CLI, "onevideo.mjs");
+  const commands = join(CLI, "commands") + sep;
+  const bad = [];
+  for (const f of readdirSync(CLI, { recursive: true }).filter((x) => x.endsWith(".mjs"))) {
+    const file = join(CLI, f);
+    if (file === dispatcher) continue;
+    for (const spec of imports(file)) {
+      const target = resolve(dirname(file), spec.split(/[?#]/, 1)[0]);
+      if (target === dispatcher || target.startsWith(commands)) bad.push(`${f} → ${spec}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});
 
 test("lib domains only import the layers below them", () => {
   const dirs = readdirSync(LIB, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
@@ -27,7 +44,7 @@ test("lib domains only import the layers below them", () => {
     for (const spec of imports(join(LIB, d, f))) {
       const m = spec.match(/^\.\.\/([a-z]+)\//);
       if (spec.startsWith("../../../shared/")) continue; // the bottom layer, shared with the renderer
-      if (spec.startsWith("../../")) { if (d !== "assets") bad.push(`${d}/${f} → ${spec}`); continue; }
+      if (spec.startsWith("../../")) { bad.push(`${d}/${f} → ${spec}`); continue; }
       if (m && !ALLOWED[d].includes(m[1])) bad.push(`${d}/${f} → ${spec}`);
     }
   }

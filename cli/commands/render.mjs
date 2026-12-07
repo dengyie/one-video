@@ -24,23 +24,23 @@ import { toSrt, toVtt } from "../lib/captions/index.mjs";
 import { resolveApiKey, trustedKeyHost } from "../lib/core/http.mjs";
 import { FISH_PROVIDER } from "../lib/voice/fish.mjs";
 import { ttsConfig } from "../lib/voice/tts.mjs";
+import { prepareNarration } from "../lib/voice/narration.mjs";
 import { ensureVariantTimings } from "../lib/voice/variant.mjs";
 import { overlayProbeFrames, probeIssues, saveProbe } from "../lib/review/probe.mjs";
 import { contrastIssues, contrastReport } from "../lib/review/contrast.mjs";
 import { previewSamples } from "../lib/review/preview-samples.mjs";
 import { frameLocation, qcEvidence } from "../lib/review/evidence.mjs";
 import { frameRgb } from "../lib/vision/screen.mjs";
-import * as media from "./media.mjs";
-import { assetFileExists, clipFrames, countFrames, framesDir } from "../lib/assets/index.mjs";
+import { assetFileExists, depthTools, ensureClipFrames, fetchProjectAssets, prepareDepth } from "../lib/assets/index.mjs";
 import { IMAGE_DEFAULTS, VIDEO_DEFAULTS } from "../lib/generate/index.mjs";
 import { llmConfig } from "../lib/llm/client.mjs";
-import { ensureMusicBeats, prepareCutMusic, prepareProvidedPlayback } from "../lib/audio/music.mjs";
-import { prepareCatalogMusic } from "../lib/library/music.mjs";
+import { prepareCutMusic } from "../lib/audio/music.mjs";
+import { prepareRenderBeats, prepareSoundtrack } from "../lib/soundtrack/index.mjs";
 import { writeImageSheets } from "../lib/vision/sheet.mjs";
 import { workerHosts } from "../lib/core/worker.mjs";
 import { buildPlan, lockedRenderRuntime, productionProfile, reusablePreview } from "../lib/core/production.mjs";
 import { previewEvidence, previewInputs } from "../lib/core/preview-inputs.mjs";
-import { adoptLegacy, frameRange, localStamp, mainVersion, readRenders, recordRender, resolveVideo, sameFile, timelineHash, versionFile } from "../lib/publish/renders.mjs";
+import { adoptLegacy, frameRange, localStamp, mainVersion, readRenders, recordRender, resolveVideo, sameFile, timelineHash, versionFile, videoPath } from "../lib/publish/renders.mjs";
 
 const ENTRY = "src/index.ts";
 const COMPOSITION = "OneVideo";
@@ -54,28 +54,6 @@ function requireProjectRenderer(project) {
 // 2 GB node does not run out of memory.
 export const autoConcurrency = (cpus = availableParallelism(), mem = totalmem()) =>
   Math.max(1, Math.min(4, cpus, Math.floor(mem / 1.5e9)));
-
-export const videoPath = (project) => join(project.paths.out, `${project.config.name}.mp4`);
-
-// Projects fetched before frame sequences existed get them on first render.
-async function ensureClipFrames(project) {
-  if (!existsSync(project.paths.assets)) return;
-  for (const a of readJson(project.paths.assets).items ?? []) {
-    if (a.kind !== "video" || !a.file) continue;
-    const mp4 = project.p("public", a.file), dir = project.p("public", framesDir(a.file));
-    if (!existsSync(mp4) || countFrames(dir)) continue;
-    log(`extracting frames: ${a.id} → public/${framesDir(a.file)}/`);
-    await clipFrames(mp4, dir);
-  }
-}
-
-// Beat grid for shot snapping; synthesized music writes its own, a provided track is analysed once.
-async function prepareRenderBeats(project, context) {
-  if (await prepareCatalogMusic(project, { context })) return;
-  await prepareProvidedPlayback(project.root, project.config.music);
-  const b = await ensureMusicBeats(project.root, project.config.music);
-  if (b) log(`beats: ~${b.bpm} BPM (${b.source})`);
-}
 
 // Compile + gate the timeline; renders never start from a stale or failing plan.
 function freshTimeline(project, { force = false, onCheck, prepareSounds = false } = {}) {
@@ -141,11 +119,14 @@ async function renderWithBounds(project, flags, tl, file, range, manifest, { leg
 }
 
 export async function render(args) {
-  const project = withAspect(loadProject(), args.aspect);
+  return renderProject(withAspect(loadProject(), args.aspect), args);
+}
+
+async function renderProject(project, args) {
   requireDirectorIntentApproval(project);
   requireProjectRenderer(project);
-  await ensureClipFrames(project);
-  await prepareRenderBeats(project);
+  await ensureClipFrames(project, { log });
+  await prepareRenderBeats(project, { log });
   await ensureVariantTimings(project);
   let audioIssue;
   const tl = prepareCutTimeline(project, { force: Boolean(args.force), onCheck({ errors }) {
@@ -279,8 +260,8 @@ async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeO
 export async function stills(args) {
   const project = withAspect(loadProject(), args.aspect);
   requireProjectRenderer(project);
-  await ensureClipFrames(project);
-  await prepareRenderBeats(project);
+  await ensureClipFrames(project, { log });
+  await prepareRenderBeats(project, { log });
   await ensureVariantTimings(project);
   const tl = freshTimeline(project, { force: Boolean(args.force) });
   const dir = join(project.paths.out, "stills", ...(project.aspect ? [aspectTag(project.aspect)] : []));
@@ -317,8 +298,8 @@ async function saveContrastCrops(project, report) {
 export async function preview(args) {
   const project = loadProject();
   requireProjectRenderer(project);
-  await ensureClipFrames(project);
-  await prepareRenderBeats(project);
+  await ensureClipFrames(project, { log });
+  await prepareRenderBeats(project, { log });
   const tl = prepareCutTimeline(project, { force: Boolean(args.force) });
   await writePreview(project, tl, args);
 }
@@ -367,16 +348,19 @@ async function writePreview(project, tl, args = {}) {
 export async function studio(args) {
   const project = loadProject();
   requireProjectRenderer(project);
-  await ensureClipFrames(project);
-  await prepareRenderBeats(project);
+  await ensureClipFrames(project, { log });
+  await prepareRenderBeats(project, { log });
   freshTimeline(project, { force: true });
   await run(REMOTION_BIN, ["studio", ENTRY, ...commonFlags(project), ...(args.port ? [`--port=${args.port}`] : [])], { cwd: TEMPLATE_DIR, stdio: "inherit" });
 }
 
 export async function qc(args) {
-  const project = loadProject();
+  return reviewRender(loadProject(), args.video);
+}
+
+async function reviewRender(project, requestedVideo) {
   const main = videoPath(project);
-  const selected = args.video ? resolveVideo(project, args.video) : { file: main, entry: resolveVideo(project, main).entry };
+  const selected = requestedVideo ? resolveVideo(project, requestedVideo) : { file: main, entry: resolveVideo(project, main).entry };
   const { file: video } = selected;
   if (!existsSync(video)) throw new UserError(`no video at ${video}; run: onevideo render`);
   let { entry } = selected;
@@ -478,7 +462,7 @@ export async function publish(args = {}) {
   writeJson(project.paths.publish, kit.publish);
   for (const w of kit.publish.warnings) warn(w);
   log(`publish kit → ${dir} (${[...Object.keys(kit.files), ...(kit.publish.poster ? ["poster.jpg"] : [])].join(", ")})${kit.publish.video ? ` · cut ${kit.publish.video}` : ""}`);
-  if (args.stems) await stems({ _: [], publish: true, video: kit.publish.video ? cut : undefined });
+  if (args.stems) await prepareStems(loadProject(), { publish: true, video: kit.publish.video ? cut : undefined });
   // The published cut and everything behind it go to the archive when one is configured.
   if (driveConfig() && !args.noArchive) {
     try { await archiveProject(project, { stems: Boolean(args.stems), log, warn }); }
@@ -534,7 +518,7 @@ function planPublishFormats(project, spec) {
 async function publishFormats(project, dir, formats) {
   const out = [];
   for (const { aspect, file, tag, stale, rebuild } of formats) {
-    if (rebuild) await render({ _: [], aspect });
+    if (rebuild) await renderProject(withAspect(loadProject(), aspect), {});
     else if (stale) warn(`${relative(project.root, file)} is older than the timeline; publish --formats ${aspect} renders it again`);
     const tl = readJson(withAspect(project, aspect).paths.timeline);
     writeFileSync(join(dir, `captions.${tag}.srt`), toSrt(tl.captions.items));
@@ -548,7 +532,10 @@ async function publishFormats(project, dir, formats) {
 // Voice, music and sound effects as separate WAVs at the mix's own levels (ducking included),
 // so the cut can be remixed or re-voiced elsewhere; summed they give the published mix.
 export async function stems(args = {}) {
-  const project = withAspect(loadProject(), args.aspect);
+  return prepareStems(withAspect(loadProject(), args.aspect), args);
+}
+
+async function prepareStems(project, args) {
   const main = project.aspect ? project.p("out", `${project.config.name}.${aspectTag(project.aspect)}.mp4`) : videoPath(project);
   const version = !project.aspect && (existsSync(main) ? mainVersion(project, main)
     : readRenders(project).findLast((r) => !r.draft && !r.part && !r.pruned && existsSync(project.p(r.file)))?.file);
@@ -620,11 +607,14 @@ export async function stems(args = {}) {
 async function prepareMedia(project, context) {
   if (!existsSync(project.paths.assets)) return;
   const items = readJson(project.paths.assets).items ?? [];
-  if (items.some((a) => !assetFileExists(project.p("public"), a))) await media.assets({ _: ["fetch"], context });
-  await ensureClipFrames(project);
-  const { missing } = media.depthTools();
+  if (items.some((a) => !assetFileExists(project.p("public"), a))) {
+    const [w, h] = DIMENSIONS[project.config.aspect ?? "16:9"];
+    await fetchProjectAssets(project, { aspect: w / h, context }, { log, warn });
+  }
+  await ensureClipFrames(project, { log });
+  const { missing } = depthTools();
   if (missing) warn(`depth skipped: ${missing}; text dodging, scrims and subject dives fall back to defaults`);
-  else await media.depth({ _: [] });
+  else await prepareDepth(project, {}, { log });
 }
 
 // Why the full render must wait for the preview, or null when it is approved for this timeline.
@@ -650,10 +640,10 @@ export async function build(args) {
     return;
   }
   requireProjectRenderer(project);
-  await media.tts({ _: [], force: args.forceTts, context: profile });
-  await media.music({ _: [], context: profile });
+  await prepareNarration(project, readJson(project.paths.script), { force: Boolean(args.forceTts), context: profile }, { log, warn });
+  await prepareSoundtrack(loadProject(), { context: profile });
   await prepareMedia(loadProject(), profile);
-  await prepareRenderBeats(project, profile);
+  await prepareRenderBeats(project, { context: profile, log });
   const tl = prepareCutTimeline(project);
   const previewCurrent = output !== "draft" && reusablePreview(project);
   if (output === "preview" || (output === "release" && (!previewCurrent || previewGate(project)))) {
@@ -664,7 +654,7 @@ export async function build(args) {
   }
   await renderCut(project, tl, { draft: output === "draft", concurrency: args.concurrency, legacyAudio: args.legacyAudio });
   if (output === "draft") return;
-  const review = await qc({ _: [] });
+  const review = await reviewRender(loadProject());
   if (review.verdict !== "fail") log("next: review out/qc/frames/, then: onevideo approve review && onevideo publish");
 }
 
@@ -698,7 +688,7 @@ export async function doctor() {
   const models = (c) => [].concat(c.model ?? c.models).join(" → ");
   add(true, "generate", `optional; image ${models(img)}${genKey(img) ? "" : " (no key)"} · video ${models(vid)}${genKey(vid) ? "" : " (no key)"}`);
   add(true, "look", `optional; ${models(llm)}${genKey(llm) ? "" : " (no key)"}`);
-  const depth = media.depthTools();
+  const depth = depthTools();
   add(true, "depth", depth.missing ? `optional; ${depth.missing}` : `${depth.py} + ${depth.model}`);
   const workers = workerHosts();
   add(true, "workers", workers.length ? `${workers.join(", ")} (render/build/depth/stills/publish --formats run there; --local to stay)` : "optional; unset (heavy commands run here; ONEVIDEO_WORKERS=host,…)");

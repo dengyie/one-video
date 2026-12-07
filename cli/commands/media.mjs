@@ -1,24 +1,19 @@
 // tts / music / timeline / assets / decide
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { pool } from "../lib/core/http.mjs";
-import { UserError, loadProject, readJson, writeJson, log, warn, ONEVIDEO_ROOT } from "../lib/core/project.mjs";
+import { UserError, loadProject, readJson, writeJson, log, warn } from "../lib/core/project.mjs";
 import { runTts, ttsConfig } from "../lib/voice/tts.mjs";
 import { prepareNarration } from "../lib/voice/narration.mjs";
 import { sceneLines } from "../lib/captions/index.mjs";
-import { prepareMusic } from "../lib/audio/music.mjs";
-import { prepareCatalogMusic } from "../lib/library/music.mjs";
+import { prepareSoundtrack } from "../lib/soundtrack/index.mjs";
 import { checkProject, printIssues } from "../lib/review/check.mjs";
-import { search, fetchAsset, scoreCandidate, sceneQueries, sceneCandidates, candidateItems, generatedItem, assetFileExists, depthPath, depthStep, lumaPath, framesDir, countFrames } from "../lib/assets/index.mjs";
-import { run } from "../lib/core/ffmpeg.mjs";
+import { search, fetchProjectAssets, requireProjectMedia, scoreCandidate, sceneQueries, sceneCandidates, candidateItems, generatedItem, captureItem, prepareDepth } from "../lib/assets/index.mjs";
 import { ask } from "../lib/llm/client.mjs";
 import { projectCosts } from "../lib/core/costs.mjs";
-import { requireFreeRoute } from "../lib/core/production.mjs";
 import { DIMENSIONS } from "../lib/timeline/index.mjs";
-import { prepareSfx } from "../lib/timeline/sfx.mjs";
 import { recordAudioManifest } from "../lib/timeline/audio-manifest.mjs";
 import { spokenLength } from "../lib/core/text.mjs";
-import { captureUi, parseRects } from "../lib/vision/capture.mjs";
+import { parseRects } from "../lib/vision/capture.mjs";
 import { findScreen, frameRgb } from "../lib/vision/screen.mjs";
 
 const list = (v) => (typeof v === "string" ? v.split(",").map((s) => s.trim()).filter(Boolean) : []);
@@ -54,15 +49,7 @@ export async function tts(args) {
     log(`voice ${res.voice.voice}; listen, then run: onevideo tts`);
     return;
   }
-  const res = await prepareNarration(project, script, { force: Boolean(args.force), only: list(args.only), dry: Boolean(args.dry), verify: Boolean(args.verify), context: args.context });
-  if (!res) return;
-  const n = Object.values(res.scenes).reduce((k, s) => k + s.lines.length, 0);
-  log(`timings: ${Object.keys(res.scenes).length} scenes, ${n} lines, narration ${res.totalNarration.toFixed(1)}s → plan/timings.json`);
-  if (res.acceptance) {
-    const a = res.acceptance;
-    log(`pronunciation acceptance: ${a.status} (${a.passedScenes}/${a.checkedScenes} passed, ${a.failedScenes} failed, ${a.needsHumanScenes} needs human, ${a.notCoveredScenes} not covered; naturalness/emotion remain not_covered)`);
-    for (const f of a.findings ?? []) warn(`pronunciation [${f.scene}]: ${f.detail}`);
-  }
+  await prepareNarration(project, script, { force: Boolean(args.force), only: list(args.only), dry: Boolean(args.dry), verify: Boolean(args.verify), context: args.context }, { log, warn });
 }
 
 // Several designed voices read the same opening line, side by side: pick by ear, then select
@@ -108,17 +95,7 @@ async function audition(project, script, args) {
 }
 
 export async function music(args) {
-  const project = loadProject();
-  const { music } = project.config;
-  const pre = checkProject(project);
-  prepareSfx(project, { names: args.sfx, force: args.force, reserve: true }, pre);
-  if (music?.track && music.enabled !== false) await prepareCatalogMusic(project, args);
-  else {
-    if (music?.enabled !== false && music?.file && music.url && (args.force || !existsSync(project.p("public", music.file)))) {
-      requireFreeRoute(args.context, "unknown", `music ${music.file} download`);
-    }
-    await prepareMusic(project, args, pre);
-  }
+  await prepareSoundtrack(loadProject(), { names: args.sfx, force: args.force, preset: args.preset, duration: args.duration, context: args.context });
 }
 
 export async function timeline(args) {
@@ -138,7 +115,6 @@ export async function assets(args) {
   const project = loadProject();
   const { paths, config } = project;
   const [w, h] = DIMENSIONS[config.aspect ?? "16:9"];
-  if (config.drawn && (sub === "suggest" || sub === "fetch")) throw new UserError(`this project is drawn by code (pipeline ${config.pipeline}): it takes no photos, footage or generated media — draw the scene instead (references/scene-catalog.md), or set "drawn": false in onevideo.json to leave the pipeline's rule`);
   if (sub === "search") {
     const query = args._.slice(1).join(" ");
     if (!query) throw new UserError("usage: onevideo assets search <query> [--provider nasa,wikimedia,openverse,pexels] [--kind image|video]");
@@ -150,39 +126,13 @@ export async function assets(args) {
     return;
   }
   if (sub === "fetch") {
-    const manifest = readJson(paths.assets, { items: [] });
-    const only = list(args.only);
-    let changed = 0, failed = 0;
-    const costs = projectCosts(project);
-    const gen = { aspect: config.aspect ?? "16:9", image: config.image, video: config.video, llm: config.llm, costs,
-      ask: (opts) => ask({ ...opts, costs }), onWarn: warn, lookup: (id) => manifest.items.find((x) => x.id === id) };
-    // Several at once (an AI still takes minutes on the relay; --jobs, default 3); clips animated from
-    // a generated still come in a second round, after the stills.
-    const todo = manifest.items.map((_, i) => i).filter((i) => {
-      const item = manifest.items[i];
-      return (!only.length || only.includes(item.id)) && (!assetFileExists(project.p("public"), item) || args.force || (!args.context && item.fallback));
-    });
-    const one = async (i) => {
-      const item = manifest.items[i];
-      try {
-        const updated = await fetchAsset(item, { publicDir: project.p("public"), aspect: w / h, gen, context: args.context });
-        manifest.items[i] = updated;
-        changed++;
-        log(`✓ ${item.id}: ${updated.file} · ${updated.license}${updated.author ? ` · ${updated.author.slice(0, 40)}` : ""}`);
-        writeJson(paths.assets, manifest);
-      } catch (e) {
-        failed++;
-        warn(`${item.id}: ${e.message}`);
-      }
-    };
-    const jobs = Math.max(1, Number(args.jobs ?? 3) || 1);
-    for (const round of [false, true]) await pool(todo.filter((i) => Boolean(manifest.items[i].generate?.from) === round), jobs, one);
-    log(`${changed} fetched, ${failed} failed`);
-    if (failed && args.context) throw new UserError(`${failed} required asset(s) could not be prepared; see asset messages above`);
+    const { failed } = await fetchProjectAssets(project, { aspect: w / h, only: list(args.only), force: args.force,
+      jobs: Math.max(1, Number(args.jobs ?? 3) || 1), context: args.context }, { log, warn });
     if (failed) process.exitCode = 1;
     return;
   }
   if (sub === "suggest") {
+    requireProjectMedia(project);
     // Licensed candidates for every scene, before the storyboard: printed and kept in
     // plan/asset-suggestions.json; --write adds them to plan/assets.json for assets fetch.
     const script = readJson(paths.script);
@@ -238,22 +188,11 @@ export async function capture(args) {
   const manifest = readJson(project.paths.assets, { items: [] });
   const prev = manifest.items.find((x) => x.id === args.id);
   const settings = { url, device: args.device ?? "phone", wait: Number(args.wait ?? 1500), click: list(args.click), selectors: parseRects(args.rects), full: Boolean(args.full), dark: Boolean(args.dark) };
-  const item = await captureItem({ ...prev, id: args.id, capture: settings }, project.p("public"));
+  const item = await captureItem({ ...prev, id: args.id, capture: settings }, { publicDir: project.p("public"), onWarn: warn });
   manifest.items = prev ? manifest.items.map((x) => (x.id === args.id ? item : x)) : [...manifest.items, item];
   writeJson(project.paths.assets, manifest);
   log(`✓ ${item.id}: ${item.file} ${item.width}x${item.height} (${settings.device}${settings.full ? ", full page" : ""})`);
   for (const [k, r] of Object.entries(item.rects ?? {})) log(`  rect ${k}: [${r.join(", ")}]`);
-}
-
-export async function captureItem(item, publicDir) {
-  const c = item.capture;
-  const shot = await captureUi({ url: c.url, device: c.device, wait: c.wait, click: c.click ?? [], rects: c.selectors ?? {}, full: c.full, dark: c.dark });
-  if (shot.missing.length) warn(`${item.id}: no element for rect(s) ${shot.missing.join(", ")}`);
-  mkdirSync(join(publicDir, "assets"), { recursive: true });
-  const file = `assets/${item.id}.png`;
-  writeFileSync(join(publicDir, file), shot.png);
-  const { generate: _g, query: _q, url: _u, ...rest } = item;
-  return { ...rest, kind: "image", file, via: "capture", license: item.license ?? "own", title: item.title ?? c.url, source: c.url, width: shot.width, height: shot.height, capture: { ...c, viewport: shot.viewport }, rects: shot.rects, fetchedAt: new Date().toISOString() };
 }
 
 // The four corners of a dark screen in footage (an image, or a video at --at seconds), printed as
@@ -282,48 +221,8 @@ export async function decide(args) {
   log(`decision recorded: ${category}/${subject} = ${args.selected}`);
 }
 
-// Depth maps for parallax and text-behind-subject: Depth Anything V2 (ONNX, CPU) through the
-// helper venv. Images → <file>.depth.png; videos → <file>.depth/NNNN.png every --step frames.
-// Python + ONNX model behind `depth`; `missing` says what to set when either is absent.
-export function depthTools() {
-  const py = process.env.ONEVIDEO_PY ?? "/opt/onevideo-py/bin/python";
-  const model = process.env.ONEVIDEO_DEPTH_MODEL ?? "/srv/onevideo/library/models/depth-anything-v2-small.onnx";
-  const missing = !existsSync(py) ? `python not found at ${py} (set ONEVIDEO_PY; needs numpy, pillow, onnxruntime)`
-    : !existsSync(model) ? `depth model not found at ${model} (set ONEVIDEO_DEPTH_MODEL)` : null;
-  return { py, model, missing };
-}
-
 export async function depth(args) {
   const project = loadProject();
-  const items = existsSync(project.paths.assets) ? readJson(project.paths.assets).items ?? [] : [];
   const ids = args._.length ? args._.flatMap((x) => String(x).split(",")) : null;
-  const { py, model, missing } = depthTools();
-  if (missing) throw new UserError(missing);
-  const todo = items.filter((a) => a.file && (a.kind === "image" || a.kind === "video") && (!ids || ids.includes(a.id)));
-  for (const id of ids ?? []) if (!items.some((a) => a.id === id)) throw new UserError(`unknown asset "${id}"`);
-  if (!todo.length) return log("no image/video assets to process");
-  const script = join(ONEVIDEO_ROOT, "cli", "py", "depth.py");
-  const storyboard = existsSync(project.paths.storyboard) ? readJson(project.paths.storyboard) : null;
-  for (const a of todo) {
-    const out = project.p("public", depthPath(a));
-    let src = project.p("public", a.file);
-    const extra = [];
-    if (a.kind === "video") {
-      src = project.p("public", framesDir(a.file));
-      if (!countFrames(src)) throw new UserError(`asset "${a.id}" has no frame sequence yet; run: onevideo stills (or render) once to extract it`);
-      extra.push("--step", String(args.step ?? depthStep(storyboard, a.id)));
-    }
-    // The luma grid is cheap: made whenever it is missing, even when the depth map already exists.
-    if (!existsSync(project.p("public", lumaPath(a))) || args.force) {
-      await run(py, [join(ONEVIDEO_ROOT, "cli", "py", "luma.py"), src, project.p("public", lumaPath(a)), ...extra], { cwd: project.root });
-      log(`✓ ${a.id}: public/${lumaPath(a)}`);
-    }
-    // A sparse clip map is redone once a title behind its subject needs it denser.
-    const meta = join(out, "meta.json"), have = a.kind === "video" && existsSync(meta) ? readJson(meta).step : 0;
-    if (existsSync(out) && !args.force && !(have > Number(extra[1]))) { log(`✓ ${a.id}: public/${depthPath(a)} (exists; --force to redo)`); continue; }
-    log(`depth: ${a.id} → public/${depthPath(a)}`);
-    const t0 = Date.now();
-    await run(py, [script, model, src, out, ...extra], { cwd: project.root, stdio: "inherit" });
-    log(`✓ ${a.id} in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
-  }
+  return prepareDepth(project, { ids, step: args.step, force: args.force }, { log });
 }

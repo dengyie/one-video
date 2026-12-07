@@ -1,6 +1,6 @@
 # 代码架构
 
-`cli/onevideo.mjs` 只做命令分发；`cli/commands/*` 是命令（读写项目文件、打印进度）；`cli/lib/<领域>/` 是可测试的逻辑，不打印、不读命令行参数。渲染在 `template/`（Remotion），它只读 `plan/timeline.json`。两边共用的几何与节奏模型在仓库根的 `shared/`，所以门控预测的就是渲染真正画出来的。
+`cli/onevideo.mjs` 只做命令分发；`cli/commands/*` 是命令（读写项目文件、打印进度）；`cli/lib/<领域>/` 是可测试的逻辑，不打印、不读命令行参数。只有分发入口能引入命令模块；命令和领域模块都不能引入其他命令。比如 `build` 和单阶段命令共用素材、配音和配乐/音效的入口，由各领域处理准备工作。渲染在 `template/`（Remotion），它只读 `plan/timeline.json`。两边共用的几何与节奏模型在仓库根的 `shared/`，所以门控预测的就是渲染真正画出来的。
 
 ## 共享层（`shared/`）
 
@@ -41,6 +41,7 @@ engine/Video                               只做合成，由 Root 引用
 | `captions/` | 字幕：旁白切行（`splitLines` `sceneLines` `captionMaxChars`）、字幕带位置与主体避让（`captionBand` `placeCaptions`）、SRT/VTT（`toSrt` `toVtt`）、宽度门禁（`captionGate`） | `index.mjs` |
 | `voice/` | 配音：TTS 请求、按停顿对齐字幕行、合成后变速（`tts.tempo`：`"auto"` 按各场景实测语速取一个倍率，把最慢的场景拉进 rate 区间，只进时间轴哈希、不动合成缓存）、响度归一；其他画幅的字幕时间（`variant.mjs`：同一段场景音频，窄画幅的短行按主时间轴的停顿与朗读占比重排，无需 key） | `tts.mjs` `variant.mjs` |
 | `audio/` | WAV 读写、保音高变速（`timeStretch`，WSOLA）、响度、程序化音乐与音效、节拍检测 | `wav` `loudness` `synth` `beats` |
+| `soundtrack/` | 旧版 `music` 的音乐与音效准备，以及剪辑的节拍网格准备 | `index.mjs` |
 | `library/` | 本地素材库（音效 / Lottie / 配方）、图标、国家地图 | `catalog` `icons` `geo` |
 | `llm/` | 模型客户端：`ask`（文本 + 图片，JSON 回复解析、模型回退） | `client.mjs` |
 | `prompts/` | 所有发给模型的提示词，一个提示词一个纯函数（数据进、字符串出） | `index.mjs` |
@@ -73,15 +74,16 @@ library                      → audio, core
 captions                     → vision, core
 voice                        → captions, audio, core
 generate                     → prompts, llm, vision, assets/media, core
-assets                       → generate, prompts, core
+assets                       → generate, llm, prompts, vision, core
 timeline                     → captions, vision, library, audio, assets, core
 review                       → timeline, captions, voice, library, core
 publish                      → review, timeline, captions, voice, core
+soundtrack                   → audio, core, library, review, timeline
 archive                      → core
 commands                     → 以上任意
 ```
 
-- 这张表由 `tests/architecture.test.mjs` 守住：新领域、越层引用、`cli/lib/` 下的散文件都会让测试失败。
+- 这张表由 `tests/architecture.test.mjs` 守住：新领域、越层引用、分发入口以外对命令模块的引用、`cli/lib/` 下的散文件都会让测试失败。
 - `assets` 与 `generate` 互相用到，但只在文件层单向：`assets/fetch.mjs` → `generate/`，`generate/video.mjs` → `assets/media.mjs`，没有循环。
 - 领域之外从 `index.mjs` 引入；领域内部、或需要避免循环时，直接引具体文件（如 `generate/video.mjs` 引 `assets/media.mjs`，而不是 `assets/index.mjs`）。
 - 加一个提示词：在 `prompts/` 新建 `<名字>.mjs` 导出构造函数，加进 `prompts/index.mjs`，调用方 `ask({ prompt: xxxPrompt({...}) })`。
