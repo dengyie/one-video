@@ -139,7 +139,7 @@ ln -s "$PWD" ~/.claude/skills/onevideo
 | `stages/` | 各阶段导演规范与自检清单 |
 | `styles/` | 视觉风格设计 Token 与配色资产 |
 | `schemas/` | 各阶段产物与项目配置 JSON Schema 强校验契约 |
-| `references/` | 语言风格、读音矫正字典、数据合规要求与质检阈值矩阵 |
+| `references/` | [开发总纲与剩余待办](references/master-dev-plan.md)、语言风格、读音、数据合规与质检阈值 |
 | `examples/` | 工业级样例工程（动效示范、图表解说、产品界面宣传） |
 | `tests/` | 自动化单元与门控测试套件 |
 
