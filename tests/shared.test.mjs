@@ -22,13 +22,25 @@ test("portrait line charts reserve title and axis space, keep edge labels inside
   assert.equal(layout.top + layout.plotHeight + 76, layout.svgHeight);
   assert.ok(layout.left > portraitChartLayout(width, height, 1, undefined, ["100"], false).left);
   const range = [4, width - 4];
-  const [first, crowded, middle, last] = [0, 60, 440, width].map((x) => portraitChartText("2024-12-31", x, 24, ...range));
-  assert.deepEqual(portraitChartTicks([first, crowded, middle, last], 12), [first, middle, last]);
+  const candidates = [0, 60, 440, width].map((plotX) => ({ label: "2024-12-31", plotX }));
+  const [first, middle, last] = portraitChartTicks(candidates, 24, ...range, 12);
+  assert.deepEqual([first.plotX, middle.plotX, last.plotX], [0, 440, width]);
   near(first.left, range[0]);
   near(last.left + last.width, range[1]);
   const note = portraitChartText("地面站".repeat(40), width, 24, ...range);
   assert.ok(note.fontSize < 24);
   near(note.left + note.width, range[1]);
+});
+
+test("portrait line chart ticks keep the plot endpoints even when label edges reverse or collide", () => {
+  const date = (label, plotX) => ({ label, plotX });
+  const first = date("2024-01", 0), penultimate = date("2024-12", 922), last = date("2024-12-31", 928);
+  const ticks = portraitChartTicks([penultimate, last, first], 24, 4, 948, 12);
+  assert.deepEqual(ticks.map((tick) => tick.label), [first.label, last.label]);
+  const [a, b] = portraitChartTicks([date(first.label, 0), date(last.label, 80)], 24, 4, 96, 12);
+  assert.deepEqual([a.label, b.label], [first.label, last.label]);
+  near(a.left + a.width + 12, b.left);
+  near(b.left + b.width, 96);
 });
 
 test("portrait line chart tip values yield to annotations on the same point", () => {

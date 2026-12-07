@@ -66,15 +66,24 @@ export function portraitChartNoteY(note, baseline, lines, u) {
   return baseline;
 }
 
-/** @template {{left: number, width: number}} T
- * @param {T[]} labels @param {number} gap */
-export function portraitChartTicks(labels, gap) {
-  const sorted = [...labels].sort((a, b) => a.left - b.left);
+/** @param {{label: string, plotX: number}[]} labels @param {number} size
+ * @param {number} left @param {number} right @param {number} gap */
+export function portraitChartTicks(labels, size, left, right, gap) {
+  const sorted = [...labels].sort((a, b) => a.plotX - b.plotX).map(({ label, plotX }) => ({
+    label, plotX, ...portraitChartText(label, plotX, size, left, right),
+  }));
   const first = sorted[0], last = sorted.at(-1);
   if (!first || first === last || !last) return sorted;
-  /** @param {T} a @param {T} b */
+  /** @param {(typeof sorted)[number]} a @param {(typeof sorted)[number]} b */
   const fits = (a, b) => a.left + a.width + gap <= b.left;
-  if (!fits(first, last)) return [last];
+  if (!fits(first, last)) {
+    const midpoint = (left + right) / 2;
+    const halfGap = Math.min(gap / 2, (right - left) / 4);
+    return [
+      { ...first, ...portraitChartText(first.label, first.plotX, size, left, midpoint - halfGap) },
+      { ...last, ...portraitChartText(last.label, last.plotX, size, midpoint + halfGap, right) },
+    ];
+  }
   const kept = [first];
   for (const label of sorted.slice(1, -1)) {
     if (fits(kept[kept.length - 1], label) && fits(label, last)) kept.push(label);

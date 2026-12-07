@@ -328,7 +328,7 @@ export const LineChartScene: React.FC<{ title?: string; xLabel?: string; yLabel?
   const labels = categorical ? xs.map((x) => [xVal(x), x] as const) : [...new Set(allX)].map((x) => [x, String(x)] as const);
   const labelLeft = 4 * u - (layout?.left ?? 0), labelRight = labelLeft + stageW - 8 * u;
   const bounded = (label: string, x: number, size: number) => portraitChartText(label, x, size, labelLeft, labelRight);
-  const ticks = layout ? portraitChartTicks(labels.map(([x, label]) => ({ label, ...bounded(label, X(x), 24 * u) })), 12 * u)
+  const ticks = layout ? portraitChartTicks(labels.map(([x, label]) => ({ label, plotX: X(x) })), 24 * u, labelLeft, labelRight, 12 * u)
     : spaced(labels.filter((_, k, arr) => arr.length <= 12 || k % Math.ceil(arr.length / 12) === 0), X, 16 * u)
       .map(([x, label]) => ({ label, x: X(x), fontSize: 24 * u }));
   const drawStart = cueOr(scene, drawCue, 0.5);
