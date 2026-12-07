@@ -9,7 +9,7 @@ import { Stage, Title } from "./Stage";
 import { statCardColumns } from "../../../shared/safe-layout.mjs";
 import { linePointTimes, lineProgress } from "../../../shared/line-reveal.mjs";
 import { barRaceSwapDuration } from "../../../shared/bar-race.mjs";
-import { portraitBottomInset, portraitChartLayout, portraitChartText, portraitChartTicks } from "../../../shared/portrait.mjs";
+import { portraitBottomInset, portraitChartLayout, portraitChartText, portraitChartTicks, portraitChartTipLabel } from "../../../shared/portrait.mjs";
 import { resolveLabelFont } from "../../../shared/theme.mjs";
 
 // Count-ups finish fast: the number should be readable while the voice is still saying it.
@@ -325,7 +325,8 @@ export const LineChartScene: React.FC<{ title?: string; xLabel?: string; yLabel?
   const X = (x: number) => ((x - x0) / Math.max(1e-9, x1 - x0)) * W;
   const Y = (y: number) => H - ((y - lo) / Math.max(1e-9, hi - lo)) * H;
   const labels = categorical ? xs.map((x) => [xVal(x), x] as const) : [...new Set(allX)].map((x) => [x, String(x)] as const);
-  const bounded = (label: string, x: number, size: number) => portraitChartText(label, x, size, 4 * u - layout!.left, stageW - 4 * u - layout!.left);
+  const labelLeft = 4 * u - (layout?.left ?? 0), labelRight = labelLeft + stageW - 8 * u;
+  const bounded = (label: string, x: number, size: number) => portraitChartText(label, x, size, labelLeft, labelRight);
   const ticks = layout ? portraitChartTicks(labels.map(([x, label]) => ({ label, ...bounded(label, X(x), 24 * u) })), 12 * u)
     : spaced(labels.filter((_, k, arr) => arr.length <= 12 || k % Math.ceil(arr.length / 12) === 0), X, 16 * u)
       .map(([x, label]) => ({ label, x: X(x), fontSize: 24 * u }));
@@ -384,8 +385,8 @@ export const LineChartScene: React.FC<{ title?: string; xLabel?: string; yLabel?
             const tipK = s.points.indexOf(tip);
             const tipText = `${series.length > 1 ? `${s.name} ` : ""}${fmt(Number(tip[1]), format)}`;
             const tipX = X(xVal(tip[0])), tipY = Y(Number(tip[1]));
-            const tipLabel = layout ? bounded(tipText, tipX, 48 * u) : null;
             const annotated = new Set(annotations.filter((a) => (a.series ?? 0) === si).map((a) => String(a.x)));
+            const tipLabel = layout ? portraitChartTipLabel(tipText, tipX, 48 * u, labelLeft, labelRight, annotated.has(String(tip[0]))) : null;
             return (
               <g key={s.name}>
                 {pts.map(([x, y], k) => (
@@ -411,7 +412,7 @@ export const LineChartScene: React.FC<{ title?: string; xLabel?: string; yLabel?
                 {shown.length > 1 && <path d={`${area} L${shown[shown.length - 1][0].toFixed(1)},${H} L${pts[0][0]},${H} Z`} fill={color} opacity={0.08} />}
                 {/* The gap is twice the path so the next dash's round cap never shows as a dot at the far end. */}
                 <path d={d} fill="none" stroke={color} strokeWidth={5 * u} strokeLinejoin="round" strokeLinecap="round" strokeDasharray={`${len} ${len * 2}`} strokeDashoffset={len * (1 - drawn)} opacity={drawn > 0 ? 1 : 0} />
-                {(pointT ? reached >= 0 : drawP > 0.02) && (
+                {(pointT ? reached >= 0 : drawP > 0.02) && (!layout || tipLabel) && (
                   // Near the right edge the label would run off the frame: right-align it above the point instead.
                   <text {...(tipLabel ? { x: tipLabel.x, y: tipY - 34 * u, textAnchor: "middle" as const }
                     : tipX > W * 0.85 ? { x: tipX, y: tipY - 34 * u, textAnchor: "end" as const }

@@ -25,6 +25,11 @@ export function portraitChartText(text, x, size, left, right) {
   return { x: center, fontSize, left: center - half, width: 2 * half };
 }
 
+/** @param {string} text @param {number} x @param {number} size
+ * @param {number} left @param {number} right @param {boolean} annotated */
+export const portraitChartTipLabel = (text, x, size, left, right, annotated) =>
+  annotated ? null : portraitChartText(text, x, size, left, right);
+
 /** @template {{left: number, width: number}} T
  * @param {T[]} labels @param {number} gap */
 export function portraitChartTicks(labels, gap) {

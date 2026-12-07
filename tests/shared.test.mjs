@@ -4,7 +4,7 @@ import { captionAt, captionPageAt, captionSpokenCount, captionWindows } from "..
 import { closingFade } from "../shared/transition.mjs";
 import { musicVolumeProps } from "../shared/music-envelope.mjs";
 import { rightShotInset } from "../shared/camera.mjs";
-import { portraitBottomInset, portraitChartLayout, portraitChartText, portraitChartTicks, portraitFocusImage, portraitFocusZoom, projectFocusRegion } from "../shared/portrait.mjs";
+import { portraitBottomInset, portraitChartLayout, portraitChartText, portraitChartTicks, portraitChartTipLabel, portraitFocusImage, portraitFocusZoom, projectFocusRegion } from "../shared/portrait.mjs";
 import {
   area, cameraMoving, captionBand, clampView, clearOf, cueOr, easeOut, inFrame, labelWidth, LABEL_H, mapViewAt,
   meets, overlap, paceOf, placePinLabels, revealAt, seenBox, seenSpan, textEms, viewAt, visibleOnGlobe, WIDE,
@@ -28,6 +28,12 @@ test("portrait line charts reserve title and axis space, keep edge labels inside
   const note = portraitChartText("地面站".repeat(40), width, 24, ...range);
   assert.ok(note.fontSize < 24);
   near(note.left + note.width, range[1]);
+});
+
+test("portrait line chart tip values yield to annotations on the same point", () => {
+  const tip = ["845", 928, 48, 4, 948];
+  assert.equal(portraitChartTipLabel(...tip, true), null);
+  assert.deepEqual(portraitChartTipLabel(...tip, false), portraitChartText(...tip));
 });
 
 test("portrait focus projects an authored landscape region through the same image crop and zoom", () => {
