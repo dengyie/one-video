@@ -143,7 +143,7 @@ Invoke through natural language in your agent session: *"Help me create an anima
 | `stages/` | Stage director guides and procedural checklists |
 | `styles/` | Visual tokens, palette assets, and animation curves |
 | `schemas/` | Strict JSON Schema definitions for configurations and stage outputs |
-| `references/` | Lexicons, phonetic maps, licensing rules, and QC tolerance thresholds |
+| `references/` | [Master development plan (Chinese)](references/master-dev-plan.md), lexicons, phonetic maps, licensing rules, and QC thresholds |
 | `examples/` | Showcase projects (motion graphics, data charts, product interfaces) |
 | `tests/` | Automated unit and pipeline behavior tests |
 

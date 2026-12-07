@@ -1,5 +1,7 @@
 # one-video 剩余模块分阶段开发路线图
 
+当前待办、依赖与验收见 [开发总纲](master-dev-plan.md)；本页保留 P0–P4 的设计与收口历史。
+
 > 状态：P2–P4 全部子阶段已合入（收口与遗留项见 §8）。阶段性开发总纲（文档先行，各阶段独立派单实现）。基线：`origin/main`（已合入 [PR #103](https://github.com/dengyie/one-video/pull/103) `examples/p0-documentary` 16:9 纪录片验收基线与 [PR #104](https://github.com/dengyie/one-video/pull/104) 主题二期语义表面及 `print-archive`）。
 
 ## 1. 目标与跨阶段约束
