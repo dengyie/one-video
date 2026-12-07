@@ -7,7 +7,8 @@ import { clamp01, easeInOut, easeOut, easeOutBack, lerp } from "../engine/motion
 import type { Format, GradeSpec } from "../engine/types";
 import { MediaAsset, MediaFill, mediaGrade, mediaStyle, seqSrc, useMediaSize } from "../components/Media";
 import { highlightInk } from "../../../shared/contrast.mjs";
-import { focusRegionInMedia, portraitFocusImage, portraitFocusLabelBottom, portraitFocusZoom, projectFocusRegion } from "../../../shared/portrait.mjs";
+import { focusRegionInMedia, portraitFocusImage, portraitFocusZoom, projectFocusRegion } from "../../../shared/portrait.mjs";
+import { portraitFocusLabelBottom } from "../../../shared/safe-layout.mjs";
 
 // ── focus ────────────────────────────────────────────────────────────────────
 // One photo, the camera pushing into regions one by one: the rest dims, the region gets a

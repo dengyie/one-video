@@ -1,6 +1,7 @@
 // @ts-check
 
 import { textEms } from "./labels.mjs";
+import { portraitBottomInset } from "./portrait.mjs";
 
 /** @param {number} height @param {number} u @param {boolean} portrait */
 export const deviceViewportHeight = (height, u, portrait) => height - (portrait ? 390 : 220) * u;
@@ -95,6 +96,22 @@ export function presetCaptionBox(item, width, height, portrait, preset) {
   const [left, , right, plateHeight] = authoredCaptionBox(item.text, 0, width, height, portrait, preset);
   const y = top !== undefined ? top / height : 1 - (bottom ?? 0) / height - plateHeight;
   return [left, y, right, y + plateHeight];
+}
+
+/** @param {number} width @param {number} height @param {number} inset @param {number} labelHeight
+ * @param {{text: string, y?: number, preset?: CaptionPreset}[]} captions @param {CaptionPreset} [preset] */
+export function portraitFocusLabelBottom(width, height, inset, labelHeight, captions, preset) {
+  const gap = 14 * Math.min(width, height) / 1080;
+  let labelEdge = height - portraitBottomInset(height, inset) - gap;
+  const plates = captions.filter((c) => c.y !== undefined)
+    .map((c) => presetCaptionBox(c, width, height, true, c.preset ?? preset ?? "default"))
+    .sort((a, b) => b[1] - a[1]);
+  for (const [, top, , bottom] of plates) {
+    if (top * height < labelEdge + gap && bottom * height > labelEdge - labelHeight) {
+      labelEdge = top * height - gap;
+    }
+  }
+  return height - labelEdge;
 }
 
 /** @param {number} count @param {number | undefined} columns @param {boolean} portrait */

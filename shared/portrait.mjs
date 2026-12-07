@@ -1,26 +1,8 @@
 // @ts-check
 import { textEms } from "./labels.mjs";
-import { presetCaptionBox } from "./safe-layout.mjs";
 
 /** @param {number} height @param {number} inset */
 export const portraitBottomInset = (height, inset) => Math.max(inset, height * 0.26);
-
-/** @param {number} width @param {number} height @param {number} inset @param {number} labelHeight
- * @param {{text: string, y?: number, preset?: import("./safe-layout.mjs").CaptionPreset}[]} captions
- * @param {import("./safe-layout.mjs").CaptionPreset} [preset] */
-export function portraitFocusLabelBottom(width, height, inset, labelHeight, captions, preset) {
-  const gap = 14 * Math.min(width, height) / 1080;
-  let labelEdge = height - portraitBottomInset(height, inset) - gap;
-  const plates = captions.filter((c) => c.y !== undefined)
-    .map((c) => presetCaptionBox(c, width, height, true, c.preset ?? preset ?? "default"))
-    .sort((a, b) => b[1] - a[1]);
-  for (const [, top, , bottom] of plates) {
-    if (top * height < labelEdge + gap && bottom * height > labelEdge - labelHeight) {
-      labelEdge = top * height - gap;
-    }
-  }
-  return height - labelEdge;
-}
 
 /** @param {number} width @param {number} height @param {number} u
  * @param {string | undefined} title @param {string[]} yTicks @param {boolean} hasXLabel */
