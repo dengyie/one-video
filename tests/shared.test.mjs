@@ -4,7 +4,7 @@ import { captionAt, captionPageAt, captionSpokenCount, captionWindows } from "..
 import { closingFade } from "../shared/transition.mjs";
 import { musicVolumeProps } from "../shared/music-envelope.mjs";
 import { rightShotInset } from "../shared/camera.mjs";
-import { focusRegionInMedia, portraitBottomInset, portraitChartLayout, portraitChartNoteY, portraitChartText, portraitChartTicks, portraitChartTipLabel, portraitFocusImage, portraitFocusZoom, projectFocusRegion, stackPortraitChartNote } from "../shared/portrait.mjs";
+import { focusRegionInMedia, portraitBottomInset, portraitChartLayout, portraitChartNoteBounds, portraitChartNoteY, portraitChartText, portraitChartTicks, portraitChartTipLabel, portraitFocusImage, portraitFocusZoom, projectFocusRegion, stackPortraitChartNote } from "../shared/portrait.mjs";
 import { captionAnchor, portraitFocusLabelBottom } from "../shared/safe-layout.mjs";
 import {
   area, cameraMoving, captionBand, clampView, clearOf, cueOr, easeOut, inFrame, labelWidth, LABEL_H, mapViewAt,
@@ -77,6 +77,19 @@ test("portrait line chart callouts stack at shared x coordinates and stay within
   assert.equal(stackPortraitChartNote({ ...b, left: 220 }, [a], 8, bounds), b.y);
   const atCeiling = { ...note, y: bounds[0] };
   assert.equal(stackPortraitChartNote(atCeiling, [atCeiling], 8, bounds), atCeiling.y + 32);
+});
+
+test("portrait line chart callouts stack below the y-axis title or drop when they cannot fit", () => {
+  const layout = { top: 124, plotHeight: 500 };
+  const titleY = 20 - layout.top;
+  const note = { left: -84, width: 208, fontSize: 24, y: -64 };
+  const noTitle = portraitChartNoteBounds(layout, note.fontSize, 1);
+  assert.equal(stackPortraitChartNote(note, [note], 8, noTitle), -96);
+  const withTitle = portraitChartNoteBounds(layout, note.fontSize, 1, titleY);
+  const stacked = stackPortraitChartNote(note, [note], 8, withTitle);
+  assert.equal(stacked, -32);
+  assert.ok(stacked - note.fontSize > titleY);
+  assert.equal(stackPortraitChartNote(note, [note], 8, [withTitle[0], -44]), null);
 });
 
 test("portrait focus projects an authored landscape region through the same image crop and zoom", () => {

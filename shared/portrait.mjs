@@ -49,6 +49,13 @@ export function portraitChartNoteY(note, baseline, lines, u, [minY, maxY]) {
 }
 
 /** @typedef {{left: number, width: number, fontSize: number, y: number}} ChartNote */
+/** @param {{top: number, plotHeight: number}} layout @param {number} fontSize @param {number} u
+ * @param {number} [yLabelY] @returns {[number, number]} */
+export function portraitChartNoteBounds(layout, fontSize, u, yLabelY) {
+  const top = yLabelY === undefined ? 4 * u - layout.top : yLabelY + 8 * u;
+  return [top + fontSize, layout.plotHeight - 4 * u];
+}
+
 /** @param {ChartNote} note @param {ChartNote[]} placed @param {number} gap @param {[number, number]} bounds */
 export function stackPortraitChartNote(note, placed, gap, [minY, maxY]) {
   const blocked = placed.filter((other) => note.left < other.left + other.width + gap && other.left < note.left + note.width + gap)
@@ -56,10 +63,10 @@ export function stackPortraitChartNote(note, placed, gap, [minY, maxY]) {
     .sort(([a], [b]) => a - b);
   let above = note.y;
   for (const [lo, hi] of [...blocked].reverse()) if (lo < above && above < hi) above = lo;
-  if (above >= minY) return above;
+  if (above >= minY && above <= maxY) return above;
   let below = note.y;
   for (const [lo, hi] of blocked) if (lo < below && below < hi) below = hi;
-  return below <= maxY ? below : note.y;
+  return below >= minY && below <= maxY ? below : null;
 }
 
 /** @param {{label: string, plotX: number}[]} labels @param {number} size
