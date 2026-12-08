@@ -42,8 +42,11 @@ const fill = (name, id, vars) => { const { missing, scenes } = fillRecipe(recipe
   const lexicon = { ...(config.lexicon ?? {}), ...(script.lexicon ?? {}) };
   const shift = (l, dt) => ({ ...l, start: +(l.start - dt).toFixed(3), end: +(l.end - dt).toFixed(3), ...(l.words && { words: l.words.map((w) => ({ ...w, start: +(w.start - dt).toFixed(3), end: +(w.end - dt).toFixed(3) })) }) });
   const audio = join(d, "public", "audio");
-  execFileSync("ffmpeg", ["-v", "error", "-y", "-i", join(audio, "dates.wav"), "-t", String(cut), "-c", "copy", join(audio, "dates-reveal.wav")]);
-  execFileSync("ffmpeg", ["-v", "error", "-y", "-ss", String(cut), "-i", join(audio, "dates.wav"), "-c", "copy", join(audio, "dates-verify.wav")]);
+  // Sample-exact PCM trim: stream copy cuts on packet edges and repeats the boundary samples in both halves.
+  const rate = Number(execFileSync("ffprobe", ["-v", "error", "-show_entries", "stream=sample_rate", "-of", "csv=p=0", join(audio, "dates.wav")]).toString().trim());
+  const n = Math.round(cut * rate);
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-i", join(audio, "dates.wav"), "-af", `atrim=end_sample=${n}`, join(audio, "dates-reveal.wav")]);
+  execFileSync("ffmpeg", ["-v", "error", "-y", "-i", join(audio, "dates.wav"), "-af", `atrim=start_sample=${n},asetpts=PTS-STARTPTS`, join(audio, "dates-verify.wav")]);
   const { acceptance: _a, ...rest } = take;
   const rh = timingHashes(reveal, config, lexicon, voice), vh = timingHashes(verify, config, lexicon, voice);
   timings.scenes.dates = { ...rest, file: "audio/dates-reveal.wav", duration: cut, lines: take.lines.slice(0, 3).map((l, i) => ({ ...l, hash: rh[i] })) };
