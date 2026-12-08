@@ -366,6 +366,18 @@ export const LineChartScene: React.FC<{ title?: string; xLabel?: string; yLabel?
     ? placePortraitChartLabels([...notes, ...tips], layout, u, 4 * u, labelRight, lines, yLabel ? yLabelY : undefined)
     : null;
   const legend = multiPortrait && !placed;
+  const legendMarkers = new Map<string, { x: number; y: number; opacity: number; numbers: number[] }>();
+  if (legend) for (const { x, y, k, o } of notes) {
+    if (o <= 0) continue;
+    const key = `${x},${y}`;
+    const marker = legendMarkers.get(key);
+    if (marker) {
+      marker.numbers.push(k + 1);
+      marker.opacity = Math.max(marker.opacity, o);
+    } else {
+      legendMarkers.set(key, { x, y, opacity: o, numbers: [k + 1] });
+    }
+  }
   const placedNotes: (ReturnType<typeof bounded> & { y: number })[] = [];
   const chartNotes = notes.flatMap(({ a, k, o, x, y }, i) => {
     const position = placed?.[i];
@@ -386,7 +398,6 @@ export const LineChartScene: React.FC<{ title?: string; xLabel?: string; yLabel?
       <g key={k} opacity={o}>
         <circle cx={x} cy={y} r={9 * u * o} fill={theme.colors.highlight} />
         {!legend && <line x1={x} x2={position?.x ?? x} y1={y - 14 * u} y2={note ? noteY + 10 * u : y - 70 * u} stroke={theme.colors.highlight} strokeWidth={2 * u} />}
-        {legend && <text x={Math.max(28 * u, Math.min(W - 28 * u, x))} y={y - 16 * u} textAnchor="middle" fontSize={24 * u} fill={theme.colors.highlight} {...halo}>{k + 1}</text>}
         {!layout && label}
       </g>
     );
@@ -479,6 +490,11 @@ export const LineChartScene: React.FC<{ title?: string; xLabel?: string; yLabel?
             );
           })}
           {chartNotes.map(({ mark }) => mark)}
+          {[...legendMarkers].map(([key, { x, y, opacity, numbers }]) => {
+            const text = numbers.join(", ");
+            const marker = portraitChartText(text, x, 24 * u, 16 * u, W - 16 * u);
+            return <text key={key} x={marker.x} y={y - 16 * u} textAnchor="middle" fontSize={marker.fontSize} fill={theme.colors.highlight} opacity={opacity} {...halo}>{text}</text>;
+          })}
           {layout && !legend && chartNotes.map(({ k, o, label }) => <g key={k} opacity={o}>{label}</g>)}
           {yLabel && <text x={layout ? -layout.left + 4 * u : -90 * u} y={yLabelY} fontSize={layout ? fitFont(yLabel, stageW - 8 * u, 20 * u) : 20 * u} fill={theme.colors.muted}>{yLabel}</text>}
           {xLabel && <text x={W} y={H + 64 * u} textAnchor="end" fontSize={layout ? fitFont(xLabel, W, 20 * u) : 20 * u} fill={theme.colors.muted}>{xLabel}</text>}

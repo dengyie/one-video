@@ -164,7 +164,7 @@ test("portrait line chart separates crossing series, dense axes and a cued annot
     const note = "跨越之后，两条观测线继续保持接近 / independent regional records";
     const portrait = process.env.ONEVIDEO_CHART_ASPECT !== "16:9";
     const longNote = note + "；" + "附：此处为校准之后的两组独立现场记录。".repeat(3);
-    const frames = [63, 89, 97, 122, 170, ...(portrait ? [302] : [])].map((frame) => ({ frame, file: join(dir, `${frame}.png`) }));
+    const frames = [63, 89, 97, 122, 170, ...(portrait ? [285, 302] : [])].map((frame) => ({ frame, file: join(dir, `${frame}.png`) }));
     const scene = {
       id: "lines", type: "line-chart", from: 0, start: 0, duration: 6, durationInFrames: 180,
       props: { title: "观测数据对比", xLabel: "观测日期", yLabel: "观测指数", series, yMin: 0, yMax: 100,
@@ -174,9 +174,10 @@ test("portrait line chart separates crossing series, dense axes and a cued annot
     const timeline = {
       width: portrait ? 1080 : 1920, height: portrait ? 1920 : 1080, fps: 30, duration: 12, totalFrames: 360, theme,
       captions: { enabled: false, items: [] }, sfx: [], narration: [], watermark: null,
-      scenes: [scene, { ...scene, id: "legend", from: 180, start: 6,
-        props: { ...scene.props, series: series.map((s, i) => ({ ...s, points: s.points.map(([date, value]) => [date, value + 49 - i]) })),
-          annotations: [{ ...scene.props.annotations[0], label: longNote }] } }],
+      scenes: [scene, { ...scene, id: "legend", from: 180, start: 6, cues: { ...scene.cues, confirm: 3.8 },
+        props: { ...scene.props, series: series.map((s) => ({ ...s, points: s.points.map(([date, value]) => [date, date === dates.at(-1) ? 100 : value + 49]) })),
+          annotations: [{ ...scene.props.annotations[0], label: longNote },
+            { x: dates.at(-1), series: 1, label: "西部观测记录在同一点得到确认", cue: "confirm" }] } }],
     };
     const props = join(dir, "props.json"), job = join(dir, "job.json"), out = join(dir, "probe.json");
     writeFileSync(props, JSON.stringify(timeline));
@@ -188,10 +189,12 @@ test("portrait line chart separates crossing series, dense axes and a cued annot
       const { texts } = scenes[0];
       const labels = texts.filter(({ text }) => [...series.map((s) => s.name.slice(0, 10)), note.slice(0, 10)].some((prefix) => text.replace(/^1\.\s*/, "").startsWith(prefix)));
       assert.equal(labels.length, frame < 97 ? 2 : 3, `frame ${frame}: both values and the cue-timed note`);
-      if (frame === 302) {
+      if (frame >= 285) {
         const entry = labels.find(({ text }) => text.startsWith("1."));
         const topTick = texts.find(({ text }) => text === "100");
-        const marker = texts.find(({ text }) => text === "1");
+        const marker = texts.find(({ text }) => text === (frame === 285 ? "1" : "1, 2"));
+        if (frame === 285) assert.ok(!texts.some(({ text }) => /^2\. |^1, 2$/.test(text)), "the second annotation is not visible before its cue");
+        else assert.ok(marker && texts.some(({ text }) => text.startsWith("2. 西部")), "the shared point has a readable reference to both legend entries");
         assert.ok(entry && entry.box[3] - entry.box[1] > 0.03, "the fallback wraps but keeps the authored note");
         assert.ok(topTick && marker && entry.box[3] < Math.min(topTick.box[1], marker.box[1]), "the legend stays above the plot and its annotation marker");
       }
