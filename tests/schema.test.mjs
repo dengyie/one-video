@@ -167,3 +167,20 @@ test("overlay aspects: per-frame x/y/size keyed by aspect", () => {
   assert.deepEqual(withOv({ "9:16": { offset: [0, -120] } }), []);
   assert.ok(withOv({ "9:16": { t: 1 } }).some((e) => /unknown field "t"/.test(e)));
 });
+
+test("a mixed-source manifest records cut windows, generation sources and the still stand-in", () => {
+  const items = [
+    { id: "launch", kind: "video", url: "https://w/launch.ogv", clip: [103, 26], source: "https://w/File:launch", author: "NASA", license: "Public domain", via: "url", width: 1280, height: 720, duration: 26 },
+    { id: "bootprint", kind: "image", url: "https://n/bootprint.jpg", source: "https://n/details", author: "NASA", license: "Public domain", via: "url", width: 2349, height: 2373 },
+    { id: "horizon", kind: "image", generate: "a painted lunar horizon", file: "assets/horizon.png", via: "generate", license: "generated", author: "gpt-image-2.5", width: 1536, height: 1024 },
+    { id: "drift", kind: "image", generate: { prompt: "slow push-in", from: "horizon", inspect: false }, file: "assets/horizon.png", via: "still", license: "generated", fallback: { from: "horizon", reason: "HTTP 429" } },
+  ];
+  assert.deepEqual(validateNamed("assets", { items }), []);
+  const bad = (patch) => validateNamed("assets", { items: [{ ...items[3], ...patch }] }).length > 0;
+  assert.ok(bad({ fallback: { reason: "no source" } }));
+  assert.ok(bad({ fallback: { from: "horizon", model: "x" } }));
+  assert.ok(bad({ via: "ai" }));
+  assert.ok(bad({ generate: { prompt: "p", from: 3 } }));
+  assert.ok(bad({ generate: { prompt: "p", provider: "x" } }));
+  assert.ok(bad({ clip: [1, 2, 3] }));
+});

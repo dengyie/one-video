@@ -180,3 +180,18 @@ test("pickClipWindow: a long film is cut around the frame a vision model picks, 
   assert.equal((await pickClipWindow("x", { probe: async () => ({ format: { duration: "200" } }), grab, askFn: flaky })).pick.at, sampleTimes(200)[2]);
   assert.equal(await pickClipWindow("x", { probe: async () => ({ format: { duration: "35" } }), grab, askFn }), null);
 });
+
+test("suggestions keep licensed archive picks and the AI still apart", async () => {
+  const taken = new Set();
+  const [photo] = await candidateItems("bootprint", [
+    { provider: "nasa", pid: "as11-40-5877", kind: "image", license: "PD (NASA)", author: "NASA", title: "Bootprint", source: "https://images.nasa.gov/details/as11-40-5877", query: "Apollo 11 bootprint" },
+  ], { taken, fullUrl: async (c) => `https://images-assets.nasa.gov/image/${c.pid}/${c.pid}~orig.jpg` });
+  assert.deepEqual([photo.license, photo.author, photo.source, photo.generate], ["PD (NASA)", "NASA", "https://images.nasa.gov/details/as11-40-5877", undefined]);
+  const still = generatedItem({ id: "bootprint", visualIntent: "a painted lunar horizon" }, ["Apollo 11 bootprint"], { taken, alone: false });
+  assert.equal(still.id, "bootprint-2");
+  // The archive's licence, author and source never ride along: fetch labels the take "generated".
+  assert.deepEqual([still.license, still.author, still.source, still.url], [undefined, undefined, undefined, undefined]);
+  assert.doesNotMatch(still.generate.prompt, /Apollo 11 bootprint/);
+  assert.equal(still.query, "Apollo 11 bootprint");
+  assert.match(still.note, /AI still$/);
+});

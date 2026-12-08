@@ -1,0 +1,69 @@
+{
+  "items": [
+    {
+      "id": "launch",
+      "kind": "video",
+      "url": "<relay>/media/launch.ogv",
+      "source": "https://commons.wikimedia.org/wiki/File:Apollo_11_launch,_video_of_engines_at_500_fps_(camera_E-8).ogv",
+      "clip": [
+        0,
+        26
+      ],
+      "title": "Apollo 11 launch, camera E-8",
+      "author": "NASA/Kennedy Space Center",
+      "license": "Public domain",
+      "file": "assets/launch.mp4",
+      "via": "url",
+      "width": 1280,
+      "height": 720,
+      "duration": 26,
+      "fetchedAt": "2026-12-08T09:18:13.878Z"
+    },
+    {
+      "id": "bootprint",
+      "kind": "image",
+      "url": "<relay>/media/bootprint.jpg",
+      "source": "https://images.nasa.gov/details/as11-40-5877",
+      "title": "Astronaut bootprint on the lunar surface",
+      "author": "NASA",
+      "license": "Public domain",
+      "file": "assets/bootprint.jpg",
+      "via": "url",
+      "width": 3930,
+      "height": 3930,
+      "fetchedAt": "2026-12-08T09:18:13.892Z"
+    },
+    {
+      "id": "horizon",
+      "kind": "image",
+      "title": "Lunar horizon illustration",
+      "generate": "Landscape illustration for a restrained lunar documentary, designed to survive a tall center crop. Distinctly hand-painted editorial gouache on textured paper, not a historical photo or a photoreal rendering. Stack the two focal elements on the vertical centerline: a small blue Earth centered at 50% width and 28% height, and one understated astronaut bootprint directly below it at 50% width and 68% height. Keep their entire silhouettes inside the central 25% of the image width; the left and right sides are expendable negative space. A low, quiet ridge crosses the image between Earth and the bootprint; silvery powdered regolith in the foreground, ink-black sky above. Charcoal and pale silver with a subtle cold blue accent, late raking sunlight from the left. Rich soil texture, quiet atmosphere. No people, machines, flags, lettering or logos.",
+      "file": "assets/horizon.png",
+      "via": "generate",
+      "license": "generated",
+      "author": "gpt-image-2.5",
+      "fetchedAt": "2026-12-08T09:18:14.389Z",
+      "width": 1536,
+      "height": 1024
+    },
+    {
+      "id": "horizon-drift",
+      "kind": "video",
+      "title": "Lunar horizon illustration, animated",
+      "generate": {
+        "prompt": "Animate this gouache illustration with a very slow push-in; keep it painterly, no new objects, no text.",
+        "from": "horizon",
+        "duration": 6,
+        "inspect": false
+      },
+      "via": "generate",
+      "license": "generated",
+      "author": "grok-imagine-video",
+      "width": 1280,
+      "height": 720,
+      "fetchedAt": "2026-12-08T09:18:19.582Z",
+      "file": "assets/horizon-drift.mp4",
+      "duration": 6
+    }
+  ]
+}

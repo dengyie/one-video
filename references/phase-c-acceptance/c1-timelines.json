@@ -1,0 +1,270 @@
+[
+  {
+    "state": "clip-16x9",
+    "width": 1280,
+    "height": 720,
+    "totalFrames": 727,
+    "assets": {
+      "launch": {
+        "src": "assets/launch.mp4",
+        "kind": "video",
+        "credit": "Apollo 11 launch, camera E-8 · NASA/Kennedy Space Center · Public domain",
+        "generated": null,
+        "frames": 780
+      },
+      "bootprint": {
+        "src": "assets/bootprint.jpg",
+        "kind": "image",
+        "credit": "Astronaut bootprint on the lunar surface · NASA · Public domain",
+        "generated": null,
+        "frames": null
+      },
+      "horizon-drift": {
+        "src": "assets/horizon-drift.mp4",
+        "kind": "video",
+        "credit": null,
+        "generated": true,
+        "frames": 180
+      }
+    },
+    "scenes": [
+      {
+        "id": "launch",
+        "type": "footage",
+        "from": 0,
+        "durationInFrames": 240,
+        "enter": "cut",
+        "props": {
+          "asset": "launch",
+          "fit": null,
+          "portraitFit": null
+        }
+      },
+      {
+        "id": "bootprint",
+        "type": "media",
+        "from": 240,
+        "durationInFrames": 235,
+        "enter": "{\"type\":\"fade\",\"duration\":0.6}",
+        "props": {
+          "asset": "bootprint",
+          "fit": "contain",
+          "portraitFit": "cover"
+        }
+      },
+      {
+        "id": "horizon",
+        "type": "media",
+        "from": 475,
+        "durationInFrames": 252,
+        "enter": "{\"type\":\"fade\",\"duration\":0.7}",
+        "props": {
+          "asset": "horizon-drift",
+          "fit": "contain",
+          "portraitFit": "cover"
+        }
+      }
+    ]
+  },
+  {
+    "state": "clip-9x16",
+    "width": 1080,
+    "height": 1920,
+    "totalFrames": 775,
+    "assets": {
+      "launch": {
+        "src": "assets/launch.mp4",
+        "kind": "video",
+        "credit": "Apollo 11 launch, camera E-8 · NASA/Kennedy Space Center · Public domain",
+        "generated": null,
+        "frames": 780
+      },
+      "bootprint": {
+        "src": "assets/bootprint.jpg",
+        "kind": "image",
+        "credit": "Astronaut bootprint on the lunar surface · NASA · Public domain",
+        "generated": null,
+        "frames": null
+      },
+      "horizon-drift": {
+        "src": "assets/horizon-drift.mp4",
+        "kind": "video",
+        "credit": null,
+        "generated": true,
+        "frames": 180
+      }
+    },
+    "scenes": [
+      {
+        "id": "launch",
+        "type": "footage",
+        "from": 0,
+        "durationInFrames": 255,
+        "enter": "cut",
+        "props": {
+          "asset": "launch",
+          "fit": null,
+          "portraitFit": null
+        }
+      },
+      {
+        "id": "bootprint",
+        "type": "media",
+        "from": 255,
+        "durationInFrames": 250,
+        "enter": "{\"type\":\"fade\",\"duration\":0.6}",
+        "props": {
+          "asset": "bootprint",
+          "fit": "contain",
+          "portraitFit": "cover"
+        }
+      },
+      {
+        "id": "horizon",
+        "type": "media",
+        "from": 505,
+        "durationInFrames": 270,
+        "enter": "{\"type\":\"fade\",\"duration\":0.7}",
+        "props": {
+          "asset": "horizon-drift",
+          "fit": "contain",
+          "portraitFit": "cover"
+        }
+      }
+    ]
+  },
+  {
+    "state": "fallback-16x9",
+    "width": 1280,
+    "height": 720,
+    "totalFrames": 727,
+    "assets": {
+      "launch": {
+        "src": "assets/launch.mp4",
+        "kind": "video",
+        "credit": "Apollo 11 launch, camera E-8 · NASA/Kennedy Space Center · Public domain",
+        "generated": null,
+        "frames": 780
+      },
+      "bootprint": {
+        "src": "assets/bootprint.jpg",
+        "kind": "image",
+        "credit": "Astronaut bootprint on the lunar surface · NASA · Public domain",
+        "generated": null,
+        "frames": null
+      },
+      "horizon-drift": {
+        "src": "assets/horizon.png",
+        "kind": "image",
+        "credit": null,
+        "generated": true,
+        "frames": null
+      }
+    },
+    "scenes": [
+      {
+        "id": "launch",
+        "type": "footage",
+        "from": 0,
+        "durationInFrames": 240,
+        "enter": "cut",
+        "props": {
+          "asset": "launch",
+          "fit": null,
+          "portraitFit": null
+        }
+      },
+      {
+        "id": "bootprint",
+        "type": "media",
+        "from": 240,
+        "durationInFrames": 235,
+        "enter": "{\"type\":\"fade\",\"duration\":0.6}",
+        "props": {
+          "asset": "bootprint",
+          "fit": "contain",
+          "portraitFit": "cover"
+        }
+      },
+      {
+        "id": "horizon",
+        "type": "media",
+        "from": 475,
+        "durationInFrames": 252,
+        "enter": "{\"type\":\"fade\",\"duration\":0.7}",
+        "props": {
+          "asset": "horizon-drift",
+          "fit": "contain",
+          "portraitFit": "cover"
+        }
+      }
+    ]
+  },
+  {
+    "state": "fallback-9x16",
+    "width": 1080,
+    "height": 1920,
+    "totalFrames": 775,
+    "assets": {
+      "launch": {
+        "src": "assets/launch.mp4",
+        "kind": "video",
+        "credit": "Apollo 11 launch, camera E-8 · NASA/Kennedy Space Center · Public domain",
+        "generated": null,
+        "frames": 780
+      },
+      "bootprint": {
+        "src": "assets/bootprint.jpg",
+        "kind": "image",
+        "credit": "Astronaut bootprint on the lunar surface · NASA · Public domain",
+        "generated": null,
+        "frames": null
+      },
+      "horizon-drift": {
+        "src": "assets/horizon.png",
+        "kind": "image",
+        "credit": null,
+        "generated": true,
+        "frames": null
+      }
+    },
+    "scenes": [
+      {
+        "id": "launch",
+        "type": "footage",
+        "from": 0,
+        "durationInFrames": 255,
+        "enter": "cut",
+        "props": {
+          "asset": "launch",
+          "fit": null,
+          "portraitFit": null
+        }
+      },
+      {
+        "id": "bootprint",
+        "type": "media",
+        "from": 255,
+        "durationInFrames": 250,
+        "enter": "{\"type\":\"fade\",\"duration\":0.6}",
+        "props": {
+          "asset": "bootprint",
+          "fit": "contain",
+          "portraitFit": "cover"
+        }
+      },
+      {
+        "id": "horizon",
+        "type": "media",
+        "from": 505,
+        "durationInFrames": 270,
+        "enter": "{\"type\":\"fade\",\"duration\":0.7}",
+        "props": {
+          "asset": "horizon-drift",
+          "fit": "contain",
+          "portraitFit": "cover"
+        }
+      }
+    ]
+  }
+]
