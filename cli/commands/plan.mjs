@@ -118,14 +118,18 @@ export async function approve(args) {
   const id = args._[0];
   if (!id) throw new UserError("usage: onevideo approve <stage> [--aspect 9:16] [--note text]");
   const project = loadProject();
-  if (args.aspect) {
-    if (id !== "review") throw new UserError("--aspect is only supported with: onevideo approve review --aspect <aspect>");
-    const variant = withAspect(project, args.aspect);
-    if (variant.aspect) {
-      const rec = approveAspectReview(project, variant.aspect, args.note);
-      log(`approved review (${variant.aspect}, ${rec.hash})`);
-      return;
+  if ("aspect" in args) {
+    if (typeof args.aspect !== "string" || !args.aspect.trim()) {
+      throw new UserError("--aspect requires a value such as 9:16");
     }
+    if (id !== "review") throw new UserError("--aspect is only supported with: onevideo approve review --aspect <aspect>");
+    const variant = withAspect(project, args.aspect.trim());
+    if (!variant.aspect) {
+      throw new UserError(`--aspect ${args.aspect.trim()} matches the main cut; omit --aspect to approve the main review`);
+    }
+    const rec = approveAspectReview(project, variant.aspect, args.note);
+    log(`approved review (${variant.aspect}, ${rec.hash})`);
+    return;
   }
   const pipeline = pipelineDef(project.config.pipeline, project.config);
   const stage = pipeline.stages.find((s) => s.id === id);

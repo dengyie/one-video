@@ -210,6 +210,17 @@ test("publish enforces per-aspect review sign-off, rejects stale/tampered varian
   assert.equal(res.ok, false);
   assert.match(res.stderr, /9:16 variant cannot be published \(awaiting-approval\)/);
 
+  // Bare or empty --aspect must be rejected instead of falling through to the main cut.
+  res = runCli(["approve", "review", "--aspect"]);
+  assert.equal(res.ok, false);
+  assert.match(res.stderr, /--aspect requires a value/);
+  res = runCli(["approve", "review", "--aspect="]);
+  assert.equal(res.ok, false);
+  assert.match(res.stderr, /--aspect requires a value/);
+  res = runCli(["qc", "--aspect"]);
+  assert.equal(res.ok, false);
+  assert.match(res.stderr, /--aspect requires a value/);
+
   // Approve 9:16 review -> publish succeeds with independent captions and hashes.
   assert.equal(runCli(["approve", "review", "--aspect", "9:16", "--note", "checked"]).ok, true);
   res = runCli(["publish", "--no-web", "--no-archive"]);

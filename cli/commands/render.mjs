@@ -358,9 +358,12 @@ export async function studio(args) {
 
 export async function qc(args = {}) {
   const project = loadProject();
-  if (args.aspect) {
+  if ("aspect" in args) {
+    if (typeof args.aspect !== "string" || !args.aspect.trim()) {
+      throw new UserError("--aspect requires a value such as 9:16");
+    }
     if (args.video) throw new UserError("cannot combine --aspect and --video in qc");
-    const variant = withAspect(project, args.aspect);
+    const variant = withAspect(project, args.aspect.trim());
     if (variant.aspect) return reviewAspectRender(variant);
   }
   return reviewRender(project, args.video);
