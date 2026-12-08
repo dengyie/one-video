@@ -2,13 +2,13 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve, basename } from "node:path";
 import { ONEVIDEO_ROOT, CONFIG_FILE, UserError, loadProject, pipelineDef, styleDef, writeJson, readJson, log } from "../lib/core/project.mjs";
-import { stageStatus, approveStage, directorIntentApprovalIssue } from "../lib/core/state.mjs";
+import { stageStatus, approveStage, approveAspectReview, directorIntentApprovalIssue } from "../lib/core/state.mjs";
 import { checkProject, loadPlan, printIssues } from "../lib/review/check.mjs";
 import { describeFix, fixPlan } from "../lib/review/fixes.mjs";
 import { storedProbes } from "../lib/review/probe.mjs";
 import { schemaGate } from "../lib/review/gates.mjs";
 import { claimSourceGate } from "../lib/review/gates-intent.mjs";
-import { DIMENSIONS } from "../lib/timeline/index.mjs";
+import { DIMENSIONS, withAspect } from "../lib/timeline/index.mjs";
 import { buildMode, lockedRenderRuntime, renderRuntime } from "../lib/core/production.mjs";
 
 export async function init(args) {
@@ -116,8 +116,17 @@ export async function fix(args) {
 
 export async function approve(args) {
   const id = args._[0];
-  if (!id) throw new UserError("usage: onevideo approve <stage> [--note text]");
+  if (!id) throw new UserError("usage: onevideo approve <stage> [--aspect 9:16] [--note text]");
   const project = loadProject();
+  if (args.aspect) {
+    if (id !== "review") throw new UserError("--aspect is only supported with: onevideo approve review --aspect <aspect>");
+    const variant = withAspect(project, args.aspect);
+    if (variant.aspect) {
+      const rec = approveAspectReview(project, variant.aspect, args.note);
+      log(`approved review (${variant.aspect}, ${rec.hash})`);
+      return;
+    }
+  }
   const pipeline = pipelineDef(project.config.pipeline, project.config);
   const stage = pipeline.stages.find((s) => s.id === id);
   if (stage && ["proposal", "script", "storyboard"].includes(id)) {
