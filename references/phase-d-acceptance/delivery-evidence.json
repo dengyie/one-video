@@ -1,0 +1,132 @@
+{
+  "ttsCalls": 0,
+  "cuts": [
+    {
+      "aspect": "16:9",
+      "frames": 1191,
+      "fps": 30,
+      "width": 1920,
+      "height": 1080,
+      "layoutErrors": 0,
+      "previewContrastPass": true,
+      "subtitles": {
+        "count": 14,
+        "srtSha256": "dbaa13e553e18bc4ef1c3c0fc11c86c99cd595230d26044b27653dc64cd2482b",
+        "vttSha256": "b66822f1c06f774d7c0990a95bb454ca4a415f332bb178c80dacf334793e0587",
+        "launch": {
+          "text": "1969年7月16日，",
+          "start": 4.267,
+          "end": 6.647,
+          "y": 0.85
+        }
+      },
+      "timelineSha256": "e7ab1909d68b25c13797ee215472e6da5f38a572705661c2e000ed639fbd2def",
+      "videoSha256": "d95b589f305c533a244d4002cb708c3f3b3adbd24afe29588ad8268e6aeae3c4",
+      "audioManifestSha256": "ecb45a5249bfde05b5fd2201a60368d72333d0e4b8a8b24c6bbefe533262cf87"
+    },
+    {
+      "aspect": "9:16",
+      "frames": 1191,
+      "fps": 30,
+      "width": 1080,
+      "height": 1920,
+      "layoutErrors": 0,
+      "previewContrastPass": true,
+      "subtitles": {
+        "count": 14,
+        "srtSha256": "6389e83a65b02f124542da0b5f39454a3204b81d80a79ec94e5894b7c4101d4a",
+        "vttSha256": "283b550721a6538a2f5b1a5be4462a2a94aad7c6a9c80d35b0f2a5a36805a98b",
+        "launch": {
+          "text": "1969年7月16日，",
+          "start": 4.417,
+          "end": 6.337,
+          "y": null
+        }
+      },
+      "timelineSha256": "cc9edce92fb37f65ec7b4770055e4b34c27962e57770a7fec98dcbcf4ba9190c",
+      "videoSha256": "f77a46aef557c78e554e4e4975d6f0242ad57b9441c6ae73a3e881c46ed65f9b",
+      "audioManifestSha256": "7bdc52dda87ff911407b905c9ddec07bf07796be3a7be8918042708030101df1"
+    }
+  ],
+  "sceneAudio": [
+    {
+      "file": "opening.wav",
+      "sha256": "b5799eb8efff0c3c5469c5827d879879a6fad5bd51bd836b636b9eda0c4dd875",
+      "requestFingerprint": "fe17949311f95a5e922497eaf5a3cfb1e3d9751c7966a30c4a6400cc753f8d80"
+    },
+    {
+      "file": "launch.wav",
+      "sha256": "0e55fc4113cbb7c74c0c0f595e45effd48200b3203bf21132bc1070b184cd454",
+      "requestFingerprint": "31ee418e7d290c0cfe88fc09d92346bd781dd5830dfce822b8e7d39944bc3f40"
+    },
+    {
+      "file": "bootprint.wav",
+      "sha256": "1af501e511a393f078082a7538d410be7a2cf7df66e7c2969ff8e4f8f781fb3a",
+      "requestFingerprint": "18661fdbcf95f18f38c10fb71d590504751cd855bb57958c6af0a23189e4c3b7"
+    },
+    {
+      "file": "chapter.wav",
+      "sha256": "0a95c4ea3c75dda424c43422154697b54fcb4b8404315fc55108b2d9fa449b6f",
+      "requestFingerprint": "8cdb1f9c117307ca609fd973f577e8c2498d36081730deff5b67f25dc0744580"
+    },
+    {
+      "file": "dates.wav",
+      "sha256": "37d35973e4831bc64f3521d6cc8616de1b4911a5acd1027325fa9ce1d72ba7b4",
+      "requestFingerprint": "4ca56224d48bc13a9e2c5fad2680815d58941795c859412956fcc389af1c8957"
+    }
+  ],
+  "portraitRegression": {
+    "pass": true,
+    "minimumPsnr": 38,
+    "results": [
+      {
+        "scene": "launch",
+        "frame": 366,
+        "score": "Infinity",
+        "pass": true
+      },
+      {
+        "scene": "bootprint",
+        "frame": 658,
+        "score": "Infinity",
+        "pass": true
+      },
+      {
+        "scene": "dates",
+        "frame": 1130,
+        "score": "Infinity",
+        "pass": true
+      }
+    ],
+    "overlays": [
+      {
+        "scene": "launch",
+        "i": 0,
+        "type": "lower-third",
+        "x": 0.07,
+        "y": 0.64
+      },
+      {
+        "scene": "bootprint",
+        "i": 0,
+        "type": "lower-third",
+        "x": 0.13,
+        "y": 0.62
+      },
+      {
+        "scene": "dates",
+        "i": 0,
+        "type": "lower-third",
+        "x": 0.045,
+        "y": 0.66
+      },
+      {
+        "scene": "dates",
+        "i": 1,
+        "type": "lower-third",
+        "x": 0.56,
+        "y": 0.69
+      }
+    ]
+  }
+}

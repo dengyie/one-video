@@ -198,6 +198,34 @@ test("an unauthored tableau camera keeps the outgoing held portrait pose on a cu
   assert.deepEqual(cameraPoseAt(b.props.camera, 0), held);
 });
 
+test("portrait tableau reframes a hand-set key and keeps an aimed anchor; the framing gate catches a sliced subject", () => {
+  const frame = { W: 1080, H: 1920, horizon: 0.58 };
+  const elements = [
+    { id: "tower", type: "lighthouse", x: 0.22, size: 0.23, y: 0.65 },
+    { id: "boat", type: "boat", x: 0.75, size: 0.14, y: 0.58 },
+  ];
+  const authored = { elements, camera: [{ t: 0, x: 0.5, y: 0.5, zoom: 1 }, { t: 2, cut: true, on: "tower", anchor: "lamp", place: [0.5, 0.28], zoom: 1.1 }] };
+  const props = structuredClone(authored);
+  const errors = [];
+  resolveTableauRefs(props, { width: frame.W, height: frame.H, duration: 4 }, errors, "portrait fixture");
+  assert.deepEqual(errors, []);
+  const { kx } = stageOf(frame.W, frame.H);
+  const [tower, boat] = elements.map((el) => elementGeometry(elementAt(el, 0), frame));
+  const share = (subject, camera) => insideShare(boxOnScreen(camera, subject.depth, subject.box, kx));
+  assert.notEqual(props.camera[0].x, authored.camera[0].x);
+  near(share(boat, cameraAt(props.camera, 0)), 1);
+  near(share(tower, cameraAt(props.camera, 0)), 0);
+  near(share(tower, cameraAt(props.camera, 2)), 1);
+  near(share(boat, cameraAt(props.camera, 2)), 0);
+  const [lampX, lampY] = onScreen(cameraAt(props.camera, 2), tower.depth, tower.anchors.lamp, kx);
+  near(lampX, 0.5, 0.003);
+  near(lampY, 0.28, 0.003);
+  const timeline = { width: frame.W, height: frame.H, scenes: [{ id: "coast", type: "tableau", start: 0, duration: 4, props }] };
+  assert.deepEqual(framingGate(timeline), []);
+  const bad = { ...props, camera: [{ x: cameraFor(boat.anchors.center, boat.depth, 1, [0, 0.5], kx).x, y: 0.5, zoom: 1 }] };
+  assert.match(framingGate({ ...timeline, scenes: [{ ...timeline.scenes[0], props: bad }] })[0]?.msg, /scene "coast".*"boat" is cut by the frame edge at rest/);
+});
+
 test("tableau geometry: anchors, cameraFor inverts the parallax, zoomToFit fills the frame", () => {
   const frame = { W: 1920, H: 1080 };
   const lh = elementGeometry(elementAt({ type: "lighthouse", x: 0.3 }, 0), frame);

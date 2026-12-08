@@ -150,6 +150,136 @@ test("probe counts a sticker's hits only when it is drawn in front of the captio
   assert.equal(hitsCaption([sticker, overlay, ink, caption, background], overlay, caption), true);
 });
 
+test("portrait line chart separates crossing series, dense axes and a cued annotation", { skip: skipMissingTemplate(REMOTION_BIN, "needs template dependencies") }, async () => {
+  const archive = process.env.ONEVIDEO_CHART_STILLS;
+  const dir = archive ?? mkdtempSync(join(tmpdir(), "ov-portrait-lines-"));
+  try {
+    mkdirSync(dir, { recursive: true });
+    const theme = JSON.parse(readFileSync(new URL("../styles/midnight-data.json", import.meta.url), "utf8"));
+    const dates = Array.from({ length: 12 }, (_, i) => `2025-${String(i + 1).padStart(2, "0")}-01`);
+    const series = [
+      { name: "东部观测网年度统计", points: dates.map((date, i) => [date, i < 6 ? 49 : 51]) },
+      { name: "Western Observatory Annual Survey", points: dates.map((date, i) => [date, i < 6 ? 51 : 50]) },
+    ];
+    const note = "跨越之后，两条观测线继续保持接近 / independent regional records";
+    const portrait = process.env.ONEVIDEO_CHART_ASPECT !== "16:9";
+    const longNote = note + "；" + "附：此处为校准之后的两组独立现场记录。".repeat(3);
+    const frames = [63, 89, 97, 122, 170, ...(portrait ? [285, 294, 302, 315] : [])].map((frame) => ({ frame, file: join(dir, `${frame}.png`) }));
+    const scene = {
+      id: "lines", type: "line-chart", from: 0, start: 0, duration: 6, durationInFrames: 180,
+      props: { title: "观测数据对比", xLabel: "观测日期", yLabel: "观测指数", series, yMin: 0, yMax: 100,
+        annotations: [{ x: dates.at(-1), label: note, cue: "annotate" }] },
+      cues: { annotate: 3 },
+    };
+    const timeline = {
+      width: portrait ? 1080 : 1920, height: portrait ? 1920 : 1080, fps: 30, duration: 12, totalFrames: 360, theme,
+      captions: { enabled: false, items: [] }, sfx: [], narration: [], watermark: null,
+      scenes: [scene, { ...scene, id: "legend", from: 180, start: 6, cues: { ...scene.cues, confirm: 3.8 },
+        props: { ...scene.props, series: series.map((s) => ({ ...s, points: s.points.map(([date, value]) => [date, date === dates.at(-1) ? 100 : value + 49]) })),
+          annotations: [{ ...scene.props.annotations[0], label: longNote },
+            { x: dates.at(-1), series: 1, label: "西部观测记录在同一点得到确认", cue: "confirm" }] } }],
+    };
+    const props = join(dir, "props.json"), job = join(dir, "job.json"), out = join(dir, "probe.json");
+    writeFileSync(props, JSON.stringify(timeline));
+    writeFileSync(job, JSON.stringify({ entry: "src/index.ts", props, out, probe: true, publicDir: join(TEMPLATE_DIR, "public"), imageFormat: "png", frames }));
+    await run(process.execPath, [join(TEMPLATE_DIR, "stills.mjs"), job]);
+    if (!portrait) return;
+    const overlaps = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+    let sharedPoint;
+    for (const { frame, file, scenes } of JSON.parse(readFileSync(out, "utf8"))) {
+      const { texts } = scenes[0];
+      const labels = texts.filter(({ text }) => [...series.map((s) => s.name.slice(0, 10)), note.slice(0, 10)].some((prefix) => text.replace(/^1\.\s*/, "").startsWith(prefix)));
+      assert.equal(labels.length, frame < 97 ? 2 : 3, `frame ${frame}: both values and the cue-timed note`);
+      if (frame >= 285) {
+        const entry = labels.find(({ text }) => text.startsWith("1."));
+        const topTick = texts.find(({ text }) => text === "100");
+        const marker = texts.find(({ text }) => text === (frame <= 294 ? "1" : "1, 2"));
+        if (frame <= 294) assert.ok(!texts.some(({ text }) => /^2\. |^1, 2$/.test(text)), "the second annotation is not visible before its reveal");
+        else assert.ok(marker && texts.some(({ text }) => text.startsWith("2. 西部")), "the shared point has a readable reference to both legend entries");
+        assert.ok(entry && entry.box[3] - entry.box[1] > 0.03, "the fallback wraps but keeps the authored note");
+        assert.ok(topTick && marker && entry.box[3] < Math.min(topTick.box[1], marker.box[1]), "the legend stays above the plot and its annotation marker");
+        const { rgb, w, h } = await frameRgb(file, { width: 540 });
+        let right = -1, top = -1, bottom = -1;
+        for (let x = w - 1; x > w * 0.75 && right < 0; x--) {
+          for (let y = Math.ceil(h * 0.1); y < h * 0.5; y++) {
+            const i = (y * w + x) * 3;
+            if (rgb[i] > 175 && rgb[i + 1] > 105 && rgb[i + 2] < 110) {
+              right = x;
+              if (top < 0) top = y;
+              bottom = y;
+            }
+          }
+        }
+        assert.ok(right >= 0, `frame ${frame}: the annotated endpoint renders`);
+        const point = [right, (top + bottom) / 2];
+        sharedPoint ??= point;
+        assert.ok(point.every((p, i) => Math.abs(p - sharedPoint[i]) <= 3), `frame ${frame}: the annotated endpoint moved from ${sharedPoint} to ${point}`);
+      }
+      for (const label of labels) {
+        assert.ok(!label.cut && !label.v && label.box[0] > 0.02 && label.box[2] < 0.98, `frame ${frame}: ${label.text} fits`);
+        for (const other of texts.filter((item) => item !== label)) {
+          assert.ok(!overlaps(label.box, other.box), `frame ${frame}: ${label.text} overlaps ${other.text}`);
+        }
+      }
+    }
+  } finally {
+    if (!archive) rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the same source detail stays under the focus marker in both cuts, clear of an elevated portrait caption", { skip: skipMissingTemplate(REMOTION_BIN, "needs template dependencies") }, async () => {
+  const archive = process.env.ONEVIDEO_FOCUS_STILLS;
+  const dir = archive ?? mkdtempSync(join(tmpdir(), "ov-focus-aspects-"));
+  try {
+    mkdirSync(dir, { recursive: true });
+    const publicDir = join(dir, "public");
+    mkdirSync(publicDir, { recursive: true });
+    writeFileSync(join(publicDir, "detail.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"><rect width="640" height="360" fill="#002b7f"/><rect x="505" y="156" width="36" height="28" fill="#ff1720"/></svg>');
+    const theme = JSON.parse(readFileSync(new URL("../styles/midnight-data.json", import.meta.url), "utf8"));
+    const label = "照片中靠近画面右侧的红色标记 / survey marker";
+    const caption = "这条手写字幕被升高到原标记所在的区域";
+    const focus = { asset: "detail", regionAspect: 16 / 9, regions: [{ x: 0.76, y: 0.40, w: 0.12, h: 0.15, zoom: 2, shape: "circle", label }] };
+    const scene = { id: "focus", type: "focus", from: 0, start: 0, duration: 4, durationInFrames: 120, props: focus, captions: true };
+    const props = join(dir, "props.json"), job = join(dir, "job.json"), out = join(dir, "probe.json");
+    const sample = async (width, height, y, tag) => {
+      const timeline = { width, height, fps: 30, duration: 4, totalFrames: 120, theme,
+        captions: { enabled: true, style: "line", items: [{ scene: "focus", text: caption, start: 0, end: 4, y }] },
+        sfx: [], narration: [], watermark: null, scenes: [scene], assets: { detail: { src: "detail.svg", kind: "image" } } };
+      const file = join(dir, `${tag}.png`);
+      writeFileSync(props, JSON.stringify(timeline));
+      writeFileSync(job, JSON.stringify({ entry: "src/index.ts", props, out, probe: true, publicDir, imageFormat: "png", frames: [{ frame: 87, file }] }));
+      await run(process.execPath, [join(TEMPLATE_DIR, "stills.mjs"), job]);
+      const [{ scenes: [{ texts }] }] = JSON.parse(readFileSync(out, "utf8"));
+      const note = texts.find(({ text }) => label.startsWith(text));
+      const plate = texts.find(({ text }) => caption.startsWith(text));
+      assert.ok(note && plate && !note.cut && !note.v && !plate.cut && !plate.v);
+      const { rgb, w } = await frameRgb(file, { width: 270 });
+      const pixels = (accept) => {
+        const xs = [], ys = [];
+        for (let i = 0; i < rgb.length * note.box[1]; i += 3) if (accept(rgb[i], rgb[i + 1], rgb[i + 2])) {
+          xs.push((i / 3) % w);
+          ys.push(Math.floor(i / 3 / w));
+        }
+        assert.ok(xs.length > 20, `${tag}: detail and focus ring render`);
+        return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+      };
+      const detail = pixels((r, g, b) => r > 180 && g < 75 && b < 75);
+      const ring = width < height
+        ? pixels((r, g, b) => r > 175 && g > 105 && b < 110)
+        : pixels((r, g, b) => r < 25 && g > 26 && b > 95);
+      assert.ok(detail[0] > ring[0] && detail[1] > ring[1] && detail[2] < ring[2] && detail[3] < ring[3], `${tag}: the focus window surrounds the source detail`);
+      return { note: note.box, plate: plate.box };
+    };
+    await sample(960, 540, 0.89, "wide");
+    const normal = await sample(540, 960, 0.85, "portrait");
+    const raised = await sample(540, 960, 0.65, "portrait-raised");
+    assert.ok(normal.note[3] > raised.plate[1], "the unadjusted label would reach into the raised plate");
+    assert.ok(raised.note[3] < raised.plate[1], "the portrait label lifts clear of the authored caption");
+  } finally {
+    if (!archive) rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("the SpaceX Motion first-day flight keeps the proceeds below the header and the offering price offscreen", { skip: skipMissingTemplate(REMOTION_BIN, "needs template dependencies") }, async () => {
   const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
   const example = (path) => read(`../examples/spacex-motion/${path}`);
