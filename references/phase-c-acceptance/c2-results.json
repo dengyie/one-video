@@ -1,0 +1,751 @@
+{
+ "source": "P0 frozen timeline (41 restored files, hashes verified), 1920x1080 PNG at baseline checkpoints 212/635/744/1012/1110",
+ "grades": {
+  "on": {
+   "project": {
+    "preset": "archival-warm"
+   },
+   "asset:bootprint-photo": {
+    "preset": "archival-clean",
+    "exposure": 0.05
+   }
+  },
+  "look": {
+   "grain": 0.3,
+   "vignette": 0.4
+  }
+ },
+ "baselinePsnr": {
+  "paper-absent": {
+   "01-launch.png": 42.49,
+   "02-bootprint.png": 39.59,
+   "03-chapter-title.png": 43.18,
+   "04-chart.png": 42.49,
+   "05-closing.png": 41.86
+  },
+  "paper-false": {
+   "01-launch.png": 42.49,
+   "02-bootprint.png": 39.59,
+   "03-chapter-title.png": 43.18,
+   "04-chart.png": 42.49,
+   "05-closing.png": 41.86
+  },
+  "paper-none": {
+   "01-launch.png": 42.49,
+   "02-bootprint.png": 39.59,
+   "03-chapter-title.png": 43.18,
+   "04-chart.png": 42.49,
+   "05-closing.png": 41.86
+  }
+ },
+ "isolation": {
+  "paper: absent→on (media grade)": {
+   "01-launch.png": {
+    "psnr": 33.85,
+    "changedPx": 0.9187,
+    "textGlyphPx": 16144,
+    "textGlyphMaxDelta": 3,
+    "textGlyphMeanDelta": 0.129,
+    "boxChangedFraction": {
+     "text": [
+      0.078,
+      0.003
+     ],
+     "caption": [
+      0.0
+     ]
+    }
+   },
+   "02-bootprint.png": {
+    "psnr": 35.65,
+    "changedPx": 0.5899,
+    "textGlyphPx": 21127,
+    "textGlyphMaxDelta": 3,
+    "textGlyphMeanDelta": 0.085,
+    "boxChangedFraction": {
+     "text": [
+      0.032,
+      0.022
+     ],
+     "caption": [
+      0.0
+     ]
+    }
+   },
+   "03-chapter-title.png": {
+    "psnr": "identical",
+    "changedPx": 0.0,
+    "textGlyphPx": 42396,
+    "textGlyphMaxDelta": 0,
+    "textGlyphMeanDelta": 0.0,
+    "boxChangedFraction": {
+     "text": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "caption": [
+      0.0
+     ]
+    }
+   },
+   "04-chart.png": {
+    "psnr": "identical",
+    "changedPx": 0.0,
+    "textGlyphPx": 32414,
+    "textGlyphMaxDelta": 0,
+    "textGlyphMeanDelta": 0.0,
+    "boxChangedFraction": {
+     "text": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "caption": [
+      0.0
+     ]
+    }
+   },
+   "05-closing.png": {
+    "psnr": "identical",
+    "changedPx": 0.0,
+    "textGlyphPx": 44183,
+    "textGlyphMaxDelta": 0,
+    "textGlyphMeanDelta": 0.0,
+    "boxChangedFraction": {
+     "text": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "caption": [
+      0.0
+     ]
+    }
+   }
+  },
+  "paper: none(asset grade present)→absent": {
+   "01-launch.png": {
+    "psnr": "identical",
+    "changedPx": 0.0,
+    "textGlyphPx": 16147,
+    "textGlyphMaxDelta": 0,
+    "textGlyphMeanDelta": 0.0,
+    "boxChangedFraction": {
+     "text": [
+      0.0,
+      0.0
+     ],
+     "caption": [
+      0.0
+     ]
+    }
+   },
+   "02-bootprint.png": {
+    "psnr": "identical",
+    "changedPx": 0.0,
+    "textGlyphPx": 21142,
+    "textGlyphMaxDelta": 0,
+    "textGlyphMeanDelta": 0.0,
+    "boxChangedFraction": {
+     "text": [
+      0.0,
+      0.0
+     ],
+     "caption": [
+      0.0
+     ]
+    }
+   },
+   "03-chapter-title.png": {
+    "psnr": "identical",
+    "changedPx": 0.0,
+    "textGlyphPx": 42396,
+    "textGlyphMaxDelta": 0,
+    "textGlyphMeanDelta": 0.0,
+    "boxChangedFraction": {
+     "text": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "caption": [
+      0.0
+     ]
+    }
+   },
+   "04-chart.png": {
+    "psnr": "identical",
+    "changedPx": 0.0,
+    "textGlyphPx": 32414,
+    "textGlyphMaxDelta": 0,
+    "textGlyphMeanDelta": 0.0,
+    "boxChangedFraction": {
+     "text": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "caption": [
+      0.0
+     ]
+    }
+   },
+   "05-closing.png": {
+    "psnr": "identical",
+    "changedPx": 0.0,
+    "textGlyphPx": 44183,
+    "textGlyphMaxDelta": 0,
+    "textGlyphMeanDelta": 0.0,
+    "boxChangedFraction": {
+     "text": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "caption": [
+      0.0
+     ]
+    }
+   }
+  },
+  "print: absent→on": {
+   "01-launch.png": {
+    "psnr": 33.86,
+    "changedPx": 0.914,
+    "textGlyphPx": 16153,
+    "textGlyphMaxDelta": 2,
+    "textGlyphMeanDelta": 0.017,
+    "boxChangedFraction": {
+     "text": [
+      0.0,
+      0.0
+     ],
+     "caption": [
+      0.0
+     ]
+    }
+   },
+   "02-bootprint.png": {
+    "psnr": 35.67,
+    "changedPx": 0.5866,
+    "textGlyphPx": 21358,
+    "textGlyphMaxDelta": 2,
+    "textGlyphMeanDelta": 0.036,
+    "boxChangedFraction": {
+     "text": [
+      0.0,
+      0.0
+     ],
+     "caption": [
+      0.001
+     ]
+    }
+   },
+   "03-chapter-title.png": {
+    "psnr": "identical",
+    "changedPx": 0.0,
+    "textGlyphPx": 42901,
+    "textGlyphMaxDelta": 0,
+    "textGlyphMeanDelta": 0.0,
+    "boxChangedFraction": {
+     "text": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "caption": [
+      0.0
+     ]
+    }
+   },
+   "04-chart.png": {
+    "psnr": "identical",
+    "changedPx": 0.0,
+    "textGlyphPx": 31143,
+    "textGlyphMaxDelta": 0,
+    "textGlyphMeanDelta": 0.0,
+    "boxChangedFraction": {
+     "text": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "caption": [
+      0.0
+     ]
+    }
+   },
+   "05-closing.png": {
+    "psnr": "identical",
+    "changedPx": 0.0,
+    "textGlyphPx": 42544,
+    "textGlyphMaxDelta": 0,
+    "textGlyphMeanDelta": 0.0,
+    "boxChangedFraction": {
+     "text": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "caption": [
+      0.0
+     ]
+    }
+   }
+  },
+  "paper+FilmLook: grade off→on": {
+   "01-launch.png": {
+    "psnr": 34.17,
+    "changedPx": 0.9021,
+    "textGlyphPx": 16139,
+    "textGlyphMaxDelta": 3,
+    "textGlyphMeanDelta": 0.128,
+    "boxChangedFraction": {
+     "text": [
+      0.098,
+      0.019
+     ],
+     "caption": [
+      0.0
+     ]
+    }
+   },
+   "02-bootprint.png": {
+    "psnr": 35.9,
+    "changedPx": 0.5895,
+    "textGlyphPx": 21126,
+    "textGlyphMaxDelta": 3,
+    "textGlyphMeanDelta": 0.085,
+    "boxChangedFraction": {
+     "text": [
+      0.046,
+      0.035
+     ],
+     "caption": [
+      0.0
+     ]
+    }
+   },
+   "03-chapter-title.png": {
+    "psnr": "identical",
+    "changedPx": 0.0,
+    "textGlyphPx": 42439,
+    "textGlyphMaxDelta": 0,
+    "textGlyphMeanDelta": 0.0,
+    "boxChangedFraction": {
+     "text": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "caption": [
+      0.0
+     ]
+    }
+   },
+   "04-chart.png": {
+    "psnr": "identical",
+    "changedPx": 0.0,
+    "textGlyphPx": 31885,
+    "textGlyphMaxDelta": 0,
+    "textGlyphMeanDelta": 0.0,
+    "boxChangedFraction": {
+     "text": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "caption": [
+      0.0
+     ]
+    }
+   },
+   "05-closing.png": {
+    "psnr": "identical",
+    "changedPx": 0.0,
+    "textGlyphPx": 43729,
+    "textGlyphMaxDelta": 0,
+    "textGlyphMeanDelta": 0.0,
+    "boxChangedFraction": {
+     "text": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+     ],
+     "caption": [
+      0.0
+     ]
+    }
+   }
+  },
+  "FilmLook only: paper-absent→look": {
+   "01-launch.png": {
+    "psnr": 31.98,
+    "changedPx": 0.6724,
+    "textGlyphPx": 16122,
+    "textGlyphMaxDelta": 22,
+    "textGlyphMeanDelta": 3.293,
+    "boxChangedFraction": {
+     "text": [
+      0.232,
+      0.174
+     ],
+     "caption": [
+      0.0
+     ]
+    }
+   },
+   "02-bootprint.png": {
+    "psnr": 37.25,
+    "changedPx": 0.4373,
+    "textGlyphPx": 21126,
+    "textGlyphMaxDelta": 15,
+    "textGlyphMeanDelta": 1.739,
+    "boxChangedFraction": {
+     "text": [
+      0.174,
+      0.182
+     ],
+     "caption": [
+      0.0
+     ]
+    }
+   },
+   "03-chapter-title.png": {
+    "psnr": 44.09,
+    "changedPx": 0.1397,
+    "textGlyphPx": 42396,
+    "textGlyphMaxDelta": 10,
+    "textGlyphMeanDelta": 1.87,
+    "boxChangedFraction": {
+     "text": [
+      0.244,
+      0.129,
+      0.281
+     ],
+     "caption": [
+      0.0
+     ]
+    }
+   },
+   "04-chart.png": {
+    "psnr": 40.03,
+    "changedPx": 0.1758,
+    "textGlyphPx": 31869,
+    "textGlyphMaxDelta": 50,
+    "textGlyphMeanDelta": 9.068,
+    "boxChangedFraction": {
+     "text": [
+      0.104,
+      0.146,
+      0.088,
+      0.273,
+      0.215,
+      0.172,
+      0.898,
+      0.618
+     ],
+     "caption": [
+      0.0
+     ]
+    }
+   },
+   "05-closing.png": {
+    "psnr": 40.05,
+    "changedPx": 0.1803,
+    "textGlyphPx": 43707,
+    "textGlyphMaxDelta": 50,
+    "textGlyphMeanDelta": 7.008,
+    "boxChangedFraction": {
+     "text": [
+      0.09,
+      0.157,
+      0.083,
+      0.27,
+      0.213,
+      0.172,
+      0.101,
+      0.893,
+      0.581
+     ],
+     "caption": [
+      0.0
+     ]
+    }
+   }
+  }
+ },
+ "contrast": {
+  "paper-absent": {
+   "pass": true,
+   "worstRatio": 4.41,
+   "worstAt": "opening/text",
+   "failures": 0
+  },
+  "paper-false": {
+   "pass": true,
+   "worstRatio": 4.41,
+   "worstAt": "opening/text",
+   "failures": 0
+  },
+  "paper-look-off": {
+   "pass": true,
+   "worstRatio": 4.38,
+   "worstAt": "opening/text",
+   "failures": 0
+  },
+  "paper-look-on": {
+   "pass": true,
+   "worstRatio": 4.38,
+   "worstAt": "opening/text",
+   "failures": 0
+  },
+  "paper-none": {
+   "pass": true,
+   "worstRatio": 4.41,
+   "worstAt": "opening/text",
+   "failures": 0
+  },
+  "paper-on": {
+   "pass": true,
+   "worstRatio": 4.41,
+   "worstAt": "opening/text",
+   "failures": 0
+  },
+  "paper-wm-off": {
+   "pass": true,
+   "worstRatio": 4.41,
+   "worstAt": "opening/text",
+   "failures": 0
+  },
+  "paper-wm-on": {
+   "pass": true,
+   "failures": 0
+  },
+  "print-absent": {
+   "pass": true,
+   "worstRatio": 5.43,
+   "worstAt": "opening/text",
+   "failures": 0
+  },
+  "print-on": {
+   "pass": true,
+   "worstRatio": 5.43,
+   "worstAt": "opening/text",
+   "failures": 0
+  }
+ },
+ "theme": {
+  "paper-absent→print-absent": {
+   "01-launch.png": {
+    "psnr": 17.34,
+    "changedPx": 0.0513,
+    "textGlyphPx": 14315,
+    "textGlyphMaxDelta": 203,
+    "textGlyphMeanDelta": 78.657,
+    "boxChangedFraction": {
+     "text": [
+      1.0,
+      1.0
+     ],
+     "caption": [
+      0.756
+     ]
+    }
+   },
+   "02-bootprint.png": {
+    "psnr": 17.44,
+    "changedPx": 0.4081,
+    "textGlyphPx": 19965,
+    "textGlyphMaxDelta": 203,
+    "textGlyphMeanDelta": 71.1,
+    "boxChangedFraction": {
+     "text": [
+      1.0,
+      1.0
+     ],
+     "caption": [
+      0.702
+     ]
+    }
+   },
+   "03-chapter-title.png": {
+    "psnr": 19.58,
+    "changedPx": 0.9256,
+    "textGlyphPx": 19901,
+    "textGlyphMaxDelta": 145,
+    "textGlyphMeanDelta": 18.782,
+    "boxChangedFraction": {
+     "text": [
+      0.844,
+      0.776,
+      0.586
+     ],
+     "caption": [
+      0.692
+     ]
+    }
+   },
+   "04-chart.png": {
+    "psnr": 10.12,
+    "changedPx": 0.9373,
+    "textGlyphPx": 25688,
+    "textGlyphMaxDelta": 203,
+    "textGlyphMeanDelta": 90.236,
+    "boxChangedFraction": {
+     "text": [
+      0.873,
+      0.886,
+      0.956,
+      0.951,
+      0.95,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0
+     ],
+     "caption": [
+      0.73
+     ]
+    }
+   },
+   "05-closing.png": {
+    "psnr": 9.62,
+    "changedPx": 0.9386,
+    "textGlyphPx": 37079,
+    "textGlyphMaxDelta": 203,
+    "textGlyphMeanDelta": 97.518,
+    "boxChangedFraction": {
+     "text": [
+      0.969,
+      0.971,
+      0.97,
+      0.953,
+      0.951,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      0.999
+     ],
+     "caption": [
+      0.715
+     ]
+    }
+   }
+  }
+ },
+ "watermark: grade off→on": {
+  "01-launch.png": {
+   "watermarkPx": 11140,
+   "bbox": [
+    1612,
+    40,
+    1859,
+    87
+   ],
+   "maxDeltaOnWatermark": 9,
+   "meanDeltaOnWatermark": 4.433,
+   "frameChangedPx": 0.9177
+  },
+  "02-bootprint.png": {
+   "watermarkPx": 3062,
+   "bbox": [
+    1611,
+    40,
+    1859,
+    87
+   ],
+   "maxDeltaOnWatermark": 0,
+   "meanDeltaOnWatermark": 0.0,
+   "frameChangedPx": 0.5899
+  },
+  "03-chapter-title.png": {
+   "watermarkPx": 3021,
+   "bbox": [
+    1618,
+    40,
+    1858,
+    87
+   ],
+   "maxDeltaOnWatermark": 0,
+   "meanDeltaOnWatermark": 0.0,
+   "frameChangedPx": 0.0
+  },
+  "04-chart.png": {
+   "watermarkPx": 3020,
+   "bbox": [
+    1613,
+    40,
+    1858,
+    87
+   ],
+   "maxDeltaOnWatermark": 0,
+   "meanDeltaOnWatermark": 0.0,
+   "frameChangedPx": 0.0
+  },
+  "05-closing.png": {
+   "watermarkPx": 3019,
+   "bbox": [
+    1613,
+    40,
+    1858,
+    87
+   ],
+   "maxDeltaOnWatermark": 0,
+   "meanDeltaOnWatermark": 0.0,
+   "frameChangedPx": 0.0
+  }
+ }
+}

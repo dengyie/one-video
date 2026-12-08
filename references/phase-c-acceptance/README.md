@@ -64,3 +64,40 @@
 ### 仍需人工
 
 人工连续观看两种画幅成片、判断 fade 节奏与示意段是否“像史料”，未做；按 [E3](../master-dev-plan.md) 处理。
+
+## C2｜主题与轻量调色隔离
+
+输入：P0 冻结时间线（16:9，`paper-documentary`，原本无 `grade`/`look`），在 P0 副本上只改 `onevideo.json` 的 `style`/`grade`/`look`/`watermark` 与 `plan/assets.json` 中 `bootprint-photo` 的 `grade`，旁白/WAV/时间轴不动。每个变体在基线检查点 212/635/744/1012/1110 以固定浏览器（`regression-browser.mjs`）出 1920×1080 PNG，并带探针再出一份文字框与去文字背景帧，然后跑 `onevideo preview` 取真实帧对比度。脚本：[frames.mjs](c2/frames.mjs)、[variants.sh](c2/variants.sh)、[analyze.py](c2/analyze.py)；数值：[c2-results.json](c2-results.json)；对照格：[c2-sheet.jpg](c2-sheet.jpg)。
+
+“开”= 项目 `{"preset":"archival-warm"}` + 素材 `bootprint-photo` `{"preset":"archival-clean","exposure":0.05}`；FilmLook = `{"grain":0.3,"vignette":0.4}`。
+
+### 兼容（未启用或关闭）
+
+| 变体 | 与冻结基线 PSNR（5 帧） | 互相比较 |
+|---|---|---|
+| `grade` 缺省 | 39.59–43.18 dB（≥ 38） | — |
+| `grade: false` | 同上 | 与缺省逐像素相同 |
+| 项目 `{"preset":"none"}` + 素材仍带 grade | 同上 | 与缺省逐像素相同（`none` 压过下层） |
+
+与基线不是逐像素相同，是本机重渲染与冻结 PNG 的既有差异，三种写法给出同一结果，门槛未改。
+
+### 媒体调色只染媒体
+
+| 对比 | 无媒体帧 744/1012/1110（章节卡、图表、收尾） | 媒体帧 212/635：文字字形像素最大差 | 字幕框变化像素 |
+|---|---|---|---|
+| paper 关→开 | 逐像素相同 | 3/255（字形边缘透出调色后画面） | ≤ 0.2% |
+| print-archive 关→开 | 逐像素相同 | 2/255 | ≤ 0.4% |
+| paper + FilmLook 关→开 | 逐像素相同 | 3/255 | ≤ 0.1% |
+| 水印（右上角徽章）关→开 | 逐像素相同 | 字形 3/255；玻璃底 7/255（半透明，透出下方画面） | — |
+
+图表与来源条（“数据来源：NASA”、“NASA 月面照片 / 档案编号”）、字幕和水印的自身颜色不随 grade 变化；静态守卫见 [grade 测试](../../tests/grade.test.mjs) 新增用例：`template/src` 里只有媒体渲染组件读 `grade`，`Visuals.tsx` 只把它传给 `MediaFill`。
+
+FilmLook 是整片层：grade 关闭时单开 FilmLook 也会改变字形（最大差 50/255，图表帧 PSNR 约 40 dB），且与 grade 开/关叠加后无媒体帧仍逐像素相同，两层互不依赖。
+
+### 主题与对比度
+
+`print-archive` 相对 `paper-documentary` 改变的是表面、文字和图表配色（来源条浅纸底深字），媒体本身不变。9 个变体 `onevideo preview` 对比度全部通过、0 失败：paper 最差 4.41:1、print-archive 5.43:1、加 FilmLook 4.38:1，均为开场小字，门槛 3:1；grade 开/关不改变最差值。
+
+### 仍需人工
+
+“曝光/色温切换不刺眼”只能靠连续播放判断；本次只做了静帧对比，**未**有人连续观看，按 [E3](../master-dev-plan.md) 处理，故 C2 勾选项保持未勾。另：本次只用了 P0 的 16:9，未在 C1 竖版时间线上重复。

@@ -1,5 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { combineMediaFilter, GRADE_PRESETS, gradeToMediaStyle, resolveGrade } from "../shared/grade.mjs";
 
 test("scene fields override asset and project fields, including preset values", () => {
@@ -35,4 +38,15 @@ test("grades clamp to supported bounds and produce deterministic, composable fil
   assert.match(decodeURIComponent(warm.filter), /values="0.94500 0 0 0 0.02400 0 0.90000 0 0 0.02400 0 0 0.85500 0 0.02400 0 0 0 1 0"/);
   assert.deepEqual(warm, gradeToMediaStyle(resolveGrade({ fade: 0.1, temperature: 0.2 })));
   assert.notDeepEqual(warm, gradeToMediaStyle(resolveGrade({ temperature: -0.2, fade: 0.1 })));
+});
+
+test("only media renderers read a grade, so captions, charts, cards, watermark and FilmLook stay untinted", () => {
+  const src = fileURLToPath(new URL("../template/src/", import.meta.url));
+  const readers = readdirSync(src, { recursive: true })
+    .filter((f) => /\.tsx$/.test(f) && /\bgrade\b/.test(readFileSync(join(src, f), "utf8")))
+    .map((f) => f.split(sep).join("/"))
+    .sort();
+  assert.deepEqual(readers, ["components/Media.tsx", "engine/Visuals.tsx", "scenes/Footage.tsx", "scenes/Frame.tsx", "scenes/Promo.tsx", "scenes/Story.tsx"]);
+  const visuals = readFileSync(join(src, "engine/Visuals.tsx"), "utf8");
+  assert.deepEqual(visuals.match(/<\w+[^>]*\bgrade=/g)?.map((m) => m.match(/^<(\w+)/)[1]), ["MediaFill"]);
 });
