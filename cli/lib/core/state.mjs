@@ -46,11 +46,87 @@ export function requireDirectorIntentApproval(project) {
 }
 
 const REVIEW = "plan/review.json";
+const aspectTag = (aspect) => String(aspect).replace(":", "x");
+export const aspectReviewPath = (aspect) => `plan/review.${aspectTag(aspect)}.json`;
+export const aspectTimelinePath = (aspect) => `plan/timeline.${aspectTag(aspect)}.json`;
+export const aspectVideoPath = (project, aspect) => `out/${project.config.name}.${aspectTag(aspect)}.mp4`;
+
 export function reviewSubject(project) {
   const video = `out/${project.config.name}.mp4`, file = join(project.root, video);
   if (!existsSync(file)) return null;
   const timeline = join(project.root, "plan", "timeline.json");
   return { video, sha256: fileSha256(file), timeline: existsSync(timeline) ? fileSha256(timeline) : null };
+}
+
+export function aspectReviewSubject(project, aspect) {
+  const video = aspectVideoPath(project, aspect), file = join(project.root, video);
+  if (!existsSync(file)) return null;
+  const timeline = join(project.root, aspectTimelinePath(aspect));
+  const mainTimeline = join(project.root, "plan", "timeline.json");
+  return {
+    aspect,
+    video,
+    sha256: fileSha256(file),
+    timeline: existsSync(timeline) ? fileSha256(timeline) : null,
+    mainTimeline: existsSync(mainTimeline) ? fileSha256(mainTimeline) : null,
+  };
+}
+
+// Why the QC report no longer covers an aspect variant, or null when it does (or there is none).
+export function aspectReviewOutdated(project, aspect) {
+  const review = readJson(join(project.root, aspectReviewPath(aspect)), null);
+  if (!review) return null;
+  const was = review.subject;
+  if (!was?.sha256) return `the ${aspect} QC report does not record which render it checked by content hash; run: onevideo qc --aspect ${aspect}`;
+  if (was.aspect !== aspect) return `the ${aspect} QC report is for a different aspect; run: onevideo qc --aspect ${aspect}`;
+  if (review.evidence?.timelineMatches !== true || !was.timeline || !was.mainTimeline) {
+    return `the ${aspect} QC report is not linked to the current ${aspect} render timeline; run: onevideo render --aspect ${aspect}, then: onevideo qc --aspect ${aspect}`;
+  }
+  const now = aspectReviewSubject(project, aspect);
+  if (!now) return `${was.video} is gone; run: onevideo render --aspect ${aspect}, then: onevideo qc --aspect ${aspect}`;
+  if (now.video !== was.video || now.sha256 !== was.sha256) return `${now.video} was rendered again after QC or its bytes changed; run: onevideo qc --aspect ${aspect}`;
+  if (now.timeline !== was.timeline) return `${aspectTimelinePath(aspect)} changed after QC; run: onevideo render --aspect ${aspect}, then: onevideo qc --aspect ${aspect}`;
+  if (now.mainTimeline !== was.mainTimeline) return `plan/timeline.json changed after ${aspect} QC; run: onevideo render --aspect ${aspect}, then: onevideo qc --aspect ${aspect}`;
+  return null;
+}
+
+export function aspectReviewStatus(project, aspect, state = loadState(project)) {
+  const report = aspectReviewPath(aspect);
+  const tag = aspectTag(aspect);
+  const hash = productsHash(project.root, [report]);
+  const rec = state.formats?.[aspect]?.review;
+  if (hash === null) {
+    return { aspect, status: "pending", report, approvedAt: rec?.at ?? null, reason: `no QC review for ${aspect} yet; run: onevideo qc --aspect ${aspect}` };
+  }
+  const review = readJson(join(project.root, report), null);
+  if (review?.verdict === "fail") {
+    return { aspect, status: "failed", report, approvedAt: rec?.at ?? null, reason: `${aspect} QC verdict is FAIL; fix, re-render and run: onevideo qc --aspect ${aspect}` };
+  }
+  const outdated = aspectReviewOutdated(project, aspect);
+  if (outdated) {
+    return { aspect, status: "stale", report, approvedAt: rec?.at ?? null, reason: outdated };
+  }
+  if (rec?.hash === hash) {
+    return { aspect, status: "approved", report, approvedAt: rec.at ?? null, subject: review.subject };
+  }
+  if (rec?.hash) {
+    return { aspect, status: "stale", report, approvedAt: rec.at ?? null, reason: `${report} changed after approval; look at out/qc/${tag}/frames/, then: onevideo approve review --aspect ${aspect}` };
+  }
+  return { aspect, status: "awaiting-approval", report, approvedAt: null, reason: `${aspect} review is awaiting approval; look at out/qc/${tag}/frames/, then: onevideo approve review --aspect ${aspect}` };
+}
+
+export function approveAspectReview(project, aspect, note) {
+  const report = aspectReviewPath(aspect);
+  const hash = productsHash(project.root, [report]);
+  if (hash === null) throw new UserError(`no QC review for ${aspect} yet; run: onevideo qc --aspect ${aspect}`);
+  const review = readJson(join(project.root, report), null);
+  if (review?.verdict === "fail") throw new UserError(`cannot approve "${aspect}" review: QC verdict is FAIL`);
+  const outdated = aspectReviewOutdated(project, aspect);
+  if (outdated) throw new UserError(`cannot approve "${aspect}" review: ${outdated}`);
+  const state = loadState(project);
+  state.formats = { ...(state.formats ?? {}), [aspect]: { ...(state.formats?.[aspect] ?? {}), review: { hash, at: new Date().toISOString(), ...(note ? { note } : {}) } } };
+  writeJson(project.paths.state, state);
+  return state.formats[aspect].review;
 }
 
 // Why the QC report no longer covers the main cut, or null when it does (or there is none).

@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { UserError, loadProject, pipelineDef, readJson, writeJson, log, warn, ONEVIDEO_ROOT } from "../lib/core/project.mjs";
 import { archiveProject, driveConfig, sha256File } from "../lib/archive/index.mjs";
-import { productsHash, requireDirectorIntentApproval, reviewSubject, stageStatus } from "../lib/core/state.mjs";
+import { aspectReviewPath, aspectReviewStatus, aspectReviewSubject, aspectTimelinePath, aspectVideoPath, productsHash, requireDirectorIntentApproval, reviewSubject, stageStatus } from "../lib/core/state.mjs";
 import { fileSha256 } from "../lib/core/content-hash.mjs";
 import { checkProject, printIssues } from "../lib/review/check.mjs";
 import { REMOTION_BIN, TEMPLATE_DIR, requireRemotion, run, ffmpeg, ffprobe } from "../lib/core/ffmpeg.mjs";
@@ -108,7 +108,9 @@ async function renderWithBounds(project, flags, tl, file, range, manifest, { leg
     const samples = [];
     for (let frame = start; frame <= end; frame += step) samples.push(readJson(join(artifacts, `${frame}.json`), null));
     if (samples.some((boxes) => boxes === null)) warn("some QC overlay bounds are missing; those samples will use legacy detection");
-    writeQcBounds(video, { step, samples, voice: tl.voice, voiceFallback: tl.voiceFallback,
+    const mainTimelinePath = project.p("plan/timeline.json");
+    const mainTimeline = project.aspect && existsSync(mainTimelinePath) ? fileSha256(mainTimelinePath) : undefined;
+    writeQcBounds(video, { step, samples, timeline: timelineHash(tl), mainTimeline, voice: tl.voice, voiceFallback: tl.voiceFallback,
       sfxRepeats: repeatedSfx(tl, start / tl.fps, (end - start + 1) / tl.fps),
       audioDelivery: stems ? "external" : "remotion",
       audio: manifest && { ...manifest, frames: [start, end] } });
@@ -354,8 +356,56 @@ export async function studio(args) {
   await run(REMOTION_BIN, ["studio", ENTRY, ...commonFlags(project), ...(args.port ? [`--port=${args.port}`] : [])], { cwd: TEMPLATE_DIR, stdio: "inherit" });
 }
 
-export async function qc(args) {
-  return reviewRender(loadProject(), args.video);
+export async function qc(args = {}) {
+  const project = loadProject();
+  if ("aspect" in args) {
+    if (typeof args.aspect !== "string" || !args.aspect.trim()) {
+      throw new UserError("--aspect requires a value such as 9:16");
+    }
+    if (args.video) throw new UserError("cannot combine --aspect and --video in qc");
+    const variant = withAspect(project, args.aspect.trim());
+    if (variant.aspect) return reviewAspectRender(variant);
+  }
+  return reviewRender(project, args.video);
+}
+
+async function reviewAspectRender(project) {
+  const aspect = project.aspect;
+  const tag = aspectTag(aspect);
+  const video = project.p(aspectVideoPath(project, aspect));
+  if (!existsSync(video)) throw new UserError(`no ${aspect} video at ${video}; run: onevideo render --aspect ${aspect}`);
+  const tl = readJson(project.paths.timeline);
+  const subject = aspectReviewSubject(project, aspect);
+  const bounds = readQcBounds(video);
+  const timelineMatches = bounds?.timeline === timelineHash(tl) && Boolean(subject.mainTimeline) && bounds?.mainTimeline === subject.mainTimeline;
+  const outDir = join(project.paths.out, "qc", tag);
+  const review = await runQc({ video, timeline: tl, outDir, bounds,
+    readVoice: (file) => readWav(project.p("public", file)), thresholds: project.config.qc,
+    offset: 0, trustTransitions: timelineMatches });
+  const { fps } = review.probe;
+  const { findings, ...sampling } = review.visual;
+  delete review.visual;
+  review.evidence = qcEvidence(findings.map(({ from, to, id, status, reason, threshold, confirmed, files }) => ({
+    id, status, ...(reason && { reason }), threshold, measurement: { duration: (to - from) / fps, ...(confirmed !== undefined && { confirmed }) },
+    ...(timelineMatches ? frameLocation(tl, from, to, 0) : { fileFrame: from }),
+    evidence: files.map(({ frame, file }) => ({ fileFrame: frame, file: relative(project.root, file) })),
+    hint: id === "black-frames" ? "Inspect both sides of the dark interval for missing picture." : "Check whether the subject intentionally holds still.",
+  })), { aspect: tl.aspect, fps, timeline: productsHash(project.root, [aspectTimelinePath(aspect)]),
+    timelineMatches, ...(!timelineMatches && { limitation: `Render is not linked to ${aspectTimelinePath(aspect)}; re-render with --aspect ${aspect}.` }), sampling });
+  const reportPath = project.p(aspectReviewPath(aspect));
+  if (JSON.stringify(aspectReviewSubject(project, aspect)) !== JSON.stringify(subject)) {
+    throw new UserError(`the ${aspect} cut or timeline changed during QC; run: onevideo qc --aspect ${aspect}`);
+  }
+  writeJson(reportPath, { ...review, subject });
+  const icon = { pass: "✓", warn: "⚠", fail: "✗", not_checked: "–" };
+  for (const c of review.checks) log(`${icon[c.status]} ${c.id.padEnd(22)} ${c.detail}`);
+  for (const finding of review.evidence.findings) log(`${icon[finding.status]} ${finding.id} · ${finding.scene ?? finding.scenes?.join(", ") ?? "file"} · frame ${finding.fromFrame ?? finding.fileFrame} → ${finding.evidence[0]?.file}`);
+  const framesRel = relative(project.root, join(outDir, "frames"));
+  log(`verdict: ${review.verdict.toUpperCase()} · ${review.frames.length} review frames in ${framesRel}/ → ${relative(project.root, reportPath)}`);
+  if (timelineMatches) log(`next: look at every frame in ${framesRel}/ before approving review: onevideo approve review --aspect ${aspect}`);
+  else warn(`this ${aspect} report is diagnostic only: the render is not linked to ${aspectTimelinePath(aspect)}; run: onevideo render --aspect ${aspect}, then: onevideo qc --aspect ${aspect}`);
+  if (review.verdict === "fail") process.exitCode = 1;
+  return review;
 }
 
 async function reviewRender(project, requestedVideo) {
@@ -435,11 +485,12 @@ export async function publish(args = {}) {
     throw new UserError(`review stage is ${reviewStage?.status ?? "missing"}${why}; look at out/qc/frames/, then: onevideo approve review`);
   }
   const kit = buildPublishKit({ timeline: tl, research, config: project.config, script });
-  const formats = planPublishFormats(project, args.formats);
-  if (formats.some(({ rebuild }) => rebuild)) requireDirectorIntentApproval(project);
+  const plannedFormats = planPublishFormats(project, args.formats);
+  if (plannedFormats.length) requireDirectorIntentApproval(project);
+  const formats = verifyPublishFormats(project, plannedFormats);
   const dir = join(project.paths.out, "publish");
   mkdirSync(dir, { recursive: true });
-  kit.publish.formats = await publishFormats(project, dir, formats);
+  kit.publish.formats = publishFormats(project, dir, formats);
   for (const [name, content] of Object.entries(kit.files)) writeFileSync(join(dir, name), content);
   // The cut being published (as the version file the archive holds) and a poster frame from it:
   // the player site reads both from the drive.
@@ -498,8 +549,9 @@ function requirePublishedBytes(file, sha256) {
 }
 
 // Other sizes of the same cut for other platforms (9:16 for short-video apps, 1:1 / 4:5 for feeds).
-// --formats renders the ones missing or older than the timeline; any variant already rendered
-// (out/<name>.<w>x<h>.mp4) goes into the kit with captions wrapped for its own frame.
+// Every included variant (requested via --formats or already rendered at out/<name>.<w>x<h>.mp4)
+// must have its own current, passing, human-approved QC review; publish never silently renders or
+// ships an unreviewed, stale, or tampered variant.
 function planPublishFormats(project, spec) {
   const main = project.config.aspect ?? "16:9";
   const asked = spec && spec !== true ? String(spec).split(",").map((s) => s.trim()).filter(Boolean) : [];
@@ -508,23 +560,52 @@ function planPublishFormats(project, spec) {
   for (const aspect of Object.keys(DIMENSIONS).filter((a) => a !== main)) {
     const tag = aspectTag(aspect), file = join(project.paths.out, `${project.config.name}.${tag}.mp4`);
     const exists = existsSync(file);
-    const stale = !exists || statSync(file).mtimeMs < statSync(project.paths.timeline).mtimeMs;
-    const rebuild = asked.includes(aspect) && stale;
-    if (exists || rebuild) formats.push({ aspect, file, tag, stale, rebuild });
+    if (exists || asked.includes(aspect)) formats.push({ aspect, file, tag, exists });
   }
   return formats;
 }
 
-async function publishFormats(project, dir, formats) {
+function verifyPublishFormats(project, formats) {
+  return formats.map((entry) => {
+    const { aspect, file, exists } = entry;
+    if (!exists) {
+      throw new UserError(`${aspect} variant is missing (${relative(project.root, file)}); run: onevideo render --aspect ${aspect}, then: onevideo qc --aspect ${aspect}, inspect frames, and: onevideo approve review --aspect ${aspect}`);
+    }
+    const status = aspectReviewStatus(project, aspect);
+    if (status.status !== "approved") {
+      throw new UserError(`${aspect} variant cannot be published (${status.status}): ${status.reason}`);
+    }
+    const variantTimeline = withAspect(project, aspect).paths.timeline;
+    if (!existsSync(variantTimeline) || fileSha256(variantTimeline) !== status.subject.timeline) {
+      throw new UserError(`${aspect} variant timeline (${relative(project.root, variantTimeline)}) does not match its approved QC report; re-render and re-verify ${aspect}`);
+    }
+    requirePublishedBytes(file, status.subject.sha256);
+    return { ...entry, status };
+  });
+}
+
+function publishFormats(project, dir, formats) {
   const out = [];
-  for (const { aspect, file, tag, stale, rebuild } of formats) {
-    if (rebuild) await renderProject(withAspect(loadProject(), aspect), {});
-    else if (stale) warn(`${relative(project.root, file)} is older than the timeline; publish --formats ${aspect} renders it again`);
+  for (const { aspect, file, tag, status } of formats) {
     const tl = readJson(withAspect(project, aspect).paths.timeline);
-    writeFileSync(join(dir, `captions.${tag}.srt`), toSrt(tl.captions.items));
-    writeFileSync(join(dir, `captions.${tag}.vtt`), toVtt(tl.captions.items));
+    const srtPath = join(dir, `captions.${tag}.srt`);
+    const vttPath = join(dir, `captions.${tag}.vtt`);
+    writeFileSync(srtPath, toSrt(tl.captions.items));
+    writeFileSync(vttPath, toVtt(tl.captions.items));
+    requirePublishedBytes(file, status.subject.sha256);
     log(`${aspect} → ${relative(project.root, file)} (captions.${tag}.srt)`);
-    out.push({ aspect, file: relative(project.root, file), width: tl.width, height: tl.height, captions: `captions.${tag}.srt` });
+    out.push({
+      aspect,
+      file: relative(project.root, file),
+      sha256: status.subject.sha256,
+      width: tl.width,
+      height: tl.height,
+      timelineSha256: status.subject.timeline,
+      review: status.report,
+      captions: `captions.${tag}.srt`,
+      captionsVtt: `captions.${tag}.vtt`,
+      captionsSha256: { srt: fileSha256(srtPath), vtt: fileSha256(vttPath) },
+    });
   }
   return out;
 }

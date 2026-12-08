@@ -239,7 +239,7 @@ function publishFixture(t) {
   return p;
 }
 
-test("publish retries a format whose previous render failed AAC peak verification", (t) => {
+test("render --aspect retries a format whose previous render failed AAC peak verification", (t) => {
   const p = publishFixture(t);
   const module = new URL("../cli/commands/render.mjs", import.meta.url);
   execFileSync(process.execPath, ["--input-type=module", "-e", `
@@ -252,11 +252,11 @@ test("publish retries a format whose previous render failed AAC peak verificatio
     let renders = 0;
     cp.spawn = (bin, args, options) => {
       if (!bin.endsWith("remotion")) return spawn(bin, args, options);
-      const render = args[0] === "render";
+      const isRender = args[0] === "render";
       const mux = args[0] === "ffmpeg" && args.includes("+faststart");
       const measure = args[0] === "ffmpeg" && args.some((arg) => arg.includes("loudnorm="));
-      if (!render && !mux && !measure) return spawn(bin, args, options);
-      if (render) {
+      if (!isRender && !mux && !measure) return spawn(bin, args, options);
+      if (isRender) {
         renders++;
         writeFileSync(args[3], "unverified Remotion MP4");
       }
@@ -270,25 +270,23 @@ test("publish retries a format whose previous render failed AAC peak verificatio
       return child;
     };
     syncBuiltinESMExports();
-    const { publish } = await import(${JSON.stringify(module.href)});
-    const args = { formats: "9:16", force: true, noWeb: true, noArchive: true };
+    const { render } = await import(${JSON.stringify(module.href)});
+    const args = { aspect: "9:16" };
     const peakError = /cannot verify AAC delivery peak:.*forced AAC measurement failure/;
-    await assert.rejects(publish(args), peakError);
-    await assert.rejects(publish(args), peakError);
+    await assert.rejects(render(args), peakError);
+    await assert.rejects(render(args), peakError);
     assert.equal(renders, 2);
     assert.equal(existsSync("out/postman.9x16.mp4"), false);
-    assert.equal(existsSync("plan/publish.json"), false);
   `], { cwd: p.root });
 });
 
-test("a replaced format gets matching captions even if rendering the next format fails", (t) => {
+test("publish rejects unreviewed or missing alternate formats without rendering or partial writes", (t) => {
   const p = publishFixture(t);
   const module = new URL("../cli/commands/render.mjs", import.meta.url);
   execFileSync(process.execPath, ["--input-type=module", "-e", `
     import assert from "node:assert/strict";
     import cp from "node:child_process";
-    import { EventEmitter } from "node:events";
-    import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+    import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
     import { syncBuiltinESMExports } from "node:module";
     const first = "out/postman.9x16.mp4";
     const captions = "out/publish/captions.9x16.srt";
@@ -296,21 +294,19 @@ test("a replaced format gets matching captions even if rendering the next format
     writeFileSync(first, "old portrait");
     utimesSync(first, 0, 0);
     writeFileSync(captions, "old captions");
+    let renders = 0;
     const spawn = cp.spawn;
     cp.spawn = (bin, args, options) => {
-      if (!bin.endsWith("remotion")) return spawn(bin, args, options);
-      const portrait = args[0] === "render" && args[3].endsWith(".9x16.mp4");
-      if (portrait) writeFileSync(args[3], "new portrait");
-      const child = new EventEmitter();
-      child.stderr = new EventEmitter();
-      queueMicrotask(() => child.emit("close", portrait ? 0 : 1));
-      return child;
+      if (bin.endsWith("remotion") && args[0] === "render") renders++;
+      return spawn(bin, args, options);
     };
     syncBuiltinESMExports();
     const { publish } = await import(${JSON.stringify(module.href)});
-    await assert.rejects(publish({ formats: "9:16,1:1" }), /remotion render .* exited 1/);
-    assert.equal(readFileSync(first, "utf8"), "new portrait");
-    assert.match(readFileSync(captions, "utf8"), / --> /);
+    await assert.rejects(publish({ formats: "9:16,1:1" }), /9:16 variant cannot be published/);
+    assert.equal(renders, 0);
+    assert.equal(readFileSync(first, "utf8"), "old portrait");
+    assert.equal(readFileSync(captions, "utf8"), "old captions");
+    assert.equal(existsSync("plan/publish.json"), false);
   `], { cwd: p.root });
 });
 
