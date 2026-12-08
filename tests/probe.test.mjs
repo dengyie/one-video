@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { REMOTION_BIN, TEMPLATE_DIR, run } from "../cli/lib/core/ffmpeg.mjs";
@@ -9,6 +9,7 @@ import { frameRgb } from "../cli/lib/vision/screen.mjs";
 import { deviceViewportHeight, statCardColumns } from "../shared/safe-layout.mjs";
 import { hitsCaption } from "../shared/probe-order.mjs";
 import { compileTimeline } from "../cli/lib/timeline/index.mjs";
+import { skipMissingTemplate } from "./helpers.mjs";
 
 // A 9:16 timeline with one scene and a stamp at y 0.5; probes are what Overlay.tsx probeBoxes logs.
 const tl = () => ({
@@ -18,7 +19,7 @@ const tl = () => ({
 const shot = (overlays, texts) => [{ frame: 0, file: "x.jpg", scenes: [{ scene: "s", t: 2, overlays, texts }] }];
 const title = { text: "募资", box: [0.2, 0.45, 0.8, 0.48] };
 
-test("closing fade dims the default backdrop and hides clipped text from the stills probe", { skip: !existsSync(REMOTION_BIN) && "needs template dependencies" }, async () => {
+test("closing fade dims the default backdrop and hides clipped text from the stills probe", { skip: skipMissingTemplate(REMOTION_BIN, "needs template dependencies") }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "ov-closing-probe-"));
   try {
     const theme = JSON.parse(readFileSync(new URL("../styles/midnight-data.json", import.meta.url), "utf8"));
@@ -62,7 +63,7 @@ test("layout probe flags captions in a protected viewport without generating an 
   assert.equal(issue.fix, undefined);
 });
 
-test("portrait footage aligns occlusion with the sharp inset, not the full-frame blur", { skip: !existsSync(REMOTION_BIN) && "needs template dependencies" }, async () => {
+test("portrait footage aligns occlusion with the sharp inset, not the full-frame blur", { skip: skipMissingTemplate(REMOTION_BIN, "needs template dependencies") }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "ov-footage-inset-"));
   try {
     const publicDir = join(dir, "public");
@@ -113,7 +114,7 @@ test("portrait footage aligns occlusion with the sharp inset, not the full-frame
   }
 });
 
-test("kinetic number and unit fit the portrait shot through the count-up and hold", { skip: !existsSync(REMOTION_BIN) && "needs template dependencies" }, async () => {
+test("kinetic number and unit fit the portrait shot through the count-up and hold", { skip: skipMissingTemplate(REMOTION_BIN, "needs template dependencies") }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "ov-kinetic-number-"));
   try {
     const theme = JSON.parse(readFileSync(new URL("../styles/vector-flow.json", import.meta.url), "utf8"));
@@ -149,7 +150,7 @@ test("probe counts a sticker's hits only when it is drawn in front of the captio
   assert.equal(hitsCaption([sticker, overlay, ink, caption, background], overlay, caption), true);
 });
 
-test("the SpaceX Motion first-day flight keeps the proceeds below the header and the offering price offscreen", { skip: !existsSync(REMOTION_BIN) && "needs template dependencies" }, async () => {
+test("the SpaceX Motion first-day flight keeps the proceeds below the header and the offering price offscreen", { skip: skipMissingTemplate(REMOTION_BIN, "needs template dependencies") }, async () => {
   const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
   const example = (path) => read(`../examples/spacex-motion/${path}`);
   const script = example("plan/script.json");

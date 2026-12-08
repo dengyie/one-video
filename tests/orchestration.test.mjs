@@ -20,7 +20,7 @@ import { FISH_MODEL, FISH_RELAY_PROVIDER } from "../cli/lib/voice/fish.mjs";
 import { VOICE_PROVIDERS } from "../cli/lib/voice/providers.mjs";
 import { QWEN3_PROVIDER } from "../cli/lib/voice/qwen3.mjs";
 import { lineHash, runTts, sceneSpeech, ttsConfig } from "../cli/lib/voice/tts.mjs";
-import { ROOT } from "./helpers.mjs";
+import { ROOT, skipMissingTemplate } from "./helpers.mjs";
 
 function workspace(t) {
   const root = mkdtempSync(join(tmpdir(), "ov-orchestration-"));
@@ -110,7 +110,7 @@ test("allow-paid parses explicit boolean values without treating false as opt-in
   assert.match(invalid.stderr, /--allow-paid expects true, false, 1, or 0/);
 });
 
-test("build fixture: draft and preview stop, release requires current approval and runs QC", { skip: !existsSync(REMOTION_BIN) && "needs template dependencies" }, async (t) => {
+test("build fixture: draft and preview stop, release requires current approval and runs QC", { skip: skipMissingTemplate(REMOTION_BIN, "needs template dependencies") }, async (t) => {
   const root = workspace(t);
   const project = (...p) => join(root, ...p);
   const config = {

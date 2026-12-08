@@ -428,7 +428,7 @@ test("main QC verifies a copied cut from a Windows render log", async () => {
   });
 });
 
-test("main QC verifies a copied POSIX cut with a literal backslash in its name", { skip: process.platform === "win32" }, async () => {
+test("main QC verifies a copied POSIX cut with a literal backslash in its name", { skip: process.platform === "win32" && "Windows treats literal backslashes as path separators" }, async () => {
   const timeline = { width: 64, height: 36, fps: 10, duration: 1, totalFrames: 10, scenes: [] };
   await withLoggedQcRender({ fps: 10, frames: 10, timeline, copied: true, name: "demo\\part" }, (qc) => {
     const review = qc(timeline);

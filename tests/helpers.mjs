@@ -1,4 +1,4 @@
-import { readFileSync, mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,6 +6,10 @@ import { fileURLToPath } from "node:url";
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const EXAMPLE = join(ROOT, "examples", "spacex-ipo");
 const json = (p) => JSON.parse(readFileSync(p, "utf8"));
+
+export function skipMissingTemplate(path, reason) {
+  return process.env.GITHUB_ACTIONS !== "true" && !existsSync(path) && reason;
+}
 
 // The SpaceX example plus the timings measured in a real TTS run.
 // `media` lists files to create (empty) under a temporary public/, standing in for rendered audio.

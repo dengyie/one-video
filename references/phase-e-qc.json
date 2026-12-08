@@ -1,0 +1,554 @@
+{
+  "source": "f92ac90",
+  "procedure": "See phase-e-evidence.md; paths inside reports are relative to their isolated project copies.",
+  "validate": {
+    "errors": [],
+    "warnings": [
+      {
+        "level": "warn",
+        "gate": "rate",
+        "msg": "scene \"bootprint\" speaks 6.3 syllables/s (expected 3.5–6.2; \"镜头转到月面，\" 10.0/s): too crowded to follow — cut words or split the scene, or ask for a calmer pace in tts.style"
+      },
+      {
+        "level": "warn",
+        "gate": "rhythm",
+        "msg": "5.6s with nothing new on screen from 34.1s (scene \"dates\") — add a cue, shot or overlay (max 4.5s)",
+        "at": {
+          "scene": "dates",
+          "from": 34.067,
+          "to": 39.7
+        }
+      },
+      {
+        "level": "warn",
+        "gate": "density",
+        "msg": "2 assets in 40s (3.0/min); 8/min reads as well-sourced — onevideo assets suggest finds more (gates.goodAssetsPerMinute)"
+      }
+    ],
+    "slideshow": {
+      "mean": 1.2,
+      "blocks": false,
+      "scores": {
+        "repetition": 0,
+        "decorative_visuals": 0,
+        "weak_motion": 2,
+        "weak_shot_intent": 2,
+        "typography_overreliance": 2
+      }
+    }
+  },
+  "unsourcedNumberFixture": {
+    "exitCode": 1,
+    "errors": [
+      {
+        "level": "error",
+        "gate": "facts",
+        "msg": "scene \"opening\": number \"98765\" not found in research facts (add a sourced fact or list it in research.allowNumbers)"
+      },
+      {
+        "level": "error",
+        "gate": "timings",
+        "msg": "scene \"opening\" narration, captions or voice changed since tts; run: onevideo tts"
+      }
+    ]
+  },
+  "preview": {
+    "pass": true,
+    "timeline": "d5a4d1998e2103c1",
+    "sampleFrames": [
+      38,
+      71,
+      102,
+      144,
+      159,
+      212,
+      296,
+      352,
+      440,
+      496,
+      554,
+      643,
+      727,
+      770,
+      822,
+      896,
+      908,
+      980,
+      1038,
+      1110
+    ],
+    "coverage": {
+      "sampled": 22
+    },
+    "worst": {
+      "opening": {
+        "text": {
+          "frame": 38,
+          "ratio": 4.40900913690918,
+          "minimum": 3
+        },
+        "caption": {
+          "frame": 38,
+          "ratio": 16.734542653373133,
+          "minimum": 3
+        }
+      },
+      "launch": {
+        "caption": {
+          "frame": 352,
+          "ratio": 16.24924100994965,
+          "minimum": 3
+        },
+        "text": {
+          "frame": 159,
+          "ratio": 5.769357985400193,
+          "minimum": 3
+        }
+      },
+      "bootprint": {
+        "text": {
+          "frame": 440,
+          "ratio": 5.435435577046529,
+          "minimum": 3
+        },
+        "caption": {
+          "frame": 643,
+          "ratio": 15.017268042933438,
+          "minimum": 3
+        }
+      },
+      "chapter": {
+        "text": {
+          "frame": 727,
+          "ratio": 4.822377081600909,
+          "minimum": 3
+        },
+        "caption": {
+          "frame": 727,
+          "ratio": 16.734542653373133,
+          "minimum": 3
+        }
+      },
+      "dates": {
+        "text": {
+          "frame": 980,
+          "ratio": 5.321828427338282,
+          "minimum": 3
+        },
+        "caption": {
+          "frame": 822,
+          "ratio": 16.734542653373133,
+          "minimum": 3
+        }
+      }
+    }
+  },
+  "lowContrastFixture": {
+    "exitCode": 1,
+    "pass": false,
+    "failedFindings": 34,
+    "example": {
+      "id": "contrast",
+      "status": "fail",
+      "scene": "dates",
+      "fromFrame": 1038,
+      "toFrameExclusive": 1039,
+      "measurement": 1.23652707067853,
+      "threshold": 3,
+      "evidence": [
+        {
+          "file": "out/preview/sample-1038.jpg",
+          "box": [
+            0.30078125,
+            0.8574074074074074,
+            0.69921875,
+            0.912962962962963
+          ]
+        },
+        {
+          "file": "out/preview/findings/contrast-f1038-34.png"
+        }
+      ],
+      "hint": "Improve background contrast behind \"这里比较的是日期，不是精确飞行时长。\"."
+    }
+  },
+  "release": {
+    "verdict": "pass",
+    "subject": {
+      "video": "out/p0-documentary.mp4",
+      "sha256": "0002ccc524b87b05e4433b41821e806cd739e6f5c14ae837b9ebd64fced23fb9",
+      "timeline": "e7ab1909d68b25c13797ee215472e6da5f38a572705661c2e000ed639fbd2def",
+      "version": "out/versions/v2.mp4"
+    },
+    "probe": {
+      "duration": 39.7,
+      "fps": 30,
+      "width": 1920,
+      "height": 1080,
+      "videoCodec": "h264",
+      "audioCodec": "aac",
+      "sizeBytes": 15301787
+    },
+    "audio": {
+      "path": "plan/audio/snapshots/ecb45a5249bfde05b5fd2201a60368d72333d0e4b8a8b24c6bbefe533262cf87.json",
+      "sha256": "ecb45a5249bfde05b5fd2201a60368d72333d0e4b8a8b24c6bbefe533262cf87",
+      "profile": "legacy-shadow",
+      "frames": [
+        0,
+        1190
+      ]
+    },
+    "loudness": {
+      "integrated": -16.02,
+      "truePeak": -4,
+      "lra": 3.8
+    },
+    "checks": [
+      {
+        "id": "sound-direction-listening",
+        "status": "not_checked",
+        "detail": "Actual sound, narration masking, and musical fit need human listening"
+      },
+      {
+        "id": "video-codec",
+        "status": "pass",
+        "detail": "h264 yuv420p"
+      },
+      {
+        "id": "resolution",
+        "status": "pass",
+        "detail": "1920x1080 (expected 1920x1080)"
+      },
+      {
+        "id": "fps",
+        "status": "pass",
+        "detail": "30.000 fps (expected 30)"
+      },
+      {
+        "id": "audio-codec",
+        "status": "pass",
+        "detail": "aac 48000Hz 2ch"
+      },
+      {
+        "id": "duration",
+        "status": "pass",
+        "detail": "39.70s (timeline 39.7s)"
+      },
+      {
+        "id": "loudness",
+        "status": "pass",
+        "detail": "-16.0 LUFS (target -16±2)"
+      },
+      {
+        "id": "true-peak",
+        "status": "pass",
+        "detail": "-4.0 dBTP (max -1)"
+      },
+      {
+        "id": "dead-air",
+        "status": "pass",
+        "detail": "no gap > 1.2s"
+      },
+      {
+        "id": "silence-in-mix-narration",
+        "status": "pass",
+        "detail": "no silent gaps during scheduled speech"
+      },
+      {
+        "id": "silence-in-narration",
+        "status": "pass",
+        "detail": "no gaps in the voice stem"
+      },
+      {
+        "id": "black-frames",
+        "status": "pass",
+        "detail": "none"
+      },
+      {
+        "id": "frozen-segments",
+        "status": "pass",
+        "detail": "none"
+      },
+      {
+        "id": "static-ratio",
+        "status": "pass",
+        "detail": "38% of samples nearly static (max 45%)"
+      }
+    ],
+    "evidence": {
+      "timelineMatches": true,
+      "sampling": {
+        "sampleFps": 2,
+        "auditFps": 30,
+        "sampleStep": 15,
+        "pictureComparisons": 78
+      },
+      "findings": []
+    }
+  },
+  "blackoutWithoutProbes": {
+    "verdict": "warn",
+    "subject": {
+      "video": "out/blackout.mp4",
+      "sha256": "5ec7fc7b0214c81095c264eb4f441ddde2dd9aef98dc0905bb9bd1d9c5b71442",
+      "timeline": "7dd59cc2b5bc9f8492f1e668792ed8a064b821b20a1d69d88016ffa58ef2dba4",
+      "version": "out/versions/v1.mp4"
+    },
+    "probe": {
+      "duration": 4,
+      "fps": 8,
+      "width": 64,
+      "height": 36,
+      "videoCodec": "h264",
+      "audioCodec": "aac",
+      "sizeBytes": 42614
+    },
+    "loudness": {
+      "integrated": -15.76,
+      "truePeak": -11.96,
+      "lra": 0.1
+    },
+    "checks": [
+      {
+        "id": "video-codec",
+        "status": "pass",
+        "detail": "h264 yuv420p"
+      },
+      {
+        "id": "resolution",
+        "status": "pass",
+        "detail": "64x36 (expected 64x36)"
+      },
+      {
+        "id": "fps",
+        "status": "pass",
+        "detail": "8.000 fps (expected 8)"
+      },
+      {
+        "id": "audio-codec",
+        "status": "pass",
+        "detail": "aac 48000Hz 1ch"
+      },
+      {
+        "id": "duration",
+        "status": "pass",
+        "detail": "4.00s (timeline 4s)"
+      },
+      {
+        "id": "loudness",
+        "status": "pass",
+        "detail": "-15.8 LUFS (target -16±2)"
+      },
+      {
+        "id": "true-peak",
+        "status": "pass",
+        "detail": "-12.0 dBTP (max -1)"
+      },
+      {
+        "id": "dead-air",
+        "status": "pass",
+        "detail": "no gap > 1.2s"
+      },
+      {
+        "id": "silence-in-mix-narration",
+        "status": "pass",
+        "detail": "no narration scheduled"
+      },
+      {
+        "id": "silence-in-narration",
+        "status": "pass",
+        "detail": "no narration scheduled"
+      },
+      {
+        "id": "black-frames",
+        "status": "warn",
+        "detail": "1.0–2.0s (no overlay probes)"
+      },
+      {
+        "id": "frozen-segments",
+        "status": "pass",
+        "detail": "none"
+      },
+      {
+        "id": "static-ratio",
+        "status": "pass",
+        "detail": "0% of samples nearly static (max 45%)"
+      }
+    ],
+    "evidence": {
+      "timelineMatches": true,
+      "sampling": {
+        "sampleFps": 2,
+        "auditFps": 8,
+        "sampleStep": 4,
+        "pictureComparisons": 6
+      },
+      "findings": [
+        {
+          "id": "black-frames",
+          "status": "warn",
+          "reason": "no overlay probes",
+          "threshold": {
+            "luma": 10,
+            "maxRun": 0.6
+          },
+          "measurement": {
+            "duration": 1,
+            "confirmed": true
+          },
+          "scene": "sample",
+          "fromFrame": 8,
+          "toFrameExclusive": 16,
+          "fileFrame": 8,
+          "evidence": [
+            {
+              "fileFrame": 8,
+              "file": "out/qc/findings/black-frames-1-f8.jpg"
+            },
+            {
+              "fileFrame": 11,
+              "file": "out/qc/findings/black-frames-1-f11.jpg"
+            },
+            {
+              "fileFrame": 15,
+              "file": "out/qc/findings/black-frames-1-f15.jpg"
+            }
+          ],
+          "hint": "Inspect both sides of the dark interval for missing picture."
+        }
+      ]
+    }
+  },
+  "blackoutWithProbes": {
+    "verdict": "fail",
+    "subject": {
+      "video": "out/blackout.mp4",
+      "sha256": "5ec7fc7b0214c81095c264eb4f441ddde2dd9aef98dc0905bb9bd1d9c5b71442",
+      "timeline": "7dd59cc2b5bc9f8492f1e668792ed8a064b821b20a1d69d88016ffa58ef2dba4",
+      "version": "out/versions/v1.mp4"
+    },
+    "probe": {
+      "duration": 4,
+      "fps": 8,
+      "width": 64,
+      "height": 36,
+      "videoCodec": "h264",
+      "audioCodec": "aac",
+      "sizeBytes": 42614
+    },
+    "loudness": {
+      "integrated": -15.76,
+      "truePeak": -11.96,
+      "lra": 0.1
+    },
+    "checks": [
+      {
+        "id": "video-codec",
+        "status": "pass",
+        "detail": "h264 yuv420p"
+      },
+      {
+        "id": "resolution",
+        "status": "pass",
+        "detail": "64x36 (expected 64x36)"
+      },
+      {
+        "id": "fps",
+        "status": "pass",
+        "detail": "8.000 fps (expected 8)"
+      },
+      {
+        "id": "audio-codec",
+        "status": "pass",
+        "detail": "aac 48000Hz 1ch"
+      },
+      {
+        "id": "duration",
+        "status": "pass",
+        "detail": "4.00s (timeline 4s)"
+      },
+      {
+        "id": "loudness",
+        "status": "pass",
+        "detail": "-15.8 LUFS (target -16±2)"
+      },
+      {
+        "id": "true-peak",
+        "status": "pass",
+        "detail": "-12.0 dBTP (max -1)"
+      },
+      {
+        "id": "dead-air",
+        "status": "pass",
+        "detail": "no gap > 1.2s"
+      },
+      {
+        "id": "silence-in-mix-narration",
+        "status": "pass",
+        "detail": "no narration scheduled"
+      },
+      {
+        "id": "silence-in-narration",
+        "status": "pass",
+        "detail": "no narration scheduled"
+      },
+      {
+        "id": "black-frames",
+        "status": "fail",
+        "detail": "1.0–2.0s"
+      },
+      {
+        "id": "frozen-segments",
+        "status": "pass",
+        "detail": "none"
+      },
+      {
+        "id": "static-ratio",
+        "status": "pass",
+        "detail": "0% of samples nearly static (max 45%)"
+      }
+    ],
+    "evidence": {
+      "timelineMatches": true,
+      "sampling": {
+        "sampleFps": 2,
+        "auditFps": 8,
+        "sampleStep": 4,
+        "pictureComparisons": 6
+      },
+      "findings": [
+        {
+          "id": "black-frames",
+          "status": "fail",
+          "threshold": {
+            "luma": 10,
+            "maxRun": 0.6
+          },
+          "measurement": {
+            "duration": 1,
+            "confirmed": true
+          },
+          "scene": "sample",
+          "fromFrame": 8,
+          "toFrameExclusive": 16,
+          "fileFrame": 8,
+          "evidence": [
+            {
+              "fileFrame": 8,
+              "file": "out/qc/findings/black-frames-1-f8.jpg"
+            },
+            {
+              "fileFrame": 11,
+              "file": "out/qc/findings/black-frames-1-f11.jpg"
+            },
+            {
+              "fileFrame": 15,
+              "file": "out/qc/findings/black-frames-1-f15.jpg"
+            }
+          ],
+          "hint": "Inspect both sides of the dark interval for missing picture."
+        }
+      ]
+    }
+  }
+}
