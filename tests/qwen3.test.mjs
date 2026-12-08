@@ -2,12 +2,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createServer } from "node:http";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { writeWav } from "../cli/lib/audio/wav.mjs";
 import { schemaGate, timingsGate } from "../cli/lib/review/gates.mjs";
 import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
+import { FISH_MODEL, FISH_RELAY_PROVIDER } from "../cli/lib/voice/fish.mjs";
 import { QWEN3_MODEL, QWEN3_PROVIDER, QWEN3_REVISION } from "../cli/lib/voice/qwen3.mjs";
 import { lineHash, runTts, timingVoice, ttsConfig } from "../cli/lib/voice/tts.mjs";
 
@@ -15,6 +16,21 @@ const script = { scenes: [{ id: "a", narration: "开始。" }, { id: "b", narrat
 const config = { name: "demo", title: "Demo", aspect: "16:9", pipeline: "graphics", style: "vector-flow",
   tts: { provider: QWEN3_PROVIDER, ref: "voice.wav", refText: "参考录音。", loudness: false } };
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
+const relay = { provider: "fish-s3", model: "relay", concurrency: 1, fallbacks: [{ provider: QWEN3_PROVIDER }] };
+
+async function useRelayFixture(ctx, server) {
+  await new Promise((ready) => server.listen(0, "127.0.0.1", ready));
+  for (const [name, value] of Object.entries({
+    ONEVIDEO_API_BASE: `http://127.0.0.1:${server.address().port}/v1`, MANGO_API_KEY: "test-relay",
+  })) {
+    const previous = process.env[name];
+    ctx.after(() => {
+      if (previous === undefined) delete process.env[name];
+      else process.env[name] = previous;
+    });
+    process.env[name] = value;
+  }
+}
 
 function makeProject(ctx, { malformed = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), "ov-qwen3-"));
@@ -114,6 +130,63 @@ test("Mango failure after a successful scene selects the configured Qwen3 voice 
   const { timeline } = compileTimeline({ config: p.config, script, storyboard, timings: result, root: p.root });
   assert.deepEqual(timeline.voice, result.voice);
   assert.equal(await runTts(p, script, { cachedOnly: true }), null);
+});
+
+for (const failure of ["rate limit", "invalid WAV"]) {
+  test(`Fish relay ${failure} selects a cached or fresh whole-film Qwen3 take, never on --only`, async (ctx) => {
+    const p = makeProject(ctx);
+    p.config = { ...config, tts: { ...config.tts, ...relay } };
+    p.paths.timings = join(p.root, "timings.json");
+    p.tone(2);
+    const primaryWav = readFileSync(p.ref);
+    p.tone(1);
+    const calls = [];
+    const server = createServer(async (req, res) => {
+      const body = [];
+      for await (const chunk of req) body.push(chunk);
+      const { input } = JSON.parse(Buffer.concat(body).toString());
+      calls.push(input);
+      if (input === "开始。") res.end(primaryWav);
+      else if (failure === "rate limit") res.writeHead(429).end("rate limited");
+      else res.end("not WAV");
+    });
+    await useRelayFixture(ctx, server);
+    ctx.after(() => server.close());
+
+    await assert.rejects(runTts(p, script, { only: ["b"] }), /rerun without --only/);
+    assert.equal(existsSync(join(p.root, "calls.jsonl")), false);
+    const result = await runTts(p, script);
+    assert.deepEqual(calls, ["继续。", "开始。", "继续。"]);
+    assert.deepEqual(p.calls().map(({ texts }) => texts), [["开始。", "继续。"]]);
+    assert.equal(result.voice.provider, QWEN3_PROVIDER);
+    assert.equal(result.voice.model, QWEN3_MODEL);
+    assert.equal(result.voice.fallbackFor.provider, FISH_RELAY_PROVIDER);
+    assert.equal(result.voice.fallbackFor.model, FISH_MODEL);
+    assert.equal(result.scenes.a.duration, result.scenes.b.duration);
+    assert.deepEqual(timingsGate(script, result, p.config, p.root), []);
+
+    assert.deepEqual(await runTts(p, script, { cachedOnly: true }), result);
+    assert.deepEqual(await runTts(p, script), result);
+    assert.equal(calls.length, 3);
+    assert.equal(p.calls().length, 1);
+
+    const recorded = JSON.stringify(result);
+    writeFileSync(p.paths.timings, recorded);
+    const partial = await runTts(p, script, { only: ["b"], force: true });
+    assert.deepEqual(partial.voice, JSON.parse(recorded).voice);
+    assert.deepEqual(p.calls().at(-1).texts, ["继续。"]);
+    assert.equal(calls.length, 3);
+  });
+}
+
+test("unreachable Fish relay and missing local reference report both blockers", async (ctx) => {
+  const p = makeProject(ctx);
+  p.config = { ...config, tts: { ...config.tts, ...relay, ref: "missing.wav" } };
+  const server = createServer();
+  await useRelayFixture(ctx, server);
+  await new Promise((done) => server.close(done));
+  await assert.rejects(runTts(p, script), /no usable narration provider: fish-s3-relay: Fish relay TTS request failed; qwen3-tts-local: tts\.ref: no file missing\.wav/);
+  assert.equal(existsSync(join(p.root, "calls.jsonl")), false);
 });
 
 test("a malformed Qwen3 WAV is not cached for the next run", async (ctx) => {

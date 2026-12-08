@@ -7,6 +7,8 @@ import { readJson, UserError, writeJson } from "./project.mjs";
 export const costLedgerPath = (root) => join(root, "plan", "costs.json");
 const SCALE = 1_000_000;
 
+export const fishRelayCost = (model) => model === "s3-pro" ? "paid" : "unknown";
+
 function usd(value, label, positive = false) {
   const amount = Math.round(value * SCALE);
   if (typeof value !== "number" || !Number.isSafeInteger(amount) || value !== amount / SCALE || amount < Number(positive)) {
