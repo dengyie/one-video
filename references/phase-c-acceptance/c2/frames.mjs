@@ -2,7 +2,8 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-const R = "/home/ubuntu/repos/one-video";
+import { fileURLToPath } from "node:url";
+const R = fileURLToPath(new URL("../../../", import.meta.url));
 const { run, TEMPLATE_DIR } = await import(`${R}/cli/lib/core/ffmpeg.mjs`);
 const { loadProject, writeJson } = await import(`${R}/cli/lib/core/project.mjs`);
 const { checkProject } = await import(`${R}/cli/lib/review/check.mjs`);

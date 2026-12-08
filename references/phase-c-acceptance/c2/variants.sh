@@ -1,6 +1,7 @@
-set -e
+set -eo pipefail
 source ~/.nvm/nvm.sh >/dev/null
-OV=~/repos/one-video/cli/onevideo.mjs; W=~/work/c2
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+OV=$HERE/../../../cli/onevideo.mjs; W=~/work/c2
 ON='{"preset":"archival-warm"}'; ASSET='{"preset":"archival-clean","exposure":0.05}'; LOOK='{"grain":0.3,"vignette":0.4}'
 mk(){ # name style grade(json|absent) assetGrade(json|absent) look(json|absent)
   d=$W/v/$1; rm -rf $d; mkdir -p $W/v; cp -a ~/work/p0 $d; rm -rf $d/out/qc $d/out/preview $d/out/stills
@@ -19,7 +20,7 @@ mk paper-wm-off paper-documentary absent absent absent "档案影像 · 仅供�
 mk paper-wm-on paper-documentary "$ON" "$ASSET" absent "档案影像 · 仅供核验"
 for v in $(ls $W/v); do
   (cd $W/v/$v && for s in proposal script storyboard; do node $OV approve $s >/dev/null 2>&1 || true; done
-   node $W/frames.mjs . $W/frames/$v 2>&1 | tail -1
+   node $HERE/frames.mjs . $W/frames/$v 2>&1 | tail -1
    node $OV preview > $W/frames/$v/preview.log 2>&1 || echo "$v preview exit $?"; cp out/qc/contrast.json $W/frames/$v/ 2>/dev/null; cp out/qc/preview-*.jpg $W/frames/$v/ 2>/dev/null; true)
 done
 echo ALLDONE
