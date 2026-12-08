@@ -1,18 +1,33 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { psnr, regionRgb } from "../cli/lib/review/psnr.mjs";
 import { frameRgb } from "../cli/lib/vision/screen.mjs";
 import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
-import { ROOT } from "./helpers.mjs";
+import { ROOT, skipMissingTemplate } from "./helpers.mjs";
 
 const template = join(ROOT, "template");
 
+test("template prerequisites can skip locally but are required in GitHub Actions", (t) => {
+  const missing = mkdtempSync(join(tmpdir(), "ov-missing-template-"));
+  const previous = process.env.GITHUB_ACTIONS;
+  t.after(() => {
+    rmSync(missing, { recursive: true, force: true });
+    if (previous === undefined) delete process.env.GITHUB_ACTIONS;
+    else process.env.GITHUB_ACTIONS = previous;
+  });
+  delete process.env.GITHUB_ACTIONS;
+  assert.equal(skipMissingTemplate(join(missing, "package"), "missing package"), "missing package");
+  assert.equal(skipMissingTemplate(missing, "missing package"), false);
+  process.env.GITHUB_ACTIONS = "true";
+  assert.equal(skipMissingTemplate(join(missing, "package"), "missing package"), false);
+});
+
 test("render source lint catches remote dependencies and nondeterministic frame inputs", {
-  skip: !existsSync(join(template, "node_modules", "@babel", "parser")) && "run npm run setup to install the render parser",
+  skip: skipMissingTemplate(join(template, "node_modules", "@babel", "parser"), "run npm run setup to install the render parser"),
 }, async () => {
   const { lintRenderSource, lintRenderTree } = await import("../template/render-lint.mjs");
   const source = `// fetch("https://example.test");

@@ -17,6 +17,7 @@ import { busyWindows, cellTime, settle, stampTime } from "../cli/lib/vision/shee
 import { REMOTION_BIN, ffmpeg, ffprobe } from "../cli/lib/core/ffmpeg.mjs";
 import { frameRgb } from "../cli/lib/vision/screen.mjs";
 import { meanLuma } from "../cli/lib/review/look-check.mjs";
+import { skipMissingTemplate } from "./helpers.mjs";
 
 // A stand-in relay: `routes[path]` answers (req, body) → [status, json | Buffer]; calls are logged.
 async function relay(routes) {
@@ -243,7 +244,7 @@ test("look cells step off transitions, overlay entrances and reveals", () => {
   assert.equal(cellTime({ t0: 0, step: 2 }, 1), 3);
 });
 
-test("video generation: submit, poll, download, cut; image-to-video sends the still", { skip: !existsSync(REMOTION_BIN) && "needs template deps (ffmpeg)" }, async () => {
+test("video generation: submit, poll, download, cut; image-to-video sends the still", { skip: skipMissingTemplate(REMOTION_BIN, "needs template deps (ffmpeg)") }, async () => {
   const src = join(mkdtempSync(join(tmpdir(), "ov-vid-")), "src.mp4");
   await ffmpeg(["-y", "-f", "lavfi", "-i", "nullsrc=size=320x180:rate=30:duration=2", "-c:v", "libx264", "-preset", "ultrafast", src]);
   const mp4 = readFileSync(src);
@@ -277,7 +278,7 @@ test("video generation: submit, poll, download, cut; image-to-video sends the st
   } finally { r.close(); }
 });
 
-test("writeSheets tiles frames into JPEG contact sheets with the bundled ffmpeg", { skip: !existsSync(REMOTION_BIN) && "needs template deps (ffmpeg)" }, async () => {
+test("writeSheets tiles frames into JPEG contact sheets with the bundled ffmpeg", { skip: skipMissingTemplate(REMOTION_BIN, "needs template deps (ffmpeg)") }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "ov-sheet-"));
   const video = join(dir, "v.mp4");
   await ffmpeg(["-y", "-f", "lavfi", "-i", "nullsrc=size=640x360:rate=25:duration=7", "-c:v", "libx264", "-preset", "ultrafast", video]);
@@ -288,7 +289,7 @@ test("writeSheets tiles frames into JPEG contact sheets with the bundled ffmpeg"
   assert.equal(readFileSync(sheets[1].file).subarray(0, 2).toString("hex"), "ffd8");
 });
 
-test("writeSheets --vs: each cell stacks the other version above this one", { skip: !existsSync(REMOTION_BIN) && "needs template deps (ffmpeg)" }, async () => {
+test("writeSheets --vs: each cell stacks the other version above this one", { skip: skipMissingTemplate(REMOTION_BIN, "needs template deps (ffmpeg)") }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "ov-sheet-"));
   const a = join(dir, "a.mp4"), b = join(dir, "b.mp4");
   await ffmpeg(["-y", "-f", "lavfi", "-i", "nullsrc=size=640x360:rate=25:duration=4", "-c:v", "libx264", "-preset", "ultrafast", a]);
@@ -303,7 +304,7 @@ test("writeSheets --vs: each cell stacks the other version above this one", { sk
   assert.deepEqual([probe.streams[0].width, probe.streams[0].height], [4 * 160 + 5 * 4, (2 * 90 + 4) + 2 * 4]);
 });
 
-test("inspectClip: one sheet to the vision model; the longest clean run becomes the clip", { skip: !existsSync(REMOTION_BIN) && "needs template deps (ffmpeg)" }, async () => {
+test("inspectClip: one sheet to the vision model; the longest clean run becomes the clip", { skip: skipMissingTemplate(REMOTION_BIN, "needs template deps (ffmpeg)") }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "ov-inspect-"));
   const video = join(dir, "take.mp4");
   await ffmpeg(["-y", "-f", "lavfi", "-i", "nullsrc=size=320x180:rate=25:duration=6", "-c:v", "libx264", "-preset", "ultrafast", video]);
@@ -332,7 +333,7 @@ test("bodies past curl's config line limit go through a temp file", async () => 
   } finally { r.close(); }
 });
 
-test("frameRgb and ffprobe take a path relative to the caller's cwd (ffmpeg itself runs in template/)", { skip: !existsSync(REMOTION_BIN) && "needs template deps (ffmpeg)" }, async () => {
+test("frameRgb and ffprobe take a path relative to the caller's cwd (ffmpeg itself runs in template/)", { skip: skipMissingTemplate(REMOTION_BIN, "needs template deps (ffmpeg)") }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "ov-rel-"));
   await ffmpeg(["-y", "-f", "lavfi", "-i", "nullsrc=size=64x36:rate=5:duration=1", "-c:v", "libx264", "-preset", "ultrafast", join(dir, "w.mp4")]);
   const cwd = process.cwd();

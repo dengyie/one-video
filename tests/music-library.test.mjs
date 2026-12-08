@@ -69,7 +69,7 @@ test("bundled library sources are hash-verified and bypass downloads", async (t)
 });
 
 test("MusicGen PCM16 keeps headroom in v2 and preserves byte-exact encoding in v1", {
-  skip: !process.env.ONEVIDEO_MUSICGEN_PYTHON,
+  skip: !process.env.ONEVIDEO_MUSICGEN_PYTHON && "set ONEVIDEO_MUSICGEN_PYTHON to a Python interpreter with NumPy",
 }, () => {
   execFileSync(process.env.ONEVIDEO_MUSICGEN_PYTHON, ["-B", "-c", [
     "import sys, numpy as np",

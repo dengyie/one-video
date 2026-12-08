@@ -1,14 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { TEMPLATE_DIR } from "../cli/lib/core/ffmpeg.mjs";
 import { countryCentroid } from "../cli/lib/library/geo.mjs";
+import { skipMissingTemplate } from "./helpers.mjs";
 
 const mods = join(TEMPLATE_DIR, "node_modules");
 
-test("country centroids match d3 geoCentroid on the template's world-atlas", { skip: !existsSync(join(mods, "world-atlas")) && "template dependencies not installed" }, async () => {
+test("country centroids match d3 geoCentroid on the template's world-atlas", { skip: skipMissingTemplate(join(mods, "world-atlas"), "template dependencies not installed") }, async () => {
   const { geoCentroid } = await import(pathToFileURL(join(mods, "d3-geo", "dist", "d3-geo.mjs")).href);
   const { feature } = await import(pathToFileURL(join(mods, "topojson-client", "dist", "topojson-client.js")).href);
   // First feature per id wins, as Map.tsx's feats.find does.
@@ -33,7 +34,7 @@ test("countryCentroid: 50m by default, 110m variant or absence by detail", () =>
   assert.equal(countryCentroid("999"), null);
 });
 
-test("mapBoxes places pins where d3's mercator and orthographic projections put them", { skip: !existsSync(join(mods, "d3-geo")) && "template dependencies not installed" }, async () => {
+test("mapBoxes places pins where d3's mercator and orthographic projections put them", { skip: skipMissingTemplate(join(mods, "d3-geo"), "template dependencies not installed") }, async () => {
   const { geoMercator, geoOrthographic, geoInterpolate } = await import(pathToFileURL(join(mods, "d3-geo", "dist", "d3-geo.mjs")).href);
   const { mapBoxes } = await import("../cli/lib/review/gates.mjs");
   const [W, H] = [1920, 1080], u = 1;
