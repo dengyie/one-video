@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { musicBytesHash, musicHash } from "../cli/lib/audio/music-ingest.mjs";
@@ -62,6 +62,7 @@ test("bundled library sources are hash-verified and bypass downloads", async (t)
   const opts = { fetchBytes: () => assert.fail("bundled source should not download") };
   await assert.rejects(fetchMusic({ ...entry, sha256: "0".repeat(64) }, opts), /bundled music SHA-256/);
   await assert.rejects(fetchMusic({ ...entry, bundled_file: "../stoic-morning.mp3" }, opts), /invalid bundled music source/);
+  await assert.rejects(fetchMusic({ ...entry, bundled_file: "missing-fixture.mp3" }, opts), /bundled music file missing/);
   const prepared = await fetchMusic(entry, opts);
   assert.equal(prepared.sourceSha256, entry.sha256);
   assert.ok(Math.abs(prepared.audio.duration - entry.audio.duration) < 0.03);
@@ -145,6 +146,12 @@ test("music import checks raw hashes, normalizes, detects beats, and records the
   const project = { root: fixture.root, p, config, paths: { timeline: p("plan", "timeline.json") } };
   const compile = () => compileTimeline({ ...fixture, config, assets: fixture.fetchedAssets, musicCatalog: catalog });
   await assert.rejects(prepareCatalogMusic({ ...project, config: { ...config, music: { track: "unknown" } } }, { catalog }), /unknown music track/);
+  const badCatalog = { ...catalog, entries: [{ ...entry, sha256: "f".repeat(64) }] };
+  const procedural = p("public", "music", "bgm.wav");
+  const fallbackBefore = readFileSync(procedural);
+  await assert.rejects(prepareCatalogMusic(project, { catalog: badCatalog, fetchBytes }), /download SHA-256 does not match/);
+  assert.ok(!existsSync(p("public", "music", "catalog", `${entry.id}.wav`)));
+  assert.deepEqual(readFileSync(procedural), fallbackBefore);
   assert.ok(compile().errors.some((error) => /not prepared/.test(error)));
   await prepareCatalogMusic(project, { catalog, fetchBytes: noNetwork });
   const { timeline } = compile();

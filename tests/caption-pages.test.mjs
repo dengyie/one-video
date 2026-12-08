@@ -43,6 +43,22 @@ test("preset and author emphasis preserve word cards, measured pauses and subtit
   assert.equal(toVtt(enhanced.items), toVtt(baseline.items));
 });
 
+test("portrait word cards fall back to a whole line when neither supplied nor estimated timings are usable", () => {
+  const text = "NASA 档案：1969年相差8天。";
+  const scene = { id: "dates", from: 0, lines: [{ text, start: 0, end: 1 }] };
+  const options = {
+    ...tall, fps: 30, place: () => {},
+    spokenWords: () => [{ text: "different transcript", start: 0, end: 1 }],
+    speechPauses: () => [[0, 1]],
+  };
+  const [card] = compileCaptions([scene], { style: "word-cards" }, options).items;
+  const [line] = compileCaptions([scene], { style: "line" }, options).items;
+  assert.equal(card.pages, undefined);
+  assert.equal(captionPresentationAt(card, 0.5, true).text, text);
+  assert.equal(toSrt([card]), toSrt([line]));
+  assert.equal(toVtt([card]), toVtt([line]));
+});
+
 test("an inline word-card override clears the highlight during measured silence", () => {
   const scene = { id: "s", from: 30, lines: [{ text: "hello I world", start: 0, end: 0.7 }] };
   const options = { ...wide, fps: 30, place: () => {}, speechPauses: () => [[0.28, 0.42]],
@@ -178,6 +194,14 @@ test("word-card limits keep currency signs, units and ampersand names with their
   const pages = cases.map(([parts]) => pagesOf(parts, narrow).map((p) => p.text));
   assert.deepEqual(pages.map((p, i) => p.join("")), cases.map(([parts]) => parts.join("")));
   assert.deepEqual(pages.map((p, i) => p.some((text) => text.includes(cases[i][1]))), [true, true, true], JSON.stringify(pages));
+});
+
+test("portrait word cards keep a full calendar date and day counts intact across transcript tokens", () => {
+  const parts = ["NASA称", "19", "69", "年", "7", "月", "16", "日，", "相差", "8", "天。"];
+  const pages = pagesOf(parts, tall, 6);
+  assert.equal(pages.map((page) => page.text).join(""), parts.join(""));
+  assert.ok(pages.some((page) => page.text.includes("1969年7月16日")));
+  assert.ok(pages.some((page) => page.text.includes("8天")));
 });
 
 test("word-cards keep a postfix currency sign on the price before an age", () => {
