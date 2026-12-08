@@ -108,7 +108,9 @@ async function renderWithBounds(project, flags, tl, file, range, manifest, { leg
     const samples = [];
     for (let frame = start; frame <= end; frame += step) samples.push(readJson(join(artifacts, `${frame}.json`), null));
     if (samples.some((boxes) => boxes === null)) warn("some QC overlay bounds are missing; those samples will use legacy detection");
-    writeQcBounds(video, { step, samples, timeline: timelineHash(tl), voice: tl.voice, voiceFallback: tl.voiceFallback,
+    const mainTimelinePath = project.p("plan/timeline.json");
+    const mainTimeline = project.aspect && existsSync(mainTimelinePath) ? fileSha256(mainTimelinePath) : undefined;
+    writeQcBounds(video, { step, samples, timeline: timelineHash(tl), mainTimeline, voice: tl.voice, voiceFallback: tl.voiceFallback,
       sfxRepeats: repeatedSfx(tl, start / tl.fps, (end - start + 1) / tl.fps),
       audioDelivery: stems ? "external" : "remotion",
       audio: manifest && { ...manifest, frames: [start, end] } });
@@ -372,7 +374,7 @@ async function reviewAspectRender(project) {
   const tl = readJson(project.paths.timeline);
   const subject = aspectReviewSubject(project, aspect);
   const bounds = readQcBounds(video);
-  const timelineMatches = bounds?.timeline === timelineHash(tl);
+  const timelineMatches = bounds?.timeline === timelineHash(tl) && Boolean(subject.mainTimeline) && bounds?.mainTimeline === subject.mainTimeline;
   const outDir = join(project.paths.out, "qc", tag);
   const review = await runQc({ video, timeline: tl, outDir, bounds,
     readVoice: (file) => readWav(project.p("public", file)), thresholds: project.config.qc,
