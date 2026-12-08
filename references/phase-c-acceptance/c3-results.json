@@ -1,0 +1,444 @@
+{
+ "transitions": {
+  "p0": [
+   {
+    "boundary": "opening→launch",
+    "at": 128,
+    "type": "cut",
+    "frames": 0,
+    "intent": null,
+    "authored": {
+     "prevExit": null,
+     "nextEnter": "cut",
+     "transitionIntent": null
+    },
+    "sharedProgress": true,
+    "cap": 51,
+    "withinCap": true,
+    "mid": 128
+   },
+   {
+    "boundary": "launch→bootprint",
+    "at": 409,
+    "type": "fade",
+    "frames": 14,
+    "intent": null,
+    "authored": {
+     "prevExit": null,
+     "nextEnter": {
+      "type": "fade",
+      "duration": 0.45
+     },
+     "transitionIntent": null
+    },
+    "sharedProgress": true,
+    "cap": 112,
+    "withinCap": true,
+    "mid": 409
+   },
+   {
+    "boundary": "bootprint→chapter",
+    "at": 702,
+    "type": "wipe",
+    "frames": 21,
+    "intent": null,
+    "authored": {
+     "prevExit": null,
+     "nextEnter": null,
+     "transitionIntent": null
+    },
+    "sharedProgress": true,
+    "cap": 34,
+    "withinCap": true,
+    "mid": 702
+   },
+   {
+    "boundary": "chapter→dates",
+    "at": 788,
+    "type": "fade",
+    "frames": 14,
+    "intent": null,
+    "authored": {
+     "prevExit": null,
+     "nextEnter": {
+      "type": "fade",
+      "duration": 0.45
+     },
+     "transitionIntent": null
+    },
+    "sharedProgress": true,
+    "cap": 34,
+    "withinCap": true,
+    "mid": 788
+   }
+  ],
+  "noenter": [
+   {
+    "boundary": "opening→launch",
+    "at": 128,
+    "type": "fade",
+    "frames": 15,
+    "intent": null,
+    "authored": {
+     "prevExit": null,
+     "nextEnter": null,
+     "transitionIntent": null
+    },
+    "sharedProgress": true,
+    "cap": 51,
+    "withinCap": true,
+    "mid": 128
+   },
+   {
+    "boundary": "launch→bootprint",
+    "at": 409,
+    "type": "fade",
+    "frames": 15,
+    "intent": null,
+    "authored": {
+     "prevExit": null,
+     "nextEnter": null,
+     "transitionIntent": null
+    },
+    "sharedProgress": true,
+    "cap": 112,
+    "withinCap": true,
+    "mid": 409
+   },
+   {
+    "boundary": "bootprint→chapter",
+    "at": 702,
+    "type": "wipe",
+    "frames": 21,
+    "intent": null,
+    "authored": {
+     "prevExit": null,
+     "nextEnter": null,
+     "transitionIntent": null
+    },
+    "sharedProgress": true,
+    "cap": 34,
+    "withinCap": true,
+    "mid": 702
+   },
+   {
+    "boundary": "chapter→dates",
+    "at": 788,
+    "type": "fade",
+    "frames": 15,
+    "intent": null,
+    "authored": {
+     "prevExit": null,
+     "nextEnter": null,
+     "transitionIntent": null
+    },
+    "sharedProgress": true,
+    "cap": 34,
+    "withinCap": true,
+    "mid": 788
+   }
+  ],
+  "intents": [
+   {
+    "boundary": "opening→launch",
+    "at": 128,
+    "type": "fade",
+    "frames": 15,
+    "intent": "same-space",
+    "authored": {
+     "prevExit": null,
+     "nextEnter": null,
+     "transitionIntent": "same-space"
+    },
+    "sharedProgress": true,
+    "cap": 51,
+    "withinCap": true,
+    "mid": 128
+   },
+   {
+    "boundary": "launch→bootprint",
+    "at": 409,
+    "type": "through",
+    "frames": 24,
+    "intent": "evidence-drill",
+    "authored": {
+     "prevExit": null,
+     "nextEnter": null,
+     "transitionIntent": "evidence-drill"
+    },
+    "sharedProgress": true,
+    "cap": 112,
+    "withinCap": true,
+    "mid": 409
+   },
+   {
+    "boundary": "bootprint→chapter",
+    "at": 702,
+    "type": "wipe",
+    "frames": 15,
+    "intent": "chapter-break",
+    "authored": {
+     "prevExit": null,
+     "nextEnter": null,
+     "transitionIntent": "chapter-break"
+    },
+    "sharedProgress": true,
+    "cap": 34,
+    "withinCap": true,
+    "mid": 702
+   },
+   {
+    "boundary": "chapter→dates",
+    "at": 788,
+    "type": "dip",
+    "frames": 21,
+    "intent": "time-jump",
+    "authored": {
+     "prevExit": null,
+     "nextEnter": null,
+     "transitionIntent": "time-jump"
+    },
+    "sharedProgress": true,
+    "cap": 34,
+    "withinCap": true,
+    "mid": 788
+   }
+  ],
+  "precedence": [
+   {
+    "boundary": "opening→launch",
+    "at": 128,
+    "type": "cut",
+    "frames": 0,
+    "intent": null,
+    "authored": {
+     "prevExit": null,
+     "nextEnter": "cut",
+     "transitionIntent": "same-space"
+    },
+    "sharedProgress": true,
+    "cap": 51,
+    "withinCap": true,
+    "mid": 128
+   },
+   {
+    "boundary": "launch→bootprint",
+    "at": 409,
+    "type": "fade",
+    "frames": 14,
+    "intent": null,
+    "authored": {
+     "prevExit": null,
+     "nextEnter": {
+      "type": "fade",
+      "duration": 0.45
+     },
+     "transitionIntent": "evidence-drill"
+    },
+    "sharedProgress": true,
+    "cap": 112,
+    "withinCap": true,
+    "mid": 409
+   },
+   {
+    "boundary": "bootprint→chapter",
+    "at": 702,
+    "type": "cut",
+    "frames": 0,
+    "intent": null,
+    "authored": {
+     "prevExit": "cut",
+     "nextEnter": null,
+     "transitionIntent": "chapter-break"
+    },
+    "sharedProgress": true,
+    "cap": 34,
+    "withinCap": true,
+    "mid": 702
+   },
+   {
+    "boundary": "chapter→dates",
+    "at": 788,
+    "type": "dip",
+    "frames": 34,
+    "intent": null,
+    "authored": {
+     "prevExit": null,
+     "nextEnter": {
+      "type": "dip",
+      "duration": 2
+     },
+     "transitionIntent": "time-jump"
+    },
+    "sharedProgress": true,
+    "cap": 34,
+    "withinCap": true,
+    "mid": 788
+   }
+  ]
+ },
+ "invariance": {
+  "p0 vs noenter": [],
+  "noenter vs intents": [],
+  "noenter vs precedence": [
+   "sfx"
+  ]
+ },
+ "pacing": {
+  "p0": [
+   {
+    "id": "dates",
+    "type": "bar-compare",
+    "start": 26.267,
+    "duration": 13.433,
+    "lines": [
+     [
+      "以发射日为起点，",
+      0,
+      1.66
+     ],
+     [
+      "到登月这一天，日期相差4天。",
+      1.9,
+      4.74
+     ],
+     [
+      "到溅落这一天，日期相差8天。",
+      4.74,
+      8
+     ],
+     [
+      "这里比较的是日期，不是精确飞行时长。",
+      8,
+      11.66
+     ]
+    ],
+    "cues": {
+     "landing": 3.052,
+     "return": 6.092
+    },
+    "sourceBar": [
+     {
+      "text": "数据来源：NASA",
+      "subtitle": "Apollo 11 任务记录",
+      "t": 0.6
+     }
+    ],
+    "longestStaticGap": 5.633
+   }
+  ],
+  "split": [
+   {
+    "id": "dates",
+    "type": "bar-compare",
+    "start": 26.267,
+    "duration": 8.667,
+    "lines": [
+     [
+      "以发射日为起点，",
+      0,
+      1.66
+     ],
+     [
+      "到登月这一天，日期相差4天。",
+      1.9,
+      4.74
+     ],
+     [
+      "到溅落这一天，日期相差8天。",
+      4.74,
+      8
+     ]
+    ],
+    "cues": {
+     "first": 3.052,
+     "second": 6.092
+    },
+    "sourceBar": [],
+    "longestStaticGap": 3.052
+   },
+   {
+    "id": "dates-verify",
+    "type": "compare",
+    "start": 34.933,
+    "duration": 5.433,
+    "lines": [
+     [
+      "这里比较的是日期，不是精确飞行时长。",
+      0,
+      3.66
+     ]
+    ],
+    "cues": {
+     "measure": 0,
+     "caveat": 1.63
+    },
+    "sourceBar": [
+     {
+      "text": "数据来源：NASA",
+      "subtitle": "口径：日历日期差，不是精确飞行时长",
+      "t": 0.6
+     }
+    ],
+    "longestStaticGap": 3.803
+   }
+  ],
+  "splitOutsideDates": []
+ },
+ "contrast": {
+  "split": {
+   "pass": true,
+   "scenes": {
+    "opening": {
+     "text": 4.41,
+     "caption": 16.73
+    },
+    "launch": {
+     "caption": 16.25,
+     "text": 5.77
+    },
+    "bootprint": {
+     "text": 5.44,
+     "caption": 15.02
+    },
+    "chapter": {
+     "text": 4.82,
+     "caption": 16.73
+    },
+    "dates": {
+     "text": 5.92,
+     "caption": 16.73
+    },
+    "dates-verify": {
+     "text": 4.26,
+     "caption": 16.73
+    }
+   }
+  },
+  "intents": {
+   "pass": true,
+   "scenes": {
+    "opening": {
+     "text": 4.41,
+     "caption": 16.73
+    },
+    "launch": {
+     "caption": 16.25,
+     "text": 5.77
+    },
+    "bootprint": {
+     "text": 5.44,
+     "caption": 15.02
+    },
+    "chapter": {
+     "text": 4.82,
+     "caption": 16.73
+    },
+    "dates": {
+     "text": 5.32,
+     "caption": 16.73
+    }
+   }
+  }
+ }
+}
