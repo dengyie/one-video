@@ -1,0 +1,186 @@
+{
+  "vmDefault": [
+    {
+      "pass": false,
+      "minimumPsnr": 38,
+      "worstFailure": "portrait",
+      "network": {
+        "blocked": "http://onevideo-qc.invalid/onevideo-qc-fixture.png"
+      },
+      "results": [
+        {
+          "scene": "hook",
+          "frame": 22,
+          "score": 33.3488315592208,
+          "pass": false
+        },
+        {
+          "scene": "snow",
+          "frame": 472,
+          "score": 36.30728755965222,
+          "pass": false
+        },
+        {
+          "scene": "portrait",
+          "frame": 15,
+          "score": 34.78905137663413,
+          "regionScore": 23.417319446381015,
+          "box": [
+            30,
+            125,
+            150,
+            160
+          ],
+          "localAssetVisible": true,
+          "pass": false
+        }
+      ]
+    },
+    {
+      "pass": false,
+      "minimumPsnr": 38,
+      "worstFailure": "portrait",
+      "network": {
+        "blocked": "http://onevideo-qc.invalid/onevideo-qc-fixture.png"
+      },
+      "results": [
+        {
+          "scene": "hook",
+          "frame": 22,
+          "score": 33.3488315592208,
+          "pass": false
+        },
+        {
+          "scene": "snow",
+          "frame": 472,
+          "score": 36.30728755965222,
+          "pass": false
+        },
+        {
+          "scene": "portrait",
+          "frame": 15,
+          "score": 34.78905137663413,
+          "regionScore": 23.417319446381015,
+          "box": [
+            30,
+            125,
+            150,
+            160
+          ],
+          "localAssetVisible": true,
+          "pass": false
+        }
+      ]
+    }
+  ],
+  "withoutBrowserFontRule": [
+    {
+      "pass": true,
+      "minimumPsnr": 38,
+      "worstFailure": null,
+      "network": {
+        "blocked": "http://onevideo-qc.invalid/onevideo-qc-fixture.png"
+      },
+      "results": [
+        {
+          "scene": "hook",
+          "frame": 22,
+          "score": 45.69979125782354,
+          "pass": true
+        },
+        {
+          "scene": "snow",
+          "frame": 472,
+          "score": 46.80963039632487,
+          "pass": true
+        },
+        {
+          "scene": "portrait",
+          "frame": 15,
+          "score": "Infinity",
+          "regionScore": "Infinity",
+          "box": [
+            30,
+            125,
+            150,
+            160
+          ],
+          "localAssetVisible": true,
+          "pass": true
+        }
+      ]
+    },
+    {
+      "pass": true,
+      "minimumPsnr": 38,
+      "worstFailure": null,
+      "network": {
+        "blocked": "http://onevideo-qc.invalid/onevideo-qc-fixture.png"
+      },
+      "results": [
+        {
+          "scene": "hook",
+          "frame": 22,
+          "score": 45.69979125782354,
+          "pass": true
+        },
+        {
+          "scene": "snow",
+          "frame": 472,
+          "score": 46.80963039632487,
+          "pass": true
+        },
+        {
+          "scene": "portrait",
+          "frame": 15,
+          "score": "Infinity",
+          "regionScore": "Infinity",
+          "box": [
+            30,
+            125,
+            150,
+            160
+          ],
+          "localAssetVisible": true,
+          "pass": true
+        }
+      ]
+    }
+  ],
+  "controlledBreak": {
+    "pass": false,
+    "minimumPsnr": 38,
+    "worstFailure": "portrait",
+    "network": {
+      "blocked": "http://onevideo-qc.invalid/onevideo-qc-fixture.png"
+    },
+    "results": [
+      {
+        "scene": "hook",
+        "frame": 22,
+        "score": 45.69979125782354,
+        "pass": true
+      },
+      {
+        "scene": "snow",
+        "frame": 472,
+        "score": 46.80963039632487,
+        "pass": true
+      },
+      {
+        "scene": "portrait",
+        "frame": 15,
+        "score": 28.215344472684187,
+        "regionScore": 16.843612542431067,
+        "box": [
+          30,
+          125,
+          150,
+          160
+        ],
+        "localAssetVisible": true,
+        "pass": false
+      }
+    ]
+  }
+}

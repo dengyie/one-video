@@ -34,10 +34,12 @@
 
 ## A · 固定事实、样本与回归环境
 
+验收证据与复跑步骤见 [Phase A 基准包](phase-a-baseline/README.md)。
+
 - [x] **A0｜建立工程基准。** [P0 阿波罗十一号](../examples/p0-documentary/README.md)有 1920×1080/30 fps 工程、冻结输入说明及 [关键帧/哈希/QC 清单](../examples/p0-documentary/plan/baseline.json)；[P0 竖屏夹具](../tests/fixtures/p0-portrait/README.md)从已有旁白派生三个帧。P0 不是已清关的发布或盲评成片。另有 [mixed-source](../examples/mixed-source/README.md) 验证选材结构，[SpaceX Motion](../examples/spacex-motion)用于数据与节奏，[Field Journal](../examples/field-journal)用于插画及画幅复用，不能把示例存在视为验收完成。
-- [ ] **A1｜制作可复核的横、竖验收输入包。** 恢复 P0 副本的冻结媒体、语音和时序，核对来源与 SHA-256；记录 CLI 提交、OS、Node、Remotion、Chromium、FFmpeg、Noto Sans CJK 实际版本、渲染参数和帧号。保存验收制品的可访问位置，不重调 TTS、不把大文件纳入仓库。验收：第二人按 README 复用同一输入、固定帧号和画幅得到可比较报告，缺文件/授权/环境时标未覆盖，不用新素材伪造对照。
-- [ ] **A2｜收口 Postman 像素回归（原路线图 §8）。** [CI 的 render-example](../.github/workflows/ci.yml) 已在 Ubuntu 22.04 显式运行这一组；路线图记录的是 Devin VM 与当时 main 同分失败，不能据此说 CI 尚未接入或本次已复测。由 [`render-regression.mjs`](../template/render-regression.mjs) 管环境/基线，先对相同基线比较固定浏览器和字体下两次结果并取差图，定位跨环境漂移；若同环境仍有无意差异，先修根因。确需重建时人工确认预期差异后显式 `--write`，记录环境再确认现有门禁可用。验收：固定环境中 Postman 与竖幅夹具达到 [38 dB 规则](qc-thresholds.md#渲染回归)，受控破坏能报出对应帧；不靠调低阈值止血。
-- [ ] **A3｜把事实脚本的验收落到样片。** 按[数据规范](data-integrity.md)、[中文写作](writing-zh.md)和 [research](../stages/research.md)、[proposal](../stages/proposal.md)、[script](../stages/script.md) 编排开场问题→上下文→反转/揭示→结论。用 [`numbersGate`](../cli/lib/review/gates-plan.mjs) 查已登记数字，人工逐项核对来源、日期、单位、口径、引用与无法确定之处；分开记录相差几天与实际飞行时长。验收：关键事实可回查原始出处，图表/旁白/字幕/简介对同一数字不矛盾，不能用通过数字门禁替代事实核查。
+- [x] **A1｜制作可复核的横、竖验收输入包。** 恢复 P0 副本的冻结媒体、语音和时序，核对来源与 SHA-256；记录 CLI 提交、OS、Node、Remotion、Chromium、FFmpeg、Noto Sans CJK 实际版本、渲染参数和帧号。保存验收制品的可访问位置，不重调 TTS、不把大文件纳入仓库。验收：第二人按 README 复用同一输入、固定帧号和画幅得到可比较报告，缺文件/授权/环境时标未覆盖，不用新素材伪造对照。
+- [x] **A2｜收口 Postman 像素回归（原路线图 §8）。** [CI 的 render-example](../.github/workflows/ci.yml) 已在 Ubuntu 22.04 显式运行这一组；路线图记录的是 Devin VM 与当时 main 同分失败，不能据此说 CI 尚未接入或本次已复测。由 [`render-regression.mjs`](../template/render-regression.mjs) 管环境/基线，先对相同基线比较固定浏览器和字体下两次结果并取差图，定位跨环境漂移；若同环境仍有无意差异，先修根因。确需重建时人工确认预期差异后显式 `--write`，记录环境再确认现有门禁可用。验收：固定环境中 Postman 与竖幅夹具达到 [38 dB 规则](qc-thresholds.md#渲染回归)，受控破坏能报出对应帧；不靠调低阈值止血。
+- [x] **A3｜把事实脚本的验收落到样片。** 按[数据规范](data-integrity.md)、[中文写作](writing-zh.md)和 [research](../stages/research.md)、[proposal](../stages/proposal.md)、[script](../stages/script.md) 编排开场问题→上下文→反转/揭示→结论。用 [`numbersGate`](../cli/lib/review/gates-plan.mjs) 查已登记数字，人工逐项核对来源、日期、单位、口径、引用与无法确定之处；分开记录相差几天与实际飞行时长。验收：关键事实可回查原始出处，图表/旁白/字幕/简介对同一数字不矛盾，不能用通过数字门禁替代事实核查。
 
 ## B · 声音与字幕各自闭环
 

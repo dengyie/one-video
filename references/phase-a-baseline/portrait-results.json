@@ -1,0 +1,54 @@
+{
+  "pass": true,
+  "minimumPsnr": 38,
+  "results": [
+    {
+      "scene": "launch",
+      "frame": 366,
+      "score": "Infinity",
+      "pass": true
+    },
+    {
+      "scene": "bootprint",
+      "frame": 658,
+      "score": "Infinity",
+      "pass": true
+    },
+    {
+      "scene": "dates",
+      "frame": 1130,
+      "score": "Infinity",
+      "pass": true
+    }
+  ],
+  "overlays": [
+    {
+      "scene": "launch",
+      "i": 0,
+      "type": "lower-third",
+      "x": 0.07,
+      "y": 0.64
+    },
+    {
+      "scene": "bootprint",
+      "i": 0,
+      "type": "lower-third",
+      "x": 0.13,
+      "y": 0.62
+    },
+    {
+      "scene": "dates",
+      "i": 0,
+      "type": "lower-third",
+      "x": 0.045,
+      "y": 0.66
+    },
+    {
+      "scene": "dates",
+      "i": 1,
+      "type": "lower-third",
+      "x": 0.56,
+      "y": 0.69
+    }
+  ]
+}
