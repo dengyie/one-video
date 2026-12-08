@@ -1,0 +1,186 @@
+[
+  {
+    "state": "clip-16x9",
+    "timeline": "eac0a961210baf9b",
+    "pass": true,
+    "scenes": [
+      {
+        "scene": "launch",
+        "samples": 4,
+        "worst": {
+          "caption": {
+            "kind": "caption",
+            "ratio": 16.08,
+            "minimum": 3,
+            "pass": true,
+            "frame": 192
+          }
+        }
+      },
+      {
+        "scene": "bootprint",
+        "samples": 2,
+        "worst": {
+          "caption": {
+            "kind": "caption",
+            "ratio": 15.45,
+            "minimum": 3,
+            "pass": true,
+            "frame": 310
+          }
+        }
+      },
+      {
+        "scene": "horizon",
+        "samples": 2,
+        "worst": {
+          "caption": {
+            "kind": "caption",
+            "ratio": 15.96,
+            "minimum": 3,
+            "pass": true,
+            "frame": 676
+          }
+        }
+      }
+    ]
+  },
+  {
+    "state": "clip-9x16",
+    "timeline": "127247d7928df605",
+    "pass": true,
+    "scenes": [
+      {
+        "scene": "launch",
+        "samples": 4,
+        "worst": {
+          "caption": {
+            "kind": "caption",
+            "ratio": 16.57,
+            "minimum": 3,
+            "pass": true,
+            "frame": 204
+          }
+        }
+      },
+      {
+        "scene": "bootprint",
+        "samples": 4,
+        "worst": {
+          "caption": {
+            "kind": "caption",
+            "ratio": 13.94,
+            "minimum": 3,
+            "pass": true,
+            "frame": 330
+          }
+        }
+      },
+      {
+        "scene": "horizon",
+        "samples": 4,
+        "worst": {
+          "caption": {
+            "kind": "caption",
+            "ratio": 16.94,
+            "minimum": 3,
+            "pass": true,
+            "frame": 531
+          }
+        }
+      }
+    ]
+  },
+  {
+    "state": "fallback-16x9",
+    "timeline": "3d2e8ff6aa607ef1",
+    "pass": true,
+    "scenes": [
+      {
+        "scene": "launch",
+        "samples": 4,
+        "worst": {
+          "caption": {
+            "kind": "caption",
+            "ratio": 16.08,
+            "minimum": 3,
+            "pass": true,
+            "frame": 192
+          }
+        }
+      },
+      {
+        "scene": "bootprint",
+        "samples": 2,
+        "worst": {
+          "caption": {
+            "kind": "caption",
+            "ratio": 15.45,
+            "minimum": 3,
+            "pass": true,
+            "frame": 310
+          }
+        }
+      },
+      {
+        "scene": "horizon",
+        "samples": 2,
+        "worst": {
+          "caption": {
+            "kind": "caption",
+            "ratio": 15.96,
+            "minimum": 3,
+            "pass": true,
+            "frame": 550
+          }
+        }
+      }
+    ]
+  },
+  {
+    "state": "fallback-9x16",
+    "timeline": "4156d7edbf459071",
+    "pass": true,
+    "scenes": [
+      {
+        "scene": "launch",
+        "samples": 4,
+        "worst": {
+          "caption": {
+            "kind": "caption",
+            "ratio": 16.57,
+            "minimum": 3,
+            "pass": true,
+            "frame": 204
+          }
+        }
+      },
+      {
+        "scene": "bootprint",
+        "samples": 4,
+        "worst": {
+          "caption": {
+            "kind": "caption",
+            "ratio": 13.94,
+            "minimum": 3,
+            "pass": true,
+            "frame": 330
+          }
+        }
+      },
+      {
+        "scene": "horizon",
+        "samples": 4,
+        "worst": {
+          "caption": {
+            "kind": "caption",
+            "ratio": 16.94,
+            "minimum": 3,
+            "pass": true,
+            "frame": 531
+          }
+        }
+      }
+    ]
+  }
+]

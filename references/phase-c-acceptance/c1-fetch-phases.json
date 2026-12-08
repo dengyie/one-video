@@ -1,0 +1,489 @@
+{
+  "phases": [
+    {
+      "name": "free-only",
+      "error": "2 required asset(s) could not be prepared; see asset messages above",
+      "logs": [
+        "✓ launch: assets/launch.mp4 · Public domain · NASA/Kennedy Space Center",
+        "✓ bootprint: assets/bootprint.jpg · Public domain · NASA",
+        "2 fetched, 2 failed"
+      ],
+      "warns": [
+        "horizon: asset horizon generate: paid cost is blocked in preview; prepare it separately or rerun build with --allow-paid",
+        "horizon-drift: asset horizon-drift generate: paid cost is blocked in preview; prepare it separately or rerun build with --allow-paid"
+      ],
+      "calls": [
+        {
+          "method": "GET",
+          "path": "/media/launch.ogv",
+          "model": null,
+          "hasImage": false
+        },
+        {
+          "method": "GET",
+          "path": "/media/bootprint.jpg",
+          "model": null,
+          "hasImage": false
+        }
+      ],
+      "items": [
+        {
+          "id": "launch",
+          "kind": "video",
+          "file": "assets/launch.mp4",
+          "via": "url",
+          "license": "Public domain",
+          "author": "NASA/Kennedy Space Center",
+          "source": "https://commons.wikimedia.org/wiki/File:Apollo_11_launch,_video_of_engines_at_500_fps_(camera_E-8).ogv",
+          "clip": [
+            0,
+            26
+          ],
+          "width": 1280,
+          "height": 720,
+          "duration": 26
+        },
+        {
+          "id": "bootprint",
+          "kind": "image",
+          "file": "assets/bootprint.jpg",
+          "via": "url",
+          "license": "Public domain",
+          "author": "NASA",
+          "source": "https://images.nasa.gov/details/as11-40-5877",
+          "width": 3930,
+          "height": 3930
+        },
+        {
+          "id": "horizon",
+          "kind": "image",
+          "file": null
+        },
+        {
+          "id": "horizon-drift",
+          "kind": "video",
+          "file": null
+        }
+      ],
+      "ledger": [],
+      "schema": [],
+      "gate": [
+        "error [assets] asset \"horizon\" not fetched yet; run: onevideo assets fetch",
+        "error [licensing] asset \"horizon\" has no license recorded",
+        "error [assets] asset \"horizon-drift\" not fetched yet; run: onevideo assets fetch",
+        "error [licensing] asset \"horizon-drift\" has no license recorded"
+      ]
+    },
+    {
+      "name": "budget-too-small",
+      "error": null,
+      "logs": [
+        "0 fetched, 2 failed"
+      ],
+      "warns": [
+        "horizon: image \"horizon\" failed on every model (gpt-image-2.5: image/gpt-image-2.5 ($0.19) exceeds the remaining project budget ($0.1))",
+        "horizon-drift: asset \"horizon-drift\": generate.from \"horizon\" is not fetched yet"
+      ],
+      "calls": [],
+      "items": [
+        {
+          "id": "launch",
+          "kind": "video",
+          "file": "assets/launch.mp4",
+          "via": "url",
+          "license": "Public domain",
+          "author": "NASA/Kennedy Space Center",
+          "source": "https://commons.wikimedia.org/wiki/File:Apollo_11_launch,_video_of_engines_at_500_fps_(camera_E-8).ogv",
+          "clip": [
+            0,
+            26
+          ],
+          "width": 1280,
+          "height": 720,
+          "duration": 26
+        },
+        {
+          "id": "bootprint",
+          "kind": "image",
+          "file": "assets/bootprint.jpg",
+          "via": "url",
+          "license": "Public domain",
+          "author": "NASA",
+          "source": "https://images.nasa.gov/details/as11-40-5877",
+          "width": 3930,
+          "height": 3930
+        },
+        {
+          "id": "horizon",
+          "kind": "image",
+          "file": null
+        },
+        {
+          "id": "horizon-drift",
+          "kind": "video",
+          "file": null
+        }
+      ],
+      "ledger": [],
+      "schema": [],
+      "gate": [
+        "error [assets] asset \"horizon\" not fetched yet; run: onevideo assets fetch",
+        "error [licensing] asset \"horizon\" has no license recorded",
+        "error [assets] asset \"horizon-drift\" not fetched yet; run: onevideo assets fetch",
+        "error [licensing] asset \"horizon-drift\" has no license recorded"
+      ]
+    },
+    {
+      "name": "video-rate-missing",
+      "error": null,
+      "logs": [
+        "✓ horizon: assets/horizon.png · generated · gpt-image-2.5",
+        "✓ horizon-drift: assets/horizon.png · generated · gpt-image-2.5",
+        "2 fetched, 0 failed"
+      ],
+      "warns": [
+        "horizon-drift: video \"horizon-drift\" failed on every model (grok-imagine-video: no cost estimate for video/grok-imagine-video; set cost.ratesUsd[\"video/grok-imagine-video\"]); using still \"horizon\" (camera moves it; the next assets fetch tries the clip again)"
+      ],
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/v1/images/generations",
+          "model": "gpt-image-2.5",
+          "hasImage": false
+        }
+      ],
+      "items": [
+        {
+          "id": "launch",
+          "kind": "video",
+          "file": "assets/launch.mp4",
+          "via": "url",
+          "license": "Public domain",
+          "author": "NASA/Kennedy Space Center",
+          "source": "https://commons.wikimedia.org/wiki/File:Apollo_11_launch,_video_of_engines_at_500_fps_(camera_E-8).ogv",
+          "clip": [
+            0,
+            26
+          ],
+          "width": 1280,
+          "height": 720,
+          "duration": 26
+        },
+        {
+          "id": "bootprint",
+          "kind": "image",
+          "file": "assets/bootprint.jpg",
+          "via": "url",
+          "license": "Public domain",
+          "author": "NASA",
+          "source": "https://images.nasa.gov/details/as11-40-5877",
+          "width": 3930,
+          "height": 3930
+        },
+        {
+          "id": "horizon",
+          "kind": "image",
+          "file": "assets/horizon.png",
+          "via": "generate",
+          "license": "generated",
+          "author": "gpt-image-2.5",
+          "width": 1536,
+          "height": 1024
+        },
+        {
+          "id": "horizon-drift",
+          "kind": "image",
+          "file": "assets/horizon.png",
+          "via": "still",
+          "license": "generated",
+          "author": "gpt-image-2.5",
+          "width": 1536,
+          "height": 1024,
+          "fallback": {
+            "from": "horizon",
+            "reason": "video \"horizon-drift\" failed on every model (grok-imagine-video: no cost estimate for video/grok-imagine-video; set cost.ratesUsd[\"video/grok-imagine-video\"])"
+          }
+        }
+      ],
+      "ledger": [
+        {
+          "key": "image/gpt-image-2.5",
+          "status": "completed",
+          "estimateUsd": 0.19
+        }
+      ],
+      "schema": [],
+      "gate": [
+        "warn [assets] asset \"horizon-drift\" is still \"horizon\" standing in for its generated clip (video \"horizon-drift\" failed on every model (grok-imagine-video: no cost estimate for video/grok-imagine-video; set cost.ratesUsd[\"video/grok-imagine-video\"])); run onevideo assets fetch --only horizon-drift to try again"
+      ]
+    },
+    {
+      "name": "video-429-still-fallback",
+      "error": null,
+      "logs": [
+        "✓ horizon-drift: assets/horizon.png · generated · gpt-image-2.5",
+        "1 fetched, 0 failed"
+      ],
+      "warns": [
+        "horizon-drift: video \"horizon-drift\" failed on every model (grok-imagine-video: HTTP 429 from <relay>: {\"error\":{\"message\":\"mock rate limited\"}}); using still \"horizon\" (camera moves it; the next assets fetch tries the clip again)"
+      ],
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/v1/videos",
+          "model": "grok-imagine-video",
+          "hasImage": true
+        }
+      ],
+      "items": [
+        {
+          "id": "launch",
+          "kind": "video",
+          "file": "assets/launch.mp4",
+          "via": "url",
+          "license": "Public domain",
+          "author": "NASA/Kennedy Space Center",
+          "source": "https://commons.wikimedia.org/wiki/File:Apollo_11_launch,_video_of_engines_at_500_fps_(camera_E-8).ogv",
+          "clip": [
+            0,
+            26
+          ],
+          "width": 1280,
+          "height": 720,
+          "duration": 26
+        },
+        {
+          "id": "bootprint",
+          "kind": "image",
+          "file": "assets/bootprint.jpg",
+          "via": "url",
+          "license": "Public domain",
+          "author": "NASA",
+          "source": "https://images.nasa.gov/details/as11-40-5877",
+          "width": 3930,
+          "height": 3930
+        },
+        {
+          "id": "horizon",
+          "kind": "image",
+          "file": "assets/horizon.png",
+          "via": "generate",
+          "license": "generated",
+          "author": "gpt-image-2.5",
+          "width": 1536,
+          "height": 1024
+        },
+        {
+          "id": "horizon-drift",
+          "kind": "image",
+          "file": "assets/horizon.png",
+          "via": "still",
+          "license": "generated",
+          "author": "gpt-image-2.5",
+          "width": 1536,
+          "height": 1024,
+          "fallback": {
+            "from": "horizon",
+            "reason": "video \"horizon-drift\" failed on every model (grok-imagine-video: HTTP 429 from <relay>: {\"error\":{\"message\":\"mock rate limited\"}})"
+          }
+        }
+      ],
+      "ledger": [
+        {
+          "key": "image/gpt-image-2.5",
+          "status": "completed",
+          "estimateUsd": 0.19
+        },
+        {
+          "key": "video/grok-imagine-video",
+          "status": "uncertain",
+          "estimateUsd": 0.5
+        }
+      ],
+      "schema": [],
+      "gate": [
+        "warn [assets] asset \"horizon-drift\" is still \"horizon\" standing in for its generated clip (video \"horizon-drift\" failed on every model (grok-imagine-video: HTTP 429 from <relay>: {\"error\":{\"message\":\"mock rate limited\"}})); run onevideo assets fetch --only horizon-drift to try again"
+      ]
+    },
+    {
+      "name": "video-retry-budget-held",
+      "error": null,
+      "logs": [
+        "✓ horizon-drift: assets/horizon.png · generated · gpt-image-2.5",
+        "1 fetched, 0 failed"
+      ],
+      "warns": [
+        "horizon-drift: video \"horizon-drift\" failed on every model (grok-imagine-video: video/grok-imagine-video ($0.5) exceeds the remaining project budget ($0.31)); using still \"horizon\" (camera moves it; the next assets fetch tries the clip again)"
+      ],
+      "calls": [],
+      "items": [
+        {
+          "id": "launch",
+          "kind": "video",
+          "file": "assets/launch.mp4",
+          "via": "url",
+          "license": "Public domain",
+          "author": "NASA/Kennedy Space Center",
+          "source": "https://commons.wikimedia.org/wiki/File:Apollo_11_launch,_video_of_engines_at_500_fps_(camera_E-8).ogv",
+          "clip": [
+            0,
+            26
+          ],
+          "width": 1280,
+          "height": 720,
+          "duration": 26
+        },
+        {
+          "id": "bootprint",
+          "kind": "image",
+          "file": "assets/bootprint.jpg",
+          "via": "url",
+          "license": "Public domain",
+          "author": "NASA",
+          "source": "https://images.nasa.gov/details/as11-40-5877",
+          "width": 3930,
+          "height": 3930
+        },
+        {
+          "id": "horizon",
+          "kind": "image",
+          "file": "assets/horizon.png",
+          "via": "generate",
+          "license": "generated",
+          "author": "gpt-image-2.5",
+          "width": 1536,
+          "height": 1024
+        },
+        {
+          "id": "horizon-drift",
+          "kind": "image",
+          "file": "assets/horizon.png",
+          "via": "still",
+          "license": "generated",
+          "author": "gpt-image-2.5",
+          "width": 1536,
+          "height": 1024,
+          "fallback": {
+            "from": "horizon",
+            "reason": "video \"horizon-drift\" failed on every model (grok-imagine-video: video/grok-imagine-video ($0.5) exceeds the remaining project budget ($0.31))"
+          }
+        }
+      ],
+      "ledger": [
+        {
+          "key": "image/gpt-image-2.5",
+          "status": "completed",
+          "estimateUsd": 0.19
+        },
+        {
+          "key": "video/grok-imagine-video",
+          "status": "uncertain",
+          "estimateUsd": 0.5
+        }
+      ],
+      "schema": [],
+      "gate": [
+        "warn [assets] asset \"horizon-drift\" is still \"horizon\" standing in for its generated clip (video \"horizon-drift\" failed on every model (grok-imagine-video: video/grok-imagine-video ($0.5) exceeds the remaining project budget ($0.31))); run onevideo assets fetch --only horizon-drift to try again"
+      ]
+    },
+    {
+      "name": "video-retry-generated",
+      "error": null,
+      "logs": [
+        "✓ horizon-drift: assets/horizon-drift.mp4 · generated · grok-imagine-video",
+        "1 fetched, 0 failed"
+      ],
+      "warns": [],
+      "calls": [
+        {
+          "method": "POST",
+          "path": "/v1/videos",
+          "model": "grok-imagine-video",
+          "hasImage": true
+        },
+        {
+          "method": "GET",
+          "path": "/v1/videos/task-1",
+          "model": null,
+          "hasImage": false
+        },
+        {
+          "method": "GET",
+          "path": "/v1/videos/task-1/content",
+          "model": null,
+          "hasImage": false
+        }
+      ],
+      "items": [
+        {
+          "id": "launch",
+          "kind": "video",
+          "file": "assets/launch.mp4",
+          "via": "url",
+          "license": "Public domain",
+          "author": "NASA/Kennedy Space Center",
+          "source": "https://commons.wikimedia.org/wiki/File:Apollo_11_launch,_video_of_engines_at_500_fps_(camera_E-8).ogv",
+          "clip": [
+            0,
+            26
+          ],
+          "width": 1280,
+          "height": 720,
+          "duration": 26
+        },
+        {
+          "id": "bootprint",
+          "kind": "image",
+          "file": "assets/bootprint.jpg",
+          "via": "url",
+          "license": "Public domain",
+          "author": "NASA",
+          "source": "https://images.nasa.gov/details/as11-40-5877",
+          "width": 3930,
+          "height": 3930
+        },
+        {
+          "id": "horizon",
+          "kind": "image",
+          "file": "assets/horizon.png",
+          "via": "generate",
+          "license": "generated",
+          "author": "gpt-image-2.5",
+          "width": 1536,
+          "height": 1024
+        },
+        {
+          "id": "horizon-drift",
+          "kind": "video",
+          "file": "assets/horizon-drift.mp4",
+          "via": "generate",
+          "license": "generated",
+          "author": "grok-imagine-video",
+          "width": 1280,
+          "height": 720,
+          "duration": 6
+        }
+      ],
+      "ledger": [
+        {
+          "key": "image/gpt-image-2.5",
+          "status": "completed",
+          "estimateUsd": 0.19
+        },
+        {
+          "key": "video/grok-imagine-video",
+          "status": "uncertain",
+          "estimateUsd": 0.5
+        },
+        {
+          "key": "video/grok-imagine-video",
+          "status": "completed",
+          "estimateUsd": 0.5
+        }
+      ],
+      "schema": [],
+      "gate": []
+    }
+  ],
+  "totalPosts": 3
+}

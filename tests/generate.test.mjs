@@ -4,7 +4,9 @@ import { createServer } from "node:http";
 import { mkdtempSync, readFileSync, existsSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fetchAsset } from "../cli/lib/assets/index.mjs";
+import { fetchAsset, fetchProjectAssets } from "../cli/lib/assets/index.mjs";
+import { loadProject, readJson, writeJson } from "../cli/lib/core/project.mjs";
+import { assetsGate } from "../cli/lib/review/gates-plan.mjs";
 import { generateImage, generateVideo, inspectClip } from "../cli/lib/generate/index.mjs";
 import { ask, parseJsonReply } from "../cli/lib/llm/client.mjs";
 import { request } from "../cli/lib/core/http.mjs";
@@ -343,4 +345,75 @@ test("frameRgb and ffprobe take a path relative to the caller's cwd (ffmpeg itse
   } finally {
     process.chdir(cwd);
   }
+});
+
+test("a four-source mixed cut: archive URLs pass free-only, generation stays priced, and the stand-in still keeps its provenance", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ov-mixed-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const film = join(root, "film.mp4"), photo = join(root, "photo.jpg"), art = join(root, "art.png");
+  await ffmpeg(["-y", "-f", "lavfi", "-i", "nullsrc=size=320x180:rate=30:duration=2", "-c:v", "libx264", "-preset", "ultrafast", film]);
+  await ffmpeg(["-y", "-f", "lavfi", "-i", "nullsrc=size=300x400", "-frames:v", "1", photo]);
+  await ffmpeg(["-y", "-f", "lavfi", "-i", "nullsrc=size=480x320", "-frames:v", "1", art]);
+  let videoUp = false;
+  const r = await relay({
+    "/media/film.mp4": () => [200, readFileSync(film)],
+    "/media/photo.jpg": () => [200, readFileSync(photo)],
+    "/v1/images/generations": () => [200, { data: [{ b64_json: readFileSync(art).toString("base64") }] }],
+    "/v1/videos": () => (videoUp ? [200, { id: "t1" }] : [429, { error: "rate limited" }]),
+    "/v1/videos/t1": () => [200, { status: "completed" }],
+    "/v1/videos/t1/content": () => [200, readFileSync(film)],
+  });
+  t.after(r.close);
+  const media = r.base.replace(/\/v1$/, "/media");
+  const config = { pipeline: "documentary", image: { baseUrl: r.base, keyEnv: "OV_TEST_KEY", model: "img" },
+    video: { baseUrl: r.base, keyEnv: "OV_TEST_KEY", model: "vid", pollSec: 0.01 }, cost: { budgetUsd: 1, ratesUsd: { "image/img": 0.2 } } };
+  const write = () => writeJson(join(root, "onevideo.json"), config);
+  write();
+  writeJson(join(root, "plan", "assets.json"), { items: [
+    { id: "launch", kind: "video", url: `${media}/film.mp4`, clip: [0, 1], source: "https://archive.example/launch", author: "NASA", license: "Public domain" },
+    { id: "bootprint", kind: "image", url: `${media}/photo.jpg`, source: "https://archive.example/bootprint", author: "NASA", license: "Public domain" },
+    { id: "horizon", kind: "image", generate: "a painted lunar horizon, not a photo" },
+    { id: "drift", kind: "video", generate: { prompt: "slow push-in", from: "horizon", inspect: false } },
+  ] });
+  const fetchAll = (context) => fetchProjectAssets(loadProject(root), { aspect: 16 / 9, jobs: 1, context }, { log() {}, warn() {} });
+  const items = () => Object.fromEntries(readJson(join(root, "plan", "assets.json")).items.map((a) => [a.id, a]));
+  const posts = () => r.calls.filter((c) => c.method === "POST").map((c) => `${c.path}:${c.json.model}`);
+  const ledger = () => Object.values(readJson(costLedgerPath(root)).operations).map(({ key, status }) => `${key}:${status}`);
+
+  // Free-only: the public-domain archive arrives, both generations are blocked before a request.
+  await assert.rejects(fetchAll({ mode: "preview", spendPolicy: "free-only" }), /2 required asset\(s\) could not be prepared/);
+  assert.deepEqual(posts(), []);
+  let a = items();
+  assert.deepEqual([a.launch.via, a.launch.license, a.launch.clip, a.launch.width, a.launch.height], ["url", "Public domain", [0, 1], 320, 180]);
+  assert.deepEqual([a.bootprint.via, a.bootprint.author, a.bootprint.source, a.bootprint.width, a.bootprint.height], ["url", "NASA", "https://archive.example/bootprint", 300, 400]);
+  assert.equal(a.horizon.file, undefined);
+
+  // The clip's model has no rate: the still goes out once, the clip is never sent and the still stands in.
+  await fetchAll();
+  assert.deepEqual(posts(), ["/v1/images/generations:img"]);
+  a = items();
+  assert.deepEqual([a.horizon.via, a.horizon.license, a.horizon.author, a.horizon.width, a.horizon.height], ["generate", "generated", "img", 480, 320]);
+  assert.deepEqual([a.drift.kind, a.drift.via, a.drift.file, a.drift.license, a.drift.width], ["image", "still", a.horizon.file, "generated", 480]);
+  assert.equal(a.drift.fallback.from, "horizon");
+  assert.match(a.drift.fallback.reason, /no cost estimate for video\/vid/);
+  assert.deepEqual(validateNamed("assets", readJson(join(root, "plan", "assets.json"))), []);
+  const gate = assetsGate(readJson(join(root, "plan", "assets.json")), { gates: { minImageShortSide: 100 } });
+  assert.deepEqual(gate.map((i) => [i.level, i.gate]), [["warn", "assets"]]);
+  assert.match(gate[0].msg, /"drift" is still "horizon" standing in/);
+
+  // Priced but rate-limited: one POST, never retried, held as uncertain; the retry waits for budget.
+  config.cost.ratesUsd["video/vid"] = 0.5;
+  write();
+  await fetchAll();
+  videoUp = true;
+  await fetchAll();
+  assert.deepEqual(posts().slice(1), ["/v1/videos:vid"]);
+  assert.deepEqual(ledger(), ["image/img:completed", "video/vid:uncertain"]);
+  assert.equal(items().drift.fallback.from, "horizon");
+  config.cost.budgetUsd = 1.5;
+  write();
+  await fetchAll();
+  a = items();
+  assert.deepEqual([a.drift.kind, a.drift.via, a.drift.license, a.drift.author, a.drift.fallback], ["video", "generate", "generated", "vid", undefined]);
+  assert.deepEqual(ledger(), ["image/img:completed", "video/vid:uncertain", "video/vid:completed"]);
 });

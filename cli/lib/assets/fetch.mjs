@@ -2,6 +2,7 @@
 // or the best-ranked stock search hit. Videos are cut to a short silent H.264 clip.
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { ffprobe } from "../core/ffmpeg.mjs";
 import { download } from "../core/http.mjs";
 import { normalizeLicense } from "../core/license.mjs";
 import { requireFreeRoute } from "../core/production.mjs";
@@ -68,8 +69,17 @@ export async function fetchAsset(item, { publicDir, aspect = 16 / 9, gen = {}, c
       requireFreeRoute(context, source.id === "generate" ? "paid" : "unknown", `asset ${item.id} ${source.id}`);
     }
     const resolved = await source.run(item, { dir, publicDir, aspect, gen, context });
-    if (resolved) return resolved;
+    if (resolved) return withImageSize(resolved, publicDir);
   }
+}
+
+// Stills keep their pixel size, so their orientation and short side can be checked like footage.
+async function withImageSize(item, publicDir) {
+  if (item.kind !== "image" || !item.file || (item.width && item.height)) return item;
+  try {
+    const s = (await ffprobe(join(publicDir, item.file))).streams?.find((x) => x.codec_type === "video");
+    return s?.width && s?.height ? { ...item, width: s.width, height: s.height } : item;
+  } catch { return item; }
 }
 
 async function fetchExisting(item, { dir, publicDir, aspect, gen, context }) {
