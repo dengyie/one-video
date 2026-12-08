@@ -343,7 +343,9 @@ export async function runTts(project, script, options = {}) {
         stockTake.design !== candidate.design || !timingVoice(project.config, stockTake, project.root) ||
         (t.legacy && Object.hasOwn(stockTake.fallbackFor, "mangoClone") &&
           !matchesVoice(t.legacy, stockTake.fallbackFor.mangoClone ?? {})))) continue;
-      const result = await synthesizeNarration(project, script, candidate, { ...options, cachedOnly: true },
+      const result = await synthesizeNarration(project, script, candidate, {
+        ...options, cachedAudioOnly: true, cachedOnly: Boolean(options.context || options.cachedOnly),
+      },
         stock ? stockTake.fallbackFor : candidate === t ? undefined : fallbackFor());
       if (result) return result;
     }
@@ -383,12 +385,14 @@ export async function runTts(project, script, options = {}) {
 
 class ProviderFailure extends Error {}
 
-async function synthesizeNarration(project, script, t, { force = false, only = [], dry = false, cachedOnly = false, context, verify = false, transcribe }, fallbackFor) {
+async function synthesizeNarration(project, script, t, {
+  force = false, only = [], dry = false, cachedOnly = false, cachedAudioOnly = cachedOnly, context, verify = false, transcribe,
+}, fallbackFor) {
   const { config, paths } = project;
   try {
     t = localReference(t, project.root);
   } catch (cause) {
-    if (cachedOnly) return null;
+    if (cachedAudioOnly) return null;
     throw new ProviderFailure("voice reference unavailable", { cause });
   }
   const lexicon = { ...(config.lexicon ?? {}), ...(script.lexicon ?? {}) };
@@ -416,7 +420,7 @@ async function synthesizeNarration(project, script, t, { force = false, only = [
     return null;
   }
 
-  if (cachedOnly && jobs.length) return null;
+  if (cachedAudioOnly && jobs.length) return null;
   if (jobs.length) {
     mkdirSync(paths.linesDir, { recursive: true });
     let clips;

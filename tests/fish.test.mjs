@@ -9,6 +9,8 @@ import { resolveApiKey } from "../cli/lib/core/http.mjs";
 import { schemaGate, timingsGate } from "../cli/lib/review/gates.mjs";
 import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
 import { FISH_MODEL, FISH_PROVIDER, FISH_RELAY_PROVIDER, FISH_VOICE, synthesizeFish, synthesizeFishRelay } from "../cli/lib/voice/fish.mjs";
+import { prepareNarration } from "../cli/lib/voice/narration.mjs";
+import { fileSha256 } from "../cli/lib/voice/pronunciation.mjs";
 import { synthesize, TtsUnavailable, VOICE_PROVIDERS } from "../cli/lib/voice/providers.mjs";
 import { QWEN3_PROVIDER } from "../cli/lib/voice/qwen3.mjs";
 import { lineHash, runTts, ttsConfig } from "../cli/lib/voice/tts.mjs";
@@ -190,6 +192,29 @@ test("Fish relay requires MANGO_API_KEY and does not expose error bodies", async
   await assert.rejects(synthesizeFishRelay(texts, t, async () => {
     throw Object.assign(new Error("contains mango-fixture"), { status: 429 });
   }), { message: "Fish relay TTS failed (HTTP 429)" });
+});
+
+test("standalone verification reads new transcripts even when all Fish audio is cached", async (ctx) => {
+  const providers = [FISH_PROVIDER, FISH_RELAY_PROVIDER].map((id) =>
+    ctx.mock.method(VOICE_PROVIDERS, id, () => assert.fail("verification must not resynthesize complete audio")));
+  const oneScene = { scenes: [script.scenes[0]] };
+  for (const model of [FISH_MODEL, "relay"]) {
+    const p = project(ctx, { provider: FISH_PROVIDER, model, acceptance: { enabled: true, provider: "transcript" } });
+    p.paths.audioDir = join(p.root, "public", "audio");
+    mkdirSync(p.paths.linesDir);
+    writeFileSync(join(p.paths.linesDir, `${lineHash(texts[0], ttsConfig(p.config))}.wav`), clip(1));
+    const first = await prepareNarration(p, oneScene, { verify: true });
+    assert.equal(first.acceptance.status, "not_covered");
+    const transcripts = join(p.root, "plan", "transcripts");
+    mkdirSync(transcripts, { recursive: true });
+    writeFileSync(join(transcripts, "a.json"), JSON.stringify({
+      text: texts[0], confidence: 0.99, wavSha256: fileSha256(join(p.paths.audioDir, "a.wav")),
+    }));
+    assert.equal((await runTts(p, oneScene, { cachedOnly: true })).acceptance.status, "not_covered");
+    const verified = await prepareNarration(p, oneScene, { verify: true });
+    assert.equal(verified.acceptance.status, "pass", model);
+  }
+  assert.deepEqual(providers.map((provider) => provider.mock.callCount()), [0, 0]);
 });
 
 test("speech relay synthesis normalizes Fish streaming WAV headers without mutating caller buffer", async () => {
