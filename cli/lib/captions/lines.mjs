@@ -12,7 +12,8 @@ const TOKEN = new RegExp(
   String.raw`${LATIN}(?:[.'’-][\p{Script=Latin}\p{M}\d]+)*|(${QUANTITY_PREFIX.source})?${NUMBER}(?:%|(?:万亿|亿|万)?(?:美元|元)|万亿|亿|万)?`, "gu",
 );
 const CURRENCY_SIGN = /[$¥￥€£]/u;
-const CARD_DATE = String.raw`\d{1,4}年\d{1,2}月(?:\d{1,2}[日号])?|\d{1,2}月\d{1,2}[日号]`;
+const CARD_DAY = String.raw`\d{1,2}(?:日(?!元)|号)`;
+const CARD_DATE = String.raw`\d{1,4}年\d{1,2}月(?:${CARD_DAY})?|\d{1,2}月${CARD_DAY}`;
 const CARD_TOKEN = new RegExp(
   String.raw`${LATIN}(?:[&.'’-][\p{Script=Latin}\p{M}\d]+)*|(?<!\d)(?:${CARD_DATE})|(${QUANTITY_PREFIX.source})?(\p{Sc}\s*)?${NUMBER}(?:${CURRENCY_SIGN.source}(?!\d)|[%％]|(?:万亿|亿|万)?(?:美元|港元|欧元|英镑|日元|元|吨|千克|公斤|克|千米|公里|米|升|倍)|万亿|亿|万|年|个月|月|天|日|小时|分钟|秒)?`, "gu",
 );

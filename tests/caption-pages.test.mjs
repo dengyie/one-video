@@ -196,6 +196,12 @@ test("word-card limits keep currency signs, units and ampersand names with their
   assert.deepEqual(pages.map((p, i) => p.some((text) => text.includes(cases[i][1]))), [true, true, true], JSON.stringify(pages));
 });
 
+test("portrait word cards do not mistake yen for a calendar day", () => {
+  const parts = ["7", "月", "20", "日", "元"];
+  const narrow = { ...tall, captions: { maxChars: 4 } };
+  assert.deepEqual(pagesOf(parts, narrow, 3).map((page) => page.text), ["7月", "20日元"]);
+});
+
 test("portrait word cards keep a full calendar date and day counts intact across transcript tokens", () => {
   const parts = ["NASA称", "19", "69", "年", "7", "月", "16", "日，", "相差", "8", "天。"];
   const pages = pagesOf(parts, tall, 6);
