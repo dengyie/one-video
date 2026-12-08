@@ -164,7 +164,7 @@ test("portrait line chart separates crossing series, dense axes and a cued annot
     const note = "跨越之后，两条观测线继续保持接近 / independent regional records";
     const portrait = process.env.ONEVIDEO_CHART_ASPECT !== "16:9";
     const longNote = note + "；" + "附：此处为校准之后的两组独立现场记录。".repeat(3);
-    const frames = [63, 89, 97, 122, 170, ...(portrait ? [285, 302] : [])].map((frame) => ({ frame, file: join(dir, `${frame}.png`) }));
+    const frames = [63, 89, 97, 122, 170, ...(portrait ? [285, 294, 302, 315] : [])].map((frame) => ({ frame, file: join(dir, `${frame}.png`) }));
     const scene = {
       id: "lines", type: "line-chart", from: 0, start: 0, duration: 6, durationInFrames: 180,
       props: { title: "观测数据对比", xLabel: "观测日期", yLabel: "观测指数", series, yMin: 0, yMax: 100,
@@ -185,18 +185,35 @@ test("portrait line chart separates crossing series, dense axes and a cued annot
     await run(process.execPath, [join(TEMPLATE_DIR, "stills.mjs"), job]);
     if (!portrait) return;
     const overlaps = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
-    for (const { frame, scenes } of JSON.parse(readFileSync(out, "utf8"))) {
+    let sharedPoint;
+    for (const { frame, file, scenes } of JSON.parse(readFileSync(out, "utf8"))) {
       const { texts } = scenes[0];
       const labels = texts.filter(({ text }) => [...series.map((s) => s.name.slice(0, 10)), note.slice(0, 10)].some((prefix) => text.replace(/^1\.\s*/, "").startsWith(prefix)));
       assert.equal(labels.length, frame < 97 ? 2 : 3, `frame ${frame}: both values and the cue-timed note`);
       if (frame >= 285) {
         const entry = labels.find(({ text }) => text.startsWith("1."));
         const topTick = texts.find(({ text }) => text === "100");
-        const marker = texts.find(({ text }) => text === (frame === 285 ? "1" : "1, 2"));
-        if (frame === 285) assert.ok(!texts.some(({ text }) => /^2\. |^1, 2$/.test(text)), "the second annotation is not visible before its cue");
+        const marker = texts.find(({ text }) => text === (frame <= 294 ? "1" : "1, 2"));
+        if (frame <= 294) assert.ok(!texts.some(({ text }) => /^2\. |^1, 2$/.test(text)), "the second annotation is not visible before its reveal");
         else assert.ok(marker && texts.some(({ text }) => text.startsWith("2. 西部")), "the shared point has a readable reference to both legend entries");
         assert.ok(entry && entry.box[3] - entry.box[1] > 0.03, "the fallback wraps but keeps the authored note");
         assert.ok(topTick && marker && entry.box[3] < Math.min(topTick.box[1], marker.box[1]), "the legend stays above the plot and its annotation marker");
+        const { rgb, w, h } = await frameRgb(file, { width: 540 });
+        let right = -1, top = -1, bottom = -1;
+        for (let x = w - 1; x > w * 0.75 && right < 0; x--) {
+          for (let y = Math.ceil(h * 0.1); y < h * 0.5; y++) {
+            const i = (y * w + x) * 3;
+            if (rgb[i] > 175 && rgb[i + 1] > 105 && rgb[i + 2] < 110) {
+              right = x;
+              if (top < 0) top = y;
+              bottom = y;
+            }
+          }
+        }
+        assert.ok(right >= 0, `frame ${frame}: the annotated endpoint renders`);
+        const point = [right, (top + bottom) / 2];
+        sharedPoint ??= point;
+        assert.ok(point.every((p, i) => Math.abs(p - sharedPoint[i]) <= 3), `frame ${frame}: the annotated endpoint moved from ${sharedPoint} to ${point}`);
       }
       for (const label of labels) {
         assert.ok(!label.cut && !label.v && label.box[0] > 0.02 && label.box[2] < 0.98, `frame ${frame}: ${label.text} fits`);

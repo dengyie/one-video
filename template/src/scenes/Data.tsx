@@ -409,8 +409,8 @@ export const LineChartScene: React.FC<{ title?: string; xLabel?: string; yLabel?
         : <Title text={title} />}
       {legend && (
         <div style={{ flexShrink: 0, background: theme.colors.bg, color: theme.colors.text, padding: 12 * u, fontSize: 24 * u, lineHeight: 1.55, overflowWrap: "anywhere" }}>
-          {showTip && tips.map(({ text }, si) => <div key={si} style={{ color: series[si].color ?? colorAt(theme, si) }}>{text}</div>)}
-          {notes.map(({ k, o, a, text }) => o > 0 && <div key={k} data-anchor={[`note${k + 1}`, a.cue].filter(Boolean).join(" ")} style={{ opacity: o }}>{`${k + 1}. ${text}`}</div>)}
+          {tips.map(({ text }, si) => <div key={si} style={{ color: series[si].color ?? colorAt(theme, si), visibility: showTip ? "visible" : "hidden" }}>{text}</div>)}
+          {notes.map(({ k, o, a, text }) => <div key={k} data-anchor={o > 0 ? [`note${k + 1}`, a.cue].filter(Boolean).join(" ") : undefined} style={{ opacity: o }}>{`${k + 1}. ${text}`}</div>)}
         </div>
       )}
       <svg width={layout ? stageW : W + 120 * u} height={layout?.svgHeight ?? H + 60 * u} viewBox={layout ? `0 0 ${stageW} ${layout.svgHeight}` : undefined}
