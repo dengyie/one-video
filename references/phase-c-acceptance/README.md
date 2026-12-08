@@ -108,7 +108,7 @@ FilmLook 是整片层：grade 关闭时单开 FilmLook 也会改变字形（最�
 
 ### 长旁白揭示 + 短卡复核（`split` 副本）
 
-P0 的 `dates` 是一个 `bar-compare` 念完四句（13.4 s），rhythm 门禁报“34.1 s 起 5.6 s 画面无新内容”——就是最后一句口径说明。副本把它拆成两场：前三句用 [`documentary-verify-reveal`](../../library/recipes/documentary-verify-reveal.json)（`dates`），第四句用 [`documentary-verify`](../../library/recipes/documentary-verify.json) 短卡（`dates-verify`）。音频是原 `dates.wav` 在 8.0 s 句界处切成两段（第三句 4.74–8.00 s、第四句 8.00–11.66 s），时间戳按切点平移；因场景拆分，`timings.json` 的行 hash 按拆后的文本用 `timingHashes` 重新计算，未调用 TTS。
+P0 的 `dates` 是一个 `bar-compare` 念完四句（13.4 s），rhythm 门禁报“34.1 s 起 5.6 s 画面无新内容”——就是最后一句口径说明。副本把它拆成两场：前三句用 [`documentary-verify-reveal`](../../library/recipes/documentary-verify-reveal.json)（`dates`），第四句用 [`documentary-verify`](../../library/recipes/documentary-verify.json) 短卡（`dates-verify`）。音频是原 `dates.wav` 在 8.0 s 句界处按采样点精确切成两段（192000 + 98846 = 原 290846 个采样，无重复）（第三句 4.74–8.00 s、第四句 8.00–11.66 s），时间戳按切点平移；因场景拆分，`timings.json` 的行 hash 按拆后的文本用 `timingHashes` 重新计算，未调用 TTS。
 
 | 场景 | 时长 | 定位→揭示→复核节点（场内秒） | 最长无新内容 | 出处条 |
 |---|---|---|---|---|
