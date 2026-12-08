@@ -75,7 +75,7 @@ export async function fetchAsset(item, { publicDir, aspect = 16 / 9, gen = {}, c
 
 // Stills keep their pixel size, so their orientation and short side can be checked like footage.
 async function withImageSize(item, publicDir) {
-  if (item.kind !== "image" || !item.file || (item.width && item.height)) return item;
+  if (item.kind !== "image" || !item.file) return item;
   try {
     const s = (await ffprobe(join(publicDir, item.file))).streams?.find((x) => x.codec_type === "video");
     return s?.width && s?.height ? { ...item, width: s.width, height: s.height } : item;

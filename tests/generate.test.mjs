@@ -417,3 +417,15 @@ test("a four-source mixed cut: archive URLs pass free-only, generation stays pri
   assert.deepEqual([a.drift.kind, a.drift.via, a.drift.license, a.drift.author, a.drift.fallback], ["video", "generate", "generated", "vid", undefined]);
   assert.deepEqual(ledger(), ["image/img:completed", "video/vid:uncertain", "video/vid:completed"]);
 });
+
+test("a refetched still records the replacement's size, not the previous image's", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ov-size-"));
+  const png = join(dir, "small.png");
+  await ffmpeg(["-y", "-f", "lavfi", "-i", "nullsrc=size=64x48", "-frames:v", "1", png]);
+  const r = await relay({ "/small.png": () => [200, readFileSync(png)] });
+  try {
+    const publicDir = join(dir, "public");
+    const item = await fetchAsset({ id: "p", kind: "image", url: `${r.base.replace("/v1", "")}/small.png`, license: "CC0", width: 3930, height: 3930 }, { publicDir });
+    assert.deepEqual([item.width, item.height], [64, 48]);
+  } finally { r.close(); }
+});
