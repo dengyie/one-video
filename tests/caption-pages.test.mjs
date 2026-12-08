@@ -196,10 +196,17 @@ test("word-card limits keep currency signs, units and ampersand names with their
   assert.deepEqual(pages.map((p, i) => p.some((text) => text.includes(cases[i][1]))), [true, true, true], JSON.stringify(pages));
 });
 
-test("portrait word cards do not mistake yen for a calendar day", () => {
-  const parts = ["7", "月", "20", "日", "元"];
+test("portrait word cards prefer a calendar date after a month even before 元", () => {
   const narrow = { ...tall, captions: { maxChars: 4 } };
-  assert.deepEqual(pagesOf(parts, narrow, 3).map((page) => page.text), ["7月", "20日元"]);
+  assert.deepEqual(pagesOf(["7", "月", "24", "日", "元首", "将举行", "会晤"], narrow, 3).map((page) => page.text),
+    ["7月24日", "元首", "将举行", "会晤"]);
+  assert.deepEqual(pagesOf(["7", "月", "20", "日", "元"], narrow, 3).map((page) => page.text), ["7月20日", "元"]);
+});
+
+test("portrait word cards keep bare yen amounts intact with or without a space", () => {
+  for (const amount of ["100", "100 "]) {
+    assert.deepEqual(pagesOf([amount, "日", "元"], tall, 1).map((page) => page.text), [`${amount}日元`]);
+  }
 });
 
 test("portrait word cards keep a spaced calendar date intact", () => {
