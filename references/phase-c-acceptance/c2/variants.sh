@@ -22,7 +22,9 @@ rm -rf $W/frames
 for v in $(ls $W/v); do
   (cd $W/v/$v && for s in proposal script storyboard; do node "$OV" approve $s >/dev/null 2>&1 || true; done
    node "$HERE/frames.mjs" . $W/frames/$v 2>&1 | tail -1
-   node "$OV" preview > $W/frames/$v/preview.log 2>&1 || { echo "$v preview failed"; tail -5 $W/frames/$v/preview.log; exit 1; }
-   cp out/qc/contrast.json out/qc/preview-*.jpg $W/frames/$v/)
+   status=0; node "$OV" preview > $W/frames/$v/preview.log 2>&1 || status=$?
+   cp out/qc/contrast.json $W/frames/$v/ 2>/dev/null || true; cp out/qc/preview-*.jpg $W/frames/$v/ 2>/dev/null || true
+   if [ $status -ne 0 ]; then echo "$v preview failed ($status)"; tail -5 $W/frames/$v/preview.log; exit 1; fi
+   test -f $W/frames/$v/contrast.json)
 done
 echo ALLDONE
