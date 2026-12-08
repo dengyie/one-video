@@ -11,11 +11,11 @@ import { estimatedTimings, example, ROOT } from "./helpers.mjs";
 
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
-async function fixture(t) {
+async function fixture(t, tts = { provider: "fish-s3", unit: "scene" }) {
   const ex = example({ media: [] });
   t.after(() => rmSync(ex.root, { recursive: true, force: true }));
   const path = (...parts) => join(ex.root, ...parts);
-  const config = { ...ex.config, music: { enabled: false }, tts: { provider: "fish-s3", unit: "scene" } };
+  const config = { ...ex.config, music: { enabled: false }, tts };
   for (const scene of ex.storyboard.scenes) delete scene.sfx;
   const save = () => {
     writeJson(path("onevideo.json"), config);
@@ -94,6 +94,20 @@ test("narration leaves the last manifest untouched on missing WAVs, stale edits 
   assert.deepEqual(manifests.map((file) => readFileSync(file, "utf8")), before);
   assert.deepEqual(readJson(timingsPath), timings);
   assert.ok(!existsSync(path("plan", "timings.9x16.json")));
+});
+
+test("narration records the relay take offline without identifying it as direct Fish or Mango", async (t) => {
+  const { path, run } = await fixture(t, { provider: "fish-s3", model: "relay" });
+  run();
+  run("--aspect", "9:16");
+  for (const cut of ["main.json", "main-9x16.json"]) {
+    const voice = readJson(path("plan", "audio", cut)).tracks.find(({ role }) => role === "voice");
+    assert.ok(voice.assets.length);
+    for (const { provenance } of voice.assets) {
+      assert.equal(provenance.provider, "fish-s3-relay");
+      assert.equal(provenance.model, "s3-pro-free");
+    }
+  }
 });
 
 test("narration does not replace a complete manifest with a partial storyboard cut", async (t) => {

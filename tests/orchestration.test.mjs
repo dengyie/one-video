@@ -12,11 +12,14 @@ import { writeWav } from "../cli/lib/audio/wav.mjs";
 import { costLedgerPath, meteredRequest, projectCosts } from "../cli/lib/core/costs.mjs";
 import { REMOTION_BIN, ffprobe } from "../cli/lib/core/ffmpeg.mjs";
 import { request } from "../cli/lib/core/http.mjs";
-import { buildMode } from "../cli/lib/core/production.mjs";
+import { buildMode, productionProfile } from "../cli/lib/core/production.mjs";
 import { loadProject, readJson, writeJson } from "../cli/lib/core/project.mjs";
 import { providerRegistry } from "../cli/lib/core/providers.mjs";
 import { hasLocalCostPolicy } from "../cli/lib/core/worker.mjs";
-import { lineHash, sceneSpeech, ttsConfig } from "../cli/lib/voice/tts.mjs";
+import { FISH_MODEL, FISH_RELAY_PROVIDER } from "../cli/lib/voice/fish.mjs";
+import { VOICE_PROVIDERS } from "../cli/lib/voice/providers.mjs";
+import { QWEN3_PROVIDER } from "../cli/lib/voice/qwen3.mjs";
+import { lineHash, runTts, sceneSpeech, ttsConfig } from "../cli/lib/voice/tts.mjs";
 import { ROOT } from "./helpers.mjs";
 
 function workspace(t) {
@@ -309,6 +312,32 @@ test("capability dispatch prefers supported named providers before a fallback", 
   assert.deepEqual(registry.candidates("tts", { hasReference: true }, order).map((p) => p.id), ["remote", "local"]);
   assert.deepEqual(registry.candidates("tts", { offline: true, hasReference: true }, order).map((p) => p.id), ["local"]);
   assert.deepEqual(registry.candidates("tts", { offline: true }, order), []);
+});
+
+test("free-only production blocks unknown and paid Fish relay before dispatch and can reuse local narration", async (t) => {
+  const relay = t.mock.method(VOICE_PROVIDERS, FISH_RELAY_PROVIDER, () => assert.fail("free-only must not call the relay"));
+  const script = { scenes: [{ id: "a", narration: "开始。" }] };
+  for (const [model, cost] of [[FISH_MODEL, "unknown"], ["s3-pro", "paid"]]) {
+    const root = workspace(t);
+    const context = productionProfile({}, { mode: "preview" });
+    const config = { tts: { provider: "fish-s3", model: `relay/${model}` } };
+    const project = { root, config, paths: { linesDir: join(root, "lines"), audioDir: join(root, "audio") } };
+    await assert.rejects(runTts(project, script, { context }), new RegExp(`no usable narration provider: .*${cost} cost is blocked`));
+
+    const ref = join(root, "voice.wav");
+    writeWav(ref, { samples: new Int16Array(24000).fill(2000), sampleRate: 24000, channels: 1 });
+    Object.assign(config.tts, { ref: "voice.wav", refText: "参考录音。" });
+    const local = t.mock.method(VOICE_PROVIDERS, QWEN3_PROVIDER, async (texts) => texts.map(() => readFileSync(ref)));
+    try {
+      const take = await runTts(project, script, { context });
+      assert.equal(take.voice.provider, QWEN3_PROVIDER);
+      assert.equal(take.voice.fallbackFor.model, model);
+      assert.deepEqual(await runTts(project, script, { context }), take);
+      assert.equal(local.mock.callCount(), 1);
+    } finally { local.mock.restore(); }
+    assert.equal(existsSync(costLedgerPath(root)), false);
+  }
+  assert.equal(relay.mock.callCount(), 0);
 });
 
 test("a paid attempt is reserved before transport; concurrent and uncertain attempts count against the project cap", async (t) => {

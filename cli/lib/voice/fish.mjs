@@ -1,8 +1,10 @@
-import { FISH_KEY_ENV, pool, request } from "../core/http.mjs";
+import { FISH_KEY_ENV, pool, PUBLIC_API_BASE, request } from "../core/http.mjs";
 import { UserError } from "../core/project.mjs";
 import { parseWav } from "../audio/wav.mjs";
 
 export const FISH_PROVIDER = "fish-s3";
+export const FISH_RELAY_PROVIDER = "fish-s3-relay";
+export const FISH_RELAY_BASE = PUBLIC_API_BASE;
 export const FISH_MODEL = "s3-pro-free";
 export const FISH_MODELS = [FISH_MODEL, "s3-pro"];
 export const FISH_LEGACY_DEFAULT_VOICE = "6ce7ea8ada884bf3889fa7c7fb206691";
@@ -59,6 +61,27 @@ export async function synthesizeFish(texts, t, send = request, onClip) {
     } catch (error) {
       if (error instanceof UserError) throw error;
       throw new Error(error.status ? `Fish Audio TTS failed (HTTP ${error.status})` : "Fish Audio TTS request failed");
+    }
+    const wav = fishWav(response.body);
+    await onClip?.(wav, index);
+    return wav;
+  });
+}
+
+export async function synthesizeFishRelay(texts, t, send = request, onClip) {
+  const key = process.env.MANGO_API_KEY;
+  if (!key?.trim()) throw new Error("Fish relay API key missing: set MANGO_API_KEY");
+  return pool(texts, t.concurrency, async (input, index) => {
+    let response;
+    try {
+      response = await send(`${FISH_RELAY_BASE}/audio/speech`, {
+        method: "POST", key, timeoutSec: 60, retries: 0, followRedirects: false, metered: true,
+        json: { model: t.model, input, voice: t.referenceId, response_format: "wav",
+          ...(t.speed !== undefined && { speed: t.speed }) },
+      });
+    } catch (error) {
+      if (error instanceof UserError) throw error;
+      throw new Error(error.status ? `Fish relay TTS failed (HTTP ${error.status})` : "Fish relay TTS request failed");
     }
     const wav = fishWav(response.body);
     await onClip?.(wav, index);

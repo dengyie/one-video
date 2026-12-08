@@ -16,7 +16,7 @@ import { requireFreeRoute } from "../core/production.mjs";
 import { request } from "../core/http.mjs";
 import { integratedLoudness, normalizeLoudness } from "../audio/loudness.mjs";
 import { synthesize, TtsUnavailable, voiceProviders } from "./providers.mjs";
-import { FISH_LEGACY_DEFAULT_VOICE, FISH_MODEL, FISH_MODELS, FISH_PROVIDER, FISH_VOICE, FISH_VOICE_PRESETS } from "./fish.mjs";
+import { FISH_LEGACY_DEFAULT_VOICE, FISH_MODEL, FISH_MODELS, FISH_PROVIDER, FISH_RELAY_BASE, FISH_RELAY_PROVIDER, FISH_VOICE, FISH_VOICE_PRESETS } from "./fish.mjs";
 import { QWEN3_MODEL, QWEN3_PROVIDER, QWEN3_REVISION } from "./qwen3.mjs";
 import { acceptanceConfig, verifyNarrationTake } from "./pronunciation.mjs";
 
@@ -76,7 +76,9 @@ export function ttsConfig(config) {
   const raw = config.tts ?? {};
   const t = { ...TTS_DEFAULTS, ...raw };
   t.provider ??= FISH_PROVIDER;
-  if (!voiceProviders.get(t.provider, "tts")) throw new UserError(`tts.provider: unknown provider "${t.provider}"`);
+  if (t.provider === FISH_RELAY_PROVIDER || !voiceProviders.get(t.provider, "tts")) {
+    throw new UserError(`tts.provider: unknown provider "${t.provider}"`);
+  }
   t.pause = { ...TTS_DEFAULTS.pause, ...(config.tts?.pause ?? {}) };
   if (t.fallbacks !== undefined && (!Array.isArray(t.fallbacks) || t.fallbacks.some((f) => f?.provider !== QWEN3_PROVIDER))) {
     throw new UserError(`tts.fallbacks: expected an array of ${QWEN3_PROVIDER} configurations`);
@@ -91,8 +93,11 @@ export function ttsConfig(config) {
   // A cloned voice: the clone model speaks, and the voice is named by its reference so changing
   // the description (or pointing at another recording) re-synthesizes every scene.
   if (t.provider === FISH_PROVIDER) {
+    const relay = raw.provider === FISH_PROVIDER && typeof raw.model === "string" &&
+      (raw.model === "relay" || raw.model.startsWith("relay/"));
     const selectFishModel = raw.provider === FISH_PROVIDER || FISH_MODELS.includes(raw.model);
-    const model = (selectFishModel ? raw.model : undefined) ?? FISH_MODEL;
+    const model = relay ? (raw.model === "relay" ? FISH_MODEL : raw.model.slice("relay/".length))
+      : (selectFishModel ? raw.model : undefined) ?? FISH_MODEL;
     const preset = fishPreset(raw.voice);
     const referenceId = raw.referenceId ?? preset ?? FISH_VOICE;
     if (!FISH_MODELS.includes(model)) throw new UserError(`Fish Audio tts.model: use ${FISH_MODELS.join(" or ")}`);
@@ -111,7 +116,11 @@ export function ttsConfig(config) {
     } else if (t.fallbackVoice !== undefined) {
       throw new UserError("tts.fallbackVoice: use with a Mango design or reference");
     }
-    Object.assign(t, { model, voice: referenceId, referenceId, protocol: "fish", design: undefined,
+    if (relay && (t.keyEnv !== "MANGO_API_KEY" || (t.baseUrl !== FISH_RELAY_BASE && t.baseUrl !== `${FISH_RELAY_BASE}/`))) {
+      throw new UserError(`Fish relay uses ${FISH_RELAY_BASE} and MANGO_API_KEY`);
+    }
+    Object.assign(t, { model, voice: referenceId, referenceId, protocol: relay ? "speech" : "fish",
+      provider: relay ? FISH_RELAY_PROVIDER : FISH_PROVIDER, design: undefined,
       voiceTag: undefined, fallbackVoice: undefined, style: undefined, instructions: undefined });
     if (!t.fallbacks?.length && hasQwenRef) t.fallbacks = [{ provider: QWEN3_PROVIDER, device: t.device }];
   } else if (t.provider === QWEN3_PROVIDER) {
@@ -135,7 +144,7 @@ export function ttsConfig(config) {
 }
 
 export function lineHash(speak, t) {
-  if (t.provider === FISH_PROVIDER) {
+  if (t.provider === FISH_PROVIDER || t.provider === FISH_RELAY_PROVIDER) {
     return createHash("sha1").update(JSON.stringify([t.provider, t.model, t.referenceId, t.speed, t.sampleRate, speak])).digest("hex").slice(0, 16);
   }
   if (t.provider === QWEN3_PROVIDER) {
@@ -326,8 +335,8 @@ export async function runTts(project, script, options = {}) {
     ...(t.referenceId && { referenceId: t.referenceId }),
     ...(stock && t.legacy && { mangoClone: { provider: t.legacy.provider, model: t.legacy.model, voice: t.legacy.voice } }),
     ...(previous instanceof TtsUnavailable && { unavailableModel: previous.model }) });
-  if (options.context && !options.force && !options.dry && !options.only?.length) {
-    const stockTake = options.context.spendPolicy === "free-only" && project.paths.timings
+  if ((options.context || t.provider === FISH_RELAY_PROVIDER) && !options.force && !options.dry && !options.only?.length) {
+    const stockTake = options.context?.spendPolicy === "free-only" && project.paths.timings
       ? readJson(project.paths.timings, null)?.voice : null;
     for (const { config: candidate, stock } of [{ config: t }, ...chain]) {
       if (stock && (!stockTake?.fallbackFor || !matchesVoice(candidate, stockTake) ||
@@ -338,6 +347,7 @@ export async function runTts(project, script, options = {}) {
         stock ? stockTake.fallbackFor : candidate === t ? undefined : fallbackFor());
       if (result) return result;
     }
+    if (t.provider === FISH_RELAY_PROVIDER && options.cachedOnly) return null;
   }
   const failures = [];
   let previous;
@@ -359,7 +369,9 @@ export async function runTts(project, script, options = {}) {
       }
     }
   }
-  if (t.provider === FISH_PROVIDER) throw new UserError(`no usable narration provider: ${failures.join("; ")}`);
+  if (t.provider === FISH_PROVIDER || t.provider === FISH_RELAY_PROVIDER) {
+    throw new UserError(`no usable narration provider: ${failures.join("; ")}`);
+  }
   if (previous instanceof TtsUnavailable) {
     const advice = !t.voiceTag ? "retry later or choose another TTS model"
       : !t.fallbackVoice && !chain.length ? "retry later or explicitly set tts.fallbackVoice or tts.fallbacks"
@@ -428,7 +440,7 @@ async function synthesizeNarration(project, script, t, { force = false, only = [
   if (uncached.length) throw new UserError(`${uncached.length} ${t.unit}(s) outside --only are not synthesized yet (first: scene "${uncached[0].scene}"); run: onevideo tts`);
 
   const out = { sampleRate: t.sampleRate, voice: { provider: t.provider, model: t.model, voice: t.voice, protocol: t.protocol, unit: t.unit,
-    ...(t.provider === FISH_PROVIDER && { referenceId: t.referenceId }),
+    ...((t.provider === FISH_PROVIDER || t.provider === FISH_RELAY_PROVIDER) && { referenceId: t.referenceId }),
     ...(t.revision && { revision: t.revision, device: t.device }),
     ...(t.referenceSha256 && { reference: { file: t.ref, sha256: t.referenceSha256, transcriptSha256: referenceHash(t.refText) } }),
     ...(t.design && { design: t.design }), ...(fallbackFor && { fallbackFor }) }, scenes: {} };

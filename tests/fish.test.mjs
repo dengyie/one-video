@@ -8,7 +8,7 @@ import { encodeWav } from "../cli/lib/audio/wav.mjs";
 import { resolveApiKey } from "../cli/lib/core/http.mjs";
 import { schemaGate, timingsGate } from "../cli/lib/review/gates.mjs";
 import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
-import { FISH_MODEL, FISH_PROVIDER, FISH_VOICE, synthesizeFish } from "../cli/lib/voice/fish.mjs";
+import { FISH_MODEL, FISH_PROVIDER, FISH_RELAY_PROVIDER, FISH_VOICE, synthesizeFish, synthesizeFishRelay } from "../cli/lib/voice/fish.mjs";
 import { synthesize, TtsUnavailable, VOICE_PROVIDERS } from "../cli/lib/voice/providers.mjs";
 import { QWEN3_PROVIDER } from "../cli/lib/voice/qwen3.mjs";
 import { lineHash, runTts, ttsConfig } from "../cli/lib/voice/tts.mjs";
@@ -18,14 +18,14 @@ const script = { scenes: [{ id: "a", narration: "开始。" }, { id: "b", narrat
 const texts = script.scenes.map((s) => s.narration);
 const clip = (seconds) => encodeWav({ samples: new Int16Array(seconds * 24000).fill(2000), sampleRate: 24000, channels: 1 });
 
-function envKey(ctx, key) {
-  const saved = process.env.FISH_AUDIO_API_KEY;
+function envKey(ctx, key, name = "FISH_AUDIO_API_KEY") {
+  const saved = process.env[name];
   ctx.after(() => {
-    if (saved === undefined) delete process.env.FISH_AUDIO_API_KEY;
-    else process.env.FISH_AUDIO_API_KEY = saved;
+    if (saved === undefined) delete process.env[name];
+    else process.env[name] = saved;
   });
-  if (key === undefined) delete process.env.FISH_AUDIO_API_KEY;
-  else process.env.FISH_AUDIO_API_KEY = key;
+  if (key === undefined) delete process.env[name];
+  else process.env[name] = key;
 }
 
 function project(ctx, tts) {
@@ -141,6 +141,55 @@ test("Fish sends the dedicated header and fixes only its streaming WAV without e
   await assert.rejects(synthesizeFish(texts, t, async () => {
     throw Object.assign(new Error("contains fixture-value"), { status: 402 });
   }), { message: "Fish Audio TTS failed (HTTP 402)" });
+});
+
+test("Fish relay is an explicit new-project route with an independent cache; existing routes remain direct or Mango", () => {
+  const tts = { provider: FISH_PROVIDER, model: "relay" };
+  const t = ttsConfig({ tts });
+  assert.deepEqual(schemaGate("project", { name: "demo", title: "Demo", aspect: "16:9", pipeline: "graphics", style: "vector-flow", tts }), []);
+  assert.equal(t.provider, FISH_RELAY_PROVIDER);
+  assert.equal(t.model, FISH_MODEL);
+  assert.equal(t.referenceId, FISH_VOICE);
+  assert.equal(t.legacy, undefined);
+  for (const config of [
+    { provider: FISH_PROVIDER }, { provider: FISH_PROVIDER, model: FISH_MODEL, protocol: "speech",
+      baseUrl: "https://api.mangoqwq.com/v1", keyEnv: "MANGO_API_KEY" },
+  ]) {
+    const direct = ttsConfig({ tts: config });
+    assert.equal(direct.provider, FISH_PROVIDER);
+    assert.equal(direct.protocol, "fish");
+    assert.notEqual(lineHash(texts[0], t), lineHash(texts[0], direct));
+  }
+  const legacy = ttsConfig({ tts: { provider: "mango", protocol: "speech", model: "s3-pro", voice: FISH_VOICE } });
+  assert.equal(legacy.provider, "mango");
+  assert.equal(legacy.model, "s3-pro");
+  assert.equal(legacy.voice, FISH_VOICE);
+  assert.equal(legacy.protocol, "speech");
+  assert.notEqual(lineHash(texts[0], t), lineHash(texts[0], legacy));
+});
+
+test("Fish relay requires MANGO_API_KEY and does not expose error bodies", async (ctx) => {
+  envKey(ctx, "fish-fixture");
+  envKey(ctx, "other-fixture", "ONEVIDEO_API_KEY");
+  envKey(ctx, undefined, "MANGO_API_KEY");
+  const t = ttsConfig({ tts: { provider: FISH_PROVIDER, model: "relay", speed: 1.1 } });
+  await assert.rejects(synthesizeFishRelay(texts, t, () => assert.fail("missing key must block transport")), /set MANGO_API_KEY/);
+  process.env.MANGO_API_KEY = "mango-fixture";
+  const wav = clip(1);
+  const streamed = Buffer.from(wav);
+  streamed.writeUInt32LE(0xffffff24, 4);
+  streamed.writeUInt32LE(0xffffff00, 40);
+  assert.deepEqual(await synthesizeFishRelay([texts[0]], t, async (url, opts) => {
+    assert.equal(url, "https://api.mangoqwq.com/v1/audio/speech");
+    assert.equal(opts.key, "mango-fixture");
+    assert.equal(opts.followRedirects, false);
+    assert.deepEqual(opts.json, { model: FISH_MODEL, input: texts[0], voice: FISH_VOICE, response_format: "wav", speed: 1.1 });
+    return { body: streamed };
+  }), [wav]);
+  assert.equal(streamed.readUInt32LE(40), 0xffffff00);
+  await assert.rejects(synthesizeFishRelay(texts, t, async () => {
+    throw Object.assign(new Error("contains mango-fixture"), { status: 429 });
+  }), { message: "Fish relay TTS failed (HTTP 429)" });
 });
 
 test("speech relay synthesis normalizes Fish streaming WAV headers without mutating caller buffer", async () => {

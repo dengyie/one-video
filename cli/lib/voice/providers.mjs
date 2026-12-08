@@ -1,8 +1,8 @@
 import { pool, request, requireApiKey } from "../core/http.mjs";
-import { meteredRequest } from "../core/costs.mjs";
+import { fishRelayCost, meteredRequest } from "../core/costs.mjs";
 import { providerRegistry } from "../core/providers.mjs";
 import { parseWav } from "../audio/wav.mjs";
-import { FISH_MODEL, FISH_MODELS, FISH_PROVIDER, normalizeStreamingWav, synthesizeFish } from "./fish.mjs";
+import { FISH_MODEL, FISH_MODELS, FISH_PROVIDER, FISH_RELAY_PROVIDER, normalizeStreamingWav, synthesizeFish, synthesizeFishRelay } from "./fish.mjs";
 import { QWEN3_PROVIDER, synthesizeQwen3 } from "./qwen3.mjs";
 
 export class TtsUnavailable extends Error {
@@ -60,6 +60,7 @@ function validatedWav(wav) {
 
 export const VOICE_PROVIDERS = {
   [FISH_PROVIDER]: (texts, t, _reference, costs, onClip) => synthesizeFish(texts, t, meteredRequest(t.model === FISH_MODEL ? null : costs, "tts", request), onClip),
+  [FISH_RELAY_PROVIDER]: (texts, t, _reference, costs, onClip) => synthesizeFishRelay(texts, t, meteredRequest(costs, "tts", request), onClip),
   mango: async (texts, t, reference, costs, onClip) => {
     const key = requireApiKey(t.keyEnv, t.baseUrl);
     const refData = t.voiceTag ? await reference(key) : undefined;
@@ -83,6 +84,7 @@ export const VOICE_PROVIDERS = {
 
 export const voiceProviders = providerRegistry([
   { id: FISH_PROVIDER, supports: (t) => FISH_MODELS.includes(t.model), cost: (t) => t.model === FISH_MODEL ? "free" : "paid" },
+  { id: FISH_RELAY_PROVIDER, supports: (t) => FISH_MODELS.includes(t.model), cost: (t) => fishRelayCost(t.model) },
   { id: "mango", supports: () => true, cost: () => "paid" },
   { id: QWEN3_PROVIDER, supports: (t) => Boolean(t.referenceWav), cost: () => "free" },
 ].map((provider) => ({
