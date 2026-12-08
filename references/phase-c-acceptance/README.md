@@ -59,7 +59,7 @@
 - [generate](../../tests/generate.test.mjs)：四类素材混剪——free-only 放行档案 URL、生成不发请求；记录档案图尺寸；缺费率不发视频；429 后 `uncertain` 占预算、替身保留来源/尺寸并触发资产门禁警告；放宽预算后重试成功。
 - [suggest](../../tests/suggest.test.mjs)：同一 ID 的档案候选保留许可/作者/出处，AI 静帧另起 ID、不继承档案字段、提示词不复述检索词。
 - [schema](../../tests/schema.test.mjs)：混剪清单的 `clip`、`via: "still"`、`generate.from` 与 `fallback` 结构合法，缺 `fallback.from` 或未知字段被拒。
-- 代码：[`fetch.mjs`](../../cli/lib/assets/fetch.mjs) 在下载/生成的静帧缺宽高时用 ffprobe 补记，使横竖裁切与短边门禁对 URL 图片和生成图同样生效。
+- 代码：[`fetch.mjs`](../../cli/lib/assets/fetch.mjs) 每次取得静帧都用 ffprobe 记录实际宽高（重取后不沿用旧尺寸），使横竖裁切与短边门禁对 URL 图片和生成图同样生效。
 
 ### 仍需人工
 
