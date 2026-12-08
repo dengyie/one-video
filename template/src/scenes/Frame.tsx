@@ -69,6 +69,7 @@ export const FocusScene: React.FC<{ asset: string; regions: Region[]; regionAspe
   const projected = portrait ? portraitFocusImage(width, viewHeight, sourceAspect, cx, cy, z) : null;
   const box = r ? projected ? projectFocusRegion({ ...projected, y: projected.y + viewTop }, r)
     : { x: sx(r.x), y: sy(r.y), w: r.w * width * z, h: r.h * height * z } : null;
+  const markSize = portrait && box ? { width: box.w, height: box.h } : { width: "100%", height: "100%" };
   // A long label wraps inside the frame (portrait is narrow); above the region it grows upward.
   const lx = r ? Math.min(width - 520 * u, Math.max(40 * u, sx(r.x))) : 0;
   return (
@@ -100,8 +101,8 @@ export const FocusScene: React.FC<{ asset: string; regions: Region[]; regionAspe
           </svg>
           <div style={{ position: "absolute", left: box.x, top: box.y, width: box.w, height: box.h }}>
             {(r.shape ?? "box") === "circle"
-              ? <Circle progress={rp} color={theme.colors.highlight} strokeWidth={5 * u} iterations={1} style={{ width: "100%", height: "100%" }}><div style={{ width: "100%", height: "100%" }} /></Circle>
-              : <Box progress={rp} color={theme.colors.highlight} strokeWidth={5 * u} iterations={1} style={{ width: "100%", height: "100%" }}><div style={{ width: "100%", height: "100%" }} /></Box>}
+              ? <Circle progress={rp} color={theme.colors.highlight} strokeWidth={5 * u} iterations={1} style={markSize}><div style={{ width: "100%", height: "100%" }} /></Circle>
+              : <Box progress={rp} color={theme.colors.highlight} strokeWidth={5 * u} iterations={1} style={markSize}><div style={{ width: "100%", height: "100%" }} /></Box>}
           </div>
           {r.label && (
             portrait ? <div style={{ position: "absolute", left: pad, right: pad, bottom: labelBottom, textAlign: "center", opacity: rp, transform: `translateY(${(1 - rp) * 14 * u}px)` }}>
