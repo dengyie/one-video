@@ -1,0 +1,27 @@
+{
+  "gate": "numbersGate",
+  "pass": true,
+  "issues": [],
+  "controls": [
+    {
+      "text": "到溅落这一天，日期相差9天。",
+      "tokens": [
+        "9"
+      ],
+      "issues": []
+    },
+    {
+      "text": "到溅落这一天，日期相差99天。",
+      "tokens": [
+        "99"
+      ],
+      "issues": [
+        {
+          "level": "error",
+          "gate": "facts",
+          "msg": "scene \"dates\": number \"99\" not found in research facts (add a sourced fact or list it in research.allowNumbers)"
+        }
+      ]
+    }
+  ]
+}

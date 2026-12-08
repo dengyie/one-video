@@ -1,0 +1,104 @@
+{
+  "aspect": "16:9",
+  "fps": 30,
+  "scale": 0.25,
+  "browser": "Chromium 158.0.8127.2",
+  "checks": [
+    {
+      "scene": "launch",
+      "frame": 212,
+      "width": 480,
+      "height": 270
+    },
+    {
+      "scene": "bootprint",
+      "frame": 635,
+      "width": 480,
+      "height": 270
+    },
+    {
+      "scene": "chapter",
+      "frame": 744,
+      "width": 480,
+      "height": 270
+    },
+    {
+      "scene": "dates",
+      "frame": 1012,
+      "width": 480,
+      "height": 270
+    },
+    {
+      "scene": "dates",
+      "frame": 1110,
+      "width": 480,
+      "height": 270
+    }
+  ],
+  "layoutIssues": [],
+  "currentRenderer": {
+    "entry": "src/index.ts",
+    "composition": "OneVideo",
+    "imageFormat": "png"
+  },
+  "frozenMp4": {
+    "file": "out/p0-documentary.mp4",
+    "sha256": "d95b589f305c533a244d4002cb708c3f3b3adbd24afe29588ad8268e6aeae3c4",
+    "frames": 1191,
+    "durationSeconds": 39.7,
+    "width": 1920,
+    "height": 1080,
+    "fps": 30,
+    "videoCodec": "h264",
+    "audioCodec": "aac",
+    "audioSampleRate": 48000,
+    "audioChannels": 2
+  },
+  "decodedChecks": [
+    {
+      "scene": "launch",
+      "frame": 212,
+      "sceneFrame": 84,
+      "file": "out/baseline/01-launch.png",
+      "expectedSha256": "73396c22f30588a65c27c441febfb525ede91efeb047e5c0bcf52d8c56ea52be",
+      "actualSha256": "73396c22f30588a65c27c441febfb525ede91efeb047e5c0bcf52d8c56ea52be",
+      "pass": true
+    },
+    {
+      "scene": "bootprint",
+      "frame": 635,
+      "sceneFrame": 226,
+      "file": "out/baseline/02-bootprint.png",
+      "expectedSha256": "518625f405a5aa40775f4db2ae8e4734468b1e1cd3d5d7075343f405c2da4707",
+      "actualSha256": "518625f405a5aa40775f4db2ae8e4734468b1e1cd3d5d7075343f405c2da4707",
+      "pass": true
+    },
+    {
+      "scene": "chapter",
+      "frame": 744,
+      "sceneFrame": 42,
+      "file": "out/baseline/03-chapter-title.png",
+      "expectedSha256": "0b65ef87cabdff38ff10b70c3fd77326963ace36d74336ac7584961c17869216",
+      "actualSha256": "0b65ef87cabdff38ff10b70c3fd77326963ace36d74336ac7584961c17869216",
+      "pass": true
+    },
+    {
+      "scene": "dates",
+      "frame": 1012,
+      "sceneFrame": 224,
+      "file": "out/baseline/04-chart.png",
+      "expectedSha256": "16f2e4e75274ad7978a1da2839450f6bd6fa9af660c3c7dd4f1d7af6b8ebbad2",
+      "actualSha256": "16f2e4e75274ad7978a1da2839450f6bd6fa9af660c3c7dd4f1d7af6b8ebbad2",
+      "pass": true
+    },
+    {
+      "scene": "dates",
+      "frame": 1110,
+      "sceneFrame": 322,
+      "file": "out/baseline/05-closing.png",
+      "expectedSha256": "e3323fb32560a8a3d1c39423cb2f967ce3421648861def3ecd2324c974ef8028",
+      "actualSha256": "e3323fb32560a8a3d1c39423cb2f967ce3421648861def3ecd2324c974ef8028",
+      "pass": true
+    }
+  ]
+}
