@@ -202,6 +202,16 @@ test("portrait word cards do not mistake yen for a calendar day", () => {
   assert.deepEqual(pagesOf(parts, narrow, 3).map((page) => page.text), ["7月", "20日元"]);
 });
 
+test("portrait word cards keep a spaced calendar date intact", () => {
+  const parts = ["7 ", "月 ", "24 ", "日"];
+  assert.deepEqual(pagesOf(parts, tall, 2).map((page) => page.text), ["7 月 24 日"]);
+});
+
+test("portrait word cards keep a spaced day count intact", () => {
+  const parts = ["8 ", "天"];
+  assert.deepEqual(pagesOf(parts, tall, 0).map((page) => page.text), ["8 天"]);
+});
+
 test("portrait word cards keep a full calendar date and day counts intact across transcript tokens", () => {
   const parts = ["NASA称", "19", "69", "年", "7", "月", "16", "日，", "相差", "8", "天。"];
   const pages = pagesOf(parts, tall, 6);
