@@ -18,9 +18,11 @@ mk print-on print-archive "$ON" "$ASSET" absent
 mk paper-look-on paper-documentary "$ON" "$ASSET" "$LOOK"
 mk paper-wm-off paper-documentary absent absent absent "档案影像 · 仅供核验"
 mk paper-wm-on paper-documentary "$ON" "$ASSET" absent "档案影像 · 仅供核验"
+rm -rf $W/frames
 for v in $(ls $W/v); do
   (cd $W/v/$v && for s in proposal script storyboard; do node $OV approve $s >/dev/null 2>&1 || true; done
    node $HERE/frames.mjs . $W/frames/$v 2>&1 | tail -1
-   node $OV preview > $W/frames/$v/preview.log 2>&1 || echo "$v preview exit $?"; cp out/qc/contrast.json $W/frames/$v/ 2>/dev/null; cp out/qc/preview-*.jpg $W/frames/$v/ 2>/dev/null; true)
+   node $OV preview > $W/frames/$v/preview.log 2>&1 || { echo "$v preview failed"; tail -5 $W/frames/$v/preview.log; exit 1; }
+   cp out/qc/contrast.json out/qc/preview-*.jpg $W/frames/$v/)
 done
 echo ALLDONE
