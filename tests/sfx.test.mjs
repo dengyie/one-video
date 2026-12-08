@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { writeWav } from "../cli/lib/audio/wav.mjs";
+import { toSrt, toVtt } from "../cli/lib/captions/subtitles.mjs";
 import { loadProject, readJson, writeJson } from "../cli/lib/core/project.mjs";
 import { previewOutdated, productsHash } from "../cli/lib/core/state.mjs";
 import { previewEvidence, previewInputs } from "../cli/lib/core/preview-inputs.mjs";
@@ -36,7 +38,7 @@ test("sfx prepares the resolved cues and records their placements without prepar
   const run = (...args) => execFileSync(process.execPath, [join(ROOT, "cli/onevideo.mjs"), ...args], { cwd: ex.root, encoding: "utf8" });
   const config = { ...ex.config, sfx: { transition: "synth:whoosh", volume: 0.5 } };
   for (const sb of ex.storyboard.scenes) delete sb.sfx;
-  ex.storyboard.scenes[0].sfx = [{ sound: "synth:tick", at: 0 }];
+  ex.storyboard.scenes[0].sfx = [{ sound: "synth:tick", at: 0 }, { sound: "shutter-09", at: 0.5 }];
   writeJson(path("onevideo.json"), config);
   writeJson(path("plan", "script.json"), ex.script);
   writeJson(path("plan", "storyboard.json"), ex.storyboard);
@@ -59,6 +61,15 @@ test("sfx prepares the resolved cues and records their placements without prepar
   assert.equal(sfx.assets.find((asset) => asset.path === "public/sfx/synth-tick.wav").sha256,
     createHash("sha256").update(readFileSync(fx)).digest("hex"));
   assert.ok(!sfx.assets.some((asset) => asset.path.endsWith("synth-pop.wav")));
+  const curated = loadCatalog().entries.find(({ id }) => id === "shutter-09");
+  const generated = sfx.assets.find((asset) => asset.path === "public/sfx/shutter-09.wav");
+  assert.equal(curated.provenance.source, "onevideo:audioldm");
+  assert.equal(generated.provenance.catalogId, curated.id);
+  assert.equal(generated.sha256, curated.sha256);
+  assert.equal(generated.license, curated.provenance.license);
+  assert.deepEqual(readJson(path("plan", "sfx-lock.json")).sounds[curated.id], {
+    kind: "catalog", id: curated.id, sha256: curated.sha256,
+  });
   run("timeline", "--force");
   assert.equal(readFileSync(manifestFile, "utf8"), stage);
   const timeline = readJson(path("plan", "timeline.json"));
@@ -127,7 +138,77 @@ test("prepared cues lock id and hash, restore copies, and reject a missing locke
   const missing = invoke("sfx", "--force");
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /click-05.*external file.*missing/);
+  const missingExact = invoke("sfx", ext.id, "--force");
+  assert.equal(missingExact.status, 1);
+  assert.match(missingExact.stderr, /click-05.*external file.*missing/);
+  const externalFile = path("missing-external-store", ext.file);
+  mkdirSync(dirname(externalFile), { recursive: true });
+  writeFileSync(externalFile, readFileSync(wav));
+  const corrupt = invoke("sfx", "--force");
+  assert.equal(corrupt.status, 1);
+  assert.match(corrupt.stderr, /no longer matches click-05 in plan\/sfx-lock\.json/);
+  const corruptExact = invoke("sfx", ext.id, "--force");
+  assert.equal(corruptExact.status, 1);
+  assert.match(corruptExact.stderr, /click-05.*does not match its catalog hash/);
+  assert.deepEqual(readJson(lockPath), lock);
   assert.equal(createHash("sha256").update(readFileSync(wav)).digest("hex"), repo.sha256);
+});
+
+test("BGM and SFX reruns replace only their own sounds without moving narration, captions or picture", async (t) => {
+  const { config, path, run, storyboard, save, time } = projectWithTimings(t);
+  config.music = { preset: "ambient", offset: 0 };
+  storyboard.scenes[0].sfx = [{ sound: "click", at: 0.25 }];
+  save();
+  await time();
+  const timingsFile = path("plan", "timings.json");
+  const timings = readFileSync(timingsFile);
+  const voiceFiles = Object.values(JSON.parse(timings).scenes).filter(({ file }) => file).map(({ file, duration }) => {
+    const wav = path("public", file);
+    mkdirSync(dirname(wav), { recursive: true });
+    writeWav(wav, {
+      sampleRate: 24000, channels: 1,
+      samples: Int16Array.from({ length: Math.ceil(24000 * duration) }, (_, i) => Math.round(1000 * Math.sin(i / 10))),
+    });
+    return wav;
+  });
+  run("sfx");
+  run("bgm");
+  const lock = path("plan", "sfx-lock.json");
+  const sfx = path("public", "sfx", "click.wav");
+  const bed = path("public", "music", "bgm.wav");
+  const beatMap = `${bed}.beats.json`;
+  const sfxBefore = [lock, sfx].map((file) => readFileSync(file));
+  const voiceBefore = voiceFiles.map((file) => readFileSync(file));
+  const track = (role) => readJson(path("plan", "audio", "main.json")).tracks.find((item) => item.role === role);
+  const cut = () => {
+    run("timeline");
+    const { scenes, captions, narration, totalFrames } = readJson(path("plan", "timeline.json"));
+    return { scenes, narration, totalFrames, srt: toSrt(captions.items), vtt: toVtt(captions.items) };
+  };
+  const baseline = cut();
+  const narration = track("voice");
+  assert.ok(narration.assets.every(({ sha256 }) => /^[a-f0-9]{64}$/.test(sha256)));
+  const initialBed = readFileSync(bed);
+  config.music.preset = "pulse";
+  save();
+  run("bgm", "--force");
+  assert.deepEqual([lock, sfx].map((file) => readFileSync(file)), sfxBefore);
+  assert.notDeepEqual(readFileSync(bed), initialBed);
+  assert.deepEqual(cut(), baseline);
+  const music = track("music");
+  const musicBytes = [bed, beatMap].map((file) => readFileSync(file));
+
+  storyboard.scenes[0].sfx[0].sound = "synth:tick";
+  save();
+  run("sfx", "--force");
+  assert.equal(readJson(lock).sounds["synth:tick"].kind, "synth");
+  assert.ok(track("sfx").placements.some(({ requestedSound }) => requestedSound === "synth:tick"));
+  assert.deepEqual([bed, beatMap].map((file) => readFileSync(file)), musicBytes);
+  assert.deepEqual(track("music"), music);
+  assert.deepEqual(cut(), baseline);
+  assert.deepEqual(track("voice"), narration);
+  assert.deepEqual(readFileSync(timingsFile), timings);
+  assert.deepEqual(voiceFiles.map((file) => readFileSync(file)), voiceBefore);
 });
 
 test("catalog updates leave matching pinned project WAVs in place even with --force", async (t) => {

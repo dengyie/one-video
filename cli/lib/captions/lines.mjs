@@ -12,8 +12,10 @@ const TOKEN = new RegExp(
   String.raw`${LATIN}(?:[.'’-][\p{Script=Latin}\p{M}\d]+)*|(${QUANTITY_PREFIX.source})?${NUMBER}(?:%|(?:万亿|亿|万)?(?:美元|元)|万亿|亿|万)?`, "gu",
 );
 const CURRENCY_SIGN = /[$¥￥€£]/u;
+const CARD_DAY = String.raw`\d{1,2}\s*[日号]`;
+const CARD_DATE = String.raw`\d{1,4}\s*年\s*\d{1,2}\s*月(?:\s*${CARD_DAY})?|\d{1,2}\s*月\s*${CARD_DAY}`;
 const CARD_TOKEN = new RegExp(
-  String.raw`${LATIN}(?:[&.'’-][\p{Script=Latin}\p{M}\d]+)*|(${QUANTITY_PREFIX.source})?(\p{Sc}\s*)?${NUMBER}(?:${CURRENCY_SIGN.source}(?!\d)|[%％]|(?:万亿|亿|万)?(?:美元|港元|欧元|英镑|日元|元|吨|千克|公斤|克|千米|公里|米|升|倍)|万亿|亿|万)?`, "gu",
+  String.raw`${LATIN}(?:[&.'’-][\p{Script=Latin}\p{M}\d]+)*|(?<!\d)(?:${CARD_DATE})|(${QUANTITY_PREFIX.source})?(\p{Sc}\s*)?${NUMBER}(?:${CURRENCY_SIGN.source}(?!\d)|[%％]|(?:万亿|亿|万)?(?:美元|港元|欧元|英镑|\s*日元|元|吨|千克|公斤|克|千米|公里|米|升|倍)|万亿|亿|万|\s*(?:年|个月|月|天|日|小时|分钟|秒))?`, "gu",
 );
 const segmenter = new Intl.Segmenter("zh", { granularity: "word" });
 const graphemes = new Intl.Segmenter("zh", { granularity: "grapheme" });

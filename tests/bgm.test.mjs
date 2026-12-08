@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { gridBeats } from "../cli/lib/audio/beats.mjs";
 import { readWav, writeWav } from "../cli/lib/audio/wav.mjs";
@@ -25,7 +25,9 @@ function fixture(t) {
   };
   const time = async () => writeJson(path("plan", "timings.json"), await estimatedTimings(ex.script, config));
   const run = (...args) => {
-    const { status, stderr, stdout } = spawnSync(process.execPath, [join(ROOT, "cli", "onevideo.mjs"), ...args], { cwd: ex.root, encoding: "utf8" });
+    const { status, stderr, stdout } = spawnSync(process.execPath, [join(ROOT, "cli", "onevideo.mjs"), ...args], {
+      cwd: ex.root, encoding: "utf8", env: { ...process.env, ONEVIDEO_MUSIC_CACHE: path("music-cache") },
+    });
     assert.equal(status, 0, stderr);
     return { stderr, stdout };
   };
@@ -52,6 +54,38 @@ test("BGM prepares and records the first alternate cut without preparing SFX or 
   assert.ok(manifest.beatGrid.beatSamples.length > 0);
   assert.ok(!existsSync(path("public", "sfx", "synth-tick.wav")));
   assert.equal(readJson(path("plan", "audio", "main.json")).tracks.find(({ role }) => role === "music").assets[0].sha256, preparedHash);
+});
+
+test("portrait reuses a verified CC BY catalog bed and rejects a tampered playback copy", async (t) => {
+  const { config, path, save, time, run } = fixture(t);
+  const id = "incompetech-stoic-morning";
+  config.music = { track: id };
+  save();
+  await time();
+  run("bgm");
+  const file = path("public", "music", "catalog", `${id}.wav`);
+  const wav = readFileSync(file);
+  const main = readFileSync(path("plan", "audio", "main.json"));
+  const manifest = JSON.parse(main);
+  const music = ({ tracks }) => tracks.find(({ role }) => role === "music");
+  const [asset] = music(manifest).assets;
+  assert.equal(asset.sha256, createHash("sha256").update(wav).digest("hex"));
+  assert.equal(asset.provenance.catalogId, id);
+  assert.equal(asset.license, "CC-BY-4.0");
+  assert.equal(asset.provenance.commercialOk, true);
+  assert.notEqual(asset.provenance.sourceSha256, asset.sha256);
+
+  run("bgm", "--aspect", "9:16");
+  const alternate = path("plan", "audio", "main-9x16.json");
+  const portrait = readFileSync(alternate);
+  assert.deepEqual(music(JSON.parse(portrait)).assets, music(manifest).assets);
+  assert.deepEqual(readFileSync(file), wav);
+  assert.deepEqual(readFileSync(path("plan", "audio", "main.json")), main);
+
+  appendFileSync(file, "tampered");
+  assert.match(run("bgm", "--aspect", "9:16").stderr, /prepared music failed verification/);
+  assert.deepEqual(readFileSync(alternate), portrait);
+  assert.ok(!existsSync(path("public", "music", "bgm.wav")));
 });
 
 test("BGM preserves the last manifest after a narration edit and can prepare with an explicit duration", async (t) => {
