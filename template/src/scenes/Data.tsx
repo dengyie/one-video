@@ -396,7 +396,14 @@ export const LineChartScene: React.FC<{ title?: string; xLabel?: string; yLabel?
     <Stage style={layout ? { bottom: portraitBottom } : undefined}>
       {layout ? title && <div style={{ fontSize: 40 * u, fontWeight: 600, lineHeight: 1.3, minHeight: layout.titleHeight - 24 * u, marginBottom: 24 * u, opacity: 0.92, overflowWrap: "anywhere" }}>{title}</div>
         : <Title text={title} />}
-      <svg width={layout ? stageW : W + 120 * u} height={layout?.svgHeight ?? H + 60 * u} viewBox={layout ? `0 0 ${stageW} ${layout.svgHeight}` : undefined} style={{ overflow: "visible" }}>
+      {legend && (
+        <div style={{ flexShrink: 0, background: theme.colors.bg, color: theme.colors.text, padding: 12 * u, fontSize: 24 * u, lineHeight: 1.55, overflowWrap: "anywhere" }}>
+          {showTip && tips.map(({ text }, si) => <div key={si} style={{ color: series[si].color ?? colorAt(theme, si) }}>{text}</div>)}
+          {notes.map(({ k, o, a, text }) => o > 0 && <div key={k} data-anchor={[`note${k + 1}`, a.cue].filter(Boolean).join(" ")} style={{ opacity: o }}>{`${k + 1}. ${text}`}</div>)}
+        </div>
+      )}
+      <svg width={layout ? stageW : W + 120 * u} height={layout?.svgHeight ?? H + 60 * u} viewBox={layout ? `0 0 ${stageW} ${layout.svgHeight}` : undefined}
+        style={legend ? { flex: 1, minHeight: 0, overflow: "visible" } : { overflow: "visible" }}>
         <g transform={`translate(${layout?.left ?? 100 * u}, ${layout?.top ?? 10 * u})`}>
           {yTicks.map((v, k) => {
             return (
@@ -473,15 +480,6 @@ export const LineChartScene: React.FC<{ title?: string; xLabel?: string; yLabel?
           })}
           {chartNotes.map(({ mark }) => mark)}
           {layout && !legend && chartNotes.map(({ k, o, label }) => <g key={k} opacity={o}>{label}</g>)}
-          {legend && (showTip || notes.some(({ o }) => o > 0)) && (
-            <foreignObject x={4 * u} y={yLabel ? yLabelY + 14 * u : -layout!.top + 4 * u}
-              width={labelRight - 4 * u} height={H + layout!.top - 24 * u}>
-              <div style={{ background: theme.colors.bg, color: theme.colors.text, padding: 12 * u, fontSize: 24 * u, lineHeight: 1.55, overflowWrap: "anywhere" }}>
-                {showTip && tips.map(({ text }, si) => <div key={si} style={{ color: series[si].color ?? colorAt(theme, si) }}>{text}</div>)}
-                {notes.map(({ k, o, a, text }) => o > 0 && <div key={k} data-anchor={[`note${k + 1}`, a.cue].filter(Boolean).join(" ")} style={{ opacity: o }}>{`${k + 1}. ${text}`}</div>)}
-              </div>
-            </foreignObject>
-          )}
           {yLabel && <text x={layout ? -layout.left + 4 * u : -90 * u} y={yLabelY} fontSize={layout ? fitFont(yLabel, stageW - 8 * u, 20 * u) : 20 * u} fill={theme.colors.muted}>{yLabel}</text>}
           {xLabel && <text x={W} y={H + 64 * u} textAnchor="end" fontSize={layout ? fitFont(xLabel, W, 20 * u) : 20 * u} fill={theme.colors.muted}>{xLabel}</text>}
         </g>

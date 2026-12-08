@@ -175,7 +175,8 @@ test("portrait line chart separates crossing series, dense axes and a cued annot
       width: portrait ? 1080 : 1920, height: portrait ? 1920 : 1080, fps: 30, duration: 12, totalFrames: 360, theme,
       captions: { enabled: false, items: [] }, sfx: [], narration: [], watermark: null,
       scenes: [scene, { ...scene, id: "legend", from: 180, start: 6,
-        props: { ...scene.props, annotations: [{ ...scene.props.annotations[0], label: longNote }] } }],
+        props: { ...scene.props, series: series.map((s, i) => ({ ...s, points: s.points.map(([date, value]) => [date, value + 49 - i]) })),
+          annotations: [{ ...scene.props.annotations[0], label: longNote }] } }],
     };
     const props = join(dir, "props.json"), job = join(dir, "job.json"), out = join(dir, "probe.json");
     writeFileSync(props, JSON.stringify(timeline));
@@ -187,7 +188,13 @@ test("portrait line chart separates crossing series, dense axes and a cued annot
       const { texts } = scenes[0];
       const labels = texts.filter(({ text }) => [...series.map((s) => s.name.slice(0, 10)), note.slice(0, 10)].some((prefix) => text.replace(/^1\.\s*/, "").startsWith(prefix)));
       assert.equal(labels.length, frame < 97 ? 2 : 3, `frame ${frame}: both values and the cue-timed note`);
-      if (frame === 302) assert.ok(labels.some(({ text, box }) => text.startsWith("1.") && box[3] - box[1] > 0.03), "the fallback wraps but keeps the authored note");
+      if (frame === 302) {
+        const entry = labels.find(({ text }) => text.startsWith("1."));
+        const topTick = texts.find(({ text }) => text === "100");
+        const marker = texts.find(({ text }) => text === "1");
+        assert.ok(entry && entry.box[3] - entry.box[1] > 0.03, "the fallback wraps but keeps the authored note");
+        assert.ok(topTick && marker && entry.box[3] < Math.min(topTick.box[1], marker.box[1]), "the legend stays above the plot and its annotation marker");
+      }
       for (const label of labels) {
         assert.ok(!label.cut && !label.v && label.box[0] > 0.02 && label.box[2] < 0.98, `frame ${frame}: ${label.text} fits`);
         for (const other of texts.filter((item) => item !== label)) {
