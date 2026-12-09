@@ -111,6 +111,16 @@ test("republishing removes only stale optional caption sidecars named in the pre
   ]);
 });
 
+test("optional translation SRT keeps literal text while WebVTT escapes markup", () => {
+  const text = "A & B < C > D";
+  const captions = compile(wide, { bilingual }, {
+    authored: { captionTranslations: { "16:9": [entry(1, "月球之旅", text)] } },
+  });
+  const { files } = optionalCaptionTrack(captions);
+  assert.match(files["captions.en.srt"], /\nA & B < C > D\n/);
+  assert.match(files["captions.en.vtt"], /\nA &amp; B &lt; C &gt; D\n/);
+});
+
 test("bilingual layout grows the shared plate without entering device chrome or crossing a custom anchor limit", () => {
   for (const frame of [wide, tall]) {
     const portrait = frame === tall;

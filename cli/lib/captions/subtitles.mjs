@@ -27,7 +27,7 @@ export function optionalCaptionTrack(captions, aspectTag) {
   const origins = [...new Set(translated.map(({ origin }) => origin))];
   const escape = (text) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   const cues = translated.map((cue) => ({ ...cue, text: escape(cue.text) }));
-  return { files: { [srt]: toSrt(cues), [vtt]: toVtt(cues) },
+  return { files: { [srt]: toSrt(translated), [vtt]: toVtt(cues) },
     captionTracks: { ...captionTracks, translation: { srt, vtt, origins } } };
 }
 
