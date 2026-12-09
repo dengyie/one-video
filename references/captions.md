@@ -102,6 +102,15 @@ PR #70 已实现中英语义断行、数字保护、主体避让、可选词时�
 - `plan/timings.json` 场景报告 `wordTiming` 记录提供方、WAV 哈希、行和设置指纹、行级状态及覆盖（已匹配展示 token / 全部展示 token）。时间线用 `wordTiming.status` 区分 `measured`、`partial`、`not-covered`，词上分别标记 `timingSource: "measured-asr"` 和 `"estimated"`。G2 的导入 cue 保留 `timeline.captions.source` 与 `externalCue` 来源；即使启用 G4，外部 cue 及标为 `lineTimingSource: "imported-line"` 的区间也只显示整行，不附加实测或估算词时间与词卡。
 - 已有分析只绑定同一 WAV 和同一行表。换字幕主题、底板、排版或重新编译时间线只读缓存，不运行 ASR 或合成旁白；重新切出不同的行时不能直接复用旧行的词报告，可先用估算。相同输入的 build 复用分析（也包括降级状态）；显式重跑 `onevideo tts` 可重试未覆盖/部分覆盖，不需要强制重新合成旁白。现有 `maxChars` 在生成标准行时仍可改变切分，不等同于渲染端换行。
 
+## ASS 字幕导出（G3）
+
+在 `onevideo.json` 添加 `"publish": { "exportAss": true }`，按原流程运行 `onevideo publish`。主版生成 `out/publish/captions.ass`，每个获审画幅从自己的时间线生成 `captions.<aspect>.ass`（如 `captions.9x16.ass`）。双语另开 `captions.bilingual.exportTranslation` 时，另出 `captions.<language>.ass` 或 `captions.<aspect>.<language>.ass`；使用完整译文及原行时码，不使用硬字幕短译或按读速筛掉译文。双语 ASS 是两条独立可选轨，不是叠在同一底板的双行硬字幕。
+
+- ASS 与 SRT/VTT 读取同一份标准 cue（也支持 G2 导入）；不受硬字幕开关影响。ASS 时间使用全片时钟，起止各四舍五入到厘秒（5 ms 进位），正时长 cue 取整后至少 1 厘秒；不足一厘秒时可能与相邻 cue 共享一个显示区间。异常时间跳过并报告。导出不改时间线、SRT/VTT 或内嵌字幕；默认不出 ASS，关闭后再发布会清理此前清单声明的旧 ASS 文件。
+- `PlayResX/Y` 使用当前画幅像素宽高。复用短边字号缩放、横/竖安全宽度（80%/88%）、逐 cue 的预设与锚点以及设备保留槽；横/竖版原轨字号分别为 42/54（短边 1080 时），译轨为 32/40。支持 `default`、`documentary-bar`、`clean-lower`、`archive-strip` 的底板内边距、圆角与不透明度，用独立矢量事件画底板。使用主题字体族列表的首个名称，不嵌入字体；字形、字重、字宽和行高由播放器替换/近似，不保证与浏览器逐像素一致。
+- 保留原文的显式换行，必要时使用共享语义换行；这些换行写成 ASS 的 `\N`。作者强调以粗体和强调色保留。普通花括号转义，普通反斜杠后加入不可见的 U+2060，避免把原文的 `\N`、`\h` 或覆盖标签误作指令；控制字符替换为空格。推荐 libass 播放。
+- `karaoke`、`kinetic`、`word-cards` 降级成静态整行；不导出硬字幕独有的淡变、预读/延迟窗口、CSS 字影或逐词效果。不支持的主题底板颜色用黑色替代。发布时按轨报告降级，`publish.json` 的 `ass` 字段为主版及各变体记录分辨率、文件、cue 数、语言（若已知）、来源与降级；外部轨保留源文件 SHA-256、时钟、偏移等信息，译轨保留译文来源，不将机器译文标记为人工审核。
+
 ## 不在本轮
 
 主题、画面风格、出片模式、质检、语音供应商及声音混音不改；见 [架构边界](architecture.md)。

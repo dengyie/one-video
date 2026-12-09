@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chapterTime, chapterList, creditsText, buildPublishKit, posterTime } from "../cli/lib/publish/kit.mjs";
-import { mkdtempSync, mkdirSync, writeFileSync, linkSync, copyFileSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, linkSync, copyFileSync, readFileSync, rmSync, statSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mainVersion, publishedVersion } from "../cli/lib/publish/renders.mjs";
@@ -156,7 +156,8 @@ test("publish enforces per-aspect review sign-off, rejects stale/tampered varian
     }
   };
   const writeJson = (rel, val) => writeFileSync(join(root, rel), JSON.stringify(val, null, 2));
-  writeJson("onevideo.json", { name: "demo", title: "Demo", pipeline: "documentary", aspect: "16:9", style: "paper-documentary" });
+  const config = { name: "demo", title: "Demo", pipeline: "documentary", aspect: "16:9", style: "paper-documentary" };
+  writeJson("onevideo.json", config);
   writeJson("plan/script.json", { title: "Demo", summary: "Summary", scenes: [{ id: "s1", narration: "你好世界。" }] });
   const mainTl = { title: "Demo", aspect: "16:9", width: 1920, height: 1080, fps: 30, duration: 2, totalFrames: 60, scenes: [], chapters: [], assets: {}, captions: { items: [{ start: 0, end: 2, text: "横版字幕一整行" }] } };
   const portTl = { title: "Demo", aspect: "9:16", width: 1080, height: 1920, fps: 30, duration: 2, totalFrames: 60, scenes: [], chapters: [], assets: {}, captions: { items: [{ start: 0, end: 1, text: "竖版字幕" }, { start: 1, end: 2, text: "分两行" }] } };
@@ -234,6 +235,30 @@ test("publish enforces per-aspect review sign-off, rejects stale/tampered varian
   assert.equal(pub.formats[0].review, "plan/review.9x16.json");
   assert.match(readFileSync(join(root, "out", "publish", "captions.srt"), "utf8"), /横版字幕一整行/);
   assert.match(readFileSync(join(root, "out", "publish", "captions.9x16.srt"), "utf8"), /竖版字幕[\s\S]*分两行/);
+
+  const captionPath = (file) => join(root, "out", "publish", file);
+  const assFiles = ["captions.ass", "captions.9x16.ass"];
+  const legacyFiles = ["captions.srt", "captions.vtt", "captions.9x16.srt", "captions.9x16.vtt"];
+  const legacyBytes = legacyFiles.map((file) => readFileSync(captionPath(file)));
+  assert.ok(assFiles.every((file) => !existsSync(captionPath(file))));
+  assert.equal(pub.ass, undefined);
+  assert.equal(pub.formats[0].ass, undefined);
+  writeJson("onevideo.json", { ...config, publish: { exportAss: true } });
+  res = runCli(["publish", "--no-web", "--no-archive"]);
+  assert.equal(res.ok, true, res.stderr);
+  const styledPub = JSON.parse(readFileSync(join(root, "plan", "publish.json"), "utf8"));
+  assert.equal(styledPub.ass.source.file, assFiles[0]);
+  assert.equal(styledPub.formats[0].ass.source.file, assFiles[1]);
+  assert.deepEqual(styledPub.ass.playRes, { width: 1920, height: 1080 });
+  assert.deepEqual(styledPub.formats[0].ass.playRes, { width: 1080, height: 1920 });
+  assert.match(readFileSync(captionPath(assFiles[0]), "utf8"), /横版字幕一整行/);
+  assert.match(readFileSync(captionPath(assFiles[1]), "utf8"), /竖版字幕[\s\S]*分两行/);
+  assert.deepEqual(legacyFiles.map((file) => readFileSync(captionPath(file))), legacyBytes);
+  writeJson("onevideo.json", { ...config, publish: { exportAss: false } });
+  res = runCli(["publish", "--no-web", "--no-archive"]);
+  assert.equal(res.ok, true, res.stderr);
+  assert.ok(assFiles.every((file) => !existsSync(captionPath(file))));
+  assert.deepEqual(legacyFiles.map((file) => readFileSync(captionPath(file))), legacyBytes);
 
   // Tampering 9:16 captions/timeline -> blocked.
   writeJson("plan/timeline.9x16.json", { ...portTl, captions: { items: [{ start: 0, end: 2, text: "错切版字幕" }] } });
