@@ -23,6 +23,28 @@ const CLI = join(ROOT, "cli", "onevideo.mjs");
 const ov = (cwd, ...args) => spawnSync(process.execPath, [CLI, ...args], { cwd, encoding: "utf8", env: { ...process.env, HOME: cwd, ONEVIDEO_WORKERS: "" } });
 const json = (p) => JSON.parse(readFileSync(p, "utf8"));
 
+test("depth preparation ignores an unused asset's missing LUT", (t) => {
+  const { root } = example();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const asset = { id: "unused", kind: "image", file: "unused.jpg",
+    lut: { file: "luts/missing.cube", license: "CC0", source: "test" } };
+  mkdirSync(join(root, "plan"));
+  writeFileSync(join(root, "onevideo.json"), "{}");
+  writeFileSync(join(root, "plan", "assets.json"), JSON.stringify({ items: [asset] }));
+  writeFileSync(join(root, "plan", "storyboard.json"), JSON.stringify({ scenes: [{ id: "title", type: "title", props: { title: "Title" } }] }));
+  for (const file of ["unused.jpg", "unused.depth.png", "model.onnx"]) writeFileSync(join(root, "public", file), "");
+  writeFileSync(join(root, "public", "unused.luma.json"), JSON.stringify({ w: 1, h: 1, frames: ["AA=="] }));
+  const result = spawnSync(process.execPath, [CLI, "depth"], { cwd: root, encoding: "utf8",
+    env: { ...process.env, ONEVIDEO_PY: process.execPath, ONEVIDEO_DEPTH_MODEL: join(root, "public", "model.onnx") } });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /unused.depth.png \(exists/);
+  const { errors } = compileTimeline({
+    root, config: {}, assets: { items: [asset] }, script: { scenes: [{ id: "clip" }] },
+    storyboard: { scenes: [{ id: "clip", type: "footage", props: { asset: asset.id } }] },
+  });
+  assert.deepEqual(errors, ['asset "unused": LUT public/luts/missing.cube: file missing']);
+});
+
 test("onevideo music reserves sounds from the directed cut, not muted credits cues", (t) => {
   const project = mkdtempSync(join(tmpdir(), "ov-music-reserve-"));
   t.after(() => rmSync(project, { recursive: true, force: true }));

@@ -6,15 +6,17 @@ function linear(channel) {
   return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
 }
 
+/** @param {number} r @param {number} g @param {number} b */
+export function rgbLuminance(r, g, b) {
+  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+}
+
 /** @param {string} color An opaque sRGB color in #RGB or #RRGGBB form. */
 export function relativeLuminance(color) {
   const match = /^#([\da-f]{3}|[\da-f]{6})$/i.exec(color.trim());
   if (!match) return null;
   const hex = match[1].length === 3 ? [...match[1]].map((c) => c + c).join("") : match[1];
-  const r = linear(parseInt(hex.slice(0, 2), 16));
-  const g = linear(parseInt(hex.slice(2, 4), 16));
-  const b = linear(parseInt(hex.slice(4, 6), 16));
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return rgbLuminance(parseInt(hex.slice(0, 2), 16), parseInt(hex.slice(2, 4), 16), parseInt(hex.slice(4, 6), 16));
 }
 
 /** @param {string} first @param {string} second */
