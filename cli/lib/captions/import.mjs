@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync, realpathSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
 
 function timestamp(value, format) {
@@ -55,21 +55,40 @@ function within(root, file) {
   return rel && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
 }
 
+function assertOutsidePublish(publish, path, source) {
+  let entries;
+  try { entries = readdirSync(publish); }
+  catch (error) { if (error.code === "ENOENT") return; throw error; }
+  if (within(realpathSync(publish), path) || entries.some((name) => {
+    if (!/\.(srt|vtt)$/i.test(name)) return false;
+    const target = statSync(resolve(publish, name), { throwIfNoEntry: false });
+    return target?.dev === source.dev && target.ino === source.ino;
+  })) throw new Error("file must not alias caption exports in out/publish");
+}
+
 export function importCaptions({ file, scene, offsetMs = 0 }, scenes, { root, fps }) {
   if (!Number.isSafeInteger(offsetMs)) throw new Error("offsetMs must be a signed safe integer");
   if (!root || !file || isAbsolute(file) || !within(root, resolve(root, file))) {
     throw new Error("file must be a path relative to the project root and inside the project");
   }
+  if (within(resolve(root, "out/publish"), resolve(root, file))) {
+    throw new Error("file must be outside out/publish, where publish writes caption exports");
+  }
   const format = extname(file).slice(1).toLowerCase();
   if (format !== "srt" && format !== "vtt") throw new Error("use an .srt or .vtt file");
-  let bytes;
+  let path, project, source;
   try {
-    const path = realpathSync(resolve(root, file));
-    if (!within(realpathSync(root), path) || !statSync(path).isFile()) throw new Error();
-    bytes = readFileSync(path);
+    path = realpathSync(resolve(root, file));
+    project = realpathSync(root);
+    source = statSync(path);
+    if (!within(project, path) || !source.isFile()) throw new Error();
   } catch {
     throw new Error("file is missing, unreadable, not a regular file, or outside the project");
   }
+  assertOutsidePublish(resolve(project, "out/publish"), path, source);
+  let bytes;
+  try { bytes = readFileSync(path); }
+  catch { throw new Error("file is missing, unreadable, not a regular file, or outside the project"); }
   let text;
   try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); }
   catch { throw new Error("file must be valid UTF-8"); }

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { importCaptions, parseExternalCaptions } from "../cli/lib/captions/import.mjs";
@@ -76,6 +76,18 @@ test("edit and scene clocks bind atomically without clipping at cut boundaries",
   assert.throws(() => open({ file: "linked.srt" }), /outside the project/);
   writeFileSync(join(root, "cut.srt"), Buffer.from([0xff]));
   assert.throws(() => open(), /valid UTF-8/);
+});
+
+test("published captions cannot be imported in place", (t) => {
+  const root = scratch(t);
+  mkdirSync(join(root, "out/publish"), { recursive: true });
+  writeFileSync(join(root, "out/publish/captions.srt"), srt);
+  symlinkSync(join(root, "out/publish/captions.srt"), join(root, "linked.srt"));
+  linkSync(join(root, "out/publish/captions.srt"), join(root, "hard-linked.srt"));
+  const scenes = [{ id: "cut", from: 0, durationInFrames: 120 }];
+  for (const file of ["out/publish/captions.srt", "linked.srt", "hard-linked.srt"]) {
+    assert.throws(() => importCaptions({ file }, scenes, { root, fps: 30 }), /out\/publish/);
+  }
 });
 
 test("project settings replace presentation only, bind both aspects, and export from each cut", (t) => {
