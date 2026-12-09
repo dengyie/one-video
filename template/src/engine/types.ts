@@ -117,7 +117,9 @@ export type Timeline = {
     readingHighlight?: boolean;
     wrap?: "smart";
     preset?: import("../../../shared/safe-layout.mjs").CaptionPreset;
+    bilingual?: { sourceLanguage: string; translationLanguage: string; sourceBurnIn: boolean; translationBurnIn: boolean; exportTranslation: boolean };
     items: { scene: string; text: string; start: number; end: number; top?: boolean; y?: number;
+      translation?: { text: string; origin: "machine" | "human-authored"; rows?: string[] };
       style?: Exclude<Timeline["captions"]["style"], "none">;
       preset?: import("../../../shared/safe-layout.mjs").CaptionPreset;
       emphasis?: import("../../../shared/caption-emphasis.mjs").CaptionEmphasisSpan[];

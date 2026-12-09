@@ -5,7 +5,7 @@ import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { UserError, loadProject, pipelineDef, readJson, writeJson, log, warn, ONEVIDEO_ROOT } from "../lib/core/project.mjs";
-import { archiveProject, driveConfig, sha256File } from "../lib/archive/index.mjs";
+import { archiveProject, driveConfig, forgetArchivedFiles, sha256File } from "../lib/archive/index.mjs";
 import { aspectReviewPath, aspectReviewStatus, aspectReviewSubject, aspectTimelinePath, aspectVideoPath, productsHash, requireDirectorIntentApproval, reviewSubject, stageStatus } from "../lib/core/state.mjs";
 import { fileSha256 } from "../lib/core/content-hash.mjs";
 import { checkProject, printIssues } from "../lib/review/check.mjs";
@@ -20,7 +20,7 @@ import { recordAudioManifest } from "../lib/timeline/audio-manifest.mjs";
 import { prepareSfx } from "../lib/timeline/sfx.mjs";
 import { buildPublishKit, posterTime, stemGroups } from "../lib/publish/kit.mjs";
 import { webRenditions } from "../lib/publish/web.mjs";
-import { toSrt, toVtt } from "../lib/captions/index.mjs";
+import { obsoleteOptionalCaptionFiles, optionalCaptionTrack, toSrt, toVtt } from "../lib/captions/index.mjs";
 import { resolveApiKey, trustedKeyHost } from "../lib/core/http.mjs";
 import { FISH_PROVIDER } from "../lib/voice/fish.mjs";
 import { ttsConfig } from "../lib/voice/tts.mjs";
@@ -510,6 +510,9 @@ export async function publish(args = {}) {
     catch (e) { warn(`no web renditions (${String(e.message).split("\n")[0]}); the player site plays the full cut only`); }
   }
   requirePublishedBytes(cut, kit.publish.videoSha256);
+  const obsolete = obsoleteOptionalCaptionFiles(readJson(project.paths.publish, null), kit.publish);
+  forgetArchivedFiles(project.root, obsolete.map((file) => `out/publish/${file}`));
+  for (const file of obsolete) rmSync(join(dir, file), { force: true });
   writeJson(project.paths.publish, kit.publish);
   for (const w of kit.publish.warnings) warn(w);
   log(`publish kit → ${dir} (${[...Object.keys(kit.files), ...(kit.publish.poster ? ["poster.jpg"] : [])].join(", ")})${kit.publish.video ? ` · cut ${kit.publish.video}` : ""}`);
@@ -592,6 +595,8 @@ function publishFormats(project, dir, formats) {
     const vttPath = join(dir, `captions.${tag}.vtt`);
     writeFileSync(srtPath, toSrt(tl.captions.items));
     writeFileSync(vttPath, toVtt(tl.captions.items));
+    const { files, captionTracks } = optionalCaptionTrack(tl.captions, tag);
+    for (const [name, content] of Object.entries(files)) writeFileSync(join(dir, name), content);
     requirePublishedBytes(file, status.subject.sha256);
     log(`${aspect} → ${relative(project.root, file)} (captions.${tag}.srt)`);
     out.push({
@@ -605,6 +610,7 @@ function publishFormats(project, dir, formats) {
       captions: `captions.${tag}.srt`,
       captionsVtt: `captions.${tag}.vtt`,
       captionsSha256: { srt: fileSha256(srtPath), vtt: fileSha256(vttPath) },
+      ...(captionTracks && { captionTracks }),
     });
   }
   return out;

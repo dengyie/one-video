@@ -1,6 +1,6 @@
 // Publishing kit: SRT/VTT captions, platform chapters, credits and a description draft.
 import { researchSources } from "../timeline/credits.mjs";
-import { toSrt, toVtt } from "../captions/subtitles.mjs";
+import { optionalCaptionTrack, toSrt, toVtt } from "../captions/subtitles.mjs";
 
 const pad = (n, w = 2) => String(n).padStart(w, "0");
 
@@ -56,12 +56,14 @@ export function buildPublishKit({ timeline, research, config, script }) {
   const meta = config.publish ?? {};
   const summary = meta.summary ?? script.summary ?? "";
   const description = [summary, ch.chapters.length >= 3 ? `章节：\n${ch.text}` : "", creditsText(timeline, research), (meta.tags ?? []).map((t) => `#${t}`).join(" ")].filter(Boolean).join("\n\n");
+  const { files, captionTracks } = optionalCaptionTrack(timeline.captions);
   return {
     files: {
       "captions.srt": toSrt(timeline.captions.items),
       "captions.vtt": toVtt(timeline.captions.items),
       "chapters.txt": ch.text + "\n",
       "description.txt": description + "\n",
+      ...files,
     },
     publish: {
       title: meta.title ?? timeline.title,
@@ -71,6 +73,7 @@ export function buildPublishKit({ timeline, research, config, script }) {
       chapters: ch.chapters,
       warnings: [...ch.warnings, ...aiNote(timeline)],
       cover: meta.cover ?? null,
+      ...(captionTracks && { captionTracks }),
     },
   };
 }

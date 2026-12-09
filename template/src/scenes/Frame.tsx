@@ -9,6 +9,7 @@ import { MediaAsset, MediaFill, mediaGrade, mediaStyle, seqSrc, useMediaSize } f
 import { highlightInk } from "../../../shared/contrast.mjs";
 import { focusRegionInMedia, portraitFocusImage, portraitFocusZoom, projectFocusRegion } from "../../../shared/portrait.mjs";
 import { portraitFocusLabelBottom } from "../../../shared/safe-layout.mjs";
+import { hardCaptionVisible, sourceCaptionVisible } from "../../../shared/caption-timing.mjs";
 
 // ── focus ────────────────────────────────────────────────────────────────────
 // One photo, the camera pushing into regions one by one: the rest dims, the region gets a
@@ -28,8 +29,8 @@ export const FocusScene: React.FC<{ asset: string; regions: Region[]; regionAspe
   const viewTop = scene.header ? top + 20 * u : pad;
   const labelHeight = regions.some((r) => r.label) ? 144 * u : 0;
   const sceneCaptions = portrait && labelHeight && scene.captions && captions.enabled && captions.style !== "none"
-    ? captions.items.filter((c) => c.scene === scene.id) : [];
-  const labelBottom = portraitFocusLabelBottom(width, height, bottom, labelHeight, sceneCaptions, captions.preset);
+    ? captions.items.filter((c) => c.scene === scene.id && hardCaptionVisible(captions, c)) : [];
+  const labelBottom = portraitFocusLabelBottom(width, height, bottom, labelHeight, sceneCaptions, captions.preset, captions.wrap, sourceCaptionVisible(captions));
   const viewHeight = Math.max(1, height - viewTop - labelBottom - labelHeight);
   const size = useMediaSize(portrait && media ? (media.seq ? seqSrc(media, 0) : staticFile(media.src)) : null, media?.kind === "video" && !media.seq);
   const sourceAspect = size ? size.width / size.height : 16 / 9;

@@ -348,7 +348,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
   const captionScenes = new Map(storyboard.scenes.map((sc) => [sc.id, sc]));
   const captionY = new Map(storyboard.scenes.map((sc) => [sc.id, sc.captionY?.[aspect]]));
   const captions = compileCaptions(scenes, config.captions, {
-    root, usedAssets, fps, width, height, captionY, captionScenes, errors,
+    root, usedAssets, fps, width, height, aspect, captionY, captionScenes, errors,
     captionCueTime: (at, scene) => resolveAt(at, scene.lines, scene.durationInFrames / fps, 0),
     speechPauses: voiceTake.speechPauses, spokenWords: voiceTake.spokenWords,
   });
