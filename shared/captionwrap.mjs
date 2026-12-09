@@ -9,13 +9,16 @@ const opening = /[\p{Ps}\p{Pi}]$/u;
 const clause = /[，。、；：！？,.!?;:…][\p{Pe}\p{Pf}]*$/u;
 const trailingParticle = /^[的地得了着过吗呢吧啊]/u;
 
+/** @param {string} text @param {number} fontSize @param {number} letterSpacing */
+export const captionRowWidth = (text, fontSize, letterSpacing) => textEms(text, 0.66) * fontSize + [...text].length * letterSpacing;
+
 /**
  * @param {string} text @param {number} room @param {number} fontSize @param {number} letterSpacing
  * @returns {{ text: string, start: number }[]}
  */
 export function wrapCaption(text, room, fontSize, letterSpacing) {
   const whole = [{ text, start: 0 }];
-  const widthOf = (/** @type {string} */ s) => textEms(s, 0.66) * fontSize + [...s].length * letterSpacing;
+  const widthOf = (/** @type {string} */ s) => captionRowWidth(s, fontSize, letterSpacing);
   if (room <= 0 || widthOf(text.trim()) <= room) return whole;
 
   const protectedCuts = new Set();

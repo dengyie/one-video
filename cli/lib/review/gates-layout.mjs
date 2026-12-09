@@ -50,11 +50,13 @@ export function layoutGate(timeline, config) {
   const portrait = height >= width * 1.5;
   const pace = paceOf(timeline.theme?.motion?.pace);
   const out = [];
-  const spoken = timeline.captions?.enabled !== false && timeline.captions?.style !== "none" ? timeline.captions.items ?? [] : [];
+  const { captions: captionConfig } = timeline;
+  const spoken = captionConfig?.enabled !== false && captionConfig?.style !== "none" ? captionConfig.items ?? [] : [];
   for (const sc of timeline.scenes) {
     const slot = sc.type === "device" ? { ...deviceCaptionSlot(height, Math.min(width, height) / 1080, portrait), height } : undefined;
     const captions = spoken.filter((c) => c.scene === sc.id).flatMap((c) => {
-      const preset = c.preset ?? timeline.captions.preset;
+      const preset = c.preset ?? captionConfig.preset;
+      if (captionConfig.wrap === "smart" && !slot) return [{ ...c, box: presetCaptionBox(c, width, height, portrait, preset, captionConfig.wrap) }];
       if (!slot && preset === undefined && c.top) return [];
       const box = slot ? undefined : preset !== undefined ? presetCaptionBox(c, width, height, portrait, preset)
         : c.y !== undefined ? authoredCaptionBox(c.text, c.y, width, height, portrait) : undefined;

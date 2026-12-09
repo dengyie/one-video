@@ -5,7 +5,7 @@ import { compileCaptions } from "../cli/lib/captions/compile.mjs";
 import { captionPageAt, captionPresentationAt, captionSpokenCount } from "../shared/caption-timing.mjs";
 import { toSrt, toVtt } from "../cli/lib/captions/subtitles.mjs";
 import { captionEmphasisRuns, captionEmphasisSpans, captionEmphasizedAt, kineticCaptionTokens } from "../shared/caption-emphasis.mjs";
-import { wrapCaption } from "../shared/caption-wrap.mjs";
+import { wrapCaption } from "../shared/captionwrap.mjs";
 
 const wide = { width: 1920, height: 1080 };
 const tall = { width: 1080, height: 1920 };

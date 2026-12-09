@@ -6,7 +6,7 @@ import type { Theme, Timeline } from "./types";
 import { captionAnchor, captionPlateMetrics, deviceCaptionSlot } from "../../../shared/safe-layout.mjs";
 import { captionAt, captionPresentationAt, captionSpokenCount, captionWindows } from "../../../shared/caption-timing.mjs";
 import { captionEmphasizedAt, captionEmphasisRuns, kineticCaptionTokens } from "../../../shared/caption-emphasis.mjs";
-import { wrapCaption } from "../../../shared/caption-wrap.mjs";
+import { wrapCaption } from "../../../shared/captionwrap.mjs";
 
 type Item = Timeline["captions"]["items"][number];
 type StyleInput = { item: Item; t: number; progress: number; fadeIn: number; u: number; theme: Theme;
