@@ -2,6 +2,7 @@
 
 import { textEms } from "./labels.mjs";
 import { portraitBottomInset } from "./portrait.mjs";
+import { captionRowWidth, wrapCaption } from "./captionwrap.mjs";
 
 /** @param {number} height @param {number} u @param {boolean} portrait */
 export const deviceViewportHeight = (height, u, portrait) => height - (portrait ? 390 : 220) * u;
@@ -71,10 +72,16 @@ export function captionAnchor(height, u, portrait, item, preset) {
 /** Authored caption plate in screen fractions. Glyph widths and line breaks are estimated for the
  * pre-render gate; the line height and padding are the renderer's.
  * @param {string} text @param {number} y @param {number} width @param {number} height
- * @param {boolean} portrait @param {CaptionPreset} [preset] @returns {[number, number, number, number]} */
-export function authoredCaptionBox(text, y, width, height, portrait, preset) {
+ * @param {boolean} portrait @param {CaptionPreset} [preset] @param {"smart"} [wrap] @returns {[number, number, number, number]} */
+export function authoredCaptionBox(text, y, width, height, portrait, preset, wrap) {
   const { fontSize, lineHeight, padX, padY, letterSpacing } = captionPlateMetrics(Math.min(width, height) / 1080, portrait, preset);
   const limit = width * captionWidth(portrait) - 2 * padX;
+  if (wrap === "smart") {
+    const rows = wrapCaption(text, limit, fontSize, letterSpacing);
+    const widest = Math.max(...rows.map((row) => captionRowWidth(row.text.trim(), fontSize, letterSpacing)));
+    const half = (Math.min(limit, widest) + 2 * padX) / width / 2;
+    return [0.5 - half, y, 0.5 + half, y + (rows.length * fontSize * lineHeight + 2 * padY) / height];
+  }
   let rows = 1, row = 0, space = 0;
   const tokens = text.trim().match(/[\u2e80-\uffef]|[^\s\u2e80-\uffef]+|\s+/gu) ?? [];
   for (const token of tokens.flatMap((run) => run.split(/(?<=[\p{L}\p{N}][-\u2010])(?=[\p{L}\p{N}])/u))) {
@@ -89,11 +96,11 @@ export function authoredCaptionBox(text, y, width, height, portrait, preset) {
 }
 
 /** @param {{text: string, top?: boolean, y?: number}} item @param {number} width
- * @param {number} height @param {boolean} portrait @param {CaptionPreset} preset
+ * @param {number} height @param {boolean} portrait @param {CaptionPreset} [preset] @param {"smart"} [wrap]
  * @returns {[number, number, number, number]} */
-export function presetCaptionBox(item, width, height, portrait, preset) {
+export function presetCaptionBox(item, width, height, portrait, preset, wrap) {
   const { top, bottom } = captionAnchor(height, Math.min(width, height) / 1080, portrait, item, preset);
-  const [left, , right, plateHeight] = authoredCaptionBox(item.text, 0, width, height, portrait, preset);
+  const [left, , right, plateHeight] = authoredCaptionBox(item.text, 0, width, height, portrait, preset, wrap);
   const y = top !== undefined ? top / height : 1 - (bottom ?? 0) / height - plateHeight;
   return [left, y, right, y + plateHeight];
 }

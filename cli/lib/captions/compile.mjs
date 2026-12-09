@@ -209,5 +209,7 @@ export function compileCaptions(scenes, config, {
     });
   });
   place(scenes, items, preset === undefined ? layout : { ...layout, preset });
-  return { enabled: config?.enabled !== false, style, ...(preset !== undefined && { preset }), items };
+  const { readingHighlight, wrap } = config ?? {};
+  return { enabled: config?.enabled !== false, style, ...(preset !== undefined && { preset }),
+    ...(readingHighlight !== undefined && { readingHighlight }), ...(wrap !== undefined && { wrap }), items };
 }

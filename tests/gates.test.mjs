@@ -401,6 +401,18 @@ test("preset collisions track the padded plate, top flip and authored/device pre
   assert.equal(run("archive-strip", 0.88, { y: 0.4, top: true }, "device"), true);
 });
 
+test("layoutGate detects a source strip only reached by the additional smart caption row", () => {
+  const timeline = { width: 1080, height: 1920, captions: {
+    enabled: true, style: "line", preset: "documentary-bar",
+    items: [{ scene: "s", text: "这是 Apollo 11 的 NASA 档案", start: 0, end: 3 }],
+  }, scenes: [{ id: "s", type: "media", start: 0, duration: 3,
+    overlays: [{ type: "lower-third", text: "来源", x: 0.4, y: 0.71, t: 0, end: 3 }],
+  }] };
+  assert.deepEqual(layoutGate(timeline, {}), []);
+  timeline.captions.wrap = "smart";
+  assert.match(layoutGate(timeline, {})[0]?.msg, /lower-third "来源"\) sits in the caption band/);
+});
+
 test("layoutGate does not reserve a device caption slot for a scene with captions disabled", () => {
   const timeline = {
     width: 1080, height: 1920, captions: { enabled: true, style: "line", items: [{ scene: "device", text: "A chapter", start: 1, end: 3 }] },
