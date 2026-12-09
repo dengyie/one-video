@@ -40,18 +40,21 @@ test("G4 aligns Chinese, English, dates and quantities to complete ASR word boun
 });
 
 test("G4 preserves measured and interpolated anchors separately from imported line intervals and builds legal pages", () => {
-  const source = { ...line("NASA 到达 launch", 0, 2), lineTimingSource: "imported-line" };
+  const source = line("NASA 到达 launch", 0, 2);
   const second = line("另一个场景", 2, 3);
-  const results = alignWordTiming([source, second], transcript(
+  const imported = { ...source, lineTimingSource: "imported-line" };
+  const heard = transcript(
     word("NASA", 0.2, 0.6), word("到达", 0.7, 0.8, 0.1), word("launch", 1.1, 1.6),
-  ), settings);
+  );
+  const results = alignWordTiming([source, second], heard, settings);
+  assert.deepEqual(alignWordTiming([imported], heard, settings), [{ status: "not-covered", coverage: 0, reason: "imported-line" }]);
   assert.deepEqual(results.map((r) => [r.status, r.coverage]), [["partial", 2 / 3], ["not-covered", 0]]);
   for (const [width, height] of [[1920, 1080], [1080, 1920]]) {
     const scene = { id: "s", from: 45, lines: [source, second] };
     const [item, fallback] = compileCaptions([scene], { style: "word-cards" }, {
       width, height, fps: 30, place: () => {}, spokenWordTiming: (_, index) => results[index],
     }).items;
-    assert.deepEqual([item.start, item.end, item.lineTimingSource], [1.5, 3.5, "imported-line"]);
+    assert.deepEqual([item.start, item.end, item.lineTimingSource], [1.5, 3.5, undefined]);
     assert.deepEqual(item.words.map(({ timingSource, startMs, endMs }) => [timingSource, startMs, endMs]), [
       ["measured-asr", 1700, 2100], ["estimated", 2100, 2600], ["measured-asr", 2600, 3100],
     ]);
@@ -64,6 +67,14 @@ test("G4 preserves measured and interpolated anchors separately from imported li
         p.startMs < p.endMs && (!i || p.startMs >= pages[i - 1].endMs)
         && p.words.every((w) => w.startMs < w.endMs && w.startMs >= p.startMs && w.endMs <= p.endMs)));
     }
+    const [importedItem] = compileCaptions([{ ...scene, lines: [imported] }], { style: "word-cards" }, {
+      width, height, fps: 30, place: () => {},
+      spokenWordTiming: () => assert.fail("imported intervals never request ASR words"),
+      spokenWords: () => assert.fail("imported intervals never request legacy words"),
+    }).items;
+    assert.deepEqual(importedItem, {
+      scene: "s", text: imported.text, start: item.start, end: item.end, style: "line", lineTimingSource: "imported-line",
+    });
   }
 });
 
@@ -176,6 +187,15 @@ test("G4 opt-in prepares once per WAV, not on style/layout changes, and opt-out 
   const tall = compile(aligned, { ...config, aspect: "9:16" });
   assert.equal(tall.captions.items[0].wordTiming.status, "measured");
   assert.deepEqual(tall.captions.items[0].words, compile(aligned).captions.items[0].words);
+  writeFileSync(p("imported.vtt"), "WEBVTT\n\n00:00:00.300 --> 00:00:01.600\nhello world\n");
+  for (const aspect of ["16:9", "9:16"]) {
+    const imported = compile(aligned, { ...config, aspect, captions: { ...config.captions, external: { file: "imported.vtt" } } }).captions;
+    assert.equal(imported.source.kind, "external");
+    assert.equal(imported.items.length, 1);
+    const [cue] = imported.items;
+    assert.deepEqual([cue.externalCue, cue.text, cue.start, cue.end, cue.style], [1, "hello world", 0.3, 1.6, "line"]);
+    assert.ok(["words", "wordTiming", "pages", "cardSilences"].every((key) => !Object.hasOwn(cue, key)));
+  }
   assert.deepEqual(readFileSync(wav), bytes);
   await prepareNarration(project, script, options);
   assert.equal(calls, 1);

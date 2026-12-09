@@ -1,6 +1,7 @@
 import { normalizeForMatch, spokenLength } from "../core/text.mjs";
 import { placeCaptions } from "./layout.mjs";
 import { buildCaptionPages, captionCardWords, CARD_PAUSE_MS } from "./pages.mjs";
+import { importCaptions } from "./import.mjs";
 import { captionEmphasisSpans } from "../../../shared/caption-emphasis.mjs";
 import { bilingualConfig, bindTranslations, translationFor } from "./bilingual.mjs";
 
@@ -193,6 +194,40 @@ export function compileCaptions(scenes, config, {
   const style = config?.style ?? "line";
   const preset = config?.preset;
   const bilingual = bilingualConfig(config?.bilingual, errors);
+  const { readingHighlight, wrap } = config ?? {};
+  const track = { enabled: config?.enabled !== false, style, ...(preset !== undefined && { preset }),
+    ...(readingHighlight !== undefined && { readingHighlight }), ...(wrap !== undefined && { wrap }),
+    ...(bilingual && { bilingual }) };
+  const placement = {
+    ...layout, ...(preset !== undefined && { preset }),
+    ...(bilingual && { bilingual, wrap }),
+  };
+  if (config?.external !== undefined) {
+    let imported;
+    try { imported = importCaptions(config.external, scenes, layout); }
+    catch (error) {
+      errors.push(`captions.external (${config.external?.file ?? "no file"}): ${error.message}`);
+      return { ...track, items: [] };
+    }
+    const byScene = new Map(scenes.map((scene) => [scene.id, []]));
+    for (const item of imported.items) byScene.get(item.scene).push(item);
+    for (const scene of scenes) {
+      const lines = byScene.get(scene.id);
+      const authored = captionScenes?.get(scene.id);
+      const translations = bindTranslations(scene, authored, aspect, bilingual, errors, lines);
+      const phrases = authored?.captionEmphasis ?? captionEmphasis?.get(scene.id);
+      for (const [index, item] of lines.entries()) {
+        const emphasis = phrases?.length ? captionEmphasisSpans(item.text, phrases) : undefined;
+        if (emphasis?.length) item.emphasis = emphasis;
+        if (authored?.captionPreset !== undefined && authored.captionPreset !== preset) item.preset = authored.captionPreset;
+        if (style !== "line") item.style = "line";
+        const entry = translations.get(index);
+        if (entry) item.translation = translationFor(item, entry, scene, config, bilingual, layout);
+      }
+    }
+    place(scenes, imported.items, { ...placement, wrap });
+    return { ...track, ...imported };
+  }
   const pageConfig = style === "word-cards" ? { width: layout.width, height: layout.height, captions: config } : undefined;
   const items = scenes.flatMap((scene) => {
     const offset = scene.from / layout.fps;
@@ -204,19 +239,19 @@ export function compileCaptions(scenes, config, {
     const translations = bindTranslations(scene, authored, aspect, bilingual, errors);
     return scene.lines.map((line, lineIndex) => {
       const override = overrides.get(lineIndex);
-      const lineStyle = override?.style ?? authored?.captionStyle ?? style;
+      const imported = line.lineTimingSource === "imported-line";
+      const lineStyle = imported ? "line" : override?.style ?? authored?.captionStyle ?? style;
       const inlineCards = style !== "word-cards" && lineStyle === "word-cards";
       const linePreset = override?.preset ?? authored?.captionPreset ?? preset;
       const startMs = toMs(line.start), endMs = toMs(line.end);
-      const timing = spokenWordTiming?.(scene, lineIndex);
-      const imported = line.lineTimingSource === "imported-line";
-      const labelEstimate = (words) => (timing || imported) && words
+      const timing = imported ? undefined : spokenWordTiming?.(scene, lineIndex);
+      const labelEstimate = (words) => timing && words
         ? words.map((word) => ({ ...word, timingSource: "estimated" })) : words;
-      const aligned = timing
+      const aligned = imported ? null : timing
         ? compileAlignedWords(timing.words, line.text, startMs, endMs, toMs)
         : compileSpokenWords(spokenWords?.(scene, lineIndex), line.text, startMs, endMs, toMs);
-      const words = timing && aligned ? aligned : labelEstimate(aligned ?? estimateWords(line.text, startMs, endMs, pauses));
-      const cardSilences = pageConfig || inlineCards ? clipPauses(pauses, startMs, endMs) : [];
+      const words = imported ? undefined : timing && aligned ? aligned : labelEstimate(aligned ?? estimateWords(line.text, startMs, endMs, pauses));
+      const cardSilences = !imported && (pageConfig || inlineCards) ? clipPauses(pauses, startMs, endMs) : [];
       const cardWords = aligned ? words : (pageConfig && cardSilences.length
         ? labelEstimate(estimateWords(line.text, startMs, endMs, cardSilences, pageConfig)) : words);
       const pages = pageConfig && buildCaptionPages(line.text, cardWords, pageConfig);
@@ -239,12 +274,6 @@ export function compileCaptions(scenes, config, {
       return item;
     });
   });
-  place(scenes, items, {
-    ...layout, ...(preset !== undefined && { preset }),
-    ...(bilingual && { bilingual, wrap: config.wrap }),
-  });
-  const { readingHighlight, wrap } = config ?? {};
-  return { enabled: config?.enabled !== false, style, ...(preset !== undefined && { preset }),
-    ...(readingHighlight !== undefined && { readingHighlight }), ...(wrap !== undefined && { wrap }),
-    ...(bilingual && { bilingual }), items };
+  place(scenes, items, placement);
+  return { ...track, items };
 }

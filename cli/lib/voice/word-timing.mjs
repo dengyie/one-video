@@ -112,14 +112,15 @@ function alignLine(line, words, { minConfidence, minCoverage }, sceneConfidence)
 }
 
 export function alignWordTiming(lines, transcript, settings) {
-  const fallback = (reason) => lines.map(() => ({ status: "not-covered", coverage: 0, reason }));
+  const uncovered = (reason) => ({ status: "not-covered", coverage: 0, reason });
+  const fallback = (reason) => lines.map((line) => uncovered(line.lineTimingSource === "imported-line" ? "imported-line" : reason));
   if (!transcript?.words?.length) return fallback(transcript?.text ? "no-word-timestamps" : "provider-unavailable");
   if (transcript.wordTimingSource !== measured) return fallback("unverified-word-source");
   if (transcript.confidence != null && !(transcript.confidence >= settings.minConfidence && transcript.confidence <= 1)) {
     return fallback("low-transcript-confidence");
   }
   const words = transcript.words.filter((w) => typeof w.text === "string" && Number.isFinite(w.start) && Number.isFinite(w.end));
-  return lines.map((line) => alignLine(line,
+  return lines.map((line) => line.lineTimingSource === "imported-line" ? uncovered("imported-line") : alignLine(line,
     words.filter((w) => w.start >= line.start && w.start < line.end && w.end <= line.end),
     settings, transcript.confidence));
 }
@@ -131,7 +132,7 @@ export async function prepareWordTiming(project, timings, { context, cachedOnly 
   const settingsKey = digest([1, transcriptionSettingsKey(settings), settings.minConfidence, settings.minCoverage, context?.spendPolicy, cachedOnly]);
   let remoteFailure;
   for (const [sceneId, take] of Object.entries(timings.scenes)) {
-    if (!take.file || !take.lines.length) continue;
+    if (!take.file || !take.lines.some((line) => line.lineTimingSource !== "imported-line")) continue;
     const wavPath = project.p("public", take.file);
     const old = previous?.scenes?.[sceneId];
     const linesKey = narrationLineKey(take.lines);

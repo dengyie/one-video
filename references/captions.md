@@ -65,6 +65,21 @@ PR #70 已实现中英语义断行、数字保护、主体避让、可选词时�
 
 `wrap: "smart"` 只在当前展示行或词卡超出可用宽度时换行，优先在句逗和词边界处分行、均衡行宽，并尽量避免行首标点和单字尾行；英文词、日期和带逗号的数字不从中间切开。省略 `wrap` 则沿用原断行。两个选项独立，不更改旁白切分、语音对齐或导出的 SRT/VTT。
 
+## 外部 SRT/VTT 导入（G2）
+
+把 UTF-8 `.srt` 或 `.vtt` 放在项目目录下（如 `plan/subtitles.vtt`），在 `onevideo.json` 配置：
+
+```json
+{ "captions": { "external": { "file": "plan/subtitles.vtt", "offsetMs": -250 } } }
+```
+
+- `captions.external` 接管整条字幕轨（内嵌显示和发布的 SRT/VTT）；无 cue 的区间不补旁白字幕。删除该配置即恢复原轨。使用平常的 `onevideo validate`、`preview`、`render`、`publish`，不另写旁白、时序或音频文件。场景的字幕显隐和项目 `enabled` 仍控制内嵌显示，不过滤发布轨。
+- 默认以剪辑首帧为零；若加 `"scene": "launch"`，改以该场景首帧（该场旁白音轨起点，含片内前置静音）为零。`offsetMs` 默认 `0`，正值推迟、负值提前。拼接的旁白若没包含剪辑停顿/留白，应先按剪辑重定时或用单场景时钟；不自动推断偏移、拉伸或按文案匹配。每个画幅以自己的编译切点重新绑定；宽高、`captionY` 和避让仍按该画幅算。
+- 边界以帧时钟四舍五入到毫秒计算，cue 是 `[start, end)`。必须按开始时间排序、无重叠，同一剪辑切点可作为前一行终点及后一行起点。偏移后每行必须完全落在一个场景内；跨场景请先在切点拆行。场景/剪辑超界、未知场景、非法或倒置时间戳、空轨/空行、文件缺失或无效 UTF-8 都使导入失败，不裁切、不静默跳过、不退回旁白字幕。
+- 支持纯文本单行/多行、BOM、LF/CRLF、SRT 序号、VTT 标识符和 `NOTE`。VTT 字符引用会还原为纯文本，重新导出时转义；不支持 VTT 样式、定位参数、内嵌标签/时间戳和 `X-TIMESTAMP-MAP`。本地项目相对路径必须指向项目内的普通文件，不能位于发布输出目录 `out/publish/`。
+- `timeline.captions.source` 保存外部文件类型、项目相对路径、原始文件 SHA-256、时间基准、场景（如指定）及偏移；每行 `externalCue` 是从 1 开始的源文件 cue 顺序。修改源文件会使预览证据过期。外部区间不是实测词时间：按原区间显示整行，不派生词、词卡或逐词高亮，也不套用旁白行的样式 cue；场景强调和底板仍可用。导出保留文字、换行和偏移后的毫秒区间，不承诺原容器的序号、标识符和注释逐字节往返。
+
+- 同时启用双语时，`captionTranslations` 按当前画幅绑定到同场景的导入 cue，`line` 是场内从 1 起算的顺序（不是全文件的 `externalCue`），`source` 须逐字包含原 cue 的换行。译轨继承导入时码，源轨与译轨继续独立开关和导出。未启用导入时，绑定方式不变。
 ## 验收
 
 1. 现有风格编译结果不增加字段；词卡缺少时间时回退。混排中文、英文、带分组金额和标点能原样拼回；仅在合法词边界换页，不跨行、跨场景。覆盖停顿、宽度、句逗边界及竖/横版分页差异。
@@ -84,9 +99,9 @@ PR #70 已实现中英语义断行、数字保护、主体避让、可选词时�
 - `tts.wordTiming: true` 在 `onevideo tts` / `build` 整理好最终场景 WAV 后启用本机 Whisper；省略或填 `false` 保持既有逻辑，无新增 ASR 依赖。既有 `tts.acceptance` 仍独立检查发音，可以单独使用，不作为 G4 的实测来源。ASR 不修改旁白、标准行区间、cue 或 SRT/VTT 输出。
 - 设置对象可指定 `provider`、`model`、`language`、`minConfidence`（默认 0.6）和 `minCoverage`（默认 0.5）。`whisper-local` 使用本机已安装的 Whisper（可用 `ONEVIDEO_WHISPER_CMD` 指定命令；首次使用可能下载模型，单场最多 180 秒）。仅显式选择 `openai-api` 才向配置的可信 `baseUrl` 上传 WAV，使用 `keyEnv`、既有计费账本和 free-only 限制；不自动切换到远程。缓存留在本机私有工作区，可能含完整听写。离线可用 `transcript`：读取带精确 `wavSha256` 的 `<wav>.transcript.json` 或 `plan/transcripts/<scene>.json`，除非明确声明 `wordTimingSource: "measured-asr"`，否则不认定实测。提供方输出含 `text`、`words: [{ text, start, end, confidence? }]`（`word` 也可；时间为 WAV 内秒数）及可选整体可信度；只有行或段时间不够。
 - 数字、日期、英文等展示 token 保持完整。只在标准行窗口内、用可信且有序的完整 ASR 词区间作锚；精确比较归一后的文字与词组，取真实起止边界而不拉伸到行尾。低可信度、越界、冲突和文字错配不算实测；未提供可信度时不把该词当成可信锚。部分匹配且达到覆盖门槛时在锚之间插值，不能分配正时长、低覆盖、仅有段时间或服务不可用时整行使用既有估算，不阻断旁白或出片。
-- `plan/timings.json` 场景报告 `wordTiming` 记录提供方、WAV 哈希、行和设置指纹、行级状态及覆盖（已匹配展示 token / 全部展示 token）。时间线用 `wordTiming.status` 区分 `measured`、`partial`、`not-covered`，词上分别标记 `timingSource: "measured-asr"` 和 `"estimated"`。外部行区间只可标为 `lineTimingSource: "imported-line"`，与词来源独立；G4 不实现 G2 的 SRT/VTT 导入。
+- `plan/timings.json` 场景报告 `wordTiming` 记录提供方、WAV 哈希、行和设置指纹、行级状态及覆盖（已匹配展示 token / 全部展示 token）。时间线用 `wordTiming.status` 区分 `measured`、`partial`、`not-covered`，词上分别标记 `timingSource: "measured-asr"` 和 `"estimated"`。G2 的导入 cue 保留 `timeline.captions.source` 与 `externalCue` 来源；即使启用 G4，外部 cue 及标为 `lineTimingSource: "imported-line"` 的区间也只显示整行，不附加实测或估算词时间与词卡。
 - 已有分析只绑定同一 WAV 和同一行表。换字幕主题、底板、排版或重新编译时间线只读缓存，不运行 ASR 或合成旁白；重新切出不同的行时不能直接复用旧行的词报告，可先用估算。相同输入的 build 复用分析（也包括降级状态）；显式重跑 `onevideo tts` 可重试未覆盖/部分覆盖，不需要强制重新合成旁白。现有 `maxChars` 在生成标准行时仍可改变切分，不等同于渲染端换行。
 
 ## 不在本轮
 
-不做 SRT/VTT 导入（外部 cue 的重叠处理和与场景/旁白的绑定需要另外定义）。主题、画面风格、出片模式、语音供应商及声音混音不改；见 [架构边界](architecture.md)。
+主题、画面风格、出片模式、质检、语音供应商及声音混音不改；见 [架构边界](architecture.md)。

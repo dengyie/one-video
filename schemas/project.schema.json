@@ -421,6 +421,16 @@
           "minimum": 6,
           "maximum": 40
         },
+        "external": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["file"],
+          "properties": {
+            "file": { "type": "string", "minLength": 1, "description": "UTF-8 .srt or .vtt path relative to the project root." },
+            "scene": { "type": "string", "minLength": 1, "description": "Use this scene's narration start as time zero instead of the full edit's start." },
+            "offsetMs": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991, "description": "Signed milliseconds added to every source cue." }
+          }
+        },
         "readingHighlight": {
           "type": "boolean",
           "description": "Enable reading-synced accenting in dynamic captions (defaults to true)"
@@ -630,6 +640,10 @@
           "type": "number",
           "minimum": 64,
           "description": "OffthreadVideo frame cache when the timeline plays video (default 512)"
+        },
+        "colorBackend": {
+          "enum": ["cpu", "webgl"],
+          "description": "Executor for per-pixel media color (colorSpace, lut): cpu (default reference) or webgl (WebGL2 shader, falls back to cpu when unavailable)"
         }
       }
     },

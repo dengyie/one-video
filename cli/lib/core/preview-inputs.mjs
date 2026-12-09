@@ -35,7 +35,13 @@ export function previewInputs(root, timeline) {
   for (const scene of timeline.scenes ?? []) media(scene.audio);
   media(timeline.music?.src);
   for (const cue of timeline.sfx ?? []) media(cue.src);
-  return hashPaths(root, paths);
+  const source = timeline.captions?.source;
+  if (source?.kind === "external") paths.push([source.file]);
+  const hashes = hashPaths(root, paths);
+  if (source?.kind === "external" && hashes[relative(root, resolve(root, source.file)).split(sep).join("/")] !== source.sha256) {
+    throw new Error("external captions changed after the timeline was compiled");
+  }
+  return hashes;
 }
 
 export function previewEvidence(root, manifest) {

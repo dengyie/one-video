@@ -89,7 +89,7 @@ export type Scene = {
 // Video assets carry a JPEG sequence (seq/0001.jpg…, `frames` long at `fps`) when one was extracted.
 // `depth` is a near-is-white depth map (an image, or a sequence dir for a video) when one was made.
 export type MediaLut = { file: string; license: string; source: string; author?: string; sha256: string; cube: import("../../../shared/cube.mjs").Cube | null };
-export type Asset = { src: string; kind: "image" | "video"; credit: string | null; generated?: boolean; seq?: string; frames?: number; fps?: number; depth?: string; depthStep?: number; depthFrames?: number; luma?: string; pages?: number; grade?: GradeSpec | false; lut?: MediaLut };
+export type Asset = { src: string; kind: "image" | "video"; credit: string | null; generated?: boolean; seq?: string; frames?: number; fps?: number; depth?: string; depthStep?: number; depthFrames?: number; luma?: string; pages?: number; grade?: GradeSpec | false; lut?: MediaLut; colorSpace?: "display-p3" | "rec2020" };
 
 // The channel mark (compiled from onevideo.json; a bare string there becomes { text }).
 export type Watermark = {
@@ -103,6 +103,7 @@ export type Watermark = {
 
 export type Timeline = {
   version: number;
+  colorBackend?: "webgl";
   title: string;
   fps: number;
   width: number;
@@ -120,6 +121,7 @@ export type Timeline = {
     preset?: import("../../../shared/safe-layout.mjs").CaptionPreset;
     bilingual?: { sourceLanguage: string; translationLanguage: string; sourceBurnIn: boolean; translationBurnIn: boolean; exportTranslation: boolean };
     items: { scene: string; text: string; start: number; end: number; top?: boolean; y?: number;
+      externalCue?: number;
       translation?: { text: string; origin: "machine" | "human-authored"; rows?: string[] };
       style?: Exclude<Timeline["captions"]["style"], "none">;
       preset?: import("../../../shared/safe-layout.mjs").CaptionPreset;

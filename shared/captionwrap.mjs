@@ -13,10 +13,18 @@ const trailingParticle = /^[的地得了着过吗呢吧啊]/u;
 export const captionRowWidth = (text, fontSize, letterSpacing) => textEms(text, 0.66) * fontSize + [...text].length * letterSpacing;
 
 /**
- * @param {string} text @param {number} room @param {number} fontSize @param {number} letterSpacing
+ * @param {string} text @param {number} room @param {number} fontSize @param {number} letterSpacing @param {boolean} [preserveBreaks]
  * @returns {{ text: string, start: number }[]}
  */
-export function wrapCaption(text, room, fontSize, letterSpacing) {
+export function wrapCaption(text, room, fontSize, letterSpacing, preserveBreaks = false) {
+  if (preserveBreaks && text.includes("\n")) {
+    let offset = 0;
+    return text.split("\n").flatMap((line) => {
+      const rows = wrapCaption(line, room, fontSize, letterSpacing).map(({ text, start }) => ({ text, start: offset + start }));
+      offset += line.length + 1;
+      return rows;
+    });
+  }
   const whole = [{ text, start: 0 }];
   const widthOf = (/** @type {string} */ s) => captionRowWidth(s, fontSize, letterSpacing);
   if (room <= 0 || widthOf(text.trim()) <= room) return whole;

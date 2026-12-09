@@ -148,7 +148,7 @@ export const Captions: React.FC = () => {
   const readingHighlight = tl.captions.readingHighlight !== false;
   const smartWrap = tl.captions.wrap === "smart";
   const room = width * deviceCaptionSlot(height, u, portrait).width - 2 * padX;
-  const rows = smartWrap ? wrapCaption(presentation.text, room, fontSize, letterSpacing) : [{ text: presentation.text, start: 0 }];
+  const rows = smartWrap ? wrapCaption(presentation.text, room, fontSize, letterSpacing, item.externalCue !== undefined) : [{ text: presentation.text, start: 0 }];
   const rendered = source ? rows.map((row) => renderStyle({ item, t, progress, fadeIn, u, theme: tl.theme, presetInk, presentation, row, readingHighlight })) : [];
   const content = rendered.length === 1 ? rendered[0].content : rendered.map(({ content }, i) => <div key={i}>{content}</div>);
   const { fontSize: translationSize, lineHeight: translationHeight, gap } = translationMetrics(u, portrait);
@@ -177,6 +177,7 @@ export const Captions: React.FC = () => {
           fontSize,
           lineHeight,
           textAlign: "center",
+          ...(item.externalCue !== undefined && { whiteSpace: "pre-wrap", overflowWrap: "anywhere" }),
           // A narrow portrait line wraps into even rows instead of leaving one or two characters alone on the last.
           ...(portrait && !smartWrap && ({ textWrap: "balance" } as React.CSSProperties)),
           color: colors.text,
@@ -195,6 +196,7 @@ export const Captions: React.FC = () => {
           <div lang={bilingual?.translationLanguage} dir="auto" style={{
             fontSize: translationSize, lineHeight: translationHeight, fontWeight: 500, color: "#fff",
             marginTop: source ? gap : undefined, overflowWrap: "anywhere",
+            ...(item.externalCue !== undefined && { whiteSpace: "normal" }),
           }}>
             {translation.map((text, i) => <div key={i}>{text}</div>)}
           </div>

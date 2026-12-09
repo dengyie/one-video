@@ -11,7 +11,10 @@ export function toSrt(captions) {
 }
 
 export function toVtt(captions) {
-  return "WEBVTT\n\n" + captions.map((c) => `${srtTime(c.start).replace(",", ".")} --> ${srtTime(c.end).replace(",", ".")}\n${c.text}\n`).join("\n");
+  return "WEBVTT\n\n" + captions.map((c) => {
+    const text = c.externalCue === undefined ? c.text : c.text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+    return `${srtTime(c.start).replace(",", ".")} --> ${srtTime(c.end).replace(",", ".")}\n${text}\n`;
+  }).join("\n");
 }
 
 export function optionalCaptionTrack(captions, aspectTag) {

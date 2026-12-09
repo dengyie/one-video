@@ -119,7 +119,7 @@ function captionRecoveryMasks(timeline, offsetFrame) {
     if (!masks.has(item)) {
       const preset = item.preset ?? captions.preset;
       const [left, baseTop, right, baseBottom] = hardCaptionBox(item, width, height, portrait, preset,
-        item.translation?.rows ? captions.wrap : undefined, sourceCaptionVisible(captions));
+        item.translation?.rows || item.externalCue !== undefined ? captions.wrap : undefined, sourceCaptionVisible(captions));
       let top = baseTop, bottom = baseBottom;
       if (visible.get(item.scene).device) {
         top = slot.top / height;

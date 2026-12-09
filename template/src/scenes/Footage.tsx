@@ -4,6 +4,7 @@ import { textEms, useLayout, useScene, useTheme, useTime, useTimeline } from "..
 import { clamp01, easeInOut, easeOut, lerp } from "../engine/motion";
 import { seenSpan } from "../engine/camera";
 import { MediaAsset, mediaGrade, mediaStyle, rampTime, seqSrc, useMediaSize, type Ramp } from "../components/Media";
+import { mediaColor } from "../components/MediaColor";
 import { depthSrc, ForegroundCut, ParallaxCanvas, type Matte, type ParallaxMove } from "../components/Depth";
 import type { GradeSpec } from "../engine/types";
 
@@ -114,7 +115,7 @@ export const FootageScene: React.FC<{ asset: string; startFrom?: number; ramp?: 
   const win = windows && tl.assets[windows.asset];
   const n = windows?.count ?? 4, gap = windows?.gap ?? 0.02;
   const foreground = (matte?: Matte) => photo && depth && (
-    <ForegroundCut photo={photo} depth={depth} width={Math.round(sharpWidth)} height={Math.round(sharpHeight)} matte={matte} style={mediaStyle({}, filter)} lut={a.lut} />
+    <ForegroundCut photo={photo} depth={depth} width={Math.round(sharpWidth)} height={Math.round(sharpHeight)} matte={matte} style={mediaStyle({}, filter)} color={mediaColor(a, tl.colorBackend)} />
   );
   const sharpReady = !needsSharpBounds || size !== undefined;
   const sharpLayers = (
@@ -201,7 +202,7 @@ export const ParallaxScene: React.FC<{ asset: string; move?: Move; amount?: numb
   const k = Math.round(clamp01((t + 0.3) / (scene.duration + 0.6)) * 1000) / 1000;
   return (
     <AbsoluteFill style={{ backgroundColor: "#000", overflow: "hidden" }}>
-      <ParallaxCanvas photo={staticFile(a.src)} depth={a.depth ? staticFile(a.depth) : null} width={width} height={height} move={parallaxMove(move, k, amount, width, height)} style={mediaStyle({}, mediaGrade(tl.grade, a, grade))} lut={a.lut} />
+      <ParallaxCanvas photo={staticFile(a.src)} depth={a.depth ? staticFile(a.depth) : null} width={width} height={height} move={parallaxMove(move, k, amount, width, height)} style={mediaStyle({}, mediaGrade(tl.grade, a, grade))} color={mediaColor(a, tl.colorBackend)} />
       <AbsoluteFill style={{ background: `linear-gradient(180deg, rgba(0,0,0,${dim * 0.5}) 0%, rgba(0,0,0,${dim}) 55%, rgba(0,0,0,${Math.min(0.85, dim + 0.35)}) 100%)` }} />
       {title && <TitleText title={{ ...title, behind: false }} />}
     </AbsoluteFill>

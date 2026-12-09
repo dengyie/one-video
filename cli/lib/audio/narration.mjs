@@ -7,7 +7,8 @@ import { findPauses, readWav, toMono } from "./wav.mjs";
 const timelineTakes = new WeakMap();
 
 export function narrationLineKey(lines) {
-  return createHash("sha256").update(JSON.stringify(lines.map(({ text, start, end }) => [text, start, end]))).digest("hex");
+  return createHash("sha256").update(JSON.stringify(lines.map(({ text, start, end, lineTimingSource }) =>
+    lineTimingSource === "imported-line" ? [text, start, end, lineTimingSource] : [text, start, end]))).digest("hex");
 }
 
 export function resolveNarration(timings, root) {
