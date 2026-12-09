@@ -1,16 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { chapterTime, chapterList, creditsText, buildPublishKit, posterTime } from "../cli/lib/publish/kit.mjs";
 import { mkdtempSync, mkdirSync, writeFileSync, linkSync, copyFileSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mainVersion, publishedVersion } from "../cli/lib/publish/renders.mjs";
 import { readQcBounds, writeQcBounds } from "../cli/lib/core/qc-bounds.mjs";
+import { fileSha256 } from "../cli/lib/core/content-hash.mjs";
 import { srtTime, toSrt, toVtt } from "../cli/lib/captions/index.mjs";
 import { compileTimeline } from "../cli/lib/timeline/index.mjs";
 import { loadCatalog, entryPath } from "../cli/lib/library/catalog.mjs";
 import { createSfxCuePlan } from "../cli/lib/timeline/sfx.mjs";
-import { example } from "./helpers.mjs";
+import { ROOT, example } from "./helpers.mjs";
 
 test("srtTime / chapterTime formatting", () => {
   assert.equal(srtTime(3723.0456), "01:02:03,046");
@@ -137,4 +139,125 @@ test("publishing an unlogged cut preserves the main cut's QC bounds on both path
   assert.equal(published, "out/versions/v1.mp4");
   assert.deepEqual(readQcBounds(join(root, published)), bounds);
   assert.deepEqual(readQcBounds(main), bounds);
+});
+
+test("publish enforces per-aspect review sign-off, rejects stale/tampered variants, and binds --web-only bytes", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ov-pub-gate-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "plan"), { recursive: true });
+  mkdirSync(join(root, "out", "versions"), { recursive: true });
+  const cli = join(ROOT, "cli", "onevideo.mjs");
+  const runCli = (args) => {
+    try {
+      const stdout = execFileSync(process.execPath, [cli, ...args], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+      return { ok: true, stdout, stderr: "" };
+    } catch (e) {
+      return { ok: false, stdout: e.stdout ?? "", stderr: e.stderr ?? "" };
+    }
+  };
+  const writeJson = (rel, val) => writeFileSync(join(root, rel), JSON.stringify(val, null, 2));
+  writeJson("onevideo.json", { name: "demo", title: "Demo", pipeline: "documentary", aspect: "16:9", style: "paper-documentary" });
+  writeJson("plan/script.json", { title: "Demo", summary: "Summary", scenes: [{ id: "s1", narration: "你好世界。" }] });
+  const mainTl = { title: "Demo", aspect: "16:9", width: 1920, height: 1080, fps: 30, duration: 2, totalFrames: 60, scenes: [], chapters: [], assets: {}, captions: { items: [{ start: 0, end: 2, text: "横版字幕一整行" }] } };
+  const portTl = { title: "Demo", aspect: "9:16", width: 1080, height: 1920, fps: 30, duration: 2, totalFrames: 60, scenes: [], chapters: [], assets: {}, captions: { items: [{ start: 0, end: 1, text: "竖版字幕" }, { start: 1, end: 2, text: "分两行" }] } };
+  writeJson("plan/timeline.json", mainTl);
+  writeJson("plan/timeline.9x16.json", portTl);
+  writeFileSync(join(root, "out", "versions", "v1.mp4"), "main-cut-bytes");
+  linkSync(join(root, "out", "versions", "v1.mp4"), join(root, "out", "demo.mp4"));
+  writeJson("out/renders.json", { renders: [{ v: 1, file: "out/versions/v1.mp4", alias: "out/demo.mp4", at: "2026-12-08T00:00:00.000Z" }] });
+  const mainSha = fileSha256(join(root, "out", "demo.mp4"));
+  const mainTlSha = fileSha256(join(root, "plan", "timeline.json"));
+  writeJson("plan/review.json", {
+    verdict: "pass",
+    subject: { video: "out/demo.mp4", version: "out/versions/v1.mp4", sha256: mainSha, timeline: mainTlSha },
+    evidence: { timelineMatches: true },
+  });
+
+  // Main review unapproved -> blocked.
+  let res = runCli(["publish", "--no-web", "--no-archive"]);
+  assert.equal(res.ok, false);
+  assert.match(res.stderr, /review stage is awaiting-approval/);
+
+  assert.equal(runCli(["approve", "review"]).ok, true);
+
+  // Requesting missing 9:16 -> blocked (never auto-rendered unreviewed).
+  res = runCli(["publish", "--formats", "9:16", "--no-web", "--no-archive"]);
+  assert.equal(res.ok, false);
+  assert.match(res.stderr, /9:16 variant is missing/);
+
+  // Present 9:16 without QC review -> blocked even without --formats.
+  writeFileSync(join(root, "out", "demo.9x16.mp4"), "portrait-cut-bytes");
+  res = runCli(["publish", "--no-web", "--no-archive"]);
+  assert.equal(res.ok, false);
+  assert.match(res.stderr, /9:16 variant cannot be published \(pending\)/);
+
+  // Failing 9:16 QC -> blocked.
+  const portSha = fileSha256(join(root, "out", "demo.9x16.mp4"));
+  const portTlSha = fileSha256(join(root, "plan", "timeline.9x16.json"));
+  const writePortReview = (verdict = "pass") => writeJson("plan/review.9x16.json", {
+    verdict,
+    subject: { aspect: "9:16", video: "out/demo.9x16.mp4", sha256: portSha, timeline: portTlSha, mainTimeline: mainTlSha },
+    evidence: { timelineMatches: true },
+  });
+  writePortReview("fail");
+  res = runCli(["publish", "--no-web", "--no-archive"]);
+  assert.equal(res.ok, false);
+  assert.match(res.stderr, /9:16 variant cannot be published \(failed\)/);
+
+  // Passing 9:16 QC but unapproved -> blocked.
+  writePortReview("pass");
+  res = runCli(["publish", "--no-web", "--no-archive"]);
+  assert.equal(res.ok, false);
+  assert.match(res.stderr, /9:16 variant cannot be published \(awaiting-approval\)/);
+
+  // Bare or empty --aspect must be rejected instead of falling through to the main cut.
+  res = runCli(["approve", "review", "--aspect"]);
+  assert.equal(res.ok, false);
+  assert.match(res.stderr, /--aspect requires a value/);
+  res = runCli(["approve", "review", "--aspect="]);
+  assert.equal(res.ok, false);
+  assert.match(res.stderr, /--aspect requires a value/);
+  res = runCli(["qc", "--aspect"]);
+  assert.equal(res.ok, false);
+  assert.match(res.stderr, /--aspect requires a value/);
+
+  // Approve 9:16 review -> publish succeeds with independent captions and hashes.
+  assert.equal(runCli(["approve", "review", "--aspect", "9:16", "--note", "checked"]).ok, true);
+  res = runCli(["publish", "--no-web", "--no-archive"]);
+  assert.equal(res.ok, true, res.stderr);
+  const pub = JSON.parse(readFileSync(join(root, "plan", "publish.json"), "utf8"));
+  assert.equal(pub.videoSha256, mainSha);
+  assert.equal(pub.formats.length, 1);
+  assert.equal(pub.formats[0].aspect, "9:16");
+  assert.equal(pub.formats[0].sha256, portSha);
+  assert.equal(pub.formats[0].timelineSha256, portTlSha);
+  assert.equal(pub.formats[0].review, "plan/review.9x16.json");
+  assert.match(readFileSync(join(root, "out", "publish", "captions.srt"), "utf8"), /横版字幕一整行/);
+  assert.match(readFileSync(join(root, "out", "publish", "captions.9x16.srt"), "utf8"), /竖版字幕[\s\S]*分两行/);
+
+  // Tampering 9:16 captions/timeline -> blocked.
+  writeJson("plan/timeline.9x16.json", { ...portTl, captions: { items: [{ start: 0, end: 2, text: "错切版字幕" }] } });
+  res = runCli(["publish", "--no-web", "--no-archive"]);
+  assert.equal(res.ok, false);
+  assert.match(res.stderr, /timeline\.9x16\.json changed/);
+  writeJson("plan/timeline.9x16.json", portTl);
+
+  // Tampering 9:16 MP4 bytes -> blocked.
+  writeFileSync(join(root, "out", "demo.9x16.mp4"), "portrait-tampered");
+  res = runCli(["publish", "--no-web", "--no-archive"]);
+  assert.equal(res.ok, false);
+  assert.match(res.stderr, /bytes changed/);
+
+  // --web-only rejects tampered main bytes and legacy publish.json without videoSha256.
+  writeFileSync(join(root, "out", "versions", "v1.mp4"), "tampered-main");
+  res = runCli(["publish", "--web-only", "--no-archive"]);
+  assert.equal(res.ok, false);
+  assert.match(res.stderr, /no longer matches the QC-approved bytes/);
+
+  writeFileSync(join(root, "out", "versions", "v1.mp4"), "main-cut-bytes");
+  const { videoSha256: _drop, ...legacyPub } = pub;
+  writeJson("plan/publish.json", legacyPub);
+  res = runCli(["publish", "--web-only", "--no-archive"]);
+  assert.equal(res.ok, false);
+  assert.match(res.stderr, /lacks a verified hash/);
 });

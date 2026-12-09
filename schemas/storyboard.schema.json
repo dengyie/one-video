@@ -423,6 +423,25 @@
         "captionPreset": {
           "$ref": "#/$defs/captionPreset"
         },
+        "captionTranslations": {
+          "type": "object",
+          "propertyNames": { "enum": ["16:9", "9:16", "1:1", "4:5"] },
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["line", "source", "text", "origin"],
+              "properties": {
+                "line": { "type": "integer", "minimum": 1 },
+                "source": { "type": "string", "minLength": 1 },
+                "text": { "type": "string", "maxLength": 1000, "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]+$(?![\\s\\S])" },
+                "shortText": { "type": "string", "maxLength": 1000, "pattern": "^(?=[^\\r\\n]*\\S)[^\\r\\n]+$(?![\\s\\S])" },
+                "origin": { "enum": ["machine", "human-authored"] }
+              }
+            }
+          }
+        },
         "captionCues": {
           "description": "Overrides for individual caption lines, keyed by names in scene.cues.",
           "type": "object",

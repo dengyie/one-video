@@ -3,6 +3,7 @@ import { placeCaptions } from "./layout.mjs";
 import { buildCaptionPages, captionCardWords, CARD_PAUSE_MS } from "./pages.mjs";
 import { importCaptions } from "./import.mjs";
 import { captionEmphasisSpans } from "../../../shared/caption-emphasis.mjs";
+import { bilingualConfig, bindTranslations, translationFor } from "./bilingual.mjs";
 
 const wordSegmenter = new Intl.Segmenter("zh", { granularity: "word" });
 const PAUSE_MARK = /[，,、；;：:。！？!?…]["'”’」』）】\s]*$/u;
@@ -174,11 +175,19 @@ function captionCueOverrides(scene, authored, captionCueTime, errors) {
 }
 
 export function compileCaptions(scenes, config, {
-  place = placeCaptions, speechPauses, spokenWords, captionEmphasis, captionScenes, captionCueTime, errors = [], ...layout
+  place = placeCaptions, speechPauses, spokenWords, captionEmphasis, captionScenes, captionCueTime, aspect = "16:9", errors = [], ...layout
 }) {
   const style = config?.style ?? "line";
   const preset = config?.preset;
-  const track = { enabled: config?.enabled !== false, style, ...(preset !== undefined && { preset }) };
+  const bilingual = bilingualConfig(config?.bilingual, errors);
+  const { readingHighlight, wrap } = config ?? {};
+  const track = { enabled: config?.enabled !== false, style, ...(preset !== undefined && { preset }),
+    ...(readingHighlight !== undefined && { readingHighlight }), ...(wrap !== undefined && { wrap }),
+    ...(bilingual && { bilingual }) };
+  const placement = {
+    ...layout, ...(preset !== undefined && { preset }),
+    ...(bilingual && { bilingual, wrap }),
+  };
   if (config?.external !== undefined) {
     let imported;
     try { imported = importCaptions(config.external, scenes, layout); }
@@ -186,15 +195,23 @@ export function compileCaptions(scenes, config, {
       errors.push(`captions.external (${config.external?.file ?? "no file"}): ${error.message}`);
       return { ...track, items: [] };
     }
-    for (const item of imported.items) {
-      const authored = captionScenes?.get(item.scene);
-      const phrases = authored?.captionEmphasis ?? captionEmphasis?.get(item.scene);
-      const emphasis = phrases?.length ? captionEmphasisSpans(item.text, phrases) : undefined;
-      if (emphasis?.length) item.emphasis = emphasis;
-      if (authored?.captionPreset !== undefined && authored.captionPreset !== preset) item.preset = authored.captionPreset;
-      if (style !== "line") item.style = "line";
+    const byScene = new Map(scenes.map((scene) => [scene.id, []]));
+    for (const item of imported.items) byScene.get(item.scene).push(item);
+    for (const scene of scenes) {
+      const lines = byScene.get(scene.id);
+      const authored = captionScenes?.get(scene.id);
+      const translations = bindTranslations(scene, authored, aspect, bilingual, errors, lines);
+      const phrases = authored?.captionEmphasis ?? captionEmphasis?.get(scene.id);
+      for (const [index, item] of lines.entries()) {
+        const emphasis = phrases?.length ? captionEmphasisSpans(item.text, phrases) : undefined;
+        if (emphasis?.length) item.emphasis = emphasis;
+        if (authored?.captionPreset !== undefined && authored.captionPreset !== preset) item.preset = authored.captionPreset;
+        if (style !== "line") item.style = "line";
+        const entry = translations.get(index);
+        if (entry) item.translation = translationFor(item, entry, scene, config, bilingual, layout);
+      }
     }
-    place(scenes, imported.items, preset === undefined ? layout : { ...layout, preset });
+    place(scenes, imported.items, { ...placement, wrap });
     return { ...track, ...imported };
   }
   const pageConfig = style === "word-cards" ? { width: layout.width, height: layout.height, captions: config } : undefined;
@@ -205,6 +222,7 @@ export function compileCaptions(scenes, config, {
     const authored = captionScenes?.get(scene.id);
     const phrases = authored?.captionEmphasis ?? captionEmphasis?.get(scene.id);
     const overrides = captionCueOverrides(scene, authored, captionCueTime, errors);
+    const translations = bindTranslations(scene, authored, aspect, bilingual, errors);
     return scene.lines.map((line, lineIndex) => {
       const override = overrides.get(lineIndex);
       const lineStyle = override?.style ?? authored?.captionStyle ?? style;
@@ -217,7 +235,7 @@ export function compileCaptions(scenes, config, {
       const cardWords = measured ?? (pageConfig && cardSilences.length ? estimateWords(line.text, startMs, endMs, cardSilences, pageConfig) : words);
       const pages = pageConfig && buildCaptionPages(line.text, cardWords, pageConfig);
       const emphasis = phrases?.length ? captionEmphasisSpans(line.text, phrases) : undefined;
-      return {
+      const item = {
         scene: scene.id, text: line.text, start: startMs / 1000, end: endMs / 1000,
         ...(lineStyle !== style && { style: lineStyle }),
         ...(linePreset !== preset && { preset: linePreset }),
@@ -226,8 +244,11 @@ export function compileCaptions(scenes, config, {
         ...((pages || (inlineCards && words)) && cardSilences.length && { cardSilences }),
         ...(emphasis?.length && { emphasis }),
       };
+      const entry = translations.get(lineIndex);
+      if (entry) item.translation = translationFor(item, entry, scene, config, bilingual, layout);
+      return item;
     });
   });
-  place(scenes, items, preset === undefined ? layout : { ...layout, preset });
+  place(scenes, items, placement);
   return { ...track, items };
 }

@@ -1,4 +1,4 @@
-import { captionAt, captionWindows } from "../../../shared/caption-timing.mjs";
+import { captionAt, captionWindows, hardCaptionVisible, translationCaptionVisible } from "../../../shared/caption-timing.mjs";
 import { screenEvents } from "../timeline/index.mjs";
 
 export function previewSamples(timeline, base, { budget = 4 } = {}) {
@@ -32,8 +32,8 @@ export function previewSamples(timeline, base, { budget = 4 } = {}) {
       candidates.push({ scene: id, kind, key, start, end: stop, frame, valid });
     };
     for (const { item, start, end: stop } of windows) {
-      if (item.scene !== id) continue;
-      const key = JSON.stringify(["caption", item.style ?? captions.style, item.preset ?? captions.preset]);
+      if (item.scene !== id || !hardCaptionVisible(captions, item)) continue;
+      const key = JSON.stringify(["caption", item.style ?? captions.style, item.preset ?? captions.preset, translationCaptionVisible(captions, item)]);
       add("caption", start, stop, (f) => {
         const visible = captionAt(windows, f / fps);
         return visible?.item === item && visible.opacity >= 0.99;

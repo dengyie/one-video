@@ -7,7 +7,8 @@ import { captionBand, seenBox, viewAt } from "../../../shared/camera.mjs";
 import { meets } from "../../../shared/boxes.mjs";
 import { textEms } from "../../../shared/labels.mjs";
 import { paceOf } from "../../../shared/reveal.mjs";
-import { authoredCaptionBox, deviceCaptionSlot, lowerThirdBox, presetCaptionBox } from "../../../shared/safe-layout.mjs";
+import { authoredCaptionBox, deviceCaptionSlot, hardCaptionBox, lowerThirdBox, presetCaptionBox } from "../../../shared/safe-layout.mjs";
+import { hardCaptionVisible, sourceCaptionVisible, translationCaptionVisible } from "../../../shared/caption-timing.mjs";
 import { LAID_OUT_ZOOM, laidOut } from "../timeline/shots.mjs";
 import { mapBoxes } from "./map-model.mjs";
 import { assetRefs } from "./gates-plan.mjs";
@@ -50,11 +51,17 @@ export function layoutGate(timeline, config) {
   const portrait = height >= width * 1.5;
   const pace = paceOf(timeline.theme?.motion?.pace);
   const out = [];
-  const spoken = timeline.captions?.enabled !== false && timeline.captions?.style !== "none" ? timeline.captions.items ?? [] : [];
+  const { captions: captionConfig } = timeline;
+  const spoken = captionConfig?.bilingual ? captionConfig.items.filter((c) => hardCaptionVisible(captionConfig, c))
+    : captionConfig?.enabled !== false && captionConfig?.style !== "none" ? captionConfig?.items ?? [] : [];
   for (const sc of timeline.scenes) {
     const slot = sc.type === "device" ? { ...deviceCaptionSlot(height, Math.min(width, height) / 1080, portrait), height } : undefined;
     const captions = spoken.filter((c) => c.scene === sc.id).flatMap((c) => {
-      const preset = c.preset ?? timeline.captions.preset;
+      const preset = c.preset ?? captionConfig.preset;
+      if (!slot && translationCaptionVisible(captionConfig, c)) return [{
+        ...c, box: hardCaptionBox(c, width, height, portrait, preset, captionConfig.wrap, sourceCaptionVisible(captionConfig)),
+      }];
+      if (captionConfig.wrap === "smart" && !slot) return [{ ...c, box: presetCaptionBox(c, width, height, portrait, preset, captionConfig.wrap) }];
       if (!slot && preset === undefined && c.top && c.externalCue === undefined) return [];
       const box = slot ? undefined : preset !== undefined || c.externalCue !== undefined ? presetCaptionBox(c, width, height, portrait, preset)
         : c.y !== undefined ? authoredCaptionBox(c.text, c.y, width, height, portrait) : undefined;

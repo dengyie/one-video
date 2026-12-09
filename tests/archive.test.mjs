@@ -5,7 +5,8 @@ import { syncBuiltinESMExports } from "node:module";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ARCHIVE, Drive, archiveFiles, archiveProject, driveConfig, loadArchive, prunable, restoreProject } from "../cli/lib/archive/index.mjs";
+import { ARCHIVE, Drive, archiveFiles, archiveProject, driveConfig, forgetArchivedFiles, loadArchive, prunable, restoreProject } from "../cli/lib/archive/index.mjs";
+import { readAssetLut } from "../cli/lib/assets/lut.mjs";
 import { writeWav } from "../cli/lib/audio/wav.mjs";
 import { timingVoice } from "../cli/lib/voice/tts.mjs";
 
@@ -103,6 +104,34 @@ test("restore retains project-relative voice references but not local-only sound
   assert.equal(existsSync(join(root, "external.wav")), false);
 });
 
+test("full restore makes the exact referenced LUT available for timeline recompilation", async (t) => {
+  const p = project();
+  const root = mkdtempSync(join(tmpdir(), "ov-lut-restore-"));
+  const outside = mkdtempSync(join(tmpdir(), "ov-lut-external-"));
+  for (const dir of [p.root, root, outside]) t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const spec = (file) => ({ file, license: "project-owned", source: "test fixture" });
+  const cube = "LUT_3D_SIZE 2\n" + "0.1 0.5 0.9\n".repeat(8);
+  const file = "luts/looks/shot.cube";
+  p.w(`public/${file}`, cube);
+  p.w("public/luts/unused.cube", cube);
+  p.w("public/not-a-lut.cube", cube);
+  writeFileSync(join(outside, "external.cube"), cube);
+  symlinkSync(join(outside, "external.cube"), join(p.root, "public/luts/external.cube"));
+  p.w("plan/assets.json", JSON.stringify({ items: [
+    { id: "shot", kind: "image", file: "assets/a.jpg", lut: spec(file) },
+    { id: "second", lut: spec(file) }, { id: "disabled", lut: false },
+    { id: "missing", lut: spec("luts/missing.cube") }, { id: "external", lut: spec("luts/external.cube") },
+    { id: "traversal", lut: spec("luts/../not-a-lut.cube") },
+  ] }));
+  const expected = readAssetLut(p.root, spec(file));
+  const drive = fakeDrive();
+  const { uploaded } = await archiveProject(p, { drive });
+  const { restored } = await restoreProject({ root, name: "demo", drive });
+  const { items: [asset] } = JSON.parse(readFileSync(join(root, "plan/assets.json"), "utf8"));
+  assert.deepEqual(readAssetLut(root, asset.lut), expected);
+  for (const paths of [uploaded, restored]) assert.deepEqual(paths.filter((f) => f.endsWith(".cube")), [`public/${file}`]);
+});
+
 test("archiveProject with settle leaves files still being written for the next run", async () => {
   const p = project();
   const old = new Date(Date.now() - 3600e3);
@@ -157,6 +186,26 @@ test("archive pruning removes the bundle only for the pruned render", async (t) 
   assert.equal(existsSync(join(p.root, "out/versions/v1.mp4.stems")), false);
   assert.equal(existsSync(join(p.root, "out/versions/v2.mp4.stems")), true);
   assert.equal(existsSync(join(p.root, "out/versions/v3.mp4.stems")), true);
+});
+
+test("retired optional captions stay removed on owner and fresh-machine restores", async (t) => {
+  const p = project();
+  const fresh = mkdtempSync(join(tmpdir(), "ov-caption-restore-"));
+  t.after(() => { for (const root of [p.root, fresh]) rmSync(root, { recursive: true, force: true }); });
+  const sidecar = "out/publish/captions.en.vtt";
+  p.w(sidecar, "WEBVTT");
+  const drive = fakeDrive();
+  await archiveProject(p, { drive });
+  assert.ok(loadArchive(p.root).files[sidecar]);
+
+  forgetArchivedFiles(p.root, [sidecar]);
+  rmSync(join(p.root, sidecar));
+  assert.deepEqual((await restoreProject({ root: p.root, name: "demo", only: [sidecar], drive })).restored, []);
+  await archiveProject(p, { drive });
+  assert.ok(drive.store.has(`/onevideo/demo/${sidecar}`));
+  await restoreProject({ root: fresh, name: "demo", drive });
+  assert.equal(existsSync(join(fresh, sidecar)), false);
+  assert.ok(existsSync(join(fresh, "out/publish/captions.srt")));
 });
 
 test("archive stems are opt-in and a stem rejected by the gateway does not stop the archive", async (t) => {

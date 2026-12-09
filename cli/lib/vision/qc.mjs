@@ -6,8 +6,8 @@ import { inflateSync } from "node:zlib";
 import { ffmpeg, ffprobe } from "../core/ffmpeg.mjs";
 import { LOUDNESS_DEFAULTS } from "../core/audio-settings.mjs";
 import { pool } from "../core/http.mjs";
-import { captionAt, captionWindows } from "../../../shared/caption-timing.mjs";
-import { deviceCaptionSlot, presetCaptionBox } from "../../../shared/safe-layout.mjs";
+import { captionAt, captionWindows, hardCaptionVisible, sourceCaptionVisible } from "../../../shared/caption-timing.mjs";
+import { deviceCaptionSlot, hardCaptionBox } from "../../../shared/safe-layout.mjs";
 
 export const QC_DEFAULTS = {
   loudness: LOUDNESS_DEFAULTS,
@@ -114,17 +114,18 @@ function captionRecoveryMasks(timeline, offsetFrame) {
   const masks = new Map();
   return (fileFrame) => {
     const caption = captionAt(windows, (offsetFrame + fileFrame) / fps);
-    if (!caption?.opacity) return undefined;
+    if (!caption?.opacity || !hardCaptionVisible(captions, caption.item)) return undefined;
     const { item } = caption;
     if (!masks.has(item)) {
       const preset = item.preset ?? captions.preset;
-      const [left, baseTop, right, baseBottom] = presetCaptionBox(item, width, height, portrait, preset);
+      const [left, baseTop, right, baseBottom] = hardCaptionBox(item, width, height, portrait, preset,
+        item.translation?.rows || item.externalCue !== undefined ? captions.wrap : undefined, sourceCaptionVisible(captions));
       let top = baseTop, bottom = baseBottom;
       if (visible.get(item.scene).device) {
         top = slot.top / height;
         bottom = 1 - slot.bottom / height;
       }
-      const motion = (item.style ?? captions.style) === "kinetic" ? 18 * u : 0;
+      const motion = sourceCaptionVisible(captions) && (item.style ?? captions.style) === "kinetic" ? 18 * u : 0;
       masks.set(item, pictureMask([[left - motion / width, top - motion / height, right + motion / width, bottom + motion / height]]));
     }
     return masks.get(item);

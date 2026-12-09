@@ -5,6 +5,7 @@ import type { Scene } from "../engine/types";
 import { clamp01, easeInOut, easeOut, easeOutBack, lerp } from "../engine/motion";
 import { ClipVideo, MediaAsset, mediaGrade, mediaStyle } from "../components/Media";
 import { deviceViewportHeight } from "../../../shared/safe-layout.mjs";
+import { sourceCaptionVisible, translationCaptionVisible } from "../../../shared/caption-timing.mjs";
 import { highlightInk } from "../../../shared/contrast.mjs";
 import { phoneEarpiece } from "./device-chrome.mjs";
 
@@ -134,7 +135,8 @@ export const DeviceScene: React.FC<{ device?: Kind; screens: Screen[]; steps?: S
   const tl = useTimeline();
   const scene = useScene();
   const { u, width, height: frameHeight, portrait, pad } = useLayout();
-  const protect = scene.captions && tl.captions.enabled && tl.captions.style !== "none";
+  const protect = scene.captions && (sourceCaptionVisible(tl.captions)
+    || tl.captions.items.some((item) => item.scene === scene.id && translationCaptionVisible(tl.captions, item)));
   const height = protect ? deviceViewportHeight(frameHeight, u, portrait) : frameHeight;
   const pace = usePace();
   const t = useTime();

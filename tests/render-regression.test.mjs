@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { psnr, regionRgb } from "../cli/lib/review/psnr.mjs";
 import { frameRgb } from "../cli/lib/vision/screen.mjs";
+import { ffmpeg } from "../cli/lib/core/ffmpeg.mjs";
 import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
 import { ROOT, skipMissingTemplate } from "./helpers.mjs";
 
@@ -119,6 +120,90 @@ test("Postman keyframes match the checked-in PNG baselines", {
   assert.equal(report.pass, true);
   assert.match(report.network.blocked, /onevideo-qc\.invalid/);
   assert.equal(report.results.find((r) => r.scene === "portrait").localAssetVisible, true);
+});
+
+test("3D LUT renders only the opted-in media, preserving identity and matching still and video output", {
+  skip: process.env.ONEVIDEO_RENDER_REGRESSION !== "1" && "requires Remotion and Chromium; set ONEVIDEO_RENDER_REGRESSION=1",
+}, async (t) => {
+  const { withRegressionBrowser } = await import("../template/regression-browser.mjs");
+  const { bundle } = await import("../template/node_modules/@remotion/bundler/dist/index.js");
+  const { renderMedia, renderStill, selectComposition } = await import("../template/node_modules/@remotion/renderer/dist/index.js");
+  const dir = mkdtempSync(join(tmpdir(), "ov-cube-render-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const publicDir = join(dir, "public");
+  const artifacts = process.env.ONEVIDEO_G5_STILLS ?? dir;
+  mkdirSync(artifacts, { recursive: true });
+  mkdirSync(join(publicDir, "luts"), { recursive: true });
+  mkdirSync(join(publicDir, "seq.frames"));
+  const colors = [[40, 90, 160], [200, 60, 32], [52, 180, 80], [184, 184, 184]];
+  const rects = colors.map(([r, g, b], i) => `<rect x="${80 * i}" width="80" height="180" fill="rgb(${r},${g},${b})"/>`).join("");
+  writeFileSync(join(publicDir, "chart.svg"), `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180">${rects}<rect width="320" height="40" fill="red"/></svg>`);
+  writeFileSync(join(publicDir, "chip.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#ff00ff"/></svg>');
+  const rows = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]];
+  const file = (id, fn) => {
+    const file = `luts/${id}.cube`;
+    writeFileSync(join(publicDir, file), `LUT_3D_SIZE 2\n${rows.map(([r, g, b]) => fn(r, g, b).join(" ")).join("\n")}`);
+    return { file, license: "project-owned", source: "Generated G5 fixture" };
+  };
+  const identity = file("identity", (r, g, b) => [r, g, b]);
+  const warm = file("warm", (r, g, b) => [0.1 + r * 0.9, g, b * 0.75]);
+  const items = [
+    ...[["off", false], ["identity", identity], ["on", warm]].map(([id, lut]) => ({ id, kind: "image", file: "chart.svg", lut })),
+    ...[["clip", "clip.mp4"], ["seq", "seq.mp4"]].map(([id, file]) => ({ id, kind: "video", file, lut: warm })),
+  ];
+  const compile = (item) => {
+    const { timeline, errors, warnings } = compileTimeline({
+      config: { width: 320, height: 180, watermark: { logo: "chip", position: "top-right" } }, root: dir,
+      assets: { items: [item, { id: "chip", kind: "image", file: "chip.svg", lut: warm }] },
+      script: { scenes: [{ id: "shot" }] },
+      storyboard: { scenes: [{ id: "shot", type: "footage", enter: "cut", exit: "cut", duration: 2, props: { asset: item.id, dim: 0 } }] },
+    });
+    assert.deepEqual(errors, []);
+    if (item.id === "clip") assert.match(warnings.join("\n"), /clip.*OffthreadVideo/);
+    if (item.id === "seq") assert.equal(timeline.assets.seq.frames, 1);
+    return timeline;
+  };
+  const stills = Object.fromEntries(items.map(({ id }) => [id, join(artifacts, `g5-${id}.png`)]));
+  const video = join(artifacts, "g5-video.mp4");
+  const entryPoint = join(template, "src/index.ts");
+  const serveUrl = await bundle({ entryPoint, publicDir });
+  await withRegressionBrowser(dir, async ({ executable, check }) => {
+    const frame = 48;
+    const still = async (item, url = serveUrl) => {
+      const opts = { serveUrl: url, inputProps: compile(item), browserExecutable: executable };
+      const composition = await selectComposition({ ...opts, id: "OneVideo" });
+      await renderStill({ ...opts, composition, frame, output: stills[item.id], imageFormat: "png", overwrite: true });
+      return { ...opts, composition };
+    };
+    const [off, identity, graded, clip, sequence] = items;
+    await still(off);
+    await ffmpeg(["-y", "-v", "error", "-loop", "1", "-i", stills.off, "-t", "2", "-c:v", "libx264", "-pix_fmt", "yuv420p", join(publicDir, "clip.mp4")]);
+    await ffmpeg(["-y", "-v", "error", "-i", join(publicDir, "clip.mp4"), "-frames:v", "1", "-q:v", "2", join(publicDir, "seq.frames", "%04d.jpg")]);
+    writeFileSync(join(publicDir, "seq.mp4"), "");
+    const videoUrl = await bundle({ entryPoint, publicDir });
+    await still(identity);
+    await still(graded);
+    const videoOpts = await still(clip, videoUrl);
+    await still(sequence, videoUrl);
+    await renderMedia({ ...videoOpts, codec: "h264", crf: 1, pixelFormat: "yuv444p", imageFormat: "png", frameRange: [frame, frame], outputLocation: video, overwrite: true, concurrency: 1 });
+    check();
+  });
+  const pixels = Object.fromEntries(await Promise.all([...Object.entries(stills), ["video", video]].map(async ([id, file]) => [id, (await frameRgb(file, { width: 320 })).rgb])));
+  assert.deepEqual(pixels.identity, pixels.off);
+  const pixel = (rgb, x, y) => [...rgb.subarray((y * 320 + x) * 3, (y * 320 + x) * 3 + 3)];
+  const close = (actual, expected, tolerance) => actual.forEach((v, i) => assert.ok(Math.abs(v - expected[i]) <= tolerance, `${actual} ≉ ${expected} (±${tolerance})`));
+  for (const [i, color] of colors.entries()) {
+    const x = i * 80 + 40;
+    assert.deepEqual(pixel(pixels.off, x, 90), color);
+    const expected = [Math.round(25.5 + color[0] * 0.9), color[1], Math.round(color[2] * 0.75)];
+    assert.deepEqual(pixel(pixels.on, x, 90), expected);
+    for (const id of ["clip", "seq"]) close(pixel(pixels[id], x, 90), expected, 4);
+    close(pixel(pixels.video, x, 90), pixel(pixels.clip, x, 90), 3);
+  }
+  const logo = [292, 11, 312, 24];
+  const before = regionRgb(pixels.off, 320, logo);
+  assert.ok(before.some((v, i) => i % 3 === 2 && v > 200), "expected magenta watermark over red");
+  assert.deepEqual(regionRgb(pixels.on, 320, logo), before);
 });
 
 test("the p0 documentary 9:16 recut matches its fixed keyframes and overlay spots", {

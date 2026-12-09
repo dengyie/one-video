@@ -12,6 +12,7 @@ import { validateNamed } from "../cli/lib/core/schema.mjs";
 import { buildPublishKit } from "../cli/lib/publish/kit.mjs";
 import { compileTimeline, withAspect } from "../cli/lib/timeline/index.mjs";
 import { captionAt, captionWindows } from "../shared/caption-timing.mjs";
+import { hardCaptionBox } from "../shared/safe-layout.mjs";
 
 const plain = [
   { start: 0.25, end: 1.125, text: "探测 & tracking\n第二行" },
@@ -138,6 +139,53 @@ test("a preview cannot attest to subtitle bytes changed since compilation", (t) 
   assert.equal(previewInputs(root, timeline)["cut.srt"], captions.source.sha256);
   writeFileSync(file, srt);
   assert.throws(() => previewInputs(root, timeline), /changed after the timeline was compiled/);
+});
+
+test("bilingual translation binds imported cue text and times by scene-local line and aspect", (t) => {
+  const root = scratch(t);
+  writeFileSync(join(root, "cut.vtt"), vtt);
+  const captions = {
+    wrap: "smart", external: { file: "cut.vtt" },
+    bilingual: { sourceLanguage: "zh-CN", translationLanguage: "en", exportTranslation: true },
+  };
+  const entry = (source, text) => [{ line: 1, source, text, origin: "machine" }];
+  const script = { scenes: [{ id: "intro" }, { id: "body" }, { id: "outro" }] };
+  const storyboard = { scenes: [
+    { id: "intro", type: "title", duration: 2, props: { title: "Intro" }, captionTranslations: {
+      "16:9": entry(plain[0].text, "Wide intro"), "9:16": entry(plain[0].text, "Tall intro"),
+    } },
+    { id: "body", type: "title", duration: 2, props: { title: "Body" }, captionTranslations: {
+      "9:16": entry(plain[1].text, "Tall scene two"),
+    } },
+    { id: "outro", type: "title", duration: 2, props: { title: "Outro" } },
+  ] };
+  const compile = (aspect) => compileTimeline({ root, config: { aspect, captions }, script, storyboard });
+  for (const [aspect, expected] of [["16:9", ["Wide intro", undefined]], ["9:16", ["Tall intro", "Tall scene two"]]]) {
+    const { timeline, errors } = compile(aspect);
+    assert.deepEqual(errors, []);
+    const { items } = timeline.captions;
+    assert.deepEqual(items.map((item) => [item.scene, item.externalCue]), [["intro", 1], ["body", 2]]);
+    assert.deepEqual(items.map((item) => item.translation?.text), expected);
+    assert.deepEqual(items.map((item) => item.translation?.rows), expected.map((text) => text ? [text] : undefined));
+    const windows = captionWindows(items);
+    assert.equal(captionAt(windows, plain[0].start).item.translation.text, expected[0]);
+    assert.equal(captionAt(windows, plain[0].end), undefined);
+    const { files } = buildPublishKit({ timeline, script, config: {} });
+    assert.equal(files["captions.srt"], srt);
+    const translated = plain.flatMap(({ start, end }, i) => expected[i] ? [{ start, end, text: expected[i] }] : []);
+    assert.deepEqual(lines(parseExternalCaptions(files["captions.en.vtt"], "vtt")), translated);
+    assert.equal(files["captions.en.srt"], toSrt(translated));
+    const portrait = aspect === "9:16";
+    const box = (item) => hardCaptionBox(item, timeline.width, timeline.height, portrait, undefined, "smart");
+    assert.ok(box(items[0])[1] < box({ ...items[0], text: plain[0].text.replace("\n", " ") })[1]);
+  }
+  storyboard.scenes[0].captionTranslations["16:9"] = entry("native narration", "Stale");
+  storyboard.scenes[2].captionTranslations = { "16:9": entry(plain[1].text, "Wrong scene") };
+  assert.deepEqual(compile("16:9").errors, [
+    'scene "intro" captionTranslations.16:9 line 1: source does not match the aligned caption line',
+    'scene "outro" captionTranslations.16:9 line 1: source does not match the aligned caption line',
+  ]);
+  assert.deepEqual(compile("9:16").errors, []);
 });
 
 test("millisecond-rounded cut edges switch on the owning scene's first frame", () => {
