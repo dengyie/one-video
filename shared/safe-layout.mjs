@@ -83,11 +83,36 @@ export function authoredCaptionBox(text, y, width, height, portrait, preset, wra
     const half = (Math.min(limit, widest) + 2 * padX) / width / 2;
     return [0.5 - half, y, 0.5 + half, y + (rows.length * fontSize * lineHeight + 2 * padY) / height];
   }
-  if (preserveBreaks && text.includes("\n")) {
-    const lines = text.split("\n").map((line) => authoredCaptionBox(line, 0, width, height, portrait, preset));
-    const left = Math.min(...lines.map(([left]) => left));
-    const plateHeight = lines.reduce((total, [, , , lineHeight]) => total + lineHeight - 2 * padY / height, 2 * padY / height);
-    return [left, y, 1 - left, y + plateHeight];
+  if (preserveBreaks) {
+    let rows = 0, widest = 0;
+    const space = 0.28 * fontSize + letterSpacing;
+    for (const line of text.split("\n")) {
+      rows++;
+      let row = 0;
+      const tokens = line.replace(/[ \t]+$/u, "").match(/[ \t]|[\u2e80-\uffef]|[^\s\u2e80-\uffef]+|[^\S \t]/gu) ?? [];
+      for (const token of tokens.flatMap((run) => run.split(/(?<=[\p{L}\p{N}][-\u2010])(?=[\p{L}\p{N}])/u))) {
+        if (token === " " || token === "\t") {
+          row += token === " " ? space : 8 * space - row % (8 * space);
+          continue;
+        }
+        const advance = textEms(token) * fontSize + [...token].length * letterSpacing;
+        if (row && row + advance > limit) {
+          rows++;
+          widest = limit;
+          row = 0;
+        }
+        row += advance;
+        if (limit > 0 && row > limit) {
+          const extra = Math.ceil(row / limit) - 1;
+          rows += extra;
+          widest = limit;
+          row -= extra * limit;
+        }
+      }
+      widest = Math.max(widest, row);
+    }
+    const half = (Math.min(limit, widest) + 2 * padX) / width / 2;
+    return [0.5 - half, y, 0.5 + half, y + (rows * fontSize * lineHeight + 2 * padY) / height];
   }
   let rows = 1, row = 0, space = 0;
   const tokens = text.trim().match(/[\u2e80-\uffef]|[^\s\u2e80-\uffef]+|\s+/gu) ?? [];
