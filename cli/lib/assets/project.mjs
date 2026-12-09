@@ -1,11 +1,13 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { isWorkingSpace } from "../../../shared/colorspace.mjs";
 import { projectCosts } from "../core/costs.mjs";
 import { run } from "../core/ffmpeg.mjs";
 import { pool } from "../core/http.mjs";
 import { ONEVIDEO_ROOT, UserError, readJson, writeJson } from "../core/project.mjs";
 import { ask } from "../llm/client.mjs";
 import { fetchAsset } from "./fetch.mjs";
+import { readAssetLut } from "./lut.mjs";
 import { assetFileExists, clipFrames, countFrames, depthPath, depthStep, framesDir, lumaPath } from "./media.mjs";
 
 export function requireProjectMedia({ config }) {
@@ -84,9 +86,11 @@ export async function prepareDepth(project, { ids, step, force }, { log }) {
       if (!countFrames(src)) throw new UserError(`asset "${a.id}" has no frame sequence yet; run: onevideo stills (or render) once to extract it`);
       extra.push("--step", String(step ?? depthStep(storyboard, a.id)));
     }
-    // The luma grid is cheap: made whenever it is missing, even when the depth map already exists.
-    if (!existsSync(project.p("public", lumaPath(a))) || force) {
-      await run(py, [join(ONEVIDEO_ROOT, "cli", "py", "luma.py"), src, project.p("public", lumaPath(a)), ...extra], { cwd: project.root });
+    // Graded assets need RGB as well as luma; upgrade their old grids independently of depth.
+    const luma = project.p("public", lumaPath(a));
+    const withRgb = !isWorkingSpace(a.colorSpace) || Boolean(a.lut && readAssetLut(project.root, a.lut).cube);
+    if (force || !existsSync(luma) || (withRgb && !readJson(luma).rgbFrames)) {
+      await run(py, [join(ONEVIDEO_ROOT, "cli", "py", "luma.py"), src, luma, ...extra, ...(withRgb ? ["--rgb"] : [])], { cwd: project.root });
       log(`✓ ${a.id}: public/${lumaPath(a)}`);
     }
     // A sparse clip map is redone once a title behind its subject needs it denser.

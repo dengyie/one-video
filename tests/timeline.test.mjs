@@ -14,6 +14,7 @@ import { beatsFile, gridBeats } from "../cli/lib/audio/beats.mjs";
 import { readWav } from "../cli/lib/audio/wav.mjs";
 import { collectAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
 import { validateNamed } from "../cli/lib/core/schema.mjs";
+import { lumaAt } from "../cli/lib/vision/subject.mjs";
 
 test("portrait focus retains the authoring frame for native projects and aspect variants", () => {
   const props = { asset: "photo", regions: [{ x: 0.1, y: 0.1, w: 0.2, h: 0.3 }] };
@@ -174,6 +175,69 @@ test("word scrims follow the effective grade on footage and backdrops", () => {
   assert.deepEqual(scrims([{ ...footage, props: { ...footage.props, grade: false } },
     { ...backdrop, backdrop: { ...backdrop.backdrop, grade: { exposure: 0 } } }], undefined, grade), [undefined, undefined]);
   assert.deepEqual(scrims([{ ...footage, overlays: [{ ...word, scrim: 0 }] }], grade), [0]);
+});
+
+test("word scrims sample media after input space conversion and LUT grading", () => {
+  const { root, fetchedAssets } = example({ media: ["luts/bright.cube"] });
+  const asset = fetchedAssets.items[0];
+  const luma = asset.file.replace(/\.jpg$/, ".luma.json");
+  const grid = { w: 1, h: 1, frames: [Buffer.of(99).toString("base64")] };
+  const rgbFrames = [Buffer.of(200, 60, 32).toString("base64")];
+  writeFileSync(join(root, "public", luma), JSON.stringify({ ...grid, rgbFrames }));
+  const legacy = "assets/legacy.jpg";
+  writeFileSync(join(root, "public", legacy), "");
+  writeFileSync(join(root, "public", "assets/legacy.luma.json"), JSON.stringify(grid));
+  const writeCube = (name, row) => {
+    const file = `luts/${name}.cube`;
+    const rows = Array.from({ length: 8 }, (_, i) => row(i & 1, (i >> 1) & 1, i >> 2).join(" "));
+    writeFileSync(join(root, "public", file), `LUT_3D_SIZE 2\n${rows.join("\n")}\n`);
+    return { file, license: "CC0", source: "test" };
+  };
+  const bright = writeCube("bright", () => [1, 1, 1]);
+  const dark = writeCube("dark", () => [0, 0, 0]);
+  const red = writeCube("red", (r) => [r, r, r]);
+  const identity = writeCube("identity", (r, g, b) => [r, g, b]);
+  const word = { type: "word", text: "AB", color: "#ffffff", at: 1 };
+  const footage = { id: "clip", type: "footage", props: { asset: asset.id, dim: 0 }, overlays: [word] };
+  const title = { id: "title", type: "title", props: { title: "Title" }, backdrop: { asset: asset.id, dim: 0 }, overlays: [word] };
+  const compile = (media, scene = footage, grade) => {
+    const { timeline, errors } = compileTimeline({
+      root, config: { grade }, assets: { items: [{ ...asset, ...media }] },
+      script: { scenes: [{ id: scene.id }] }, storyboard: { scenes: [scene] },
+    });
+    assert.deepEqual(errors, []);
+    const [compiled] = timeline.scenes;
+    const sample = lumaAt(root, compiled, timeline.assets, timeline.fps, 1, grade);
+    return { px: sample.px, scrim: compiled.overlays[0].scrim, timeline };
+  };
+
+  const baseline = compile({});
+  assert.deepEqual(baseline.px, Buffer.of(99));
+  assert.equal(baseline.scrim, undefined);
+  assert.equal(JSON.stringify(compile({ colorSpace: "rec709" }).timeline), JSON.stringify(baseline.timeline));
+  assert.deepEqual(compile({ lut: identity }).px, baseline.px);
+  for (const scene of [footage, title]) {
+    const light = compile({ lut: bright }, scene);
+    assert.deepEqual([...light.px], [255]);
+    assert.equal(light.scrim, 1);
+    const grade = { exposure: 0.5 };
+    assert.ok(compile({}, scene, grade).scrim > 0);
+    const shade = compile({ lut: dark }, scene, grade);
+    assert.deepEqual([...shade.px], [0]);
+    assert.equal(shade.scrim, undefined);
+  }
+  assert.deepEqual([...compile({ colorSpace: "display-p3" }).px].map(Math.round), [90]);
+  assert.deepEqual([...compile({ lut: red }).px], [200]);
+  assert.deepEqual([...compile({ colorSpace: "display-p3", lut: red }).px], [217]);
+  assert.deepEqual([...compile({ colorSpace: "display-p3", lut: red }, footage, { exposure: -0.5 }).px], [108.5]);
+  assert.equal(compile({ colorSpace: "display-p3", lut: red }, footage, { exposure: -0.5 }).scrim, undefined);
+  const beforeUpgrade = compile({ file: legacy });
+  assert.deepEqual(beforeUpgrade.px, baseline.px);
+  assert.deepEqual([...compile({ file: legacy, lut: red }).px], [99]);
+  writeFileSync(join(root, "public", "assets/legacy.luma.json"), JSON.stringify({ ...grid, rgbFrames }));
+  assert.equal(JSON.stringify(compile({ file: legacy }).timeline), JSON.stringify(beforeUpgrade.timeline));
+  assert.deepEqual([...compile({ file: legacy, lut: red }).px], [200]);
+  assert.equal(compile({ lut: bright }, { ...footage, overlays: [{ ...word, scrim: 0 }] }).scrim, 0);
 });
 
 test("mixed-source scenes dissolve across the visual cut without shifting narration or captions", () => {

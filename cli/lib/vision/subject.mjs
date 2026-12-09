@@ -1,9 +1,10 @@
 // Where a scene's subject sits on its last frame, from the asset's depth map: the centroid of what
 // stands out nearest. A "through" transition dives toward it instead of the frame centre.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { decodeGrayPng } from "./qc.mjs";
-import { gradeLuma, resolveGrade } from "../../../shared/grade.mjs";
+import { gradeLuma, gradeRgbLuma, resolveGrade } from "../../../shared/grade.mjs";
+import { mediaColorTransform } from "../../../shared/media-color.mjs";
 
 // Source seconds played by scene time t under a speed ramp; mirrors rampTime() in Media.tsx.
 export function rampTime(t, ramp, fps, blend = 0.3) {
@@ -92,14 +93,37 @@ export function lumaAt(root, scene, assets, fps, t, projectGrade) {
   const layer = subjectLayer(scene, assets);
   if (!root || !layer?.a.luma) return null;
   const file = join(root, "public", layer.a.luma);
-  if (!existsSync(file)) return null;
-  const g = (lumaCache[file] ??= JSON.parse(readFileSync(file, "utf8")));
+  const stat = statSync(file, { throwIfNoEntry: false });
+  if (!stat) return null;
+  let cached = lumaCache.get(file);
+  if (!cached || cached.mtime !== stat.mtimeMs || cached.size !== stat.size) {
+    cached = { mtime: stat.mtimeMs, size: stat.size, grid: JSON.parse(readFileSync(file, "utf8")) };
+    lumaCache.set(file, cached);
+  }
+  const g = cached.grid;
   const i = layer.a.kind === "video" ? Math.min(g.frames.length - 1, Math.floor((sourceFrame(scene, layer, fps, t) - 1) / (g.step ?? 1))) : 0;
   const px = Buffer.from(g.frames[i], "base64");
   const grade = resolveGrade(projectGrade, layer.a.grade, (layer.fill ? scene.props : scene.backdrop)?.grade);
+  const cube = layer.a.lut?.cube;
+  const rgb = g.rgbFrames?.[i];
+  const transform = (rgb || cube) && mediaColorTransform({ colorSpace: layer.a.colorSpace, cube });
+  if (transform) {
+    const samples = rgb && Buffer.from(rgb, "base64");
+    const rgba = new Uint8ClampedArray(px.length * 4);
+    for (let j = 0; j < px.length; j++) {
+      // Older grids lack RGB; a LUT can still estimate brightness from a neutral sample.
+      rgba.set(samples ? samples.subarray(j * 3, j * 3 + 3) : [px[j], px[j], px[j]], j * 4);
+      rgba[j * 4 + 3] = 255;
+    }
+    transform(rgba);
+    return { w: g.w, h: g.h, px: Float32Array.from(px, (_, j) => {
+      const k = j * 4;
+      return gradeRgbLuma(rgba[k], rgba[k + 1], rgba[k + 2], grade);
+    }), fill: layer.fill };
+  }
   return { w: g.w, h: g.h, px: grade ? Float32Array.from(px, (v) => gradeLuma(v, grade)) : px, fill: layer.fill };
 }
-const lumaCache = {};
+const lumaCache = new Map();
 
 // Subject of a compiled scene at its end: { x, y, layer } with x/y in frame coordinates before the
 // shot track ("content" for footage/parallax, "backdrop" for a scene's backdrop), or null.
