@@ -44,6 +44,14 @@ test("smart wrap preserves source offsets and mixed-script tokens, even unusuall
   assert.deepEqual(wrapCaption(text, 99, 1, 0), [{ text, start: 0 }]);
 });
 
+test("smart wrap keeps short Chinese and ISO dates intact even when wider than a row", () => {
+  for (const date of ["7月16日", "1969-07-16"]) {
+    const rows = wrapCaption(`发射日期${date}任务开始`, 3, 1, 0);
+    assert.ok(rows.length > 1);
+    assert.ok(rows.some((row) => row.text === date), date);
+  }
+});
+
 test("author spans are exact, leftmost-longest, non-overlapping and keep kinetic key tokens", () => {
   const text = "🚀任务 NASA-8 到达8天，NASA-8 回传";
   const spans = captionEmphasisSpans(text, ["任务", "任务 NASA-8", "NASA-8 到达", "到达8天", "NASA-8", "nasa-8", ""]);

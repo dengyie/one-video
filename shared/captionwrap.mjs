@@ -3,7 +3,7 @@ import { textEms } from "./labels.mjs";
 
 const graphemes = new Intl.Segmenter("zh", { granularity: "grapheme" });
 const words = new Intl.Segmenter("zh", { granularity: "word" });
-const token = /\d{1,4}\s*年\s*\d{1,2}\s*月(?:\s*\d{1,2}\s*[日号])?|\d*\p{Script=Latin}[\p{Script=Latin}\p{M}\d]*(?:[&.'’\-][\p{Script=Latin}\p{M}\d]+)*|(?:\p{Sc}\s*)?\d+(?:[.,]\d+)*(?:[%％]|(?:万亿|亿|万)?(?:美元|元)|万亿|亿|万|天|年|月|日)?/gu;
+const token = /\d{4}-\d{2}-\d{2}|(?:\d{1,4}\s*年\s*)?\d{1,2}\s*月\s*\d{1,2}\s*[日号]|\d{1,4}\s*年\s*\d{1,2}\s*月|\d*\p{Script=Latin}[\p{Script=Latin}\p{M}\d]*(?:[&.'’\-][\p{Script=Latin}\p{M}\d]+)*|(?:\p{Sc}\s*)?\d+(?:[.,]\d+)*(?:[%％]|(?:万亿|亿|万)?(?:美元|元)|万亿|亿|万|天|年|月|日)?/gu;
 const closing = /^[\p{Pe}\p{Pf}，。、；：！？,.!?;:%％…]/u;
 const opening = /[\p{Ps}\p{Pi}]$/u;
 const clause = /[，。、；：！？,.!?;:…][\p{Pe}\p{Pf}]*$/u;
