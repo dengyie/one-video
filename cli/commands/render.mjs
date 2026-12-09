@@ -20,7 +20,7 @@ import { recordAudioManifest } from "../lib/timeline/audio-manifest.mjs";
 import { prepareSfx } from "../lib/timeline/sfx.mjs";
 import { buildPublishKit, posterTime, stemGroups } from "../lib/publish/kit.mjs";
 import { webRenditions } from "../lib/publish/web.mjs";
-import { obsoleteOptionalCaptionFiles, optionalCaptionTrack, toSrt, toVtt } from "../lib/captions/index.mjs";
+import { obsoleteOptionalCaptionFiles, optionalAssTracks, optionalCaptionTrack, toSrt, toVtt } from "../lib/captions/index.mjs";
 import { resolveApiKey, trustedKeyHost } from "../lib/core/http.mjs";
 import { FISH_PROVIDER } from "../lib/voice/fish.mjs";
 import { ttsConfig } from "../lib/voice/tts.mjs";
@@ -515,6 +515,11 @@ export async function publish(args = {}) {
   for (const file of obsolete) rmSync(join(dir, file), { force: true });
   writeJson(project.paths.publish, kit.publish);
   for (const w of kit.publish.warnings) warn(w);
+  for (const cut of [kit.publish, ...kit.publish.formats]) {
+    for (const track of [cut.ass?.source, cut.ass?.translation].filter(Boolean)) {
+      for (const reason of track.degradations) warn(`${track.file}: ${reason}`);
+    }
+  }
   log(`publish kit → ${dir} (${[...Object.keys(kit.files), ...(kit.publish.poster ? ["poster.jpg"] : [])].join(", ")})${kit.publish.video ? ` · cut ${kit.publish.video}` : ""}`);
   if (args.stems) await prepareStems(loadProject(), { publish: true, video: kit.publish.video ? cut : undefined });
   // The published cut and everything behind it go to the archive when one is configured.
@@ -596,7 +601,8 @@ function publishFormats(project, dir, formats) {
     writeFileSync(srtPath, toSrt(tl.captions.items));
     writeFileSync(vttPath, toVtt(tl.captions.items));
     const { files, captionTracks } = optionalCaptionTrack(tl.captions, tag);
-    for (const [name, content] of Object.entries(files)) writeFileSync(join(dir, name), content);
+    const { files: assFiles, ass } = optionalAssTracks(tl, project.config.publish?.exportAss, tag);
+    for (const [name, content] of Object.entries({ ...files, ...assFiles })) writeFileSync(join(dir, name), content);
     requirePublishedBytes(file, status.subject.sha256);
     log(`${aspect} → ${relative(project.root, file)} (captions.${tag}.srt)`);
     out.push({
@@ -611,6 +617,7 @@ function publishFormats(project, dir, formats) {
       captionsVtt: `captions.${tag}.vtt`,
       captionsSha256: { srt: fileSha256(srtPath), vtt: fileSha256(vttPath) },
       ...(captionTracks && { captionTracks }),
+      ...(ass && { ass }),
     });
   }
   return out;

@@ -3,5 +3,6 @@
 export * from "./lines.mjs";
 export * from "./layout.mjs";
 export * from "./subtitles.mjs";
+export * from "./ass.mjs";
 export * from "./gate.mjs";
 export * from "./compile.mjs";

@@ -590,6 +590,10 @@
     "publish": {
       "type": "object",
       "properties": {
+        "exportAss": {
+          "type": "boolean",
+          "description": "Export styled ASS subtitle sidecars with the publish kit (off when omitted)"
+        },
         "title": {
           "type": "string"
         },

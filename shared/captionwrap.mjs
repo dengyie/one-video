@@ -14,13 +14,14 @@ export const captionRowWidth = (text, fontSize, letterSpacing) => textEms(text, 
 
 /**
  * @param {string} text @param {number} room @param {number} fontSize @param {number} letterSpacing @param {boolean} [preserveBreaks]
+ * @param {(word: string) => boolean} [protectWord]
  * @returns {{ text: string, start: number }[]}
  */
-export function wrapCaption(text, room, fontSize, letterSpacing, preserveBreaks = false) {
+export function wrapCaption(text, room, fontSize, letterSpacing, preserveBreaks = false, protectWord) {
   if (preserveBreaks && text.includes("\n")) {
     let offset = 0;
     return text.split("\n").flatMap((line) => {
-      const rows = wrapCaption(line, room, fontSize, letterSpacing).map(({ text, start }) => ({ text, start: offset + start }));
+      const rows = wrapCaption(line, room, fontSize, letterSpacing, false, protectWord).map(({ text, start }) => ({ text, start: offset + start }));
       offset += line.length + 1;
       return rows;
     });
@@ -33,7 +34,13 @@ export function wrapCaption(text, room, fontSize, letterSpacing, preserveBreaks 
   for (const { 0: part, index } of text.matchAll(token)) {
     for (let i = index + 1; i < index + part.length; i++) protectedCuts.add(i);
   }
-  const wordCuts = new Set([...words.segment(text)].map(({ index }) => index));
+  const wordCuts = new Set();
+  for (const { index, segment, isWordLike } of words.segment(text)) {
+    wordCuts.add(index);
+    if (isWordLike && protectWord?.(segment)) {
+      for (let i = index + 1; i < index + segment.length; i++) protectedCuts.add(i);
+    }
+  }
   const cuts = [0];
   for (const { index } of graphemes.segment(text)) {
     if (index === 0 || protectedCuts.has(index) || /\s/u.test(text[index - 1])) continue;
