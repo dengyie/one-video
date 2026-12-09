@@ -31,5 +31,5 @@
 
 - 色彩处理的增量开销：CPU 约 94–185 ms/帧，WebGL2 约 52–57 ms/帧；即便是无 GPU 的 SwiftShader 软件 WebGL2，叠加输入空间转换时也比 CPU 快约 41%，且与 CPU 输出一致。
 - 回退路径耗时与 CPU 相当，日志明确，不跳过转换。
-- 平台差异：本机只测了 SwiftShader（ANGLE，`MAX_3D_TEXTURE_SIZE` 2048）；Chromium 传统 SwiftShader GL 无 WebGL2，走回退。硬件 GPU/驱动只承诺与 CPU 差 ≤1 码值，未在真实 GPU 上测量。
+- 平台差异：本机只测了 SwiftShader（ANGLE，`MAX_3D_TEXTURE_SIZE` 2048）；Chromium 传统 SwiftShader GL 无 WebGL2，走回退。硬件 GPU/驱动只承诺每个取整点与 CPU 差 ≤1 码值（陡峭 LUT 会放大），未在真实 GPU 上测量。
 - 因此默认仍为 CPU（参考实现），`render.colorBackend: "webgl"` 为显式选用；在目标渲染机测得一致后再考虑改默认。

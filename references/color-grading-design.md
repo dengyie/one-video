@@ -45,9 +45,9 @@
 - **顺序**：解码帧 → 输入空间转换 → G5 `.cube`（定义在工作空间）→ P3-A CSS/SVG `grade` 与模糊 → dim 等媒体层叠层。仍只在 P3-A 媒体绘制节点内执行；深度前景/背景读同一转换。图表、卡片、`Header`、`Credit`、`Overlay`、`FilmLook`、`Captions`、`Watermark` 都不感知色彩空间，布局、字幕与声音域也不感知。
 - **不做**：不改成片为 Rec.2020/HDR 输出，不引入 OCIO/ACES 管线，不做自动 AI 调色或自迭代。
 
-**执行后端。** CPU 是参考实现，也是默认：`shared/colorspace.mjs` 与 `shared/cube.mjs` 的纯函数在 2D canvas 像素上运行，只用确定的浮点运算并取整到 8-bit。项目可在 `onevideo.json` 中以 `render.colorBackend: "webgl"` 显式选用 WebGL2/GLSL 片元着色器（编译后时间线写 `colorBackend: "webgl"`；默认 `cpu` 不写入）。着色器与 CPU 执行同一合同与同一 8-bit 取整点（输入量化 → 原色转换 → 取整 → LUT 三线性插值用 `texelFetch` 手工计算，不依赖硬件过滤精度 → 取整），再 `readPixels` 回到同一 2D canvas；因 float32 与 float64 舍入差异，允许与 CPU 相差至多 1 个码值。以下情形**明确回退到 CPU**，结果在上述容差内一致，并在浏览器日志写一次 `[onevideo] media color: WebGL2 → CPU (<原因>)`：无 WebGL2 上下文（如 `--gl=swiftshader` 或禁用 GPU 的浏览器）、着色器编译/链接失败、帧或 LUT 超过 `MAX_TEXTURE_SIZE`/`MAX_3D_TEXTURE_SIZE`、上下文丢失或 GL 报错。回退不改变取色合同，也不跳过转换。
+**执行后端。** CPU 是参考实现，也是默认：`shared/colorspace.mjs` 与 `shared/cube.mjs` 的纯函数在 2D canvas 像素上运行，只用确定的浮点运算并取整到 8-bit。项目可在 `onevideo.json` 中以 `render.colorBackend: "webgl"` 显式选用 WebGL2/GLSL 片元着色器（编译后时间线写 `colorBackend: "webgl"`；默认 `cpu` 不写入）。着色器与 CPU 执行同一合同与同一 8-bit 取整点（输入量化 → 原色转换 → 取整 → LUT 三线性插值用 `texelFetch` 手工计算，不依赖硬件过滤精度 → 取整），再 `readPixels` 回到同一 2D canvas；因 float32 与 float64 舍入差异，每个取整点允许与 CPU 相差 1 个码值；叠加 LUT 时这 1 个码值会按 LUT 局部斜率放大，陡峭 LUT 下差异可超过 1。以下情形**明确回退到 CPU**，结果即 CPU 参考输出，并在浏览器日志写一次 `[onevideo] media color: WebGL2 → CPU (<原因>)`：无 WebGL2 上下文（如 `--gl=swiftshader` 或禁用 GPU 的浏览器）、着色器编译/链接失败、帧或 LUT 超过 `MAX_TEXTURE_SIZE`/`MAX_3D_TEXTURE_SIZE`、上下文丢失或 GL 报错。回退不改变取色合同，也不跳过转换。
 
-**确定性与平台。** 同一浏览器与 GL 实现下，两种后端都可逐字节复现；不同 GPU/驱动只承诺 ≤1 码值。无 GPU 的渲染机上 Chromium 的 WebGL2 由 SwiftShader 软件实现。默认后端保持 CPU，直到实测证明 WebGL 在目标平台更快且差异可接受；测量结果见 [G6 证据](phase-g6-evidence.md)。
+**确定性与平台。** 同一浏览器与 GL 实现下，两种后端都可逐字节复现；不同 GPU/驱动只承诺每个取整点 ≤1 码值（经陡峭 LUT 后可放大）。无 GPU 的渲染机上 Chromium 的 WebGL2 由 SwiftShader 软件实现。默认后端保持 CPU，直到实测证明 WebGL 在目标平台更快且差异可接受；测量结果见 [G6 证据](phase-g6-evidence.md)。
 
 ## 3. 契约与 Schema 设计
 
