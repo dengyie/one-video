@@ -30,12 +30,14 @@ function escapeText(text) {
   return text.replace(/[\\{}\u0000-\u001F\u007F]/g, (c) => c === "\\" ? "\\\u2060" : c === "{" || c === "}" ? "\\" + c : " ");
 }
 
+const protectAssWord = (word) => /[\p{Script=Cyrillic}\p{Script=Arabic}]/u.test(word);
+
 function rowsFor(text, room, fontSize, letterSpacing) {
   let offset = 0;
   return text.split(/(\r\n|\r|\n)/).flatMap((part, i) => {
     const start = offset;
     offset += part.length;
-    return i % 2 ? [] : wrapCaption(part, room, fontSize, letterSpacing)
+    return i % 2 ? [] : wrapCaption(part, room, fontSize, letterSpacing, false, protectAssWord)
       .map((row) => ({ ...row, start: start + row.start }));
   });
 }

@@ -83,6 +83,21 @@ test("ASS shifts a full translation upwards if it would fall below a low authore
   assert.ok(!ass.source.degradations.includes("a caption was shifted to fit within the frame"));
 });
 
+test("ASS semantic wrapping leaves Cyrillic and Arabic translation words intact", () => {
+  for (const [language, text] of [
+    ["ru", "Это достаточно длинное предложение и несколько последовательных слов для проверки переноса кириллицы на следующую строку."],
+    ["ar", "هذه ترجمة طويلة باللغة العربية يجب أن تظهر بشكل مناسب مع الحفاظ على الكلمات الكاملة قبل الانتقال إلى السطر الجديد."],
+  ]) {
+    const bilingual = { sourceLanguage: "zh", translationLanguage: language, exportTranslation: true };
+    const cue = { text: "源文", start: 0, end: 1, translation: { text, origin: "human-authored" } };
+    const { files } = optionalAssTracks(frame(1080, 1920, [cue], { bilingual }), true);
+    const dialogue = files["captions." + language + ".ass"].split("\n").find((line) => line.startsWith("Dialogue: 1,"));
+    const rows = dialogue.slice(dialogue.indexOf("}") + 1).split("\\N");
+    assert.ok(rows.length > 1);
+    assert.equal(rows.join(" "), text);
+  }
+});
+
 test("ASS wraps and emphasizes canonical text safely, reports degradation, and rounds short cues", () => {
   const text = "追踪 Apollo 11，与控制中心交谈，返回轨道继续前进\n{\\pos(1,2)} \\N \\n \\h";
   const cues = [
