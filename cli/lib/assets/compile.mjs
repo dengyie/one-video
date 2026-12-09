@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { readJson } from "../core/project.mjs";
+import { readAssetLut } from "./lut.mjs";
 import { countFrames, depthPath, framesDir, lumaPath } from "./media.mjs";
 
 const OPAQUE_TYPES = new Set(["media", "focus", "split", "footage", "parallax", "match-cut"]);
@@ -32,7 +33,12 @@ export function compileSceneVisuals(scene, props, overlays, { assetById, usedAss
     if (!a) { errors.push(`scene "${scene.id}" references unknown asset "${id}"`); continue; }
     if (!a.file) { errors.push(`asset "${id}" not fetched yet; run: onevideo assets fetch`); continue; }
     if (root && !existsSync(join(root, "public", a.file))) errors.push(`asset "${id}" file missing: public/${a.file}; run: onevideo assets fetch`);
-    usedAssets[id] = { src: a.file, kind: a.kind, credit: credit(a), ...(a.license === "generated" && { generated: true }), ...(a.grade !== undefined && { grade: a.grade }) };
+    let lut = usedAssets[id]?.lut;
+    if (a.lut && !Object.hasOwn(usedAssets, id)) {
+      try { lut = readAssetLut(root, a.lut); }
+      catch (e) { errors.push(`asset "${id}": ${e.message}`); }
+    }
+    usedAssets[id] = { src: a.file, kind: a.kind, credit: credit(a), ...(a.license === "generated" && { generated: true }), ...(a.grade !== undefined && { grade: a.grade }), ...(lut && { lut }) };
     // A full-page capture is this many of its viewport tall (what a scrolling screen slides over).
     const vp = a.capture?.full && a.capture.viewport;
     if (vp && a.width && a.height) usedAssets[id].pages = Math.round(a.height / a.width / (vp[1] / vp[0]) * 1000) / 1000;
