@@ -80,7 +80,7 @@ function script(timeline, cues, translated) {
     const style = cue.style ?? captions.style ?? "line";
     const text = translated ? cue.translation.text : cue.text;
     if (!translated && style !== "line") note(`${style}: exported as a static full line without animation, reading highlights or word cards`);
-    const metrics = captionPlateMetrics(u, portrait, preset);
+    const metrics = captionPlateMetrics(u, portrait, preset, captions.gradient === true);
     const { padX, padY, borderRadius, letterSpacing } = metrics;
     const { fontSize, lineHeight } = translated ? translationMetrics(u, portrait) : metrics;
     const room = width * slot.width - 2 * padX;
@@ -101,7 +101,8 @@ function script(timeline, cues, translated) {
     else if (top !== preferredTop) note("a caption was shifted to fit within the frame");
     const start = centiseconds(cue.start), end = Math.max(start + 1, centiseconds(cue.end));
     const dialogue = (layer, body) => `Dialogue: ${layer},${time(start)},${time(end)},Caption,,0,0,0,,${body}`;
-    const presetPlate = metrics.plate && plateColor(metrics.plate.background);
+    if (metrics.solidPlate) note("caption gradient plates are exported as a solid plate");
+    const presetPlate = metrics.solidPlate ?? (metrics.plate && plateColor(metrics.plate.background));
     let plate = presetPlate ?? { rgb: [0, 0, 0], opacity: 0.86 };
     if (!presetPlate && theme?.captionBg) {
       const bg = plateColor(theme.captionBg);

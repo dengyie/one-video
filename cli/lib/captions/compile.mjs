@@ -194,9 +194,10 @@ export function compileCaptions(scenes, config, {
   const style = config?.style ?? "line";
   const preset = config?.preset;
   const bilingual = bilingualConfig(config?.bilingual, errors);
-  const { readingHighlight, wrap } = config ?? {};
+  const { readingHighlight, wrap, gradient } = config ?? {};
   const track = { enabled: config?.enabled !== false, style, ...(preset !== undefined && { preset }),
     ...(readingHighlight !== undefined && { readingHighlight }), ...(wrap !== undefined && { wrap }),
+    ...(gradient !== undefined && { gradient }),
     ...(bilingual && { bilingual }) };
   const placement = {
     ...layout, ...(preset !== undefined && { preset }),

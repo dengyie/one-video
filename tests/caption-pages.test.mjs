@@ -15,12 +15,13 @@ test("presentation options are opt-in fields and do not change caption item timi
   const options = { ...tall, fps: 30, place: () => {}, speechPauses: () => [[0.6, 0.9]] };
   const config = { style: "word-cards" };
   const baseline = compileCaptions([scene], config, options);
-  const { readingHighlight, wrap, ...toggled } = compileCaptions([scene], {
-    ...config, readingHighlight: false, wrap: "smart",
+  const { readingHighlight, wrap, gradient, ...toggled } = compileCaptions([scene], {
+    ...config, readingHighlight: false, wrap: "smart", gradient: true,
   }, options);
   assert.equal(readingHighlight, false);
   assert.equal(wrap, "smart");
-  assert.ok(!Object.hasOwn(baseline, "readingHighlight") && !Object.hasOwn(baseline, "wrap"));
+  assert.equal(gradient, true);
+  assert.ok(!["readingHighlight", "wrap", "gradient"].some((key) => Object.hasOwn(baseline, key)));
   assert.deepEqual(toggled, baseline);
   assert.equal(toSrt(toggled.items), toSrt(baseline.items));
   assert.equal(toVtt(toggled.items), toVtt(baseline.items));
