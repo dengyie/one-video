@@ -1,5 +1,5 @@
 import { test } from "node:test";
-import { lowerThirdBox } from "../shared/safe-layout.mjs";
+import { clearBilingualLowerThirds, hardCaptionBox, lowerThirdBox } from "../shared/safe-layout.mjs";
 import assert from "node:assert/strict";
 import { schemaGate, numbersGate, captionGate, storyboardGate, rateGate, assetsGate, budgetGate, timingsGate, normalizeLicense, summarize, questionGate, echoGate, layoutGate, fitOverlays, densityGate, drawnGate } from "../cli/lib/review/gates.mjs";
 import { revealGate, rhythmGate, screenEvents, footageUpscaleGate } from "../cli/lib/review/gates.mjs";
@@ -760,4 +760,26 @@ test("storyboardGate: one world continued (inherit) is not a variety repeat", ()
   const variety = (s) => storyboardGate(s, script, {}, null).filter((x) => x.gate === "variety");
   assert.equal(variety(sb(false)).length, 1);
   assert.deepEqual(variety(sb(true)), []);
+});
+
+test("16:9 lower-thirds clear the taller bilingual plate under a push-in; single-language stays put", () => {
+  const strip = { type: "lower-third", text: "NASA 月面照片", subtitle: "档案编号 AS11-40-5877", x: 0.13, y: 0.68, t: 0.5, end: 9 };
+  const timeline = (bilingual) => ({ width: 1920, height: 1080, aspect: "16:9",
+    captions: { enabled: true, style: "line", preset: "documentary-bar", ...(bilingual && { bilingual: { sourceBurnIn: true, translationBurnIn: true } }),
+      items: [{ scene: "a", text: "这是阿波罗11号留下的靴印。", start: 1, end: 8, y: 0.85, ...(bilingual && { translation: { rows: ["This is the bootprint Apollo 11 left behind."] } }) }] },
+    scenes: [{ id: "a", type: "media", start: 0, duration: 8.5, captions: true, overlays: [{ ...strip }],
+      shots: [{ t: 0, zoom: 1, x: 0.5, y: 0.5 }, { t: 4, zoom: 1.12, x: 0.5, y: 0.5 }, { t: 7.5, zoom: 1.2, x: 0.5, y: 0.5 }] }] });
+  const plates = (tl) => tl.captions.items.filter((c) => c.translation?.rows).map((c) => ({ ...c, box: hardCaptionBox(c, tl.width, tl.height, tl.height >= tl.width * 1.5, "documentary-bar") }));
+  const single = timeline(false);
+  assert.deepEqual(clearBilingualLowerThirds(single.scenes, plates(single), 1920, 1080), []);
+  assert.deepEqual(single.scenes[0].overlays[0], strip);
+  const both = timeline(true);
+  assert.match(layoutGate(both, {}).map((i) => i.msg).join("\n"), /lower-third "NASA 月面照片"\) sits in the caption band/);
+  const moved = clearBilingualLowerThirds(both.scenes, plates(both), 1920, 1080);
+  assert.equal(moved.length, 1);
+  assert.ok(both.scenes[0].overlays[0].y < 0.68 && both.scenes[0].overlays[0].y >= 0.6);
+  assert.deepEqual(layoutGate(both, {}).filter((i) => i.gate === "layout"), []);
+  assert.deepEqual(clearBilingualLowerThirds(both.scenes, plates(both), 1920, 1080), [], "nothing left to move");
+  const tall = { ...timeline(true), width: 1080, height: 1920 };
+  assert.deepEqual(clearBilingualLowerThirds(tall.scenes, plates(tall), 1080, 1920), [], "9:16 keeps its own refit");
 });

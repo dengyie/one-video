@@ -3,6 +3,7 @@
 import { textEms } from "./labels.mjs";
 import { portraitBottomInset } from "./portrait.mjs";
 import { captionRowWidth, wrapCaption } from "./captionwrap.mjs";
+import { captionBand } from "./camera.mjs";
 
 /** @param {number} height @param {number} u @param {boolean} portrait */
 export const deviceViewportHeight = (height, u, portrait) => height - (portrait ? 390 : 220) * u;
@@ -179,6 +180,43 @@ export function hardCaptionBox(item, width, height, portrait, preset, wrap, show
   const { top, bottom } = captionAnchor(height, u, portrait, item, preset);
   const y = top !== undefined ? top / height : 1 - (bottom ?? 0) / height - plateHeight;
   return [0.5 - half, y, 0.5 + half, y + plateHeight];
+}
+
+/** Landscape lower-thirds lifted clear of the taller bilingual plates spoken over them, tested like the
+ * layout gate: each plate mapped into the scene's coordinates by the shot every 0.25s of the overlap.
+ * `plates` are the burnt-in caption items that carry translation rows, each with its hardCaptionBox,
+ * so single-language captions move nothing. Mutates `o.y`.
+ * @param {{id: string, type: string, start: number, captions?: unknown, shots?: any[], overlays?: any[]}[]} scenes
+ * @param {{scene: string, start: number, end: number, box: [number, number, number, number]}[]} plates
+ * @param {number} width @param {number} height @returns {{scene: string, i: number, y: number}[]} */
+export function clearBilingualLowerThirds(scenes, plates, width, height) {
+  if (!plates.length || height >= width * 1.5) return [];
+  const moved = [];
+  for (const sc of scenes) {
+    if (sc.type === "device" || sc.captions === false || !sc.overlays?.length) continue;
+    const spoken = plates.filter((c) => c.scene === sc.id);
+    if (!spoken.length) continue;
+    for (const [i, o] of sc.overlays.entries()) {
+      if (o.type !== "lower-third" || o.on) continue;
+      const box = lowerThirdBox(o, width, height);
+      let hit = false, edge = Infinity;
+      for (const c of spoken) {
+        const a = Math.max(o.t, c.start - sc.start), b = Math.min(o.end, c.end - sc.start);
+        for (let t = a; t < b; t += 0.25) {
+          const band = captionBand(sc.shots, t, false, undefined, c.box);
+          if (band[0] >= box[2] || box[0] >= band[2] || band[3] <= box[1]) continue;
+          hit ||= band[1] < box[3];
+          edge = Math.min(edge, band[1]);
+        }
+      }
+      if (!hit) continue;
+      const y = Math.floor((edge - (box[3] - box[1]) - 1e-6) * 100) / 100;
+      if (y < 0.02) continue;
+      o.y = y;
+      moved.push({ scene: sc.id, i, y });
+    }
+  }
+  return moved;
 }
 
 /** @param {number} width @param {number} height @param {number} inset @param {number} labelHeight

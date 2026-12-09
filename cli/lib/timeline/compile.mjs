@@ -26,6 +26,8 @@ import { resolveTableauRefs } from "./tableau.mjs";
 import { libraryCredit, sourceList } from "./credits.mjs";
 import { clampT, r3 } from "./util.mjs";
 import { cameraPoseAt } from "../../../shared/tableau.mjs";
+import { clearBilingualLowerThirds, hardCaptionBox } from "../../../shared/safe-layout.mjs";
+import { sourceCaptionVisible, translationCaptionVisible } from "../../../shared/caption-timing.mjs";
 
 export const DIMENSIONS = { "16:9": [1920, 1080], "9:16": [1080, 1920], "1:1": [1080, 1080], "4:5": [1080, 1350] };
 export const DEFAULT_HOLD = 0.5;
@@ -354,6 +356,12 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     speechPauses: voiceTake.speechPauses, spokenWords: voiceTake.spokenWords,
     ...(config.tts?.wordTiming && config.tts.wordTiming.enabled !== false && { spokenWordTiming: voiceTake.spokenWordTiming }),
   });
+  if (captions.bilingual) {
+    const portrait = height >= width * 1.5, showSource = sourceCaptionVisible(captions);
+    const plates = captions.items.filter((c) => translationCaptionVisible(captions, c))
+      .map((c) => ({ ...c, box: hardCaptionBox(c, width, height, portrait, c.preset ?? captions.preset, captions.wrap, showSource) }));
+    clearBilingualLowerThirds(scenes, plates, width, height);
+  }
   const last = scenes[scenes.length - 1];
   if (last) last.transitionOut = { type: normTransition(last.exit)?.type === "cut" ? "cut" : "fade", frames: normTransition(last.exit)?.type === "cut" ? 0 : Math.round(0.6 * fps), tail: 0, direction: "left", nextOpaque: false };
   const soundDirection = config.soundDirection === true ? compileSoundDirection(cut, scenes, fps) : undefined;
