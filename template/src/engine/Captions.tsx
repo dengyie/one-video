@@ -139,7 +139,7 @@ export const Captions: React.FC = () => {
   const style = item.style ?? tl.captions.style;
   const device = tl.scenes.some((s) => s.id === item.scene && s.type === "device");
   const position = captionPosition(item, device, height, u, portrait, preset);
-  const { fontSize, lineHeight, padX, padY, letterSpacing, borderRadius, textShadow, plate: presetPlate, highlight } = captionPlateMetrics(u, portrait, preset);
+  const { fontSize, lineHeight, padX, padY, letterSpacing, borderRadius, textShadow, plate: presetPlate, highlight } = captionPlateMetrics(u, portrait, preset, tl.captions.gradient === true);
   const { colors, captionBg } = tl.theme;
   const progress = clamp01((t - item.start) / Math.max(0.1, item.end - item.start));
   const renderStyle = Object.hasOwn(CAPTION_STYLES, style) ? CAPTION_STYLES[style] : CAPTION_STYLES.line;

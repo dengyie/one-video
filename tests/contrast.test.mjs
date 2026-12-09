@@ -101,3 +101,29 @@ test("preview uses its budget on distinct caption styles and presets before repe
   const { coverage } = previewSamples(timeline, [], { budget: 3 });
   assert.deepEqual(coverage.map(({ status }) => status), ["sampled", "budget", "sampled", "sampled"]);
 });
+
+test("opt-in gradient plates keep plate geometry and clear 4.5:1 at every stop", () => {
+  for (const portrait of [false, true]) {
+    for (const preset of ["documentary-bar", "clean-lower", "archive-strip"]) {
+      const solid = captionPlateMetrics(1, portrait, preset);
+      const { plate, solidPlate, ...graded } = captionPlateMetrics(1, portrait, preset, true);
+      const { plate: _plate, ...geometry } = solid;
+      assert.deepEqual(graded, geometry, preset);
+      assert.equal(solid.solidPlate, undefined);
+      assert.match(plate.background, /linear-gradient\(90deg.*top \/ 100% 3px no-repeat, linear-gradient\(100deg/);
+      const opacity = Number(solid.plate.background.match(/([\d.]+)\)$/)[1]);
+      assert.equal(solidPlate.opacity, opacity);
+      const stops = [...plate.background.matchAll(/rgba\((\d+),(\d+),(\d+),([\d.]+)\)/g)].map((m) => m.slice(1).map(Number));
+      assert.equal(stops.length, 3);
+      const ink = (hex) => [...Buffer.from(hex.replace(/^#fff$/, "#ffffff").slice(1), "hex")];
+      for (const [r, g, b, a] of stops) {
+        assert.equal(a, opacity);
+        const bg = [r, g, b].map((c) => c * a + 255 * (1 - a));
+        for (const [color, alpha] of [[plate.color, 0.78], [solid.highlight, 0.8]]) {
+          assert.ok(contrastRatio(ink(color), bg, alpha) >= 4.5, `${preset} ${color}`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(captionPlateMetrics(1, false, "default", true), captionPlateMetrics(1, false, "default"));
+});

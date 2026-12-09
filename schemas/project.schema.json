@@ -435,6 +435,10 @@
           "type": "boolean",
           "description": "Enable reading-synced accenting in dynamic captions (defaults to true)"
         },
+        "gradient": {
+          "type": "boolean",
+          "description": "Fill documentary-bar, clean-lower and archive-strip plates with a dark cool-to-warm gradient and accent rule (defaults to false; the default preset ignores it)"
+        },
         "wrap": {
           "enum": ["smart"],
           "description": "Wrap displayed captions at Chinese phrase or mixed-script token boundaries; omit for legacy wrapping"

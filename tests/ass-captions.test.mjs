@@ -168,3 +168,16 @@ test("FFmpeg demuxes and round-trips ASS events, and libass paints only during t
   assert.notDeepEqual(styled.subarray(size), plain.subarray(size));
   assert.deepEqual(styled.subarray(size, size + 1300 * 1080), plain.subarray(size, size + 1300 * 1080));
 });
+
+test("ASS exports an opt-in gradient plate as its solid lightest stop and keeps omitted options unchanged", () => {
+  const cues = [{ text: "Caption", start: 0, end: 1 }];
+  const solid = optionalAssTracks(frame(1920, 1080, cues, { preset: "documentary-bar" }), true);
+  const graded = optionalAssTracks(frame(1920, 1080, cues, { preset: "documentary-bar", gradient: true }), true);
+  const plain = optionalAssTracks(frame(1920, 1080, cues), true);
+  const ungraded = optionalAssTracks(frame(1920, 1080, cues, { gradient: true }), true);
+  assert.equal(ungraded.files["captions.ass"], plain.files["captions.ass"]);
+  assert.notEqual(graded.files["captions.ass"], solid.files["captions.ass"]);
+  assert.ok(graded.ass.source.degradations.includes("caption gradient plates are exported as a solid plate"));
+  assert.ok(!solid.ass.source.degradations.includes("caption gradient plates are exported as a solid plate"));
+  assert.match(graded.files["captions.ass"], /\\1c&H0E243A&\\1a&H17&/);
+});

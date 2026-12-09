@@ -44,9 +44,22 @@ const CAPTION_PLATES = {
 /** @param {CaptionPreset} [preset] */
 const captionPlate = (preset = "default") => Object.hasOwn(CAPTION_PLATES, preset) ? CAPTION_PLATES[preset] : CAPTION_PLATES.default;
 
-/** @param {number} u @param {boolean} portrait @param {CaptionPreset} [preset] */
-export function captionPlateMetrics(u, portrait, preset) {
+/** Opt-in gradient fill for the plate presets: a cool-to-warm dark wash under a thin archival accent rule.
+ * The darkest and lightest stops keep the solid plate's opacity, so ink contrast and geometry stay the same.
+ * @param {number} u @param {number} opacity */
+const gradientPlate = (u, opacity) => ({
+  background: `linear-gradient(90deg, #d9a441, #6fb0c4) top / 100% ${3 * u}px no-repeat, `
+    + `linear-gradient(100deg, rgba(14,34,62,${opacity}) 0%, rgba(12,12,16,${opacity}) 50%, rgba(58,36,14,${opacity}) 100%)`,
+  color: "#fff",
+});
+
+/** Lightest gradient stop, for exports that can only draw a solid plate. */
+export const CAPTION_GRADIENT_SOLID = [58, 36, 14];
+
+/** @param {number} u @param {boolean} portrait @param {CaptionPreset} [preset] @param {boolean} [gradient] */
+export function captionPlateMetrics(u, portrait, preset, gradient = false) {
   const { padX, padY, radius, shadow: [shadowY, blur, alpha], opacity } = captionPlate(preset);
+  const graded = gradient && opacity !== null;
   return {
     fontSize: (portrait ? 54 : 42) * u,
     lineHeight: 1.35,
@@ -55,8 +68,9 @@ export function captionPlateMetrics(u, portrait, preset) {
     letterSpacing: 0.5 * u,
     borderRadius: radius * u,
     textShadow: `0 ${shadowY * u}px ${blur * u}px rgba(0,0,0,${alpha})`,
-    plate: opacity === null ? undefined : { background: `rgba(0,0,0,${opacity})`, color: "#fff" },
+    plate: opacity === null ? undefined : graded ? gradientPlate(u, opacity) : { background: `rgba(0,0,0,${opacity})`, color: "#fff" },
     highlight: opacity === null ? undefined : "#ffdf77",
+    ...(graded && { solidPlate: { rgb: CAPTION_GRADIENT_SOLID, opacity } }),
   };
 }
 

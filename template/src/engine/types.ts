@@ -118,6 +118,7 @@ export type Timeline = {
     style: "line" | "karaoke" | "kinetic" | "word-cards" | "none";
     readingHighlight?: boolean;
     wrap?: "smart";
+    gradient?: boolean;
     preset?: import("../../../shared/safe-layout.mjs").CaptionPreset;
     bilingual?: { sourceLanguage: string; translationLanguage: string; sourceBurnIn: boolean; translationBurnIn: boolean; exportTranslation: boolean };
     items: { scene: string; text: string; start: number; end: number; top?: boolean; y?: number;
