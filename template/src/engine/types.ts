@@ -116,6 +116,7 @@ export type Timeline = {
     style: "line" | "karaoke" | "kinetic" | "word-cards" | "none";
     preset?: import("../../../shared/safe-layout.mjs").CaptionPreset;
     items: { scene: string; text: string; start: number; end: number; top?: boolean; y?: number;
+      externalCue?: number;
       style?: Exclude<Timeline["captions"]["style"], "none">;
       preset?: import("../../../shared/safe-layout.mjs").CaptionPreset;
       emphasis?: import("../../../shared/caption-emphasis.mjs").CaptionEmphasisSpan[];

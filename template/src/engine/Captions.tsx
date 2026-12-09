@@ -154,6 +154,7 @@ export const Captions: React.FC = () => {
           fontSize,
           lineHeight,
           textAlign: "center",
+          ...(item.externalCue !== undefined && { whiteSpace: "pre-wrap", overflowWrap: "anywhere" }),
           // A narrow portrait line wraps into even rows instead of leaving one or two characters alone on the last.
           ...(portrait && ({ textWrap: "balance" } as React.CSSProperties)),
           color: colors.text,

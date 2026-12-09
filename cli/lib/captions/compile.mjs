@@ -1,6 +1,7 @@
 import { normalizeForMatch, spokenLength } from "../core/text.mjs";
 import { placeCaptions } from "./layout.mjs";
 import { buildCaptionPages, captionCardWords, CARD_PAUSE_MS } from "./pages.mjs";
+import { importCaptions } from "./import.mjs";
 import { captionEmphasisSpans } from "../../../shared/caption-emphasis.mjs";
 
 const wordSegmenter = new Intl.Segmenter("zh", { granularity: "word" });
@@ -177,6 +178,25 @@ export function compileCaptions(scenes, config, {
 }) {
   const style = config?.style ?? "line";
   const preset = config?.preset;
+  const track = { enabled: config?.enabled !== false, style, ...(preset !== undefined && { preset }) };
+  if (config?.external !== undefined) {
+    let imported;
+    try { imported = importCaptions(config.external, scenes, layout); }
+    catch (error) {
+      errors.push(`captions.external (${config.external?.file ?? "no file"}): ${error.message}`);
+      return { ...track, items: [] };
+    }
+    for (const item of imported.items) {
+      const authored = captionScenes?.get(item.scene);
+      const phrases = authored?.captionEmphasis ?? captionEmphasis?.get(item.scene);
+      const emphasis = phrases?.length ? captionEmphasisSpans(item.text, phrases) : undefined;
+      if (emphasis?.length) item.emphasis = emphasis;
+      if (authored?.captionPreset !== undefined && authored.captionPreset !== preset) item.preset = authored.captionPreset;
+      if (style !== "line") item.style = "line";
+    }
+    place(scenes, imported.items, preset === undefined ? layout : { ...layout, preset });
+    return { ...track, ...imported };
+  }
   const pageConfig = style === "word-cards" ? { width: layout.width, height: layout.height, captions: config } : undefined;
   const items = scenes.flatMap((scene) => {
     const offset = scene.from / layout.fps;
@@ -209,5 +229,5 @@ export function compileCaptions(scenes, config, {
     });
   });
   place(scenes, items, preset === undefined ? layout : { ...layout, preset });
-  return { enabled: config?.enabled !== false, style, ...(preset !== undefined && { preset }), items };
+  return { ...track, items };
 }

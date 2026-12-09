@@ -55,8 +55,8 @@ export function layoutGate(timeline, config) {
     const slot = sc.type === "device" ? { ...deviceCaptionSlot(height, Math.min(width, height) / 1080, portrait), height } : undefined;
     const captions = spoken.filter((c) => c.scene === sc.id).flatMap((c) => {
       const preset = c.preset ?? timeline.captions.preset;
-      if (!slot && preset === undefined && c.top) return [];
-      const box = slot ? undefined : preset !== undefined ? presetCaptionBox(c, width, height, portrait, preset)
+      if (!slot && preset === undefined && c.top && c.externalCue === undefined) return [];
+      const box = slot ? undefined : preset !== undefined || c.externalCue !== undefined ? presetCaptionBox(c, width, height, portrait, preset)
         : c.y !== undefined ? authoredCaptionBox(c.text, c.y, width, height, portrait) : undefined;
       return [{ ...c, box }];
     });

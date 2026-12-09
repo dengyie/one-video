@@ -29,7 +29,7 @@ export function placeCaptions(scenes, captions, { root, usedAssets, fps, width, 
     const d = depthAt(root, sc, usedAssets, fps, t);
     if (!d || (preset !== undefined && sc.type === "device")) continue;
     const portrait = height >= width * 1.5;
-    const box = preset === undefined ? undefined : presetCaptionBox(c, width, height, portrait, preset);
+    const box = preset === undefined && c.externalCue === undefined ? undefined : presetCaptionBox(c, width, height, portrait, preset);
     if (subjectShare(d, captionBand(sc.shots, t, portrait, undefined, box), width, height) > 0.25) c.top = true;
   }
 }
