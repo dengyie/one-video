@@ -117,9 +117,9 @@ function gpuPixels(frame: HTMLCanvasElement, w: number, h: number, color: MediaC
     const data = new Uint8Array(w * h * 4);
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, data);
     const error = gl.getError();
-    if (error !== gl.NO_ERROR) return fallback(`GL error 0x${error.toString(16)}`);
+    if (error !== gl.NO_ERROR) { gpu.size = [0, 0]; return fallback(`GL error 0x${error.toString(16)}`); }
     return new ImageData(new Uint8ClampedArray(data.buffer), w, h);
-  } catch (error) { return fallback((error as Error).message); }
+  } catch (error) { gpu.size = [0, 0]; return fallback((error as Error).message); }
 }
 
 // Draw `frame` into `canvas` at its natural size with `color` applied; depth maps and mattes never
