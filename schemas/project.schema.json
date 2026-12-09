@@ -401,6 +401,14 @@
           "minimum": 6,
           "maximum": 40
         },
+        "readingHighlight": {
+          "type": "boolean",
+          "description": "Enable reading-synced accenting in dynamic captions (defaults to true)"
+        },
+        "wrap": {
+          "enum": ["smart"],
+          "description": "Wrap displayed captions at Chinese phrase or mixed-script token boundaries; omit for legacy wrapping"
+        },
         "style": {
           "enum": [
             "line",

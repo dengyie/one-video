@@ -5,9 +5,44 @@ import { compileCaptions } from "../cli/lib/captions/compile.mjs";
 import { captionPageAt, captionPresentationAt, captionSpokenCount } from "../shared/caption-timing.mjs";
 import { toSrt, toVtt } from "../cli/lib/captions/subtitles.mjs";
 import { captionEmphasisRuns, captionEmphasisSpans, captionEmphasizedAt, kineticCaptionTokens } from "../shared/caption-emphasis.mjs";
+import { wrapCaption } from "../shared/caption-wrap.mjs";
 
 const wide = { width: 1920, height: 1080 };
 const tall = { width: 1080, height: 1920 };
+
+test("presentation options are opt-in fields and do not change caption item timing or subtitle bytes", () => {
+  const scene = { id: "s", from: 0, lines: [{ text: "NASA：日期相差8天。", start: 0, end: 2 }] };
+  const options = { ...tall, fps: 30, place: () => {}, speechPauses: () => [[0.6, 0.9]] };
+  const config = { style: "word-cards" };
+  const baseline = compileCaptions([scene], config, options);
+  const { readingHighlight, wrap, ...toggled } = compileCaptions([scene], {
+    ...config, readingHighlight: false, wrap: "smart",
+  }, options);
+  assert.equal(readingHighlight, false);
+  assert.equal(wrap, "smart");
+  assert.ok(!Object.hasOwn(baseline, "readingHighlight") && !Object.hasOwn(baseline, "wrap"));
+  assert.deepEqual(toggled, baseline);
+  assert.equal(toSrt(toggled.items), toSrt(baseline.items));
+  assert.equal(toVtt(toggled.items), toVtt(baseline.items));
+});
+
+test("smart wrap prefers a Chinese clause, preserves brackets, and balances an orphan", () => {
+  const wrap = (text, width) => wrapCaption(text, width, 1, 0).map((row) => row.text);
+  assert.deepEqual(wrap("登上月球之后，还要多久才能回到地球", 10), ["登上月球之后，", "还要多久才能回到地球"]);
+  assert.deepEqual(wrap("阿波罗十一号任务（NASA-8）成功返航", 11), ["阿波罗十一号任务", "（NASA-8）成功返航"]);
+  assert.deepEqual(wrap("确认收到月球样本", 7), ["确认收到", "月球样本"]);
+});
+
+test("smart wrap preserves source offsets and mixed-script tokens, even unusually wide ones", () => {
+  const text = " NASA-8 回传了 1,250.50 美元，  地面站收到消息。";
+  const rows = wrapCaption(text, 13, 1, 0);
+  assert.deepEqual(rows.map((row) => row.text), ["NASA-8 回传了", "1,250.50 美元，", "地面站收到消息。"]);
+  assert.deepEqual(rows.map(({ text: row, start }) => text.slice(start, start + row.length)), rows.map((row) => row.text));
+  assert.deepEqual(wrapCaption("1969年7月16日，NASA-8 发射成功", 12, 1, 0).map((row) => row.text),
+    ["1969年7月16日，", "NASA-8 发射成功"]);
+  assert.deepEqual(wrapCaption("NASA-8", 2, 1, 0), [{ text: "NASA-8", start: 0 }]);
+  assert.deepEqual(wrapCaption(text, 99, 1, 0), [{ text, start: 0 }]);
+});
 
 test("author spans are exact, leftmost-longest, non-overlapping and keep kinetic key tokens", () => {
   const text = "🚀任务 NASA-8 到达8天，NASA-8 回传";

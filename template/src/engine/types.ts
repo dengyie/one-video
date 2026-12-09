@@ -114,6 +114,8 @@ export type Timeline = {
   captions: {
     enabled: boolean;
     style: "line" | "karaoke" | "kinetic" | "word-cards" | "none";
+    readingHighlight?: boolean;
+    wrap?: "smart";
     preset?: import("../../../shared/safe-layout.mjs").CaptionPreset;
     items: { scene: string; text: string; start: number; end: number; top?: boolean; y?: number;
       style?: Exclude<Timeline["captions"]["style"], "none">;
