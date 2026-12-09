@@ -62,8 +62,8 @@ export function layoutGate(timeline, config) {
         ...c, box: hardCaptionBox(c, width, height, portrait, preset, captionConfig.wrap, sourceCaptionVisible(captionConfig)),
       }];
       if (captionConfig.wrap === "smart" && !slot) return [{ ...c, box: presetCaptionBox(c, width, height, portrait, preset, captionConfig.wrap) }];
-      if (!slot && preset === undefined && c.top) return [];
-      const box = slot ? undefined : preset !== undefined ? presetCaptionBox(c, width, height, portrait, preset)
+      if (!slot && preset === undefined && c.top && c.externalCue === undefined) return [];
+      const box = slot ? undefined : preset !== undefined || c.externalCue !== undefined ? presetCaptionBox(c, width, height, portrait, preset)
         : c.y !== undefined ? authoredCaptionBox(c.text, c.y, width, height, portrait) : undefined;
       return [{ ...c, box }];
     });

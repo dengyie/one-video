@@ -17,7 +17,7 @@ export function bilingualConfig(config, errors) {
   }
 }
 
-export function bindTranslations(scene, authored, aspect, bilingual, errors) {
+export function bindTranslations(scene, authored, aspect, bilingual, errors, sourceLines = scene.lines) {
   const entries = authored?.captionTranslations?.[aspect] ?? [];
   const byLine = new Map();
   if (!bilingual) {
@@ -30,7 +30,7 @@ export function bindTranslations(scene, authored, aspect, bilingual, errors) {
   for (const entry of entries) {
     const label = `scene "${scene.id}" captionTranslations.${aspect} line ${entry.line}`;
     const index = entry.line - 1;
-    const line = scene.lines[index];
+    const line = sourceLines[index];
     if (seen.has(index)) errors.push(`${label}: duplicate translation`);
     else if (!line || line.text !== entry.source) errors.push(`${label}: source does not match the aligned caption line`);
     else if (entry.text.trim()) byLine.set(index, entry);

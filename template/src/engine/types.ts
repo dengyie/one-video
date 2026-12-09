@@ -120,6 +120,7 @@ export type Timeline = {
     preset?: import("../../../shared/safe-layout.mjs").CaptionPreset;
     bilingual?: { sourceLanguage: string; translationLanguage: string; sourceBurnIn: boolean; translationBurnIn: boolean; exportTranslation: boolean };
     items: { scene: string; text: string; start: number; end: number; top?: boolean; y?: number;
+      externalCue?: number;
       translation?: { text: string; origin: "machine" | "human-authored"; rows?: string[] };
       style?: Exclude<Timeline["captions"]["style"], "none">;
       preset?: import("../../../shared/safe-layout.mjs").CaptionPreset;

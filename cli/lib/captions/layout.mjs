@@ -30,7 +30,7 @@ export function placeCaptions(scenes, captions, { root, usedAssets, fps, width, 
     if (!d || (preset !== undefined && sc.type === "device")) continue;
     const portrait = height >= width * 1.5;
     const box = c.translation?.rows ? hardCaptionBox(c, width, height, portrait, preset, wrap, bilingual.sourceBurnIn)
-      : preset === undefined ? undefined : presetCaptionBox(c, width, height, portrait, preset);
+      : preset === undefined && c.externalCue === undefined ? undefined : presetCaptionBox(c, width, height, portrait, preset, c.externalCue !== undefined ? wrap : undefined);
     if (subjectShare(d, captionBand(sc.shots, t, portrait, undefined, box), width, height) > 0.25) c.top = true;
   }
 }

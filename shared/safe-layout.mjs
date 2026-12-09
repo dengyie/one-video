@@ -72,15 +72,50 @@ export function captionAnchor(height, u, portrait, item, preset) {
 /** Authored caption plate in screen fractions. Glyph widths and line breaks are estimated for the
  * pre-render gate; the line height and padding are the renderer's.
  * @param {string} text @param {number} y @param {number} width @param {number} height
- * @param {boolean} portrait @param {CaptionPreset} [preset] @param {"smart"} [wrap] @returns {[number, number, number, number]} */
-export function authoredCaptionBox(text, y, width, height, portrait, preset, wrap) {
+ * @param {boolean} portrait @param {CaptionPreset} [preset] @param {"smart"} [wrap] @param {boolean} [preserveBreaks]
+ * @returns {[number, number, number, number]} */
+export function authoredCaptionBox(text, y, width, height, portrait, preset, wrap, preserveBreaks = false) {
   const { fontSize, lineHeight, padX, padY, letterSpacing } = captionPlateMetrics(Math.min(width, height) / 1080, portrait, preset);
   const limit = width * captionWidth(portrait) - 2 * padX;
   if (wrap === "smart") {
-    const rows = wrapCaption(text, limit, fontSize, letterSpacing);
+    const rows = wrapCaption(text, limit, fontSize, letterSpacing, preserveBreaks);
     const widest = Math.max(...rows.map((row) => captionRowWidth(row.text.trim(), fontSize, letterSpacing)));
     const half = (Math.min(limit, widest) + 2 * padX) / width / 2;
     return [0.5 - half, y, 0.5 + half, y + (rows.length * fontSize * lineHeight + 2 * padY) / height];
+  }
+  if (preserveBreaks) {
+    let rows = 0, widest = 0;
+    const space = 0.28 * fontSize + letterSpacing;
+    for (const line of text.split("\n")) {
+      rows++;
+      let row = 0;
+      const tokens = line.replace(/[ \t]+$/u, "").match(/[ \t]|[\u2e80-\uffef]|[^\s\u2e80-\uffef]+|[^\S \t]/gu) ?? [];
+      for (const token of tokens.flatMap((run) => run.split(/(?<=[\p{L}\p{N}][-\u2010])(?=[\p{L}\p{N}])/u))) {
+        if (token === " " || token === "\t") {
+          row += token === " " ? space : 8 * space - row % (8 * space);
+          continue;
+        }
+        const advance = [...token].reduce((sum, glyph) => {
+          const ems = /^[ilI.,:;!'|`]$/u.test(glyph) ? 0.3 : /^[MWmw@]$/u.test(glyph) ? 0.9 : textEms(glyph);
+          return sum + ems * fontSize + letterSpacing;
+        }, 0);
+        if (row && row + advance > limit) {
+          rows++;
+          widest = limit;
+          row = 0;
+        }
+        row += advance;
+        if (limit > 0 && row > limit) {
+          const extra = Math.ceil(row / limit) - 1;
+          rows += extra;
+          widest = limit;
+          row -= extra * limit;
+        }
+      }
+      widest = Math.max(widest, row);
+    }
+    const half = (Math.min(limit, widest) + 2 * padX) / width / 2;
+    return [0.5 - half, y, 0.5 + half, y + (rows * fontSize * lineHeight + 2 * padY) / height];
   }
   let rows = 1, row = 0, space = 0;
   const tokens = text.trim().match(/[\u2e80-\uffef]|[^\s\u2e80-\uffef]+|\s+/gu) ?? [];
@@ -95,12 +130,12 @@ export function authoredCaptionBox(text, y, width, height, portrait, preset, wra
   return [0.5 - half, y, 0.5 + half, y + (rows * fontSize * lineHeight + 2 * padY) / height];
 }
 
-/** @param {{text: string, top?: boolean, y?: number}} item @param {number} width
+/** @param {{text: string, top?: boolean, y?: number, externalCue?: number}} item @param {number} width
  * @param {number} height @param {boolean} portrait @param {CaptionPreset} [preset] @param {"smart"} [wrap]
  * @returns {[number, number, number, number]} */
 export function presetCaptionBox(item, width, height, portrait, preset, wrap) {
   const { top, bottom } = captionAnchor(height, Math.min(width, height) / 1080, portrait, item, preset);
-  const [left, , right, plateHeight] = authoredCaptionBox(item.text, 0, width, height, portrait, preset, wrap);
+  const [left, , right, plateHeight] = authoredCaptionBox(item.text, 0, width, height, portrait, preset, wrap, item.externalCue !== undefined);
   const y = top !== undefined ? top / height : 1 - (bottom ?? 0) / height - plateHeight;
   return [left, y, right, y + plateHeight];
 }
@@ -110,7 +145,7 @@ export function translationMetrics(u, portrait) {
   return { fontSize: (portrait ? 40 : 32) * u, gap: 6 * u, lineHeight: 1.25 };
 }
 
-/** @param {{text: string, top?: boolean, y?: number, pages?: {text: string}[], translation?: {rows?: string[]}}} item @param {number} width
+/** @param {{text: string, top?: boolean, y?: number, externalCue?: number, pages?: {text: string}[], translation?: {rows?: string[]}}} item @param {number} width
  * @param {number} height @param {boolean} portrait @param {CaptionPreset} [preset] @param {"smart"} [wrap]
  * @param {boolean} [showSource] @returns {[number, number, number, number]} */
 export function hardCaptionBox(item, width, height, portrait, preset, wrap, showSource = true) {
@@ -120,7 +155,7 @@ export function hardCaptionBox(item, width, height, portrait, preset, wrap, show
   const { padX, padY, letterSpacing } = captionPlateMetrics(u, portrait, preset);
   const { fontSize, gap, lineHeight } = translationMetrics(u, portrait);
   const sourceBoxes = showSource ? (item.pages?.length ? item.pages : [item])
-    .map(({ text }) => authoredCaptionBox(text, 0, width, height, portrait, preset, wrap)) : [];
+    .map(({ text }) => authoredCaptionBox(text, 0, width, height, portrait, preset, wrap, item.externalCue !== undefined)) : [];
   const sourceHalf = Math.max(0, ...sourceBoxes.map(([left, , right]) => (right - left) / 2));
   const sourceHeight = Math.max(2 * padY / height, ...sourceBoxes.map(([, , , bottom]) => bottom));
   const translatedWidth = Math.max(...rows.map((row) => captionRowWidth(row, fontSize, letterSpacing)));
@@ -133,13 +168,13 @@ export function hardCaptionBox(item, width, height, portrait, preset, wrap, show
 }
 
 /** @param {number} width @param {number} height @param {number} inset @param {number} labelHeight
- * @param {{text: string, y?: number, preset?: CaptionPreset, pages?: {text: string}[], translation?: {rows?: string[]}}[]} captions
+ * @param {{text: string, y?: number, preset?: CaptionPreset, externalCue?: number, pages?: {text: string}[], translation?: {rows?: string[]}}[]} captions
  * @param {CaptionPreset} [preset] @param {"smart"} [wrap] @param {boolean} [showSource] */
 export function portraitFocusLabelBottom(width, height, inset, labelHeight, captions, preset, wrap, showSource) {
   const gap = 14 * Math.min(width, height) / 1080;
   let labelEdge = height - portraitBottomInset(height, inset) - gap;
   const plates = captions.filter((c) => c.y !== undefined)
-    .map((c) => hardCaptionBox(c, width, height, true, c.preset ?? preset ?? "default", c.translation?.rows ? wrap : undefined, showSource))
+    .map((c) => hardCaptionBox(c, width, height, true, c.preset ?? preset ?? "default", c.translation?.rows || c.externalCue !== undefined ? wrap : undefined, showSource))
     .sort((a, b) => b[1] - a[1]);
   for (const [, top, , bottom] of plates) {
     if (top * height < labelEdge + gap && bottom * height > labelEdge - labelHeight) {

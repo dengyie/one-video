@@ -401,6 +401,16 @@
           "minimum": 6,
           "maximum": 40
         },
+        "external": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["file"],
+          "properties": {
+            "file": { "type": "string", "minLength": 1, "description": "UTF-8 .srt or .vtt path relative to the project root." },
+            "scene": { "type": "string", "minLength": 1, "description": "Use this scene's narration start as time zero instead of the full edit's start." },
+            "offsetMs": { "type": "integer", "minimum": -9007199254740991, "maximum": 9007199254740991, "description": "Signed milliseconds added to every source cue." }
+          }
+        },
         "readingHighlight": {
           "type": "boolean",
           "description": "Enable reading-synced accenting in dynamic captions (defaults to true)"

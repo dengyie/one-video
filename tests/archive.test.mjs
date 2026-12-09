@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { ARCHIVE, Drive, archiveFiles, archiveProject, driveConfig, forgetArchivedFiles, loadArchive, prunable, restoreProject } from "../cli/lib/archive/index.mjs";
 import { readAssetLut } from "../cli/lib/assets/lut.mjs";
 import { writeWav } from "../cli/lib/audio/wav.mjs";
+import { importCaptions } from "../cli/lib/captions/import.mjs";
 import { timingVoice } from "../cli/lib/voice/tts.mjs";
 
 const sha = (b) => createHash("sha256").update(b).digest("hex");
@@ -102,6 +103,23 @@ test("restore retains project-relative voice references but not local-only sound
   assert.equal(timingVoice(p.config, null, root).referenceSha256, before.referenceSha256);
   assert.equal(archiveFiles(root).filter((path) => path === "public/audio/backup.wav").length, 1);
   assert.equal(existsSync(join(root, "external.wav")), false);
+});
+
+test("full restore retains the root-level external caption source", async (t) => {
+  const p = project();
+  const root = mkdtempSync(join(tmpdir(), "ov-captions-restore-"));
+  for (const dir of [p.root, root]) t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const external = { file: "source.srt", offsetMs: 250 };
+  p.config.captions = { external };
+  p.w("onevideo.json", JSON.stringify(p.config));
+  p.w(external.file, "1\n00:00:00,100 --> 00:00:01,000\nFirst line\n");
+  const scenes = [{ id: "cut", from: 0, durationInFrames: 60 }];
+  const before = importCaptions(external, scenes, { root: p.root, fps: 30 });
+  const drive = fakeDrive();
+  const { uploaded } = await archiveProject(p, { drive });
+  assert.ok(uploaded.includes(external.file));
+  await restoreProject({ root, name: "demo", drive });
+  assert.deepEqual(importCaptions(external, scenes, { root, fps: 30 }), before);
 });
 
 test("full restore makes the exact referenced LUT available for timeline recompilation", async (t) => {

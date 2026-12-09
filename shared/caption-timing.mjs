@@ -36,7 +36,7 @@ export function captionPresentationAt(item, t, highlightFullLine) {
   return { text: card?.page.text ?? item.text, offset, card };
 }
 
-/** @typedef {{start: number, end: number, scene?: string, text?: string}} CaptionLine */
+/** @typedef {{start: number, end: number, scene?: string, text?: string, externalCue?: number}} CaptionLine */
 /** @typedef {{enabled: boolean, style: string, bilingual?: {sourceBurnIn: boolean, translationBurnIn: boolean}}} CaptionSwitches */
 
 /** @param {CaptionSwitches | undefined} captions */
@@ -63,8 +63,16 @@ export function captionWindows(items, sceneBounds) {
     return { start, end: Math.min(bounds?.end ?? Infinity, item.end + linger) };
   });
   const joins = (/** @type {number} */ first, /** @type {number} */ next) => sorted[first].scene === sorted[next].scene
+    && sorted[first].externalCue === undefined && sorted[next].externalCue === undefined
     && natural[next].start <= natural[first].end + 1e-6;
   return sorted.map((item, i) => {
+    if (item.externalCue !== undefined) {
+      const bounds = item.scene === undefined ? undefined : sceneBounds?.get(item.scene);
+      const atSceneEdge = (/** @type {number} */ time, /** @type {number | undefined} */ edge) => (
+        edge !== undefined && time === Math.round(edge * 1000) / 1000 ? edge : time
+      );
+      return { item, start: atSceneEdge(item.start, bounds?.start), end: atSceneEdge(item.end, bounds?.end), joinedIn: true, joinedOut: true };
+    }
     const joinedIn = i > 0 && joins(i - 1, i);
     const joinedOut = i + 1 < sorted.length && joins(i, i + 1);
     return {
