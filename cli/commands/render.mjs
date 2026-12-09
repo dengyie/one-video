@@ -5,7 +5,7 @@ import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { UserError, loadProject, pipelineDef, readJson, writeJson, log, warn, ONEVIDEO_ROOT } from "../lib/core/project.mjs";
-import { archiveProject, driveConfig, sha256File } from "../lib/archive/index.mjs";
+import { archiveProject, driveConfig, forgetArchivedFiles, sha256File } from "../lib/archive/index.mjs";
 import { aspectReviewPath, aspectReviewStatus, aspectReviewSubject, aspectTimelinePath, aspectVideoPath, productsHash, requireDirectorIntentApproval, reviewSubject, stageStatus } from "../lib/core/state.mjs";
 import { fileSha256 } from "../lib/core/content-hash.mjs";
 import { checkProject, printIssues } from "../lib/review/check.mjs";
@@ -510,9 +510,9 @@ export async function publish(args = {}) {
     catch (e) { warn(`no web renditions (${String(e.message).split("\n")[0]}); the player site plays the full cut only`); }
   }
   requirePublishedBytes(cut, kit.publish.videoSha256);
-  for (const file of obsoleteOptionalCaptionFiles(readJson(project.paths.publish, null), kit.publish)) {
-    rmSync(join(dir, file), { force: true });
-  }
+  const obsolete = obsoleteOptionalCaptionFiles(readJson(project.paths.publish, null), kit.publish);
+  forgetArchivedFiles(project.root, obsolete.map((file) => `out/publish/${file}`));
+  for (const file of obsolete) rmSync(join(dir, file), { force: true });
   writeJson(project.paths.publish, kit.publish);
   for (const w of kit.publish.warnings) warn(w);
   log(`publish kit → ${dir} (${[...Object.keys(kit.files), ...(kit.publish.poster ? ["poster.jpg"] : [])].join(", ")})${kit.publish.video ? ` · cut ${kit.publish.video}` : ""}`);
