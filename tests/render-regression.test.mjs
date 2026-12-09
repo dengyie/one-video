@@ -206,6 +206,109 @@ test("3D LUT renders only the opted-in media, preserving identity and matching s
   assert.deepEqual(regionRgb(pixels.on, 320, logo), before);
 });
 
+test("input color space converts only opted-in media, identically on CPU, WebGL and the no-WebGL fallback", {
+  skip: process.env.ONEVIDEO_RENDER_REGRESSION !== "1" && "requires Remotion and Chromium; set ONEVIDEO_RENDER_REGRESSION=1",
+}, async (t) => {
+  const { withRegressionBrowser } = await import("../template/regression-browser.mjs");
+  const { bundle } = await import("../template/node_modules/@remotion/bundler/dist/index.js");
+  const { renderStill, selectComposition } = await import("../template/node_modules/@remotion/renderer/dist/index.js");
+  const dir = mkdtempSync(join(tmpdir(), "ov-colorspace-render-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const publicDir = join(dir, "public");
+  const artifacts = process.env.ONEVIDEO_G6_STILLS ?? dir;
+  mkdirSync(artifacts, { recursive: true });
+  mkdirSync(join(publicDir, "luts"), { recursive: true });
+  mkdirSync(join(publicDir, "seq.frames"));
+  const colors = [[40, 90, 160], [200, 60, 32], [52, 180, 80], [184, 184, 184]];
+  // The same chart decoded as Display P3 code values, converted on the CPU reference path.
+  const p3 = [[10, 91, 165], [217, 42, 3], [0, 183, 64], [184, 184, 184]];
+  const rects = colors.map(([r, g, b], i) => `<rect x="${80 * i}" width="80" height="180" fill="rgb(${r},${g},${b})"/>`).join("");
+  writeFileSync(join(publicDir, "chart.svg"), `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180">${rects}<rect width="320" height="40" fill="red"/></svg>`);
+  writeFileSync(join(publicDir, "chip.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="#ff00ff"/></svg>');
+  const rows = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0], [0, 0, 1], [1, 0, 1], [0, 1, 1], [1, 1, 1]];
+  writeFileSync(join(publicDir, "luts", "warm.cube"), `LUT_3D_SIZE 2\n${rows.map(([r, g, b]) => [0.1 + r * 0.9, g, b * 0.75].join(" ")).join("\n")}`);
+  const warm = { file: "luts/warm.cube", license: "project-owned", source: "Generated G6 fixture" };
+  const compile = (item, colorBackend) => {
+    const { timeline, errors } = compileTimeline({
+      config: { width: 320, height: 180, watermark: { logo: "chip", position: "top-right" }, ...(colorBackend && { render: { colorBackend } }) }, root: dir,
+      assets: { items: [item, { id: "chip", kind: "image", file: "chip.svg", colorSpace: "rec2020" }] },
+      script: { scenes: [{ id: "shot" }] },
+      storyboard: { scenes: [{ id: "shot", type: "footage", enter: "cut", exit: "cut", duration: 2, props: { asset: item.id, dim: 0 } }] },
+    });
+    assert.deepEqual(errors, []);
+    return timeline;
+  };
+  const chart = (id, extra = {}) => ({ id, kind: "image", file: "chart.svg", ...extra });
+  const entryPoint = join(template, "src/index.ts");
+  const serveUrl = await bundle({ entryPoint, publicDir });
+  const stills = {};
+  const logs = {};
+  await withRegressionBrowser(dir, async ({ executable, check }) => {
+    const still = async (name, item, { backend, gl = "swangle", url = serveUrl } = {}) => {
+      logs[name] = [];
+      const opts = { serveUrl: url, inputProps: compile(item, backend), browserExecutable: executable, chromiumOptions: { gl } };
+      const composition = await selectComposition({ ...opts, id: "OneVideo" });
+      stills[name] = join(artifacts, `g6-${name}.png`);
+      await renderStill({ ...opts, composition, frame: 48, output: stills[name], imageFormat: "png", overwrite: true,
+        onBrowserLog: (log) => logs[name].push(log.text) });
+    };
+    await still("off", chart("off"));
+    await still("off-webgl", chart("off"), { backend: "webgl" });
+    await still("srgb", chart("srgb", { colorSpace: "srgb" }), { backend: "webgl" });
+    await still("p3-cpu", chart("p3", { colorSpace: "display-p3" }));
+    await still("p3-webgl", chart("p3", { colorSpace: "display-p3" }), { backend: "webgl" });
+    await still("p3-webgl-again", chart("p3", { colorSpace: "display-p3" }), { backend: "webgl" });
+    // Chromium's legacy SwiftShader GL has no WebGL2: the opted-in shader must fall back to the CPU.
+    await still("p3-nowebgl", chart("p3", { colorSpace: "display-p3" }), { backend: "webgl", gl: "swiftshader" });
+    await still("p3-cpu-nowebgl", chart("p3", { colorSpace: "display-p3" }), { gl: "swiftshader" });
+    await still("p3-lut-cpu", chart("p3", { colorSpace: "display-p3", lut: warm }));
+    await still("p3-lut-webgl", chart("p3", { colorSpace: "display-p3", lut: warm }), { backend: "webgl" });
+    await ffmpeg(["-y", "-v", "error", "-loop", "1", "-i", stills.off, "-t", "2", "-c:v", "libx264", "-pix_fmt", "yuv444p", "-crf", "0", join(publicDir, "clip.mp4")]);
+    await ffmpeg(["-y", "-v", "error", "-i", join(publicDir, "clip.mp4"), "-frames:v", "1", "-q:v", "1", join(publicDir, "seq.frames", "%04d.jpg")]);
+    writeFileSync(join(publicDir, "seq.mp4"), "");
+    const videoUrl = await bundle({ entryPoint, publicDir });
+    for (const [id, file] of [["clip", "clip.mp4"], ["seq", "seq.mp4"]]) {
+      for (const backend of ["cpu", "webgl"]) await still(`${id}-${backend}`, { id, kind: "video", file, colorSpace: "display-p3" }, { backend, url: videoUrl });
+    }
+    check();
+  });
+  const pixels = Object.fromEntries(await Promise.all(Object.entries(stills).map(async ([id, file]) => [id, (await frameRgb(file, { width: 320 })).rgb])));
+  const pixel = (rgb, x, y) => [...rgb.subarray((y * 320 + x) * 3, (y * 320 + x) * 3 + 3)];
+  // Whole-frame comparisons report the worst byte instead of diffing 170k-element arrays.
+  const within = (a, b, tolerance, label) => {
+    assert.equal(a.length, b.length, label);
+    let worst = 0, at = -1;
+    for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > worst) [worst, at] = [Math.abs(a[i] - b[i]), i];
+    assert.ok(worst <= tolerance, `${label}: byte ${at} differs by ${worst} (±${tolerance})`);
+  };
+  within(pixels["off-webgl"], pixels.off, 0, "a WebGL backend without color work leaves legacy pixels alone");
+  within(pixels.srgb, pixels.off, 0, "the working space is not converted");
+  within(pixels["p3-webgl-again"], pixels["p3-webgl"], 0, "WebGL output repeats byte for byte");
+  within(pixels["p3-nowebgl"], pixels["p3-cpu-nowebgl"], 0, "no WebGL2 falls back to the CPU result");
+  within(pixels["p3-webgl"], pixels["p3-cpu"], 1, "WebGL vs CPU");
+  within(pixels["p3-lut-webgl"], pixels["p3-lut-cpu"], 1, "WebGL vs CPU with LUT");
+  for (const [i, color] of colors.entries()) {
+    const x = i * 80 + 40;
+    assert.deepEqual(pixel(pixels.off, x, 90), color);
+    for (const name of ["p3-cpu", "p3-webgl", "p3-nowebgl"]) assert.deepEqual(pixel(pixels[name], x, 90), p3[i], name);
+    assert.deepEqual(pixel(pixels["p3-lut-cpu"], x, 90), [Math.round(25.5 + p3[i][0] * 0.9), p3[i][1], Math.round(p3[i][2] * 0.75)]);
+    for (const id of ["clip", "seq"]) {
+      within(pixel(pixels[`${id}-cpu`], x, 90), p3[i], 4, `${id} CPU`);
+      within(pixel(pixels[`${id}-webgl`], x, 90), pixel(pixels[`${id}-cpu`], x, 90), 1, `${id} WebGL vs CPU`);
+    }
+  }
+  const fallback = /\[onevideo\] media color: WebGL2 → CPU \(no WebGL2 context\)/;
+  assert.ok(logs["p3-nowebgl"].some((text) => fallback.test(text)), `missing fallback log: ${logs["p3-nowebgl"].join(" | ")}`);
+  for (const name of ["p3-webgl", "p3-lut-webgl", "clip-webgl", "seq-webgl", "p3-cpu", "p3-cpu-nowebgl"]) assert.ok(!logs[name].some((text) => /media color/.test(text)), `${name}: ${logs[name].join(" | ")}`);
+  // The watermark (a rec2020-tagged logo asset) is UI, never media: its pixels match the legacy frame.
+  const logo = [292, 11, 312, 24];
+  const before = regionRgb(pixels.off, 320, logo);
+  assert.ok(before.some((v, i) => i % 3 === 2 && v > 200), "expected magenta watermark over red");
+  for (const name of ["p3-cpu", "p3-webgl", "p3-lut-webgl"]) assert.deepEqual(regionRgb(pixels[name], 320, logo), before, name);
+  // Without GPU compositing Chromium rasterizes the UI a byte apart, so that frame is held to its own CPU twin.
+  assert.deepEqual(regionRgb(pixels["p3-nowebgl"], 320, logo), regionRgb(pixels["p3-cpu-nowebgl"], 320, logo));
+});
+
 test("the p0 documentary 9:16 recut matches its fixed keyframes and overlay spots", {
   skip: !process.env.ONEVIDEO_P0_ROOT && "requires a restored examples/p0-documentary copy (frozen inputs); set ONEVIDEO_P0_ROOT",
 }, async () => {

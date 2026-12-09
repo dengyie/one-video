@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { isWorkingSpace } from "../../../shared/colorspace.mjs";
 import { readJson } from "../core/project.mjs";
 import { readAssetLut } from "./lut.mjs";
 import { countFrames, depthPath, framesDir, lumaPath } from "./media.mjs";
@@ -38,7 +39,7 @@ export function compileSceneVisuals(scene, props, overlays, { assetById, usedAss
       try { lut = readAssetLut(root, a.lut); }
       catch (e) { errors.push(`asset "${id}": ${e.message}`); }
     }
-    usedAssets[id] = { src: a.file, kind: a.kind, credit: credit(a), ...(a.license === "generated" && { generated: true }), ...(a.grade !== undefined && { grade: a.grade }), ...(lut && { lut }) };
+    usedAssets[id] = { src: a.file, kind: a.kind, credit: credit(a), ...(a.license === "generated" && { generated: true }), ...(a.grade !== undefined && { grade: a.grade }), ...(lut && { lut }), ...(!isWorkingSpace(a.colorSpace) && { colorSpace: a.colorSpace }) };
     // A full-page capture is this many of its viewport tall (what a scrolling screen slides over).
     const vp = a.capture?.full && a.capture.viewport;
     if (vp && a.width && a.height) usedAssets[id].pages = Math.round(a.height / a.width / (vp[1] / vp[0]) * 1000) / 1000;

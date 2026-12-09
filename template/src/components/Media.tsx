@@ -4,7 +4,7 @@ import { useLayout, useScene, useTheme, useTime, useTimeline } from "../engine/c
 import type { Asset, GradeSpec } from "../engine/types";
 import { combineMediaFilter, gradeToMediaStyle, resolveGrade } from "../../../shared/grade.mjs";
 import { resolveLabelFont, resolveSurface } from "../../../shared/theme.mjs";
-import { drawLut } from "./MediaLut";
+import { drawMediaColor, mediaColor, type MediaColor } from "./MediaColor";
 
 // 1-based index into a clip's frame sequence at source time `s` seconds (held at the last frame).
 export const seqIndex = (a: Asset, s: number) => Math.min(a.frames ?? 1, Math.max(1, Math.floor(s * (a.fps ?? 30)) + 1));
@@ -83,17 +83,18 @@ export function mediaStyle(style: React.CSSProperties, gradeFilter?: string, blu
 
 const decodedStyle: React.CSSProperties = { position: "absolute", width: 0, height: 0, visibility: "hidden" };
 
-const GradedMedia: React.FC<MediaProps> = ({ a, style, ...video }) => {
+const GradedMedia: React.FC<MediaProps & { color: MediaColor }> = ({ a, style, color, ...video }) => {
   const ref = useRef<HTMLCanvasElement>(null);
-  const cube = a.lut?.cube;
+  const colorRef = useRef(color);
+  colorRef.current = color;
   const onFrame: FrameCallback = useCallback((frame) => {
-    if (!ref.current || !cube) return;
+    if (!ref.current) return;
     try {
-      if (!(frame instanceof HTMLImageElement || frame instanceof HTMLVideoElement)) throw new Error("Unsupported media LUT frame source");
-      drawLut(ref.current, frame, cube);
+      if (!(frame instanceof HTMLImageElement || frame instanceof HTMLVideoElement)) throw new Error("Unsupported media color frame source");
+      drawMediaColor(ref.current, frame, colorRef.current);
     }
     catch (error) { cancelRender(error instanceof Error ? error : new Error(String(error))); }
-  }, [cube]);
+  }, [color.key]);
   return <>
     <canvas ref={ref} style={style} />
     {a.kind === "video" ? <ClipVideo a={a} style={decodedStyle} {...video} onFrame={onFrame} />
@@ -101,9 +102,11 @@ const GradedMedia: React.FC<MediaProps> = ({ a, style, ...video }) => {
   </>;
 };
 
-export const MediaAsset: React.FC<MediaProps> = ({ a, style, ...video }) => a.lut?.cube
-  ? <GradedMedia a={a} style={style} {...video} />
-  : a.kind === "video" ? <ClipVideo a={a} style={style} {...video} /> : <Img src={staticFile(a.src)} style={style} />;
+export const MediaAsset: React.FC<MediaProps> = ({ a, style, ...video }) => {
+  const color = mediaColor(a, useTimeline().colorBackend);
+  return color ? <GradedMedia a={a} style={style} color={color} {...video} />
+    : a.kind === "video" ? <ClipVideo a={a} style={style} {...video} /> : <Img src={staticFile(a.src)} style={style} />;
+};
 
 // Full-bleed image/video with a slow Ken Burns move over the scene length.
 export const MediaFill: React.FC<{ asset: string; motion?: Motion; fit?: "cover" | "contain"; dim?: number; blur?: number; startFrom?: number; muted?: boolean; grade?: GradeSpec | false }> = ({

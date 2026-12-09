@@ -22,7 +22,7 @@
 - **显式 opt-in、随时可关闭**：未配置 `grade` 时返回空样式，与当前渲染逐像素一致；支持在更细粒度显式关闭（`grade: false` 或 `preset: "none"`）。
 - **与 `FilmLook` 正交**：`grade` 负责把不同来源的素材拉齐到统一色彩基准；`look`（`grain/vignette/leak`）继续在全片视觉层之上提供统一质感，互不替代。
 
-### 非目标（P3-A 不做）
+### 非目标（P3-A 不做；`.cube` 见 G5，色彩空间与 WebGL 见 G6）
 - 不解析 `.cube` 3D LUT，不做 ACES/Rec.2020 色彩空间管线；
 - 不引入 WebGL/GLSL shader 或额外浏览器运行时依赖；
 - 不做自动色彩匹配（AI 看图自动调色）或自动审片重渲染循环。
@@ -32,6 +32,22 @@
 - **启用范围**：在 `plan/assets.json` 的素材条目声明 `lut: { file: "luts/warm.cube", license: "project-owned", source: "本项目生成" }`。`file` 相对于项目的 `public/`，仅接受 `luts/` 下的本地 `.cube` 文件；`license`、`source` 必填，第三方表必须记录实际授权及出处（可加 `author`），不内置第三方 LUT。已有 `grade` 仍是 CSS/SVG，二者独立；去掉 `lut` 或设置 `lut: false` 即关闭 LUT，不读取文件。若需同一原始文件在另一镜头不调色，可用不同的素材 ID。
 - **文件子集**：仅支持 2–33 格/轴的纯 3D 表（≤ 4 MiB），红轴最快、蓝轴最慢；支持可选 `TITLE`、`#` 注释及 `DOMAIN_MIN/MAX`（默认 0/1）。输入与表值为归一化 sRGB 编码 RGB；域端点须在 `[0,1]` 且每轴 `min < max`，超出所声明域的输入钳制到该轴边界。表值必须有限且在 `[0,1]`，表行数必须恰为 `size³`，不支持 1D/shaper、HDR 或广色域。
 - **执行**：编译时严格校验并把表值、源 SHA-256 与出处写入时间线；文件缺失、越界或格式错误以素材 ID 报错，不自动替换。P3-A 媒体绘制层用 CPU 三线性插值，按 RGB 8-bit 量化，保留透明度，再应用既有 CSS 滤镜和模糊。图片、帧序列与视频解码帧走同一算法；带深度的前景与背景使用同一 LUT，不处理深度图/遮罩本身。无 LUT 及标准域恒等表走原有绘制路径，不增加 DOM，不依赖 GPU 或网络。色卡与渲染产物用于复核，现有最终像素对比度门禁不变。
+
+### G6｜色彩空间合同与 WebGL/GLSL 执行后端
+
+**何时确需色彩空间约定。** 现有素材（NASA/图库实拍、档案照、AI 图、录屏）几乎都是 SDR sRGB 或 Rec.709：浏览器把 Rec.709 视频解码为显示 RGB、把带 ICC 的图片换成 sRGB，与 Remotion 输出的 8-bit sRGB 帧一致，无需转换。确需约定的只有两类：**未打 ICC 标签的广色域 SDR 图像或帧**（Display P3 截图/导出、按 BT.2020 原色分级的 SDR 素材），以及**浏览器无法正确显示的 HDR/对数/场景参考素材**（PQ、HLG、S-Log、ACES）。前者在媒体层做确定的原色转换即可；后者需要色调映射或 OCIO，不在本路线内，必须由人先转成 SDR Rec.709 再入库。G5 的 `.cube` 表与 P3-A 的 CSS/SVG 滤镜都定义在工作空间里，因此合同先于后端。
+
+**合同。**
+
+- **工作/输出空间**：sRGB 编码、BT.709/sRGB 原色、D65、SDR、每通道 8-bit。成片编码、YUV 矩阵与容器标签沿用现有 Remotion/FFmpeg 设置，本阶段不改。
+- **输入空间**：`plan/assets.json` 素材条目可选 `colorSpace`，取值 `srgb`（默认）、`rec709`、`display-p3`、`rec2020`。`srgb` 与 `rec709` 即工作空间，不处理、不写入时间线；未声明即 `srgb`，所以旧项目时间线与像素不变。`display-p3`、`rec2020` 只描述**浏览器解码后的 RGB 码值**所用原色，适用于未打标签的 SDR 源；带 ICC 的图片已由浏览器转换，不能再声明，否则会二次转换。HDR 传递函数（PQ/HLG）、对数曲线与 ACES 不在枚举中，schema 直接拒绝，不自动猜测或回退为 sRGB。
+- **转换**：保持传递函数、只换原色：按 sRGB 分段曲线线性化，用由 xy 原色与 D65 白点推导的 3×3 矩阵（`shared/colorspace.mjs`）转到 BT.709 原色，逐通道硬裁到 `[0,1]`（不做感知式色域映射），再按 sRGB 曲线编码并取整为 8-bit；透明像素不处理，透明度不变。
+- **顺序**：解码帧 → 输入空间转换 → G5 `.cube`（定义在工作空间）→ P3-A CSS/SVG `grade` 与模糊 → dim 等媒体层叠层。仍只在 P3-A 媒体绘制节点内执行；深度前景/背景读同一转换。图表、卡片、`Header`、`Credit`、`Overlay`、`FilmLook`、`Captions`、`Watermark` 都不感知色彩空间，布局、字幕与声音域也不感知。
+- **不做**：不改成片为 Rec.2020/HDR 输出，不引入 OCIO/ACES 管线，不做自动 AI 调色或自迭代。
+
+**执行后端。** CPU 是参考实现，也是默认：`shared/colorspace.mjs` 与 `shared/cube.mjs` 的纯函数在 2D canvas 像素上运行，只用确定的浮点运算并取整到 8-bit。项目可在 `onevideo.json` 中以 `render.colorBackend: "webgl"` 显式选用 WebGL2/GLSL 片元着色器（编译后时间线写 `colorBackend: "webgl"`；默认 `cpu` 不写入）。着色器与 CPU 执行同一合同与同一 8-bit 取整点（输入量化 → 原色转换 → 取整 → LUT 三线性插值用 `texelFetch` 手工计算，不依赖硬件过滤精度 → 取整），再 `readPixels` 回到同一 2D canvas；因 float32 与 float64 舍入差异，允许与 CPU 相差至多 1 个码值。以下情形**明确回退到 CPU**，结果在上述容差内一致，并在浏览器日志写一次 `[onevideo] media color: WebGL2 → CPU (<原因>)`：无 WebGL2 上下文（如 `--gl=swiftshader` 或禁用 GPU 的浏览器）、着色器编译/链接失败、帧或 LUT 超过 `MAX_TEXTURE_SIZE`/`MAX_3D_TEXTURE_SIZE`、上下文丢失或 GL 报错。回退不改变取色合同，也不跳过转换。
+
+**确定性与平台。** 同一浏览器与 GL 实现下，两种后端都可逐字节复现；不同 GPU/驱动只承诺 ≤1 码值。无 GPU 的渲染机上 Chromium 的 WebGL2 由 SwiftShader 软件实现。默认后端保持 CPU，直到实测证明 WebGL 在目标平台更快且差异可接受；测量结果见 [G6 证据](phase-g6-evidence.md)。
 
 ## 3. 契约与 Schema 设计
 

@@ -610,6 +610,10 @@
           "type": "number",
           "minimum": 64,
           "description": "OffthreadVideo frame cache when the timeline plays video (default 512)"
+        },
+        "colorBackend": {
+          "enum": ["cpu", "webgl"],
+          "description": "Executor for per-pixel media color (colorSpace, lut): cpu (default reference) or webgl (WebGL2 shader, falls back to cpu when unavailable)"
         }
       }
     },
