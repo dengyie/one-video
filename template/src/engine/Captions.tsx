@@ -29,7 +29,7 @@ const CAPTION_STYLES: Record<Exclude<Timeline["captions"]["style"], "none">, Cap
   }),
   "word-cards": ({ item, t, u, presentation: { offset: start, card }, row, readingHighlight, presetInk }) => {
     const highlight = presetInk?.highlight ?? "#ffdf77";
-    const plate = card ? { background: "rgba(0,0,0,0.86)" } : undefined;
+    const plate = card ? { background: "rgba(0,0,0,0.86)", color: "#fff" } : undefined;
     if (!card || !readingHighlight) return { plate, content: emphasizedText(row.text, item.emphasis, highlight, start + row.start) };
     let end = 0;
     return {
