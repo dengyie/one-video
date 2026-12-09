@@ -1,7 +1,8 @@
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { cancelRender, continueRender, delayRender, staticFile } from "remotion";
-import type { Asset } from "../engine/types";
+import type { Asset, MediaLut } from "../engine/types";
 import { seqIndex } from "./Media";
+import { drawLut } from "./MediaLut";
 
 // Depth-driven effects drawn on a 2D canvas in plain JS (no WebGL: the render node has no GPU):
 // a 2.5D parallax warp of a photo, and a foreground cut-out so text can sit behind the subject.
@@ -13,20 +14,29 @@ const cache = new Map<string, Promise<Pixels>>();
 
 // Decode an image to w×h RGBA, cropped like object-fit: cover so a depth map or a cut-out lines
 // up with the <Img> it accompanies.
-function load(src: string, w: number, h: number): Promise<Pixels> {
-  const key = `${src}@${w}x${h}`;
+type PixelSource = [string, number, number, MediaLut?];
+
+function load(src: string, w: number, h: number, lut?: MediaLut): Promise<Pixels> {
+  const key = `${src}@${w}x${h}${lut?.cube ? `:${lut.sha256}` : ""}`;
   let p = cache.get(key);
   if (!p) {
     p = new Promise<Pixels>((resolve, reject) => {
       const img = new Image();
       img.onload = () => {
-        const c = document.createElement("canvas");
-        c.width = w; c.height = h;
-        const g = c.getContext("2d", { willReadFrequently: true })!;
-        const k = Math.max(w / img.naturalWidth, h / img.naturalHeight);
-        const sw = w / k, sh = h / k;
-        g.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, 0, 0, w, h);
-        resolve({ w, h, data: g.getImageData(0, 0, w, h).data });
+        try {
+          const c = document.createElement("canvas");
+          c.width = w; c.height = h;
+          const g = c.getContext("2d", { willReadFrequently: true })!;
+          const k = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+          const sw = w / k, sh = h / k;
+          let source: HTMLImageElement | HTMLCanvasElement = img;
+          if (lut?.cube) {
+            source = document.createElement("canvas");
+            drawLut(source, img, lut.cube);
+          }
+          g.drawImage(source, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, 0, 0, w, h);
+          resolve({ w, h, data: g.getImageData(0, 0, w, h).data });
+        } catch (e) { reject(e); }
       };
       img.onerror = () => reject(new Error(`could not load ${src}`));
       img.src = src;
@@ -40,8 +50,8 @@ function load(src: string, w: number, h: number): Promise<Pixels> {
 
 // Pixels for the current sources, or null while loading. The frame is held (delayRender) until
 // the caller has drawn them and calls `drawn()`.
-function usePixels(srcs: [string, number, number][]): { px: Pixels[] | null; drawn: () => void } {
-  const key = srcs.map((s) => s.join("|")).join(",");
+function usePixels(srcs: PixelSource[]): { px: Pixels[] | null; drawn: () => void } {
+  const key = srcs.map(([s, w, h, lut]) => `${s}|${w}|${h}${lut?.cube ? `|${lut.sha256}` : ""}`).join(",");
   const [state, setState] = useState<{ key: string; px: Pixels[] } | null>(null);
   const pending = useRef<number | null>(null);
   useLayoutEffect(() => {
@@ -49,7 +59,7 @@ function usePixels(srcs: [string, number, number][]): { px: Pixels[] | null; dra
     const id = delayRender(`depth pixels ${key.slice(0, 80)}`);
     pending.current = id;
     let live = true;
-    Promise.all(srcs.map(([s, w, h]) => load(s, w, h)))
+    Promise.all(srcs.map((s) => load(...s)))
       .then((px) => { if (live) setState({ key, px }); else continueRender(id); })
       .catch((e) => cancelRender(e));
     return () => { live = false; };
@@ -85,12 +95,12 @@ export type ParallaxMove = { dx: number; dy: number; zoom: number; focus: number
 // Backward warp: each output pixel reads the photo at a position shifted by its own depth, so near
 // pixels travel further than far ones. `dx/dy` are px at full depth, `zoom` a dolly (near grows
 // faster), `focus` the depth (0–1) that stays put. 6% overscan hides the stretched border.
-export const ParallaxCanvas: React.FC<{ photo: string; depth: string | null; width: number; height: number; move: ParallaxMove; style?: React.CSSProperties }> = ({
-  photo, depth, width, height, move, style,
+export const ParallaxCanvas: React.FC<{ photo: string; depth: string | null; width: number; height: number; move: ParallaxMove; style?: React.CSSProperties; lut?: MediaLut }> = ({
+  photo, depth, width, height, move, style, lut,
 }) => {
   const ref = useRef<HTMLCanvasElement>(null);
   const W = Math.round(width / 2), H = Math.round(height / 2);
-  const { px, drawn } = usePixels(depth ? [[photo, width, height], [depth, W, H]] : [[photo, width, height]]);
+  const { px, drawn } = usePixels(depth ? [[photo, width, height, lut], [depth, W, H]] : [[photo, width, height, lut]]);
   useLayoutEffect(() => {
     const c = ref.current;
     if (!c || !px) return;
@@ -150,12 +160,12 @@ export function nearSplit(v: Float32Array): number {
 // "subject": nearer than its surroundings (depth minus a wide blur of itself), which isolates a
 // rocket from the sea it stands on; "near": absolute depth above the threshold (default: the
 // frame's own near/far split), which keeps a person who fills the frame whole.
-export const ForegroundCut: React.FC<{ photo: string; depth: string; width: number; height: number; matte?: Matte; style?: React.CSSProperties }> = ({
-  photo, depth, width, height, matte = {}, style,
+export const ForegroundCut: React.FC<{ photo: string; depth: string; width: number; height: number; matte?: Matte; style?: React.CSSProperties; lut?: MediaLut }> = ({
+  photo, depth, width, height, matte = {}, style, lut,
 }) => {
   const ref = useRef<HTMLCanvasElement>(null);
   const W = Math.round(width / 4), H = Math.round(height / 4);
-  const { px, drawn } = usePixels([[photo, width, height], [depth, W, H]]);
+  const { px, drawn } = usePixels([[photo, width, height, lut], [depth, W, H]]);
   const { mode = "subject", threshold: given, soft = 0.06 } = matte;
   useLayoutEffect(() => {
     const c = ref.current;

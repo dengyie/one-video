@@ -1,9 +1,10 @@
-import React, { useLayoutEffect, useState } from "react";
+import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { AbsoluteFill, Img, OffthreadVideo, cancelRender, continueRender, delayRender, staticFile, useCurrentFrame } from "remotion";
 import { useLayout, useScene, useTheme, useTime, useTimeline } from "../engine/context";
 import type { Asset, GradeSpec } from "../engine/types";
 import { combineMediaFilter, gradeToMediaStyle, resolveGrade } from "../../../shared/grade.mjs";
 import { resolveLabelFont, resolveSurface } from "../../../shared/theme.mjs";
+import { drawLut } from "./MediaLut";
 
 // 1-based index into a clip's frame sequence at source time `s` seconds (held at the last frame).
 export const seqIndex = (a: Asset, s: number) => Math.min(a.frames ?? 1, Math.max(1, Math.floor(s * (a.fps ?? 30)) + 1));
@@ -60,11 +61,14 @@ export function rampTime(t: number, ramp: Ramp | undefined, fps: number, blend =
 // A video clip: its JPEG sequence frame by frame when extracted (light, deterministic), otherwise
 // <OffthreadVideo>. Holds the last frame once the clip runs out. `startFrom` is in seconds;
 // `time` (seconds into the clip) overrides the frame clock, e.g. for a speed ramp.
-export const ClipVideo: React.FC<{ a: Asset; style: React.CSSProperties; startFrom?: number; muted?: boolean; time?: number }> = ({ a, style, startFrom = 0, muted = true, time }) => {
+type MediaProps = { a: Asset; style: React.CSSProperties; startFrom?: number; muted?: boolean; time?: number };
+type FrameCallback = (source: CanvasImageSource) => void;
+
+export const ClipVideo: React.FC<MediaProps & { onFrame?: FrameCallback }> = ({ a, style, startFrom = 0, muted = true, time, onFrame }) => {
   const frame = useCurrentFrame();
   const tl = useTimeline();
-  if (a.seq && a.frames) return <Img src={seqSrc(a, time ?? startFrom + frame / tl.fps)} style={style} />;
-  return <OffthreadVideo src={staticFile(a.src)} style={style} muted={muted} startFrom={Math.round(startFrom * tl.fps)} />;
+  if (a.seq && a.frames) return <Img src={seqSrc(a, time ?? startFrom + frame / tl.fps)} style={style} onImageFrame={onFrame} />;
+  return <OffthreadVideo src={staticFile(a.src)} style={style} muted={muted} startFrom={Math.round(startFrom * tl.fps)} onVideoFrame={onFrame} />;
 };
 
 export type Motion = "in" | "out" | "left" | "right" | "up" | "none";
@@ -77,9 +81,29 @@ export function mediaStyle(style: React.CSSProperties, gradeFilter?: string, blu
   return { ...style, filter: [combineMediaFilter(gradeFilter, blurPx), style.filter].filter(Boolean).join(" ") };
 }
 
-export const MediaAsset: React.FC<React.ComponentProps<typeof ClipVideo>> = ({ a, style, ...video }) => a.kind === "video"
-  ? <ClipVideo a={a} style={style} {...video} />
-  : <Img src={staticFile(a.src)} style={style} />;
+const decodedStyle: React.CSSProperties = { position: "absolute", width: 0, height: 0, visibility: "hidden" };
+
+const GradedMedia: React.FC<MediaProps> = ({ a, style, ...video }) => {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const cube = a.lut?.cube;
+  const onFrame: FrameCallback = useCallback((frame) => {
+    if (!ref.current || !cube) return;
+    try {
+      if (!(frame instanceof HTMLImageElement || frame instanceof HTMLVideoElement)) throw new Error("Unsupported media LUT frame source");
+      drawLut(ref.current, frame, cube);
+    }
+    catch (error) { cancelRender(error instanceof Error ? error : new Error(String(error))); }
+  }, [cube]);
+  return <>
+    <canvas ref={ref} style={style} />
+    {a.kind === "video" ? <ClipVideo a={a} style={decodedStyle} {...video} onFrame={onFrame} />
+      : <Img src={staticFile(a.src)} style={decodedStyle} onImageFrame={onFrame} />}
+  </>;
+};
+
+export const MediaAsset: React.FC<MediaProps> = ({ a, style, ...video }) => a.lut?.cube
+  ? <GradedMedia a={a} style={style} {...video} />
+  : a.kind === "video" ? <ClipVideo a={a} style={style} {...video} /> : <Img src={staticFile(a.src)} style={style} />;
 
 // Full-bleed image/video with a slow Ken Burns move over the scene length.
 export const MediaFill: React.FC<{ asset: string; motion?: Motion; fit?: "cover" | "contain"; dim?: number; blur?: number; startFrom?: number; muted?: boolean; grade?: GradeSpec | false }> = ({

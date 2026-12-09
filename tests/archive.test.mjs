@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ARCHIVE, Drive, archiveFiles, archiveProject, driveConfig, forgetArchivedFiles, loadArchive, prunable, restoreProject } from "../cli/lib/archive/index.mjs";
+import { readAssetLut } from "../cli/lib/assets/lut.mjs";
 import { writeWav } from "../cli/lib/audio/wav.mjs";
 import { timingVoice } from "../cli/lib/voice/tts.mjs";
 
@@ -101,6 +102,34 @@ test("restore retains project-relative voice references but not local-only sound
   assert.equal(timingVoice(p.config, null, root).referenceSha256, before.referenceSha256);
   assert.equal(archiveFiles(root).filter((path) => path === "public/audio/backup.wav").length, 1);
   assert.equal(existsSync(join(root, "external.wav")), false);
+});
+
+test("full restore makes the exact referenced LUT available for timeline recompilation", async (t) => {
+  const p = project();
+  const root = mkdtempSync(join(tmpdir(), "ov-lut-restore-"));
+  const outside = mkdtempSync(join(tmpdir(), "ov-lut-external-"));
+  for (const dir of [p.root, root, outside]) t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const spec = (file) => ({ file, license: "project-owned", source: "test fixture" });
+  const cube = "LUT_3D_SIZE 2\n" + "0.1 0.5 0.9\n".repeat(8);
+  const file = "luts/looks/shot.cube";
+  p.w(`public/${file}`, cube);
+  p.w("public/luts/unused.cube", cube);
+  p.w("public/not-a-lut.cube", cube);
+  writeFileSync(join(outside, "external.cube"), cube);
+  symlinkSync(join(outside, "external.cube"), join(p.root, "public/luts/external.cube"));
+  p.w("plan/assets.json", JSON.stringify({ items: [
+    { id: "shot", kind: "image", file: "assets/a.jpg", lut: spec(file) },
+    { id: "second", lut: spec(file) }, { id: "disabled", lut: false },
+    { id: "missing", lut: spec("luts/missing.cube") }, { id: "external", lut: spec("luts/external.cube") },
+    { id: "traversal", lut: spec("luts/../not-a-lut.cube") },
+  ] }));
+  const expected = readAssetLut(p.root, spec(file));
+  const drive = fakeDrive();
+  const { uploaded } = await archiveProject(p, { drive });
+  const { restored } = await restoreProject({ root, name: "demo", drive });
+  const { items: [asset] } = JSON.parse(readFileSync(join(root, "plan/assets.json"), "utf8"));
+  assert.deepEqual(readAssetLut(root, asset.lut), expected);
+  for (const paths of [uploaded, restored]) assert.deepEqual(paths.filter((f) => f.endsWith(".cube")), [`public/${file}`]);
 });
 
 test("archiveProject with settle leaves files still being written for the next run", async () => {

@@ -51,6 +51,22 @@
           ]
         },
         "grade": { "$ref": "#/$defs/grade" },
+        "lut": {
+          "oneOf": [
+            { "const": false },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["file", "license", "source"],
+              "properties": {
+                "file": { "type": "string", "pattern": "^luts/(?:[\\w-]+/)*[\\w.-]+\\.cube$" },
+                "license": { "type": "string", "pattern": "\\S" },
+                "source": { "type": "string", "pattern": "\\S" },
+                "author": { "type": "string", "pattern": "\\S" }
+              }
+            }
+          ]
+        },
         "query": {
           "type": "string"
         },
