@@ -15,6 +15,7 @@ import { readWav } from "../cli/lib/audio/wav.mjs";
 import { collectAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
 import { validateNamed } from "../cli/lib/core/schema.mjs";
 import { lumaAt } from "../cli/lib/vision/subject.mjs";
+import { srgbDecode } from "../shared/colorspace.mjs";
 
 test("portrait focus retains the authoring frame for native projects and aspect variants", () => {
   const props = { asset: "photo", regions: [{ x: 0.1, y: 0.1, w: 0.2, h: 0.3 }] };
@@ -195,6 +196,7 @@ test("word scrims sample media after input space conversion and LUT grading", ()
   };
   const bright = writeCube("bright", () => [1, 1, 1]);
   const dark = writeCube("dark", () => [0, 0, 0]);
+  const saturatedRed = writeCube("saturated-red", () => [1, 0, 0]);
   const red = writeCube("red", (r) => [r, r, r]);
   const identity = writeCube("identity", (r, g, b) => [r, g, b]);
   const word = { type: "word", text: "AB", color: "#ffffff", at: 1 };
@@ -211,6 +213,10 @@ test("word scrims sample media after input space conversion and LUT grading", ()
     return { px: sample.px, scrim: compiled.overlays[0].scrim, timeline };
   };
 
+  const scarlet = compile({ lut: saturatedRed });
+  assert.deepEqual([...scarlet.px], [Math.fround(0.2126)]);
+  assert.equal(scarlet.scrim, 0.17);
+  assert.equal(compile({ lut: saturatedRed }, { ...title, backdrop: { ...title.backdrop, dim: 0.1 } }).scrim, undefined);
   const baseline = compile({});
   assert.deepEqual(baseline.px, Buffer.of(99));
   assert.equal(baseline.scrim, undefined);
@@ -218,7 +224,7 @@ test("word scrims sample media after input space conversion and LUT grading", ()
   assert.deepEqual(compile({ lut: identity }).px, baseline.px);
   for (const scene of [footage, title]) {
     const light = compile({ lut: bright }, scene);
-    assert.deepEqual([...light.px], [255]);
+    assert.deepEqual([...light.px], [1]);
     assert.equal(light.scrim, 1);
     const grade = { exposure: 0.5 };
     assert.ok(compile({}, scene, grade).scrim > 0);
@@ -226,17 +232,19 @@ test("word scrims sample media after input space conversion and LUT grading", ()
     assert.deepEqual([...shade.px], [0]);
     assert.equal(shade.scrim, undefined);
   }
-  assert.deepEqual([...compile({ colorSpace: "display-p3" }).px].map(Math.round), [90]);
-  assert.deepEqual([...compile({ lut: red }).px], [200]);
-  assert.deepEqual([...compile({ colorSpace: "display-p3", lut: red }).px], [217]);
-  assert.deepEqual([...compile({ colorSpace: "display-p3", lut: red }, footage, { exposure: -0.5 }).px], [108.5]);
+  const gray = (v) => [Math.fround(srgbDecode(v / 255))];
+  const p3 = 0.2126 * srgbDecode(217 / 255) + 0.7152 * srgbDecode(42 / 255) + 0.0722 * srgbDecode(3 / 255);
+  assert.deepEqual([...compile({ colorSpace: "display-p3" }).px], [Math.fround(p3)]);
+  assert.deepEqual([...compile({ lut: red }).px], gray(200));
+  assert.deepEqual([...compile({ colorSpace: "display-p3", lut: red }).px], gray(217));
+  assert.deepEqual([...compile({ colorSpace: "display-p3", lut: red }, footage, { exposure: -0.5 }).px], gray(108.5));
   assert.equal(compile({ colorSpace: "display-p3", lut: red }, footage, { exposure: -0.5 }).scrim, undefined);
   const beforeUpgrade = compile({ file: legacy });
   assert.deepEqual(beforeUpgrade.px, baseline.px);
-  assert.deepEqual([...compile({ file: legacy, lut: red }).px], [99]);
+  assert.deepEqual([...compile({ file: legacy, lut: red }).px], gray(99));
   writeFileSync(join(root, "public", "assets/legacy.luma.json"), JSON.stringify({ ...grid, rgbFrames }));
   assert.equal(JSON.stringify(compile({ file: legacy }).timeline), JSON.stringify(beforeUpgrade.timeline));
-  assert.deepEqual([...compile({ file: legacy, lut: red }).px], [200]);
+  assert.deepEqual([...compile({ file: legacy, lut: red }).px], gray(200));
   assert.equal(compile({ lut: bright }, { ...footage, overlays: [{ ...word, scrim: 0 }] }).scrim, 0);
 });
 

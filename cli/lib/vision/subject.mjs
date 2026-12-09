@@ -3,7 +3,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { decodeGrayPng } from "./qc.mjs";
-import { gradeLuma, gradeRgbLuma, resolveGrade } from "../../../shared/grade.mjs";
+import { gradeLuma, gradeRgbLuminance, resolveGrade } from "../../../shared/grade.mjs";
 import { mediaColorTransform } from "../../../shared/media-color.mjs";
 
 // Source seconds played by scene time t under a speed ramp; mirrors rampTime() in Media.tsx.
@@ -88,7 +88,7 @@ export function depthAt(root, scene, assets, fps, t) {
 }
 
 // Luma grid (`onevideo depth` writes it beside the depth map) of the subject layer at scene time t:
-// { w, h, px: 0–255 } or null.
+// { w, h, px: 0–255 }, or relative luminance (0–1, after backdrop dimming) for color-transformed media.
 export function lumaAt(root, scene, assets, fps, t, projectGrade) {
   const layer = subjectLayer(scene, assets);
   if (!root || !layer?.a.luma) return null;
@@ -116,10 +116,11 @@ export function lumaAt(root, scene, assets, fps, t, projectGrade) {
       rgba[j * 4 + 3] = 255;
     }
     transform(rgba);
+    const transmission = layer.fill ? 1 : 1 - (scene.backdrop?.dim ?? 0);
     return { w: g.w, h: g.h, px: Float32Array.from(px, (_, j) => {
       const k = j * 4;
-      return gradeRgbLuma(rgba[k], rgba[k + 1], rgba[k + 2], grade);
-    }), fill: layer.fill };
+      return gradeRgbLuminance(rgba[k], rgba[k + 1], rgba[k + 2], grade, transmission);
+    }), fill: layer.fill, relative: true };
   }
   return { w: g.w, h: g.h, px: grade ? Float32Array.from(px, (v) => gradeLuma(v, grade)) : px, fill: layer.fill };
 }
@@ -188,6 +189,10 @@ export const contrast = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.
 // How strong a scrim text of luminance `text` needs over a background of mean luma `bg` (0–255):
 // 0 at 4.5:1 or better, 1 at 1.5:1 or worse.
 export function scrimFor(text, bg) {
-  const r = contrast(text, lin(bg));
+  return scrimForLuminance(text, lin(bg));
+}
+
+export function scrimForLuminance(text, bg) {
+  const r = contrast(text, bg);
   return Math.round(Math.min(1, Math.max(0, (4.5 - r) / 3)) * 100) / 100;
 }

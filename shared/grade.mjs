@@ -1,4 +1,5 @@
 // @ts-check
+import { rgbLuminance } from "./contrast.mjs";
 
 /**
  * @typedef {Object} GradeSpec
@@ -74,11 +75,12 @@ export function gradeLuma(luma, grade) {
 }
 
 /**
- * Luma of an RGB byte sample after the media CSS grade (brightness → contrast → saturation → wash).
+ * Relative luminance of an RGB byte sample after the media CSS grade and black dim layer.
  * @param {number} r @param {number} g @param {number} b
  * @param {ReturnType<typeof resolveGrade>} grade
+ * @param {number} [transmission]
  */
-export function gradeRgbLuma(r, g, b, grade) {
+export function gradeRgbLuminance(r, g, b, grade, transmission = 1) {
   if (grade) {
     const { exposure = 0, contrast = 0, saturation = 0, temperature = 0, tint = 0, fade = 0 } = grade;
     const unit = (/** @type {number} */ v) => Math.max(0, Math.min(1, v));
@@ -93,7 +95,7 @@ export function gradeRgbLuma(r, g, b, grade) {
     g = 255 * unit(saturate(g) * green + lift);
     b = 255 * unit(saturate(b) * blue + lift);
   }
-  return 0.299 * r + 0.587 * g + 0.114 * b;
+  return rgbLuminance(r * transmission, g * transmission, b * transmission);
 }
 
 /** @param {ReturnType<typeof resolveGrade>} grade */
