@@ -2,6 +2,7 @@ import { normalizeForMatch, spokenLength } from "../core/text.mjs";
 import { placeCaptions } from "./layout.mjs";
 import { buildCaptionPages, captionCardWords, CARD_PAUSE_MS } from "./pages.mjs";
 import { captionEmphasisSpans } from "../../../shared/caption-emphasis.mjs";
+import { bilingualConfig, bindTranslations, translationFor } from "./bilingual.mjs";
 
 const wordSegmenter = new Intl.Segmenter("zh", { granularity: "word" });
 const PAUSE_MARK = /[，,、；;：:。！？!?…]["'”’」』）】\s]*$/u;
@@ -173,10 +174,11 @@ function captionCueOverrides(scene, authored, captionCueTime, errors) {
 }
 
 export function compileCaptions(scenes, config, {
-  place = placeCaptions, speechPauses, spokenWords, captionEmphasis, captionScenes, captionCueTime, errors = [], ...layout
+  place = placeCaptions, speechPauses, spokenWords, captionEmphasis, captionScenes, captionCueTime, aspect = "16:9", errors = [], ...layout
 }) {
   const style = config?.style ?? "line";
   const preset = config?.preset;
+  const bilingual = bilingualConfig(config?.bilingual, errors);
   const pageConfig = style === "word-cards" ? { width: layout.width, height: layout.height, captions: config } : undefined;
   const items = scenes.flatMap((scene) => {
     const offset = scene.from / layout.fps;
@@ -185,6 +187,7 @@ export function compileCaptions(scenes, config, {
     const authored = captionScenes?.get(scene.id);
     const phrases = authored?.captionEmphasis ?? captionEmphasis?.get(scene.id);
     const overrides = captionCueOverrides(scene, authored, captionCueTime, errors);
+    const translations = bindTranslations(scene, authored, aspect, bilingual, errors);
     return scene.lines.map((line, lineIndex) => {
       const override = overrides.get(lineIndex);
       const lineStyle = override?.style ?? authored?.captionStyle ?? style;
@@ -197,7 +200,7 @@ export function compileCaptions(scenes, config, {
       const cardWords = measured ?? (pageConfig && cardSilences.length ? estimateWords(line.text, startMs, endMs, cardSilences, pageConfig) : words);
       const pages = pageConfig && buildCaptionPages(line.text, cardWords, pageConfig);
       const emphasis = phrases?.length ? captionEmphasisSpans(line.text, phrases) : undefined;
-      return {
+      const item = {
         scene: scene.id, text: line.text, start: startMs / 1000, end: endMs / 1000,
         ...(lineStyle !== style && { style: lineStyle }),
         ...(linePreset !== preset && { preset: linePreset }),
@@ -206,10 +209,17 @@ export function compileCaptions(scenes, config, {
         ...((pages || (inlineCards && words)) && cardSilences.length && { cardSilences }),
         ...(emphasis?.length && { emphasis }),
       };
+      const entry = translations.get(lineIndex);
+      if (entry) item.translation = translationFor(item, entry, scene, config, bilingual, layout);
+      return item;
     });
   });
-  place(scenes, items, preset === undefined ? layout : { ...layout, preset });
+  place(scenes, items, {
+    ...layout, ...(preset !== undefined && { preset }),
+    ...(bilingual && { bilingual, wrap: config.wrap }),
+  });
   const { readingHighlight, wrap } = config ?? {};
   return { enabled: config?.enabled !== false, style, ...(preset !== undefined && { preset }),
-    ...(readingHighlight !== undefined && { readingHighlight }), ...(wrap !== undefined && { wrap }), items };
+    ...(readingHighlight !== undefined && { readingHighlight }), ...(wrap !== undefined && { wrap }),
+    ...(bilingual && { bilingual }), items };
 }

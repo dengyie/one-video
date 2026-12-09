@@ -3,8 +3,8 @@ import { useCurrentFrame, useVideoConfig } from "remotion";
 import { useLayout, useTimeline } from "./context";
 import { clamp01, easeOut, easeOutBack, lerp } from "./motion";
 import type { Theme, Timeline } from "./types";
-import { captionAnchor, captionPlateMetrics, deviceCaptionSlot } from "../../../shared/safe-layout.mjs";
-import { captionAt, captionPresentationAt, captionSpokenCount, captionWindows } from "../../../shared/caption-timing.mjs";
+import { captionAnchor, captionPlateMetrics, deviceCaptionSlot, translationMetrics } from "../../../shared/safe-layout.mjs";
+import { captionAt, captionPresentationAt, captionSpokenCount, captionWindows, sourceCaptionVisible, translationCaptionVisible } from "../../../shared/caption-timing.mjs";
 import { captionEmphasizedAt, captionEmphasisRuns, kineticCaptionTokens } from "../../../shared/caption-emphasis.mjs";
 import { wrapCaption } from "../../../shared/captionwrap.mjs";
 
@@ -131,6 +131,10 @@ export const Captions: React.FC = () => {
   const caption = captionAt(windows, t);
   if (!caption) return null;
   const { item, fadeIn, opacity } = caption;
+  const source = sourceCaptionVisible(tl.captions);
+  const translation = translationCaptionVisible(tl.captions, item) ? item.translation?.rows : undefined;
+  if (!source && !translation) return null;
+  const { bilingual } = tl.captions;
   const preset = item.preset ?? tl.captions.preset;
   const style = item.style ?? tl.captions.style;
   const device = tl.scenes.some((s) => s.id === item.scene && s.type === "device");
@@ -145,8 +149,9 @@ export const Captions: React.FC = () => {
   const smartWrap = tl.captions.wrap === "smart";
   const room = width * deviceCaptionSlot(height, u, portrait).width - 2 * padX;
   const rows = smartWrap ? wrapCaption(presentation.text, room, fontSize, letterSpacing) : [{ text: presentation.text, start: 0 }];
-  const rendered = rows.map((row) => renderStyle({ item, t, progress, fadeIn, u, theme: tl.theme, presetInk, presentation, row, readingHighlight }));
-  const { plate } = rendered[0];
+  const rendered = source ? rows.map((row) => renderStyle({ item, t, progress, fadeIn, u, theme: tl.theme, presetInk, presentation, row, readingHighlight })) : [];
+  const content = rendered.length === 1 ? rendered[0].content : rendered.map(({ content }, i) => <div key={i}>{content}</div>);
+  const { fontSize: translationSize, lineHeight: translationHeight, gap } = translationMetrics(u, portrait);
   return (
     <div
       style={{
@@ -164,6 +169,7 @@ export const Captions: React.FC = () => {
         data-caption={item.scene}
         data-caption-preset={preset}
         data-qc-overlay=""
+        lang={source ? bilingual?.sourceLanguage : bilingual?.translationLanguage}
         style={{
           maxWidth: position.maxWidth,
           boxSizing: "border-box",
@@ -180,11 +186,19 @@ export const Captions: React.FC = () => {
           borderRadius,
           textShadow,
           letterSpacing,
-          ...plate,
+          ...rendered[0]?.plate,
           ...presetPlate,
         }}
       >
-        {rendered.length === 1 ? rendered[0].content : rendered.map(({ content }, i) => <div key={i}>{content}</div>)}
+        {content}
+        {translation && (
+          <div lang={bilingual?.translationLanguage} dir="auto" style={{
+            fontSize: translationSize, lineHeight: translationHeight, fontWeight: 500, color: "#fff",
+            marginTop: source ? gap : undefined, overflowWrap: "anywhere",
+          }}>
+            {translation.map((text, i) => <div key={i}>{text}</div>)}
+          </div>
+        )}
       </div>
     </div>
   );
