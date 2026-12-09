@@ -94,6 +94,7 @@ export function archiveFiles(root, { name, stems = false, library = process.env.
   const project = existsSync(root) ? realpathSync(root) : root;
   const out = [];
   const add = (rel) => {
+    if (dirname(rel) === join("public", "audio", "lines") && /^transcript-[a-f0-9]{64}\.json$/.test(basename(rel))) return;
     const abs = join(root, rel);
     // A symlink to local-only sound stays local as well.
     if (lstatSync(abs).isSymbolicLink() && existsSync(abs)) {

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { join } from "node:path";
 import { narrationLineKey } from "../audio/narration.mjs";
 import { captionTokenCuts } from "../captions/lines.mjs";
 import { PUBLIC_API_BASE } from "../core/http.mjs";
@@ -149,7 +150,7 @@ export async function prepareWordTiming(project, timings, { context, cachedOnly 
       try {
         transcript = await transcribeWords(wavPath, { ...settings, wordTiming: true, cachedOnly,
           refresh: Boolean(current && retryWordTiming && !cachedOnly), sceneId, wavSha256,
-          cacheDir: project.paths.linesDir, projectRoot: project.root, project, context, remoteFailure });
+          cacheDir: project.paths.linesDir && join(project.paths.linesDir, ".asr"), projectRoot: project.root, project, context, remoteFailure });
       } catch {
         transcript = { text: "" };
       }
