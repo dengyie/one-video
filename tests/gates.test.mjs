@@ -782,4 +782,8 @@ test("16:9 lower-thirds clear the taller bilingual plate under a push-in; single
   assert.deepEqual(clearBilingualLowerThirds(both.scenes, plates(both), 1920, 1080), [], "nothing left to move");
   const tall = { ...timeline(true), width: 1080, height: 1920 };
   assert.deepEqual(clearBilingualLowerThirds(tall.scenes, plates(tall), 1080, 1920), [], "9:16 keeps its own refit");
+  const stacked = timeline(true);
+  stacked.scenes[0].overlays.push({ ...strip, text: "第二条", y: 0.58 });
+  assert.deepEqual(clearBilingualLowerThirds(stacked.scenes, plates(stacked), 1920, 1080), [], "never lifted onto another strip");
+  assert.equal(stacked.scenes[0].overlays[0].y, 0.68);
 });

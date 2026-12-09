@@ -3,7 +3,8 @@
 import { textEms } from "./labels.mjs";
 import { portraitBottomInset } from "./portrait.mjs";
 import { captionRowWidth, wrapCaption } from "./captionwrap.mjs";
-import { captionBand } from "./camera.mjs";
+import { captionBand, seenBox } from "./camera.mjs";
+import { meets } from "./boxes.mjs";
 
 /** @param {number} height @param {number} u @param {boolean} portrait */
 export const deviceViewportHeight = (height, u, portrait) => height - (portrait ? 390 : 220) * u;
@@ -184,9 +185,10 @@ export function hardCaptionBox(item, width, height, portrait, preset, wrap, show
 
 /** Landscape lower-thirds lifted clear of the taller bilingual plates spoken over them, tested like the
  * layout gate: each plate mapped into the scene's coordinates by the shot every 0.25s of the overlap.
- * `plates` are the burnt-in caption items that carry translation rows, each with its hardCaptionBox,
- * so single-language captions move nothing. Mutates `o.y`.
- * @param {{id: string, type: string, start: number, captions?: unknown, shots?: any[], overlays?: any[]}[]} scenes
+ * `plates` are the burnt-in caption items of a project with translations, each with its hardCaptionBox;
+ * single-language projects pass none. A strip whose lifted spot would leave the frame on screen or cover
+ * another strip up at the same time stays put for the gate to report. Mutates `o.y`.
+ * @param {{id: string, type: string, start: number, duration?: number, captions?: unknown, shots?: any[], overlays?: any[]}[]} scenes
  * @param {{scene: string, start: number, end: number, box: [number, number, number, number]}[]} plates
  * @param {number} width @param {number} height @returns {{scene: string, i: number, y: number}[]} */
 export function clearBilingualLowerThirds(scenes, plates, width, height) {
@@ -211,7 +213,11 @@ export function clearBilingualLowerThirds(scenes, plates, width, height) {
       }
       if (!hit) continue;
       const y = Math.floor((edge - (box[3] - box[1]) - 1e-6) * 100) / 100;
-      if (y < 0.02) continue;
+      const lifted = lowerThirdBox({ ...o, y }, width, height);
+      if (lifted[1] < seenBox(sc.shots, o.t, Math.min(o.end, sc.duration ?? o.end))[1] + 0.02) continue;
+      const covers = sc.overlays.some((p, k) => k !== i && p.type === "lower-third" && !p.on && p.t < o.end && o.t < p.end
+        && meets(lifted, lowerThirdBox(p, width, height)));
+      if (covers) continue;
       o.y = y;
       moved.push({ scene: sc.id, i, y });
     }
