@@ -130,3 +130,18 @@ test("bilingual layout grows the shared plate without entering device chrome or 
   const hidden = compile(wide, { bilingual }, { scene: { captions: false } });
   assert.equal(hidden.items[1].translation.rows, undefined);
 });
+
+test("bilingual word-card layout fits the visible pages rather than the unsplit source", () => {
+  const text = "山那边有个小镇".repeat(6);
+  const translation = "A town lies beyond the hills.";
+  const options = {
+    scene: { lines: [{ text, start: 0, end: 3 }] },
+    authored: { captionTranslations: { "16:9": [entry(1, text, translation)] } },
+    captionY: new Map([["moon", 0.85]]),
+  };
+  const [line] = compile(wide, { bilingual }, options).items;
+  const [cards] = compile(wide, { bilingual, style: "word-cards" }, options).items;
+  assert.equal(line.translation.rows, undefined);
+  assert.ok(cards.pages.length > 1);
+  assert.deepEqual(cards.translation.rows, [translation]);
+});

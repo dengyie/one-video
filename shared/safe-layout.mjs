@@ -110,7 +110,7 @@ export function translationMetrics(u, portrait) {
   return { fontSize: (portrait ? 40 : 32) * u, gap: 6 * u, lineHeight: 1.25 };
 }
 
-/** @param {{text: string, top?: boolean, y?: number, translation?: {rows?: string[]}}} item @param {number} width
+/** @param {{text: string, top?: boolean, y?: number, pages?: {text: string}[], translation?: {rows?: string[]}}} item @param {number} width
  * @param {number} height @param {boolean} portrait @param {CaptionPreset} [preset] @param {"smart"} [wrap]
  * @param {boolean} [showSource] @returns {[number, number, number, number]} */
 export function hardCaptionBox(item, width, height, portrait, preset, wrap, showSource = true) {
@@ -119,10 +119,13 @@ export function hardCaptionBox(item, width, height, portrait, preset, wrap, show
   const u = Math.min(width, height) / 1080;
   const { padX, padY, letterSpacing } = captionPlateMetrics(u, portrait, preset);
   const { fontSize, gap, lineHeight } = translationMetrics(u, portrait);
-  const [left, , right, sourceHeight] = authoredCaptionBox(item.text, 0, width, height, portrait, preset, wrap);
+  const sourceBoxes = showSource ? (item.pages?.length ? item.pages : [item])
+    .map(({ text }) => authoredCaptionBox(text, 0, width, height, portrait, preset, wrap)) : [];
+  const sourceHalf = Math.max(0, ...sourceBoxes.map(([left, , right]) => (right - left) / 2));
+  const sourceHeight = Math.max(2 * padY / height, ...sourceBoxes.map(([, , , bottom]) => bottom));
   const translatedWidth = Math.max(...rows.map((row) => captionRowWidth(row, fontSize, letterSpacing)));
-  const half = Math.max(showSource ? (right - left) / 2 : 0, (translatedWidth + 2 * padX) / (2 * width));
-  const plateHeight = (showSource ? sourceHeight : 2 * padY / height)
+  const half = Math.max(sourceHalf, (translatedWidth + 2 * padX) / (2 * width));
+  const plateHeight = sourceHeight
     + (rows.length * fontSize * lineHeight + (showSource ? gap : 0)) / height;
   const { top, bottom } = captionAnchor(height, u, portrait, item, preset);
   const y = top !== undefined ? top / height : 1 - (bottom ?? 0) / height - plateHeight;
@@ -130,7 +133,7 @@ export function hardCaptionBox(item, width, height, portrait, preset, wrap, show
 }
 
 /** @param {number} width @param {number} height @param {number} inset @param {number} labelHeight
- * @param {{text: string, y?: number, preset?: CaptionPreset, translation?: {rows?: string[]}}[]} captions
+ * @param {{text: string, y?: number, preset?: CaptionPreset, pages?: {text: string}[], translation?: {rows?: string[]}}[]} captions
  * @param {CaptionPreset} [preset] @param {"smart"} [wrap] @param {boolean} [showSource] */
 export function portraitFocusLabelBottom(width, height, inset, labelHeight, captions, preset, wrap, showSource) {
   const gap = 14 * Math.min(width, height) / 1080;
