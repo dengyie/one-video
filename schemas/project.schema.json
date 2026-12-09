@@ -401,6 +401,26 @@
           "minimum": 6,
           "maximum": 40
         },
+        "readingHighlight": {
+          "type": "boolean",
+          "description": "Enable reading-synced accenting in dynamic captions (defaults to true)"
+        },
+        "wrap": {
+          "enum": ["smart"],
+          "description": "Wrap displayed captions at Chinese phrase or mixed-script token boundaries; omit for legacy wrapping"
+        },
+        "bilingual": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["sourceLanguage", "translationLanguage"],
+          "properties": {
+            "sourceLanguage": { "type": "string", "pattern": "^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$" },
+            "translationLanguage": { "type": "string", "pattern": "^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8})*$" },
+            "sourceBurnIn": { "type": "boolean" },
+            "translationBurnIn": { "type": "boolean" },
+            "exportTranslation": { "type": "boolean" }
+          }
+        },
         "style": {
           "enum": [
             "line",

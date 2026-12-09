@@ -5,7 +5,7 @@ import { syncBuiltinESMExports } from "node:module";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ARCHIVE, Drive, archiveFiles, archiveProject, driveConfig, loadArchive, prunable, restoreProject } from "../cli/lib/archive/index.mjs";
+import { ARCHIVE, Drive, archiveFiles, archiveProject, driveConfig, forgetArchivedFiles, loadArchive, prunable, restoreProject } from "../cli/lib/archive/index.mjs";
 import { readAssetLut } from "../cli/lib/assets/lut.mjs";
 import { writeWav } from "../cli/lib/audio/wav.mjs";
 import { timingVoice } from "../cli/lib/voice/tts.mjs";
@@ -186,6 +186,26 @@ test("archive pruning removes the bundle only for the pruned render", async (t) 
   assert.equal(existsSync(join(p.root, "out/versions/v1.mp4.stems")), false);
   assert.equal(existsSync(join(p.root, "out/versions/v2.mp4.stems")), true);
   assert.equal(existsSync(join(p.root, "out/versions/v3.mp4.stems")), true);
+});
+
+test("retired optional captions stay removed on owner and fresh-machine restores", async (t) => {
+  const p = project();
+  const fresh = mkdtempSync(join(tmpdir(), "ov-caption-restore-"));
+  t.after(() => { for (const root of [p.root, fresh]) rmSync(root, { recursive: true, force: true }); });
+  const sidecar = "out/publish/captions.en.vtt";
+  p.w(sidecar, "WEBVTT");
+  const drive = fakeDrive();
+  await archiveProject(p, { drive });
+  assert.ok(loadArchive(p.root).files[sidecar]);
+
+  forgetArchivedFiles(p.root, [sidecar]);
+  rmSync(join(p.root, sidecar));
+  assert.deepEqual((await restoreProject({ root: p.root, name: "demo", only: [sidecar], drive })).restored, []);
+  await archiveProject(p, { drive });
+  assert.ok(drive.store.has(`/onevideo/demo/${sidecar}`));
+  await restoreProject({ root: fresh, name: "demo", drive });
+  assert.equal(existsSync(join(fresh, sidecar)), false);
+  assert.ok(existsSync(join(fresh, "out/publish/captions.srt")));
 });
 
 test("archive stems are opt-in and a stem rejected by the gateway does not stop the archive", async (t) => {

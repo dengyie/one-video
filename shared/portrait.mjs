@@ -69,6 +69,30 @@ export function stackPortraitChartNote(note, placed, gap, [minY, maxY]) {
   return below >= minY && below <= maxY ? below : null;
 }
 
+/** @param {{text: string, x: number, y: number, size: number, note?: boolean}[]} labels
+ * @param {{top: number, plotHeight: number}} layout @param {number} u
+ * @param {number} left @param {number} right @param {number[][][]} lines @param {number | undefined} yLabelY */
+export function placePortraitChartLabels(labels, layout, u, left, right, lines, yLabelY) {
+  /** @type {ChartNote[]} */
+  const occupied = [];
+  /** @type {({x: number} & ChartNote)[]} */
+  const placed = [];
+  for (const label of labels) {
+    const text = portraitChartText(label.text, label.x, label.size, left, right);
+    if (text.fontSize < (label.note ? 20 : 24) * u) return null;
+    const box = { ...text, fontSize: text.fontSize * 1.2 };
+    const bounds = portraitChartNoteBounds(layout, box.fontSize, u, yLabelY);
+    const y = label.note
+      ? portraitChartNoteY(box, label.y - 80 * u, lines, u, bounds)
+      : Math.max(bounds[0], Math.min(bounds[1], label.y - 34 * u));
+    const baseline = stackPortraitChartNote({ ...box, y }, occupied, 12 * u, bounds);
+    if (baseline === null) return null;
+    occupied.push({ ...box, y: baseline });
+    placed.push({ ...text, y: baseline });
+  }
+  return placed;
+}
+
 /** @param {{label: string, plotX: number}[]} labels @param {number} size
  * @param {number} left @param {number} right @param {number} gap */
 export function portraitChartTicks(labels, size, left, right, gap) {

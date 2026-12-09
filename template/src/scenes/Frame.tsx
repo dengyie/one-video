@@ -9,6 +9,7 @@ import { MediaAsset, MediaFill, mediaGrade, mediaStyle, seqSrc, useMediaSize } f
 import { highlightInk } from "../../../shared/contrast.mjs";
 import { focusRegionInMedia, portraitFocusImage, portraitFocusZoom, projectFocusRegion } from "../../../shared/portrait.mjs";
 import { portraitFocusLabelBottom } from "../../../shared/safe-layout.mjs";
+import { hardCaptionVisible, sourceCaptionVisible } from "../../../shared/caption-timing.mjs";
 
 // ── focus ────────────────────────────────────────────────────────────────────
 // One photo, the camera pushing into regions one by one: the rest dims, the region gets a
@@ -28,8 +29,8 @@ export const FocusScene: React.FC<{ asset: string; regions: Region[]; regionAspe
   const viewTop = scene.header ? top + 20 * u : pad;
   const labelHeight = regions.some((r) => r.label) ? 144 * u : 0;
   const sceneCaptions = portrait && labelHeight && scene.captions && captions.enabled && captions.style !== "none"
-    ? captions.items.filter((c) => c.scene === scene.id) : [];
-  const labelBottom = portraitFocusLabelBottom(width, height, bottom, labelHeight, sceneCaptions, captions.preset);
+    ? captions.items.filter((c) => c.scene === scene.id && hardCaptionVisible(captions, c)) : [];
+  const labelBottom = portraitFocusLabelBottom(width, height, bottom, labelHeight, sceneCaptions, captions.preset, captions.wrap, sourceCaptionVisible(captions));
   const viewHeight = Math.max(1, height - viewTop - labelBottom - labelHeight);
   const size = useMediaSize(portrait && media ? (media.seq ? seqSrc(media, 0) : staticFile(media.src)) : null, media?.kind === "video" && !media.seq);
   const sourceAspect = size ? size.width / size.height : 16 / 9;
@@ -69,6 +70,7 @@ export const FocusScene: React.FC<{ asset: string; regions: Region[]; regionAspe
   const projected = portrait ? portraitFocusImage(width, viewHeight, sourceAspect, cx, cy, z) : null;
   const box = r ? projected ? projectFocusRegion({ ...projected, y: projected.y + viewTop }, r)
     : { x: sx(r.x), y: sy(r.y), w: r.w * width * z, h: r.h * height * z } : null;
+  const markSize = portrait && box ? { width: box.w, height: box.h } : { width: "100%", height: "100%" };
   // A long label wraps inside the frame (portrait is narrow); above the region it grows upward.
   const lx = r ? Math.min(width - 520 * u, Math.max(40 * u, sx(r.x))) : 0;
   return (
@@ -100,8 +102,8 @@ export const FocusScene: React.FC<{ asset: string; regions: Region[]; regionAspe
           </svg>
           <div style={{ position: "absolute", left: box.x, top: box.y, width: box.w, height: box.h }}>
             {(r.shape ?? "box") === "circle"
-              ? <Circle progress={rp} color={theme.colors.highlight} strokeWidth={5 * u} iterations={1} style={{ width: "100%", height: "100%" }}><div style={{ width: "100%", height: "100%" }} /></Circle>
-              : <Box progress={rp} color={theme.colors.highlight} strokeWidth={5 * u} iterations={1} style={{ width: "100%", height: "100%" }}><div style={{ width: "100%", height: "100%" }} /></Box>}
+              ? <Circle progress={rp} color={theme.colors.highlight} strokeWidth={5 * u} iterations={1} style={markSize}><div style={{ width: "100%", height: "100%" }} /></Circle>
+              : <Box progress={rp} color={theme.colors.highlight} strokeWidth={5 * u} iterations={1} style={markSize}><div style={{ width: "100%", height: "100%" }} /></Box>}
           </div>
           {r.label && (
             portrait ? <div style={{ position: "absolute", left: pad, right: pad, bottom: labelBottom, textAlign: "center", opacity: rp, transform: `translateY(${(1 - rp) * 14 * u}px)` }}>

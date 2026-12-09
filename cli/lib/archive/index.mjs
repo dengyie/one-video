@@ -134,6 +134,15 @@ export function archiveFiles(root, { name, stems = false, library = process.env.
 
 export const loadArchive = (root) => readJson(join(root, ARCHIVE), { remote: null, files: {} });
 
+export function forgetArchivedFiles(root, files) {
+  if (!files.length) return;
+  const record = loadArchive(root);
+  const recorded = files.filter((file) => Object.hasOwn(record.files, file));
+  if (!recorded.length) return;
+  for (const file of recorded) delete record.files[file];
+  writeJson(join(root, ARCHIVE), record);
+}
+
 // Files new or changed since they were last uploaded (size + mtime unchanged = same file, not rehashed).
 export function changedFiles(root, files, record) {
   return files.filter((rel) => {

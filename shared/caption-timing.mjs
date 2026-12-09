@@ -37,6 +37,18 @@ export function captionPresentationAt(item, t, highlightFullLine) {
 }
 
 /** @typedef {{start: number, end: number, scene?: string, text?: string}} CaptionLine */
+/** @typedef {{enabled: boolean, style: string, bilingual?: {sourceBurnIn: boolean, translationBurnIn: boolean}}} CaptionSwitches */
+
+/** @param {CaptionSwitches | undefined} captions */
+export const sourceCaptionVisible = (captions) => Boolean(captions?.enabled && captions.style !== "none" && captions.bilingual?.sourceBurnIn !== false);
+
+/** @param {CaptionSwitches | undefined} captions @param {{translation?: {rows?: string[]}}} item */
+export const translationCaptionVisible = (captions, item) =>
+  Boolean(captions?.enabled && captions.style !== "none" && captions.bilingual?.translationBurnIn && item.translation?.rows?.length);
+
+/** @param {CaptionSwitches | undefined} captions @param {{translation?: {rows?: string[]}}} item */
+export const hardCaptionVisible = (captions, item) => sourceCaptionVisible(captions) || translationCaptionVisible(captions, item);
+
 /** @template {CaptionLine} T @param {T[]} items @param {ReadonlyMap<string, {start: number, end: number}>} [sceneBounds] */
 export function captionWindows(items, sceneBounds) {
   const sorted = [...items].sort((a, b) => a.start - b.start);

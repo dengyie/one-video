@@ -4,7 +4,7 @@ import fs, { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { approveStage, previewOutdated, productsHash, reviewOutdated, reviewSubject, stageStatus } from "../cli/lib/core/state.mjs";
+import { approveAspectReview, approveStage, aspectReviewOutdated, aspectReviewStatus, aspectReviewSubject, previewOutdated, productsHash, reviewOutdated, reviewSubject, stageStatus } from "../cli/lib/core/state.mjs";
 import { reusablePreview } from "../cli/lib/core/production.mjs";
 import { previewEvidence, previewInputs } from "../cli/lib/core/preview-inputs.mjs";
 
@@ -165,4 +165,59 @@ test("fiction: research is optional and numbersGate stays quiet without it", asy
   const script = { scenes: [{ id: "a", narration: "三百年前，一座灯塔。" }] };
   assert.equal(numbersGate(script, null, {}).length, 1);
   assert.deepEqual(numbersGate(script, null, { fiction: true }), []);
+});
+
+test("per-aspect review sign-off binds variant bytes, variant timeline, and main timeline without breaking legacy state", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ov-aspect-state-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "out"));
+  mkdirSync(join(root, "plan"));
+  const project = { root, config: { name: "demo", aspect: "16:9" }, paths: { state: join(root, "state.json") } };
+  writeFileSync(join(root, "state.json"), JSON.stringify({ stages: { review: { hash: "legacy123", at: "2026-01-01T00:00:00.000Z" } } }));
+  writeFileSync(join(root, "plan", "timeline.json"), '{"aspect":"16:9"}');
+  writeFileSync(join(root, "plan", "timeline.9x16.json"), '{"aspect":"9:16"}');
+  writeFileSync(join(root, "out", "demo.9x16.mp4"), "portrait-v1");
+
+  assert.equal(aspectReviewStatus(project, "9:16").status, "pending");
+  assert.throws(() => approveAspectReview(project, "9:16"), /no QC review for 9:16/);
+
+  const writeReport = (overrides = {}) => writeFileSync(join(root, "plan", "review.9x16.json"), JSON.stringify({
+    verdict: "pass",
+    subject: aspectReviewSubject(project, "9:16"),
+    evidence: { timelineMatches: true },
+    ...overrides,
+  }));
+
+  writeReport({ verdict: "fail" });
+  assert.equal(aspectReviewStatus(project, "9:16").status, "failed");
+  assert.throws(() => approveAspectReview(project, "9:16"), /FAIL/);
+
+  writeReport({ evidence: { timelineMatches: false } });
+  assert.equal(aspectReviewStatus(project, "9:16").status, "stale");
+  assert.match(aspectReviewOutdated(project, "9:16"), /not linked to the current 9:16 render timeline/);
+
+  writeReport();
+  assert.equal(aspectReviewStatus(project, "9:16").status, "awaiting-approval");
+  const rec = approveAspectReview(project, "9:16", "checked frames");
+  assert.ok(rec.hash);
+  assert.equal(aspectReviewStatus(project, "9:16").status, "approved");
+  const saved = JSON.parse(fs.readFileSync(project.paths.state, "utf8"));
+  assert.equal(saved.stages.review.hash, "legacy123", "legacy main stage approval is untouched");
+  assert.equal(saved.formats["9:16"].review.note, "checked frames");
+
+  writeFileSync(join(root, "out", "demo.9x16.mp4"), "portrait-tampered");
+  assert.equal(aspectReviewStatus(project, "9:16").status, "stale");
+  assert.match(aspectReviewOutdated(project, "9:16"), /bytes changed/);
+
+  writeFileSync(join(root, "out", "demo.9x16.mp4"), "portrait-v1");
+  assert.equal(aspectReviewStatus(project, "9:16").status, "approved");
+
+  writeFileSync(join(root, "plan", "timeline.9x16.json"), '{"aspect":"9:16","captions":1}');
+  assert.equal(aspectReviewStatus(project, "9:16").status, "stale");
+  assert.match(aspectReviewOutdated(project, "9:16"), /timeline\.9x16\.json changed/);
+
+  writeFileSync(join(root, "plan", "timeline.9x16.json"), '{"aspect":"9:16"}');
+  writeFileSync(join(root, "plan", "timeline.json"), '{"aspect":"16:9","changed":true}');
+  assert.equal(aspectReviewStatus(project, "9:16").status, "stale");
+  assert.match(aspectReviewOutdated(project, "9:16"), /timeline\.json changed/);
 });
