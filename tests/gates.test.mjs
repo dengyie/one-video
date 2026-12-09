@@ -414,6 +414,17 @@ test("layoutGate sizes imported multiline plates to their text, including indent
   assert.equal(run(0.58, 0.79, "短字幕\n                第二行"), true);
 });
 
+test("layoutGate does not add a phantom row to a narrow imported URL", () => {
+  const run = (suffix) => layoutGate({
+    width: 1920, height: 1080,
+    captions: { items: [{ scene: "a", text: `https://example.com/${suffix}`, externalCue: 1, y: 0.7, start: 0, end: 3 }] },
+    scenes: [{ id: "a", type: "media", start: 0, duration: 3,
+      overlays: [{ type: "word", text: "标签", x: 0.5, y: 0.795, size: 16, t: 0, end: 3 }] }],
+  }, {}).some((i) => /caption band/.test(i.msg));
+  assert.equal(run("i".repeat(55)), false);
+  assert.equal(run("a".repeat(55)), true);
+});
+
 test("layoutGate detects a source strip only reached by the additional smart caption row", () => {
   const timeline = { width: 1080, height: 1920, captions: {
     enabled: true, style: "line", preset: "documentary-bar",

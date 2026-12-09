@@ -95,7 +95,10 @@ export function authoredCaptionBox(text, y, width, height, portrait, preset, wra
           row += token === " " ? space : 8 * space - row % (8 * space);
           continue;
         }
-        const advance = textEms(token) * fontSize + [...token].length * letterSpacing;
+        const advance = [...token].reduce((sum, glyph) => {
+          const ems = /^[ilI.,:;!'|`]$/u.test(glyph) ? 0.3 : /^[MWmw@]$/u.test(glyph) ? 0.9 : textEms(glyph);
+          return sum + ems * fontSize + letterSpacing;
+        }, 0);
         if (row && row + advance > limit) {
           rows++;
           widest = limit;
