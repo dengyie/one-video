@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, sep } from "node:path";
-import { isIdentityCube, parseCube } from "../../../shared/cube.mjs";
+import { isCubePath, isIdentityCube, parseCube } from "../../../shared/cube.mjs";
 
 export function readAssetLut(root, { file, license, source, author }) {
-  if (!/^luts\/(?:[\w-]+\/)*[\w.-]+\.cube$/.test(file) || !license?.trim() || !source?.trim()) {
+  if (!isCubePath(file) || !license?.trim() || !source?.trim()) {
     throw new Error("LUT requires a local luts/*.cube path, license and source");
   }
   if (!root) throw new Error(`cannot resolve LUT public/${file} without a project directory`);

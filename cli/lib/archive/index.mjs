@@ -7,6 +7,7 @@ import { hostname } from "node:os";
 import { costLedgerPath } from "../core/costs.mjs";
 import { UserError, readJson, writeJson } from "../core/project.mjs";
 import { deliveryStemsPath, legacyAspectStemsPath, removeDeliveryStems } from "../core/render-stems.mjs";
+import { isCubePath } from "../../../shared/cube.mjs";
 import { Drive, driveConfig, joinRemote, sha256File } from "./drive.mjs";
 
 export { Drive, driveConfig, joinRemote, sha256File };
@@ -60,6 +61,25 @@ function voiceReferences(root, project, lib) {
   });
 }
 
+function lutReferences(root, project, lib) {
+  let manifest;
+  try { manifest = JSON.parse(readFileSync(join(root, "plan/assets.json"), "utf8")); }
+  catch (e) { if (e.code === "ENOENT" || e instanceof SyntaxError) return []; throw e; }
+  const refs = new Set();
+  for (const a of Array.isArray(manifest?.items) ? manifest.items : []) {
+    const src = a?.lut?.file;
+    if (!isCubePath(src)) continue;
+    const rel = join("public", src);
+    const file = join(root, rel);
+    if (!statSync(file, { throwIfNoEntry: false })?.isFile()) continue;
+    const target = realpathSync(file);
+    const targetRel = relative(project, target);
+    if (!within(targetRel) || localSound(targetRel) || (lib && target.startsWith(lib))) continue;
+    refs.add(rel);
+  }
+  return refs;
+}
+
 export function archiveFiles(root, { name, stems = false, library = process.env.ONEVIDEO_LIBRARY_EXT || "/srv/onevideo/library" } = {}) {
   const lib = existsSync(library) ? realpathSync(library) + sep : null;
   const project = existsSync(root) ? realpathSync(root) : root;
@@ -85,6 +105,7 @@ export function archiveFiles(root, { name, stems = false, library = process.env.
   for (const d of DIRS) if (existsSync(join(root, d))) walk(d);
   for (const f of FILES) if (existsSync(join(root, f))) add(f);
   for (const ref of voiceReferences(root, project, lib)) if (!out.includes(ref.split(sep).join("/"))) add(ref);
+  for (const ref of lutReferences(root, project, lib)) add(ref);
   const scores = new Set();
   for (const path of out) {
     if (!/^plan\/timeline(?:\.\d+x\d+)?\.json$/.test(path)) continue;

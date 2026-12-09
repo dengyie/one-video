@@ -4,6 +4,9 @@
 
 const decimal = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/;
 
+/** @param {unknown} file @returns {file is string} */
+export const isCubePath = (file) => typeof file === "string" && /^luts\/(?:[\w-]+\/)*[\w.-]+\.cube$/.test(file);
+
 /** @param {string} text @returns {Cube} */
 export function parseCube(text) {
   let size = 0;
