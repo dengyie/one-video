@@ -145,6 +145,27 @@ require("node:fs").writeFileSync(require("node:path").join(dir, "voice.json"), J
   assert.equal((await transcribeAudio(wav, { ...options, wavSha256: "different", cachedOnly: true })).text, "");
 });
 
+test("G4 updates a complete alignment when its WAV-bound transcript sidecar is corrected", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ov-word-sidecar-edit-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const p = (...parts) => join(root, ...parts);
+  const wav = p("public", "voice.wav");
+  const project = { root, p, config: { tts: { wordTiming: { provider: "transcript" } } }, paths: { timings: p("timings.json") } };
+  const timings = () => ({ scenes: { s: { file: "voice.wav", lines: [line("hello")] } } });
+  writeWav(wav, { samples: new Int16Array(8000), sampleRate: 8000, channels: 1 });
+  const wavSha256 = fileSha256(wav);
+  const write = (start) => writeJson(`${wav}.transcript.json`, { wavSha256, ...transcript(word("hello", start, 0.8)) });
+  write(0.1);
+  const first = timings();
+  await prepareWordTiming(project, first);
+  assert.equal(first.scenes.s.wordTiming.status, "complete");
+  writeJson(project.paths.timings, first);
+  write(0.2);
+  const second = timings();
+  await prepareWordTiming(project, second, { retryWordTiming: true });
+  assert.equal(second.scenes.s.wordTiming.lines[0].words[0].start, 0.2);
+});
+
 test("G4 opt-in prepares once per WAV, not on style/layout changes, and opt-out keeps legacy timeline and audio", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "ov-word-prepare-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));

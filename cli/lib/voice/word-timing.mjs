@@ -139,27 +139,30 @@ export async function prepareWordTiming(project, timings, { context, cachedOnly 
     const linesKey = narrationLineKey(take.lines);
     let wavSha256;
     try { wavSha256 = fileSha256(wavPath); } catch { /* An unreadable WAV cannot supply measured timestamps. */ }
-    const current = wavSha256 && old?.wordTiming?.wavSha256 === wavSha256 && old.wordTiming.settingsKey === settingsKey &&
+    const transcribe = async (refresh) => {
+      if (!wavSha256) return;
+      try {
+        return await transcribeWords(wavPath, { ...settings, wordTiming: true, cachedOnly, refresh, sceneId, wavSha256,
+          cacheDir: project.paths.linesDir && join(project.paths.linesDir, ".asr"), projectRoot: project.root, project, context, remoteFailure });
+      } catch {
+        return { text: "" };
+      }
+    };
+    const sidecar = settings.provider === "transcript";
+    let transcript = sidecar ? await transcribe(false) : undefined;
+    const reportKey = sidecar ? digest([settingsKey, transcript]) : settingsKey;
+    const current = wavSha256 && old?.wordTiming?.wavSha256 === wavSha256 && old.wordTiming.settingsKey === reportKey &&
       old.wordTiming.linesKey === linesKey;
-    if (current && (!retryWordTiming || old.wordTiming.status === "complete")) {
+    if (current && (sidecar || !retryWordTiming || old.wordTiming.status === "complete")) {
       take.wordTiming = old.wordTiming;
       continue;
     }
-    let transcript;
-    if (wavSha256) {
-      try {
-        transcript = await transcribeWords(wavPath, { ...settings, wordTiming: true, cachedOnly,
-          refresh: Boolean(current && retryWordTiming && !cachedOnly), sceneId, wavSha256,
-          cacheDir: project.paths.linesDir && join(project.paths.linesDir, ".asr"), projectRoot: project.root, project, context, remoteFailure });
-      } catch {
-        transcript = { text: "" };
-      }
-      if (transcript?.remoteFailed) remoteFailure = "previous scene transcription failed";
-    }
+    if (!sidecar) transcript = await transcribe(Boolean(current && retryWordTiming && !cachedOnly));
+    if (transcript?.remoteFailed) remoteFailure = "previous scene transcription failed";
     const lines = alignWordTiming(take.lines, transcript, settings);
     const status = lines.every((line) => line.status === "measured") ? "complete"
       : lines.some((line) => line.words) ? "partial" : "not-covered";
-    take.wordTiming = { status, provider: transcript?.provider ?? settings.provider, settingsKey, linesKey,
+    take.wordTiming = { status, provider: transcript?.provider ?? settings.provider, settingsKey: reportKey, linesKey,
       ...(wavSha256 && { wavSha256 }), lines };
   }
 }
