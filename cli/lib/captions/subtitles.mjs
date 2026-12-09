@@ -37,8 +37,11 @@ export function optionalCaptionTrack(captions, aspectTag) {
 export function obsoleteOptionalCaptionFiles(previous, current) {
   const names = (publish) => [publish, ...(publish?.formats ?? [])].flatMap((cut) => {
     const track = cut?.captionTracks?.translation;
-    return track ? [track.srt, track.vtt].filter((file) =>
+    const translations = track ? [track.srt, track.vtt].filter((file) =>
       /^captions\.(?:(?:16x9|9x16|1x1|4x5)\.)?[a-z]{2,8}(?:-[a-z0-9]{1,8})*\.(?:srt|vtt)$/i.test(file)) : [];
+    const sidecars = [cut?.ass?.source?.file, cut?.ass?.translation?.file].filter((file) =>
+      /^captions(?:\.(?:16x9|9x16|1x1|4x5))?(?:\.[a-z]{2,8}(?:-[a-z0-9]{1,8})*)?\.ass$/i.test(file));
+    return [...translations, ...sidecars];
   });
   const kept = new Set(names(current));
   return [...new Set(names(previous))].filter((file) => !kept.has(file));
