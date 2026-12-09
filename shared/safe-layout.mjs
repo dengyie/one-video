@@ -70,7 +70,7 @@ export function captionPlateMetrics(u, portrait, preset, gradient = false) {
     textShadow: `0 ${shadowY * u}px ${blur * u}px rgba(0,0,0,${alpha})`,
     plate: opacity === null ? undefined : graded ? gradientPlate(u, opacity) : { background: `rgba(0,0,0,${opacity})`, color: "#fff" },
     highlight: opacity === null ? undefined : "#ffdf77",
-    ...(graded && { solidPlate: { rgb: CAPTION_GRADIENT_SOLID, opacity }, translationColor: "#e8e0d0" }),
+    ...(graded && { solidPlate: { rgb: CAPTION_GRADIENT_SOLID, opacity } }),
   };
 }
 

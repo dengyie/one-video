@@ -102,11 +102,11 @@ test("preview uses its budget on distinct caption styles and presets before repe
   assert.deepEqual(coverage.map(({ status }) => status), ["sampled", "budget", "sampled", "sampled"]);
 });
 
-test("opt-in gradient plates keep plate geometry and clear 4.5:1 at every stop, including the bilingual ink", () => {
+test("opt-in gradient plates keep plate geometry and clear 4.5:1 at every stop", () => {
   for (const portrait of [false, true]) {
     for (const preset of ["documentary-bar", "clean-lower", "archive-strip"]) {
       const solid = captionPlateMetrics(1, portrait, preset);
-      const { plate, solidPlate, translationColor, ...graded } = captionPlateMetrics(1, portrait, preset, true);
+      const { plate, solidPlate, ...graded } = captionPlateMetrics(1, portrait, preset, true);
       const { plate: _plate, ...geometry } = solid;
       assert.deepEqual(graded, geometry, preset);
       assert.equal(solid.solidPlate, undefined);
@@ -119,7 +119,7 @@ test("opt-in gradient plates keep plate geometry and clear 4.5:1 at every stop, 
       for (const [r, g, b, a] of stops) {
         assert.equal(a, opacity);
         const bg = [r, g, b].map((c) => c * a + 255 * (1 - a));
-        for (const [color, alpha] of [[plate.color, 0.78], [solid.highlight, 0.8], [translationColor, 1]]) {
+        for (const [color, alpha] of [[plate.color, 0.78], [solid.highlight, 0.8]]) {
           assert.ok(contrastRatio(ink(color), bg, alpha) >= 4.5, `${preset} ${color}`);
         }
       }

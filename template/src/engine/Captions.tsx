@@ -139,7 +139,7 @@ export const Captions: React.FC = () => {
   const style = item.style ?? tl.captions.style;
   const device = tl.scenes.some((s) => s.id === item.scene && s.type === "device");
   const position = captionPosition(item, device, height, u, portrait, preset);
-  const { fontSize, lineHeight, padX, padY, letterSpacing, borderRadius, textShadow, plate: presetPlate, highlight, translationColor } = captionPlateMetrics(u, portrait, preset, tl.captions.gradient === true);
+  const { fontSize, lineHeight, padX, padY, letterSpacing, borderRadius, textShadow, plate: presetPlate, highlight } = captionPlateMetrics(u, portrait, preset, tl.captions.gradient === true);
   const { colors, captionBg } = tl.theme;
   const progress = clamp01((t - item.start) / Math.max(0.1, item.end - item.start));
   const renderStyle = Object.hasOwn(CAPTION_STYLES, style) ? CAPTION_STYLES[style] : CAPTION_STYLES.line;
@@ -194,7 +194,7 @@ export const Captions: React.FC = () => {
         {content}
         {translation && (
           <div lang={bilingual?.translationLanguage} dir="auto" style={{
-            fontSize: translationSize, lineHeight: translationHeight, fontWeight: 500, color: translationColor ?? "#fff",
+            fontSize: translationSize, lineHeight: translationHeight, fontWeight: 500, color: "#fff",
             marginTop: source ? gap : undefined, overflowWrap: "anywhere",
             ...(item.externalCue !== undefined && { whiteSpace: "normal" }),
           }}>
