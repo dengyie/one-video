@@ -14,8 +14,9 @@ const maxGroup = 16;
 const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const ms = (seconds) => Math.round(seconds * 1000);
 const canonical = (text) => normalizeChineseNumerals(text.normalize("NFKC").toLowerCase().replace(/\s+/gu, ""))
+  .replace(/⁄/gu, "/")
   .replace(/(?<!\d)\.|\.(?!\d)|[+-](?!\d)/gu, "")
-  .replace(/[^\p{L}\p{M}\p{N}\p{Sc}%.+\-]/gu, "");
+  .replace(/[^\p{L}\p{M}\p{N}\p{Sc}%.+/\-]/gu, "");
 
 export function wordTimingConfig(config) {
   const raw = config?.tts?.wordTiming;
@@ -30,6 +31,9 @@ export function wordTimingConfig(config) {
 
 function captionTokens(text) {
   const { protectedCuts } = captionTokenCuts(text, Infinity, true);
+  for (const { 0: fraction, index } of text.matchAll(/[\d０-９]+\s*[/／⁄]\s*[\d０-９]+/gu)) {
+    for (let i = index + 1; i < index + fraction.length; i++) protectedCuts.add(i);
+  }
   const cuts = [...segmenter.segment(text)].filter(({ index, isWordLike }) => isWordLike && !protectedCuts.has(index))
     .map(({ index }) => index).slice(1);
   const edges = [0, ...cuts, text.length];

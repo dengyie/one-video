@@ -39,6 +39,15 @@ test("G4 aligns Chinese, English, dates and quantities to complete ASR word boun
   assert.deepEqual(report.map((item) => item.status), ["not-covered", "not-covered"]);
 });
 
+test("G4 does not mistake an ASR integer for a displayed fraction", () => {
+  const lines = [line("1/2")];
+  assert.equal(alignWordTiming(lines, transcript(word("12", 0.2, 1)), settings)[0].status, "not-covered");
+  assert.equal(alignWordTiming(lines, transcript(word("1", 0.2, 0.3), word("2", 0.4, 1)), settings)[0].status, "not-covered");
+  assert.deepEqual(alignWordTiming(lines, transcript(word("1", 0.2, 0.3), word("/", 0.31, 0.39), word("2", 0.4, 1)), settings)[0].words, [
+    { text: "1/2", start: 0.2, end: 1, timingSource: "measured-asr", confidence: 0.95 },
+  ]);
+});
+
 test("G4 preserves measured and interpolated anchors separately from imported line intervals and builds legal pages", () => {
   const source = line("NASA 到达 launch", 0, 2);
   const second = line("另一个场景", 2, 3);
