@@ -71,6 +71,18 @@ test("ASS keeps full bilingual text and real imported cue provenance without usi
   assert.deepEqual(optionalAssTracks(tl, false), { files: {} });
 });
 
+test("ASS shifts a full translation upwards if it would fall below a low authored anchor", () => {
+  const text = Array.from({ length: 7 }, (_, i) => "Translation line " + (i + 1)).join("\n");
+  const bilingual = { sourceLanguage: "zh", translationLanguage: "en", exportTranslation: true };
+  const cue = { text: "源文", y: 0.85, start: 0, end: 1, translation: { text, origin: "machine" } };
+  const { files, ass } = optionalAssTracks(frame(1080, 1920, [cue], { bilingual }), true);
+  assert.match(files["captions.en.ass"], /\\an7\\pos\([^,]+,1550\)/);
+  assert.match(files["captions.en.ass"], /\\an5\\pos\(540,1735\)/);
+  assert.ok(files["captions.en.ass"].includes(text.replaceAll("\n", "\\N")));
+  assert.ok(ass.translation.degradations.includes("a caption was shifted to fit within the frame"));
+  assert.ok(!ass.source.degradations.includes("a caption was shifted to fit within the frame"));
+});
+
 test("ASS wraps and emphasizes canonical text safely, reports degradation, and rounds short cues", () => {
   const text = "追踪 Apollo 11，与控制中心交谈，返回轨道继续前进\n{\\pos(1,2)} \\N \\n \\h";
   const cues = [

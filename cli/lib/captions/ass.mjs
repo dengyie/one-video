@@ -89,10 +89,13 @@ function script(timeline, cues, translated) {
     const plateHeight = rows.length * fontSize * lineHeight + 2 * padY;
     const device = devices.has(cue.scene);
     const anchor = device ? slot : captionAnchor(height, u, portrait, cue, preset);
-    const top = anchor.top !== undefined ? anchor.top + (device ? Math.max(0, (height - slot.top - slot.bottom - plateHeight) / 2) : 0)
+    const preferredTop = anchor.top !== undefined ? anchor.top + (device ? Math.max(0, (height - slot.top - slot.bottom - plateHeight) / 2) : 0)
       : height - anchor.bottom - plateHeight;
+    const top = device ? preferredTop : Math.max(0, Math.min(preferredTop, height - plateHeight));
     const clip = device ? `\\clip(0,${Math.round(slot.top)},${width},${Math.round(height - slot.bottom)})` : "";
     if (device && plateHeight > height - slot.top - slot.bottom) note("a caption exceeded the device slot and was clipped");
+    if (!device && plateHeight > height) note("a caption exceeded the frame height and was clipped");
+    else if (top !== preferredTop) note("a caption was shifted to fit within the frame");
     const start = centiseconds(cue.start), end = Math.max(start + 1, centiseconds(cue.end));
     const dialogue = (layer, body) => `Dialogue: ${layer},${time(start)},${time(end)},Caption,,0,0,0,,${body}`;
     const presetPlate = metrics.plate && plateColor(metrics.plate.background);
