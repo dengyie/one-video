@@ -5,10 +5,12 @@
 // placed by its share of the line's spoken length. The scene file and duration are the main ones.
 import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
+import { narrationLineKey } from "../audio/narration.mjs";
 import { log, readJson, warn, writeJson } from "../core/project.mjs";
 import { normalizeForMatch, spokenLength } from "../core/text.mjs";
 import { runTts, sceneSpeech, timingHashes, timingLinesMatch, timingVoice } from "./tts.mjs";
 import { FISH_PROVIDER } from "./fish.mjs";
+import { fileSha256 } from "./pronunciation.mjs";
 import { QWEN3_PROVIDER } from "./qwen3.mjs";
 
 const round = (x) => Math.round(x * 1000) / 1000;
@@ -68,7 +70,8 @@ export function variantTimings(script, mainTimings, mainConfig, config, root) {
     if (t.unit !== "scene" || audioHash(have) !== audioHash(timingHashes(scene, mainConfig, mainLex, mainVoice)) || audioHash(hashes) !== audioHash(have)) return null;
     const spans = respan(main.lines, lines);
     if (!spans) return null;
-    out.scenes[scene.id] = { ...main, lines: lines.map((l, i) => ({ text: l.text, speak: l.speak, hash: hashes[i], start: spans[i][0], end: spans[i][1] })) };
+    const { wordTiming: _mainLineAlignment, ...take } = main;
+    out.scenes[scene.id] = { ...take, lines: lines.map((l, i) => ({ text: l.text, speak: l.speak, hash: hashes[i], start: spans[i][0], end: spans[i][1] })) };
   }
   return out;
 }
@@ -79,6 +82,21 @@ export function timingsFresh(script, timings, config, root) {
   const lexicon = { ...(config.lexicon ?? {}), ...(script.lexicon ?? {}) };
   return Boolean(t) && script.scenes.every((s) => timingLinesMatch(timings?.scenes?.[s.id]?.lines ?? [],
     timingHashes(s, config, lexicon, t), sceneSpeech(s, config, lexicon).lines));
+}
+
+function reuseWordTiming(timings, main, root) {
+  let changed = false;
+  for (const [id, take] of Object.entries(timings.scenes)) {
+    const report = main.scenes?.[id]?.wordTiming;
+    if (!take.file || !report?.wavSha256 || report.linesKey !== narrationLineKey(take.lines) ||
+      JSON.stringify(take.wordTiming) === JSON.stringify(report)) continue;
+    try {
+      if (fileSha256(join(root, "public", take.file)) !== report.wavSha256) continue;
+    } catch { continue; }
+    take.wordTiming = report;
+    changed = true;
+  }
+  return changed;
 }
 
 // A variant project's (timeline/aspect.mjs withAspect) caption timings, kept fresh: placed on the
@@ -95,6 +113,12 @@ export async function ensureVariantTimings(project, { reuseOnly = false, measure
     timingVoice(project.config, main.voice, project.root)?.provider === FISH_PROVIDER;
   const fresh = Boolean(have) && timingsFresh(script, have, project.config, project.root);
   const to = relative(project.root, project.paths.timings);
+  const withWords = (timings) => Boolean(mainFresh && project.config.tts?.wordTiming &&
+    project.config.tts.wordTiming.enabled !== false && reuseWordTiming(timings, main, project.root));
+  const keep = () => {
+    if (withWords(have) && !measuredOnly) writeJson(project.paths.timings, have);
+    return have;
+  };
   const derive = () => mainFresh ? variantTimings(script, main, project.main.config, project.config, project.root) : null;
   const useMainFallback = mainFresh && main.voice?.fallbackFor &&
       (main.voice.provider === QWEN3_PROVIDER || main.voice.fallbackFor.provider === FISH_PROVIDER);
@@ -107,16 +131,21 @@ export async function ensureVariantTimings(project, { reuseOnly = false, measure
       return derived;
     }
   }
-  if (fresh && !supersededMango && !have.derivedFrom && !have.voice?.fallbackFor) return have;
-  if (measuredOnly) return derive() ?? (fresh ? have : null);
+  if (fresh && !supersededMango && !have.derivedFrom && !have.voice?.fallbackFor) return keep();
+  if (measuredOnly) return derive() ?? (fresh ? keep() : null);
   // Derived timings are replaced by measured ones once the voice audio is cached.
   const cached = await runTts(project, script, { cachedOnly: true });
-  if (cached) { log(`caption timings for ${project.aspect} → ${to}`); writeJson(project.paths.timings, cached); return cached; }
-  if (fresh && !supersededMango && !have.voice?.fallbackFor) return have;
-  if (fresh && !supersededMango && (!mainFresh || main.voice?.fallbackFor)) return have;
+  if (cached) {
+    withWords(cached);
+    log(`caption timings for ${project.aspect} → ${to}`);
+    writeJson(project.paths.timings, cached);
+    return cached;
+  }
+  if (fresh && !supersededMango && !have.voice?.fallbackFor) return keep();
+  if (fresh && !supersededMango && (!mainFresh || main.voice?.fallbackFor)) return keep();
   const derived = derive();
   if (derived) { log(`caption timings for ${project.aspect} from ${relative(project.root, project.main.timings)} (voice audio not cached) → ${to}`); writeJson(project.paths.timings, derived); return derived; }
-  if (fresh && !supersededMango) return have;
+  if (fresh && !supersededMango) return keep();
   if (fresh && Object.values(have.scenes).every((scene) =>
     !scene.lines?.length || (scene.file && existsSync(join(project.root, "public", scene.file))))) {
     warn(`keeping existing Mango narration for ${project.aspect}: no reusable Fish audio for this variant`);

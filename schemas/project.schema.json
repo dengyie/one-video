@@ -361,6 +361,26 @@
             }
           ]
         },
+        "wordTiming": {
+          "description": "Opt in to ASR word timestamps for prepared narration. true uses local Whisper. Does not change line intervals or TTS requests.",
+          "oneOf": [
+            { "type": "boolean" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "provider": { "enum": ["whisper-local", "openai-api", "transcript"] },
+                "model": { "type": "string", "minLength": 1 },
+                "baseUrl": { "type": "string" },
+                "keyEnv": { "type": "string" },
+                "language": { "type": "string" },
+                "minConfidence": { "type": "number", "minimum": 0, "maximum": 1 },
+                "minCoverage": { "type": "number", "minimum": 0, "maximum": 1 }
+              }
+            }
+          ]
+        },
         "acceptance": {
           "description": "Verify synthesized narration pronunciation (numbers, units, years, proper nouns, lexicon readings, negations) and align caption timings to spoken audio. Enabled by blank init; off if omitted.",
           "oneOf": [

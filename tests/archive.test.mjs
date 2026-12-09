@@ -56,12 +56,17 @@ test("archive keeps the audio manifest and a variant's bound sidecar without inc
   p.w("plan/audio/snapshots/hash.json", "{}");
   p.w("out/demo.9x16.mp4.qc-bounds.json", "{}");
   p.w("out/demo.4x5.mp4.qc-bounds.json", "{}");
+  p.w(`public/audio/lines/transcript-${"a".repeat(64)}.json`, "{}");
+  p.w(`public/audio/lines/.asr/transcript-${"a".repeat(64)}.json`, "{}");
+  p.w("public/audio/lines/narration.wav", "voice");
   const files = archiveFiles(p.root, { name: "demo" });
   assert.ok(files.includes("plan/audio/main-9x16.json"));
   assert.ok(files.includes("plan/audio/snapshots/hash.json"));
   assert.ok(files.includes("out/demo.9x16.mp4.qc-bounds.json"));
   assert.ok(!files.includes("out/demo.4x5.mp4.qc-bounds.json"));
   assert.ok(!files.some((f) => /^public\/(sfx|music)\//.test(f)));
+  assert.ok(files.includes("public/audio/lines/narration.wav"));
+  assert.ok(!files.some((f) => /transcript-[a-f0-9]{64}\.json$/.test(f)));
 });
 
 test("archiveFiles: lasting files only — no frames, QC, library sound, or the main link", () => {

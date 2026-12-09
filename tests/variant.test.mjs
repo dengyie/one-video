@@ -3,14 +3,48 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { sceneSpeech, timingHashes, timingVoice } from "../cli/lib/voice/tts.mjs";
+import { lineHash, sceneSpeech, timingHashes, timingVoice, ttsConfig } from "../cli/lib/voice/tts.mjs";
+import { prepareNarration } from "../cli/lib/voice/narration.mjs";
+import { withAspect } from "../cli/lib/timeline/aspect.mjs";
 import { ensureVariantTimings, respan, timingsFresh, variantTimings } from "../cli/lib/voice/variant.mjs";
 import { writeWav } from "../cli/lib/audio/wav.mjs";
+import { resolveNarration } from "../cli/lib/audio/narration.mjs";
 
 const scene = { id: "a", narration: "SpaceX这次上市计划募资超过七百五十亿美元，将成为有史以来规模最大的一次首次公开募股。它凭什么值这么多钱？" };
 const silent = { id: "b" };
 const script = { scenes: [scene, silent] };
 const main = { aspect: "16:9" }, tall = { aspect: "9:16" };
+
+test("cached aspect narration retains ASR only for identical WAV and line intervals", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ov-variant-asr-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const p = (...parts) => join(root, ...parts);
+  const paths = { script: p("script.json"), linesDir: p("public", "audio", "lines"), audioDir: p("public", "audio"), timings: p("plan", "timings.json") };
+  const config = { ...main, tts: { provider: "fish-s3", wordTiming: true } };
+  const project = { config, paths, root, p };
+  const script = { scenes: [{ id: "a", narration: "hello world" }] };
+  writeFileSync(paths.script, JSON.stringify(script));
+  const voice = ttsConfig(config);
+  writeWav(join(paths.linesDir, `${lineHash(sceneSpeech(script.scenes[0], config, {}).speak, voice)}.wav`), {
+    samples: Int16Array.from({ length: 2 * voice.sampleRate }, (_, i) => Math.round(3000 * Math.sin(i * 0.2))),
+    sampleRate: voice.sampleRate, channels: 1,
+  });
+  const timing = await prepareNarration(project, script, { cachedAudioOnly: true, transcribeWords: async () => ({
+    wordTimingSource: "measured-asr", words: [{ text: "hello", start: 0.3, end: 0.8 }, { text: "world", start: 1, end: 1.6 }], confidence: 0.95,
+  }) });
+  const report = timing.scenes.a.wordTiming;
+  assert.equal(report.status, "complete");
+  const variant = withAspect(project, "9:16");
+  const cached = await ensureVariantTimings(variant, { reuseOnly: true });
+  assert.notEqual(cached.scenes.a.file, timing.scenes.a.file);
+  assert.deepEqual(cached.scenes.a.wordTiming, report);
+  delete cached.scenes.a.wordTiming;
+  writeFileSync(variant.paths.timings, JSON.stringify(cached));
+  assert.deepEqual((await ensureVariantTimings(variant)).scenes.a.wordTiming, report);
+  writeFileSync(p("public", cached.scenes.a.file), "changed audio");
+  const stale = await ensureVariantTimings(variant);
+  assert.equal(resolveNarration(stale, root).spokenWordTiming({ id: "a", audio: cached.scenes.a.file }, 0).reason, "stale-asr-analysis");
+});
 
 function restoredCloneProject(ctx, scene, overrides = {}) {
   const root = mkdtempSync(join(tmpdir(), "ov-variant-restored-clone-"));
