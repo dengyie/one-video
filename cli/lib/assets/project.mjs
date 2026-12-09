@@ -68,6 +68,13 @@ export function depthTools() {
   return { py, model, missing };
 }
 
+function needsRgbGrid(root, asset) {
+  if (!isWorkingSpace(asset.colorSpace)) return true;
+  if (!asset.lut) return false;
+  try { return Boolean(readAssetLut(root, asset.lut).cube); }
+  catch { return false; } // Only scene compilation requires the LUT for assets used in the cut.
+}
+
 export async function prepareDepth(project, { ids, step, force }, { log }) {
   const items = existsSync(project.paths.assets) ? readJson(project.paths.assets).items ?? [] : [];
   const { py, model, missing } = depthTools();
@@ -88,7 +95,7 @@ export async function prepareDepth(project, { ids, step, force }, { log }) {
     }
     // Graded assets need RGB as well as luma; upgrade their old grids independently of depth.
     const luma = project.p("public", lumaPath(a));
-    const withRgb = !isWorkingSpace(a.colorSpace) || Boolean(a.lut && readAssetLut(project.root, a.lut).cube);
+    const withRgb = needsRgbGrid(project.root, a);
     if (force || !existsSync(luma) || (withRgb && !readJson(luma).rgbFrames)) {
       await run(py, [join(ONEVIDEO_ROOT, "cli", "py", "luma.py"), src, luma, ...extra, ...(withRgb ? ["--rgb"] : [])], { cwd: project.root });
       log(`✓ ${a.id}: public/${lumaPath(a)}`);
