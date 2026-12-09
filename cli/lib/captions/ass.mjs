@@ -68,10 +68,11 @@ function script(timeline, cues, translated) {
     return bgr(rgb ?? hexRgb(fallback));
   };
   const size = writeNumber(translated ? translationMetrics(u, portrait).fontSize : captionPlateMetrics(u, portrait).fontSize);
+  const detectBidiDirection = -1;
   const styles = [
     "[V4+ Styles]",
     "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-    `Style: Caption,${font},${size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,${writeNumber(0.5 * u)},0,1,0,0,8,${margin},${margin},0,1`,
+    `Style: Caption,${font},${size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,${writeNumber(0.5 * u)},0,1,0,0,8,${margin},${margin},0,${detectBidiDirection}`,
   ];
   const events = [];
   for (const cue of cues) {

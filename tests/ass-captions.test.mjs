@@ -35,7 +35,7 @@ test("ASS presets use play resolution, safe widths, theme font, and authored/asp
     assert.deepEqual(ass.playRes, { width, height });
     assert.ok(content.includes("PlayResX: " + width + "\nPlayResY: " + height));
     assert.ok(content.includes("Style: Caption,Noto Sans CJK SC," + font + ","));
-    assert.ok(content.includes(",8," + margin + "," + margin + ",0,1"));
+    assert.ok(content.includes(",8," + margin + "," + margin + ",0,"));
     for (const y of anchors) assert.ok(content.includes("\\pos(" + width / 2 + "," + y + ")"), content);
     assert.ok(content.includes(clip));
     const plates = content.split("\n").filter((line) => line.startsWith("Dialogue: 0,"));
@@ -96,6 +96,15 @@ test("ASS semantic wrapping leaves Cyrillic and Arabic translation words intact"
     assert.ok(rows.length > 1);
     assert.equal(rows.join(" "), text);
   }
+});
+
+test("ASS requests libass BiDi autodetection while preserving logical RTL text and punctuation", () => {
+  const text = "مرحبًا Apollo 11!";
+  const bilingual = { sourceLanguage: "en", translationLanguage: "ar", exportTranslation: true };
+  const cue = { text: "Hello Apollo 11!", start: 0, end: 1, translation: { text, origin: "human-authored" } };
+  const { files } = optionalAssTracks(frame(1080, 1920, [cue], { bilingual }), true);
+  for (const file of Object.values(files)) assert.match(file, /^Style: Caption,.*,-1$/m);
+  assert.ok(files["captions.ar.ass"].trimEnd().endsWith(text));
 });
 
 test("ASS wraps and emphasizes canonical text safely, reports degradation, and rounds short cues", () => {
