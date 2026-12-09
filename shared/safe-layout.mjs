@@ -83,14 +83,15 @@ export function authoredCaptionBox(text, y, width, height, portrait, preset, wra
     const half = (Math.min(limit, widest) + 2 * padX) / width / 2;
     return [0.5 - half, y, 0.5 + half, y + (rows.length * fontSize * lineHeight + 2 * padY) / height];
   }
+  if (preserveBreaks && text.includes("\n")) {
+    const lines = text.split("\n").map((line) => authoredCaptionBox(line, 0, width, height, portrait, preset));
+    const left = Math.min(...lines.map(([left]) => left));
+    const plateHeight = lines.reduce((total, [, , , lineHeight]) => total + lineHeight - 2 * padY / height, 2 * padY / height);
+    return [left, y, 1 - left, y + plateHeight];
+  }
   let rows = 1, row = 0, space = 0;
   const tokens = text.trim().match(/[\u2e80-\uffef]|[^\s\u2e80-\uffef]+|\s+/gu) ?? [];
   for (const token of tokens.flatMap((run) => run.split(/(?<=[\p{L}\p{N}][-\u2010])(?=[\p{L}\p{N}])/u))) {
-    if (preserveBreaks && token.includes("\n")) {
-      rows += token.split("\n").length - 1;
-      row = space = 0;
-      continue;
-    }
     const advance = textEms(token) * fontSize + [...token].length * letterSpacing;
     if (!token.trim()) { space = advance; continue; }
     if (row && row + space + advance > limit) { rows++; row = 0; }

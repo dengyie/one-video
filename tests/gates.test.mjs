@@ -401,6 +401,17 @@ test("preset collisions track the padded plate, top flip and authored/device pre
   assert.equal(run("archive-strip", 0.88, { y: 0.4, top: true }, "device"), true);
 });
 
+test("layoutGate only flags overlays within a short imported multiline plate", () => {
+  const run = (x, y) => layoutGate({
+    width: 1920, height: 1080,
+    captions: { items: [{ scene: "a", text: "短字幕\n第二行", externalCue: 1, y: 0.7, start: 0, end: 3 }] },
+    scenes: [{ id: "a", type: "media", start: 0, duration: 3,
+      overlays: [{ type: "word", text: "标签", x, y, size: 16, t: 0, end: 3 }] }],
+  }, {}).some((i) => /caption band/.test(i.msg));
+  assert.equal(run(0.25, 0.79), false);
+  assert.equal(run(0.5, 0.79), true);
+});
+
 test("layoutGate detects a source strip only reached by the additional smart caption row", () => {
   const timeline = { width: 1080, height: 1920, captions: {
     enabled: true, style: "line", preset: "documentary-bar",
