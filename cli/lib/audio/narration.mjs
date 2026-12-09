@@ -1,17 +1,41 @@
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readJson } from "../core/project.mjs";
 import { findPauses, readWav, toMono } from "./wav.mjs";
 
 const timelineTakes = new WeakMap();
 
+export function narrationLineKey(lines) {
+  return createHash("sha256").update(JSON.stringify(lines.map(({ text, start, end }) => [text, start, end]))).digest("hex");
+}
+
 export function resolveNarration(timings, root) {
   const voice = timings?.voice;
+  const verified = new Map();
   return {
     take: (id) => timings?.scenes?.[id],
     spokenWords(scene, lineIndex) {
       const words = timings?.scenes?.[scene.id]?.lines?.[lineIndex]?.words;
       return Array.isArray(words) && words.length ? words : null;
+    },
+    spokenWordTiming(scene, lineIndex) {
+      const take = timings?.scenes?.[scene.id];
+      const report = take?.wordTiming;
+      const uncovered = (reason) => ({ status: "not-covered", coverage: 0, reason });
+      if (!report) return uncovered("no-asr-analysis");
+      if (!verified.has(scene.id)) {
+        let valid = Boolean(report.wavSha256 && report.linesKey === narrationLineKey(take.lines));
+        if (valid && root) {
+          try {
+            const wav = readFileSync(join(root, "public", scene.audio));
+            valid = scene.audio === take.file && report.wavSha256 === createHash("sha256").update(wav).digest("hex");
+          } catch { valid = false; }
+        }
+        verified.set(scene.id, valid);
+      }
+      if (!verified.get(scene.id)) return uncovered(report.wavSha256 ? "stale-asr-analysis" : "provider-unavailable");
+      return report.lines?.[lineIndex] ?? uncovered("no-asr-analysis");
     },
     speechPauses(scene) {
       if (!root || !scene.audio) return [];

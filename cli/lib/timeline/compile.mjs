@@ -281,7 +281,8 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       ...visual,
       captions,
       cues,
-      lines: lines.map((l) => ({ text: l.text, start: l.start, end: l.end })),
+      lines: lines.map((l) => ({ text: l.text, start: l.start, end: l.end,
+        ...(l.lineTimingSource === "imported-line" && { lineTimingSource: l.lineTimingSource }) })),
       props,
       ...(overlays.length ? { overlays } : {}),
       ...(shots ? { shots } : {}),
@@ -351,6 +352,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     root, usedAssets, fps, width, height, aspect, captionY, captionScenes, errors,
     captionCueTime: (at, scene) => resolveAt(at, scene.lines, scene.durationInFrames / fps, 0),
     speechPauses: voiceTake.speechPauses, spokenWords: voiceTake.spokenWords,
+    ...(config.tts?.wordTiming && config.tts.wordTiming.enabled !== false && { spokenWordTiming: voiceTake.spokenWordTiming }),
   });
   const last = scenes[scenes.length - 1];
   if (last) last.transitionOut = { type: normTransition(last.exit)?.type === "cut" ? "cut" : "fade", frames: normTransition(last.exit)?.type === "cut" ? 0 : Math.round(0.6 * fps), tail: 0, direction: "left", nextOpaque: false };

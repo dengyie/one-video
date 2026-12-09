@@ -155,6 +155,20 @@ function compileSpokenWords(rawWords, text, startMs, endMs, toMs) {
   });
 }
 
+function compileAlignedWords(rawWords, text, startMs, endMs, toMs) {
+  if (!rawWords?.length || rawWords.map((word) => word.text).join("") !== text) return null;
+  let cursor = startMs;
+  const words = [];
+  for (const { text, start, end, timingSource, confidence } of rawWords) {
+    const ws = toMs(start), we = toMs(end);
+    if (!["measured-asr", "estimated"].includes(timingSource) ||
+      !Number.isFinite(ws) || !Number.isFinite(we) || ws < cursor || we <= ws || we > endMs) return null;
+    words.push({ text, startMs: ws, endMs: we, timingSource, ...(confidence !== undefined && { confidence }) });
+    cursor = we;
+  }
+  return words;
+}
+
 function captionCueOverrides(scene, authored, captionCueTime, errors) {
   const overrides = new Map();
   for (const [cue, override] of Object.entries(authored?.captionCues ?? {})) {
@@ -174,7 +188,7 @@ function captionCueOverrides(scene, authored, captionCueTime, errors) {
 }
 
 export function compileCaptions(scenes, config, {
-  place = placeCaptions, speechPauses, spokenWords, captionEmphasis, captionScenes, captionCueTime, aspect = "16:9", errors = [], ...layout
+  place = placeCaptions, speechPauses, spokenWords, spokenWordTiming, captionEmphasis, captionScenes, captionCueTime, aspect = "16:9", errors = [], ...layout
 }) {
   const style = config?.style ?? "line";
   const preset = config?.preset;
@@ -194,16 +208,27 @@ export function compileCaptions(scenes, config, {
       const inlineCards = style !== "word-cards" && lineStyle === "word-cards";
       const linePreset = override?.preset ?? authored?.captionPreset ?? preset;
       const startMs = toMs(line.start), endMs = toMs(line.end);
-      const measured = compileSpokenWords(spokenWords?.(scene, lineIndex), line.text, startMs, endMs, toMs);
-      const words = measured ?? estimateWords(line.text, startMs, endMs, pauses);
+      const timing = spokenWordTiming?.(scene, lineIndex);
+      const imported = line.lineTimingSource === "imported-line";
+      const labelEstimate = (words) => (timing || imported) && words
+        ? words.map((word) => ({ ...word, timingSource: "estimated" })) : words;
+      const aligned = timing
+        ? compileAlignedWords(timing.words, line.text, startMs, endMs, toMs)
+        : compileSpokenWords(spokenWords?.(scene, lineIndex), line.text, startMs, endMs, toMs);
+      const words = timing && aligned ? aligned : labelEstimate(aligned ?? estimateWords(line.text, startMs, endMs, pauses));
       const cardSilences = pageConfig || inlineCards ? clipPauses(pauses, startMs, endMs) : [];
-      const cardWords = measured ?? (pageConfig && cardSilences.length ? estimateWords(line.text, startMs, endMs, cardSilences, pageConfig) : words);
+      const cardWords = aligned ? words : (pageConfig && cardSilences.length
+        ? labelEstimate(estimateWords(line.text, startMs, endMs, cardSilences, pageConfig)) : words);
       const pages = pageConfig && buildCaptionPages(line.text, cardWords, pageConfig);
       const emphasis = phrases?.length ? captionEmphasisSpans(line.text, phrases) : undefined;
       const item = {
         scene: scene.id, text: line.text, start: startMs / 1000, end: endMs / 1000,
         ...(lineStyle !== style && { style: lineStyle }),
         ...(linePreset !== preset && { preset: linePreset }),
+        ...(imported && { lineTimingSource: "imported-line" }),
+        ...(timing && { wordTiming: aligned || !timing.words
+          ? { status: timing.status, coverage: timing.coverage, ...(timing.reason && { reason: timing.reason }) }
+          : { status: "not-covered", coverage: 0, reason: "invalid-aligned-words" } }),
         ...(words && { words }),
         ...(pages && { pages }),
         ...((pages || (inlineCards && words)) && cardSilences.length && { cardSilences }),

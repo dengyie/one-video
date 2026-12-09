@@ -49,7 +49,7 @@ export async function tts(args) {
     log(`voice ${res.voice.voice}; listen, then run: onevideo tts`);
     return;
   }
-  await prepareNarration(project, script, { force: Boolean(args.force), only: list(args.only), dry: Boolean(args.dry), verify: Boolean(args.verify), context: args.context }, { log, warn });
+  await prepareNarration(project, script, { force: Boolean(args.force), only: list(args.only), dry: Boolean(args.dry), verify: Boolean(args.verify), context: args.context, retryWordTiming: true }, { log, warn });
 }
 
 // Several designed voices read the same opening line, side by side: pick by ear, then select

@@ -68,7 +68,8 @@ export function variantTimings(script, mainTimings, mainConfig, config, root) {
     if (t.unit !== "scene" || audioHash(have) !== audioHash(timingHashes(scene, mainConfig, mainLex, mainVoice)) || audioHash(hashes) !== audioHash(have)) return null;
     const spans = respan(main.lines, lines);
     if (!spans) return null;
-    out.scenes[scene.id] = { ...main, lines: lines.map((l, i) => ({ text: l.text, speak: l.speak, hash: hashes[i], start: spans[i][0], end: spans[i][1] })) };
+    const { wordTiming: _mainLineAlignment, ...take } = main;
+    out.scenes[scene.id] = { ...take, lines: lines.map((l, i) => ({ text: l.text, speak: l.speak, hash: hashes[i], start: spans[i][0], end: spans[i][1] })) };
   }
   return out;
 }
