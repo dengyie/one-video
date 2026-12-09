@@ -100,7 +100,10 @@
 - [x] **G5｜解析和应用 `.cube` 3D LUT。** 接在 P3-A 媒体层合同之后，独立于 [`shared/grade.mjs`](../shared/grade.mjs) CSS/SVG 滤镜；[设计](color-grading-design.md)规定大小、域、插值、许可、确定性、坏文件及禁用处理。布局、字幕与声音域不感知 LUT。
   - 验收：[`cube.test.mjs`](../tests/cube.test.mjs) 覆盖恒等、色卡、域、坏文件及缺失；[`render-regression.test.mjs`](../tests/render-regression.test.mjs) 核对恒等/关闭 PNG 完全一致，暖色 LUT 的色卡 `[40,90,160] → [62,90,120]`，水印区域不变，视频解码与帧序列均调色，导出 MP4 与同一静帧的色卡样点差在 3 个 RGB 码值内。关闭 LUT 的 Postman 三张回归 PNG 与基线提交 `8119230` 同环境产物逐字节一致。
   - 实拍对照：[NASA Apollo 11 AS11-40-5875](https://images.nasa.gov/details/as11-40-5875)，Remotion 第 30 帧（960×540），自制暖色 LUT 关闭/开启，产物 `g5-stills/g5-apollo11-off.png`、`g5-stills/g5-apollo11-on.png`；色卡对照/视频同目录 `g5-off.png`、`g5-on.png`、`g5-video.mp4`。
-- [ ] **G6｜色彩空间管理与 WebGL/GLSL。** 先用 [调色设计](color-grading-design.md)所述媒体层和 A2 固定环境，分析何时确需输入/输出色彩空间约定（如 ACES/Rec.2020）、超出 CSS/SVG 的 shader；色彩空间合同先定，G5/G6 的执行后端依赖它的适用范围，不预设必须上 GPU。验收：已知输入到输出可重复、确定性及无 GPU/不支持时的回退明确，绝不作用于整帧 UI/字幕；测得性能和平台差异后才考虑启用。不将自动 AI 调色/自迭代加入本路线。
+- [x] **G6｜色彩空间管理与 WebGL/GLSL。** 先用 [调色设计](color-grading-design.md)所述媒体层和 A2 固定环境，分析何时确需输入/输出色彩空间约定（如 ACES/Rec.2020）、超出 CSS/SVG 的 shader；色彩空间合同先定，G5/G6 的执行后端依赖它的适用范围，不预设必须上 GPU。验收：已知输入到输出可重复、确定性及无 GPU/不支持时的回退明确，绝不作用于整帧 UI/字幕；测得性能和平台差异后才考虑启用。不将自动 AI 调色/自迭代加入本路线。
+  - 合同：[调色设计 · G6](color-grading-design.md#g6色彩空间合同与-webglglsl-执行后端)。工作/输出空间为 sRGB（BT.709 原色、D65、SDR、8-bit）；素材可选 `colorSpace`（`display-p3`/`rec2020` 做原色转换，`srgb`/`rec709` 不处理），HDR PQ/HLG、对数与 ACES 由 schema 拒绝；输入空间先于 G5 LUT，只作用于显式素材，深度图/遮罩与整帧 UI/字幕不变。
+  - 后端：CPU（[`shared/colorspace.mjs`](../shared/colorspace.mjs)）为默认参考；`render.colorBackend: "webgl"` 显式选用 WebGL2/GLSL，无 WebGL2、编译失败、纹理超限、上下文丢失或 GL 报错时明确回退 CPU 并记日志。
+  - 验收：[G6 证据](phase-g6-evidence.md)——已知向量、CPU/WebGL/无 WebGL2 三路一致且可重复、水印不变、旧项目 Postman PNG 与 `origin/main` 逐字节一致；1080p 实测 WebGL2（SwiftShader）比 CPU 快约 41%，未测真实 GPU，故默认保持 CPU。
 - [ ] **G7｜授权清关与盲评样本补齐。** [基准 v1](../benchmarks/README.md) 的 12 个片段当前为 0 清关，没有匹配的完结事实类 held-out 或 9:16 成片。先校验原版 SHA-256，查清旁白、嵌入视觉、SFX 和 BGM 权利及可分发条件；公开可看不等于清关，未获授权只记 `not_covered`。达到同题材条件的横/竖持出样本单独版本化，不重排或调参污染 v1 split。随后按 `benchmark inventory/sheets/aggregate/merge` 做两位审阅者分离的匿名比较，七维各打分并标具体时间点；保留分歧、独立硬门禁与缺测，不算总分替代发片审批。测试覆盖坏例 detector，不假称已完成实际盲评。可与 A–F 并行办许可，只有获准的媒体才进入盲评分发。
 
 ## 结项规则

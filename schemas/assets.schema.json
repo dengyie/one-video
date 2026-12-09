@@ -51,6 +51,10 @@
           ]
         },
         "grade": { "$ref": "#/$defs/grade" },
+        "colorSpace": {
+          "enum": ["srgb", "rec709", "display-p3", "rec2020"],
+          "description": "Primaries of the decoded SDR RGB (untagged sources only; ICC-tagged images are already converted). srgb/rec709 is the working space; HDR (PQ/HLG), log and ACES are not accepted."
+        },
         "lut": {
           "oneOf": [
             { "const": false },

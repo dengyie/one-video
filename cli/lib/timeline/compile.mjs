@@ -389,6 +389,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     libraryCredits,
     look: config.look ?? theme.look ?? null,
     ...(config.grade !== undefined && { grade: config.grade }),
+    ...(config.render?.colorBackend === "webgl" && { colorBackend: "webgl" }),
     beats: music ? beats.filter((b) => b <= totalFrames / fps) : [],
     scenes,
   };
