@@ -80,6 +80,15 @@ function lutReferences(root, project, lib) {
   return refs;
 }
 
+function externalCaptionReference(root, project, lib, ref) {
+  if (typeof ref !== "string" || isAbsolute(ref) || !/\.(srt|vtt)$/i.test(ref)) return;
+  const file = resolve(root, ref);
+  const rel = relative(root, file);
+  if (!within(rel) || !statSync(file, { throwIfNoEntry: false })?.isFile()) return;
+  const target = realpathSync(file);
+  if (within(relative(project, target)) && !(lib && target.startsWith(lib))) return rel;
+}
+
 export function archiveFiles(root, { name, stems = false, library = process.env.ONEVIDEO_LIBRARY_EXT || "/srv/onevideo/library" } = {}) {
   const lib = existsSync(library) ? realpathSync(library) + sep : null;
   const project = existsSync(root) ? realpathSync(root) : root;
@@ -105,6 +114,9 @@ export function archiveFiles(root, { name, stems = false, library = process.env.
   for (const d of DIRS) if (existsSync(join(root, d))) walk(d);
   for (const f of FILES) if (existsSync(join(root, f))) add(f);
   for (const ref of voiceReferences(root, project, lib)) if (!out.includes(ref.split(sep).join("/"))) add(ref);
+  const captionFile = readJson(join(root, "onevideo.json"), {})?.captions?.external?.file;
+  const captionRef = externalCaptionReference(root, project, lib, captionFile);
+  if (captionRef && !out.includes(captionRef.split(sep).join("/"))) add(captionRef);
   for (const ref of lutReferences(root, project, lib)) add(ref);
   const scores = new Set();
   for (const path of out) {
