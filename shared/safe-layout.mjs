@@ -3,6 +3,8 @@
 import { textEms } from "./labels.mjs";
 import { portraitBottomInset } from "./portrait.mjs";
 import { captionRowWidth, wrapCaption } from "./captionwrap.mjs";
+import { captionBand, seenBox } from "./camera.mjs";
+import { meets } from "./boxes.mjs";
 
 /** @param {number} height @param {number} u @param {boolean} portrait */
 export const deviceViewportHeight = (height, u, portrait) => height - (portrait ? 390 : 220) * u;
@@ -179,6 +181,48 @@ export function hardCaptionBox(item, width, height, portrait, preset, wrap, show
   const { top, bottom } = captionAnchor(height, u, portrait, item, preset);
   const y = top !== undefined ? top / height : 1 - (bottom ?? 0) / height - plateHeight;
   return [0.5 - half, y, 0.5 + half, y + plateHeight];
+}
+
+/** Landscape lower-thirds lifted clear of the taller bilingual plates spoken over them, tested like the
+ * layout gate: each plate mapped into the scene's coordinates by the shot every 0.25s of the overlap.
+ * `plates` are the burnt-in caption items of a project with translations, each with its hardCaptionBox;
+ * single-language projects pass none. A strip whose lifted spot would leave the frame on screen or cover
+ * another strip up at the same time stays put for the gate to report. Mutates `o.y`.
+ * @param {{id: string, type: string, start: number, duration?: number, captions?: unknown, shots?: any[], overlays?: any[]}[]} scenes
+ * @param {{scene: string, start: number, end: number, box: [number, number, number, number]}[]} plates
+ * @param {number} width @param {number} height @returns {{scene: string, i: number, y: number}[]} */
+export function clearBilingualLowerThirds(scenes, plates, width, height) {
+  if (!plates.length || height >= width * 1.5) return [];
+  const moved = [];
+  for (const sc of scenes) {
+    if (sc.type === "device" || sc.captions === false || !sc.overlays?.length) continue;
+    const spoken = plates.filter((c) => c.scene === sc.id);
+    if (!spoken.length) continue;
+    for (const [i, o] of sc.overlays.entries()) {
+      if (o.type !== "lower-third" || o.on) continue;
+      const box = lowerThirdBox(o, width, height);
+      let hit = false, edge = Infinity;
+      for (const c of spoken) {
+        const a = Math.max(o.t, c.start - sc.start), b = Math.min(o.end, c.end - sc.start);
+        for (let t = a; t < b; t += 0.25) {
+          const band = captionBand(sc.shots, t, false, undefined, c.box);
+          if (band[0] >= box[2] || box[0] >= band[2] || band[3] <= box[1]) continue;
+          hit ||= band[1] < box[3];
+          edge = Math.min(edge, band[1]);
+        }
+      }
+      if (!hit) continue;
+      const y = Math.floor((edge - (box[3] - box[1]) - 1e-6) * 100) / 100;
+      const lifted = lowerThirdBox({ ...o, y }, width, height);
+      if (lifted[1] < seenBox(sc.shots, o.t, Math.min(o.end, sc.duration ?? o.end))[1] + 0.02) continue;
+      const covers = sc.overlays.some((p, k) => k !== i && p.type === "lower-third" && !p.on && p.t < o.end && o.t < p.end
+        && meets(lifted, lowerThirdBox(p, width, height)));
+      if (covers) continue;
+      o.y = y;
+      moved.push({ scene: sc.id, i, y });
+    }
+  }
+  return moved;
 }
 
 /** @param {number} width @param {number} height @param {number} inset @param {number} labelHeight
