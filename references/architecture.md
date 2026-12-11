@@ -33,6 +33,8 @@ engine/Video                               只做合成，由 Root 引用
 
 项目的制作档位、运行时锁、provider 选择和成本账本属于 CLI 控制层，不进入模板或时间轴。见[制作编排](production-orchestration.md)。
 
+各领域如何通过 v1 时间线交接、按哪条管线派单及如何分别验收，见[管线开发总览](pipelines/README.md)；这里的依赖表与架构测试仍是边界准绳。
+
 ## 领域模块（`cli/lib/`）
 
 | 目录 | 管什么 | 主要入口 |

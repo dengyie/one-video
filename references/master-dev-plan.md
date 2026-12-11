@@ -4,6 +4,8 @@
 
 后续选题、事实底稿、脚本与分镜自动化，以及剩余成片验收，见[上游制作分阶段开发计划](upstream-dev-plan.md)。
 
+按管线派单从[管线开发总览](pipelines/README.md)开始：[视频](pipelines/video.md)、[滤镜／调色](pipelines/grading.md)、[特效](pipelines/effects.md)、[字幕](pipelines/captions.md)、[声音](pipelines/audio.md)、[上游](pipelines/upstream.md)。先完成各线设计，再一次深做一条；本文 A–G 仍是跨管线交付与结项清单。
+
 ## 目标与交付顺序
 
 主线是 **16:9 中文事实解说 / 纪录片**：用证据讲清楚一件事，实拍与档案为主，按镜头需要混用照片、AI 插画、AI 视频和代码图表，有清晰的普通话、适量的配乐与音效、可读的字幕和完整的出处。**9:16** 是第二条交付线：忠于同一事实和声轨，重新构图和分页，独立验收；不是把横版中心裁一刀。横竖分别保留制作输入、渲染和审阅证据。内容模板见 [documentary](../pipelines/documentary.json)、[data-explainer](../pipelines/data-explainer.json)、[shorts](../pipelines/shorts.json)；graphics/promo 继续独立维护，不拿它们替代事实解说验收。
