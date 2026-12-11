@@ -12,7 +12,7 @@ import { resolveNarration } from "../audio/narration.mjs";
 import { collectAssetRefs, compileSceneVisuals } from "../assets/compile.mjs";
 import { resolveMusic } from "../audio/music.mjs";
 import { compileSoundDirection } from "../audio/direction.mjs";
-import { boxMean, depthAt, dodgeX, hexLuminance, lumaAt, scrimFor, scrimForLuminance, subjectFocus, wordBox } from "../vision/subject.mjs";
+import { depthAt, dodgeX, hexLuminance, scrimForLuminance, subjectFocus, wordBackgroundLuminance, wordBox } from "../vision/subject.mjs";
 import { compileCaptions, sceneCaptions } from "../captions/compile.mjs";
 import { sceneLines } from "../captions/lines.mjs";
 import { resolveAt } from "./cues.mjs";
@@ -315,11 +315,12 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       const at = Math.min(sc.duration, o.t + 0.3);
       const d = depthAt(root, sc, usedAssets, fps, at);
       if (d && o.x === undefined) { const x = dodgeX(d, o, width, height); if (x !== null) o.x = x; }
-      const g = o.scrim === undefined && lumaAt(root, sc, usedAssets, fps, at, config.grade);
-      if (g) {
-        const bg = boxMean(g.px, g.w, g.h, wordBox(o, width, height), width, height);
+      if (o.scrim !== undefined) continue;
+      const box = wordBox(o, width, height);
+      const bg = wordBackgroundLuminance(root, sc, usedAssets, fps, at, config.grade, box, width, height);
+      if (bg !== null) {
         const text = hexLuminance(o.color ?? theme.colors?.text);
-        const k = g.relative ? scrimForLuminance(text, bg) : scrimFor(text, bg * (g.fill ? 1 : 1 - (sc.backdrop?.dim ?? 0)));
+        const k = scrimForLuminance(text, bg);
         if (k) o.scrim = k;
       }
     }

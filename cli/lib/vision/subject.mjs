@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { decodeGrayPng } from "./qc.mjs";
 import { gradeLuma, gradeRgbLuminance, resolveGrade } from "../../../shared/grade.mjs";
 import { mediaColorTransform } from "../../../shared/media-color.mjs";
+import { mediaDimTransmission } from "../../../shared/mediadim.mjs";
 
 // Source seconds played by scene time t under a speed ramp; mirrors rampTime() in Media.tsx.
 export function rampTime(t, ramp, fps, blend = 0.3) {
@@ -87,9 +88,7 @@ export function depthAt(root, scene, assets, fps, t) {
   return { ...decodeGrayPng(readFileSync(file)), fill: layer.fill };
 }
 
-// Luma grid (`onevideo depth` writes it beside the depth map) of the subject layer at scene time t:
-// { w, h, px: 0–255 }, or relative luminance (0–1, after backdrop dimming) for color-transformed media.
-export function lumaAt(root, scene, assets, fps, t, projectGrade) {
+function lumaGridAt(root, scene, assets, fps, t, projectGrade) {
   const layer = subjectLayer(scene, assets);
   if (!root || !layer?.a.luma) return null;
   const file = join(root, "public", layer.a.luma);
@@ -107,6 +106,7 @@ export function lumaAt(root, scene, assets, fps, t, projectGrade) {
   const cube = layer.a.lut?.cube;
   const rgb = g.rgbFrames?.[i];
   const transform = (rgb || cube) && mediaColorTransform({ colorSpace: layer.a.colorSpace, cube });
+  const grid = { w: g.w, h: g.h, px, fill: layer.fill };
   if (transform) {
     const samples = rgb && Buffer.from(rgb, "base64");
     const rgba = new Uint8ClampedArray(px.length * 4);
@@ -116,15 +116,22 @@ export function lumaAt(root, scene, assets, fps, t, projectGrade) {
       rgba[j * 4 + 3] = 255;
     }
     transform(rgba);
-    const transmission = layer.fill ? 1 : 1 - (scene.backdrop?.dim ?? 0);
-    return { w: g.w, h: g.h, px: Float32Array.from(px, (_, j) => {
+    return { ...grid, rgbLuminance: (j, transmission) => {
       const k = j * 4;
       return gradeRgbLuminance(rgba[k], rgba[k + 1], rgba[k + 2], grade, transmission);
-    }), fill: layer.fill, relative: true };
+    } };
   }
-  return { w: g.w, h: g.h, px: grade ? Float32Array.from(px, (v) => gradeLuma(v, grade)) : px, fill: layer.fill };
+  return grade ? { ...grid, px: Float32Array.from(px, (v) => gradeLuma(v, grade)) } : grid;
 }
 const lumaCache = new Map();
+
+// Undimmed luma grid (0–255), or relative luminance (0–1) for color-transformed media.
+export function lumaAt(root, scene, assets, fps, t, projectGrade) {
+  const g = lumaGridAt(root, scene, assets, fps, t, projectGrade);
+  return g && (g.rgbLuminance
+    ? { w: g.w, h: g.h, px: Float32Array.from(g.px, (_, j) => g.rgbLuminance(j, 1)), relative: true }
+    : { w: g.w, h: g.h, px: g.px });
+}
 
 // Subject of a compiled scene at its end: { x, y, layer } with x/y in frame coordinates before the
 // shot track ("content" for footage/parallax, "backdrop" for a scene's backdrop), or null.
@@ -138,15 +145,48 @@ export function subjectFocus(root, scene, assets, fps, fw, fh) {
   return { x: keep(p.x), y: keep(p.y), layer: d.fill ? "content" : "backdrop" };
 }
 
-// Mean of a w×h grid over the frame-space box [x0, y0, x1, y1] (0–1) of a cover-fitted layer.
-export function boxMean(px, w, h, box, fw, fh, aw = w, ah = h) {
+function coverAxes(fw, fh, aw, ah) {
   const k = Math.max(fw / aw, fh / ah), ox = (aw * k - fw) / 2 / (aw * k), oy = (ah * k - fh) / 2 / (ah * k);
   const sx = fw / (aw * k), sy = fh / (ah * k);
+  return { ox, oy, sx, sy };
+}
+
+// Mean of a w×h grid over the frame-space box [x0, y0, x1, y1] (0–1) of a cover-fitted layer.
+export function boxMean(px, w, h, box, fw, fh, aw = w, ah = h) {
+  const { ox, oy, sx, sy } = coverAxes(fw, fh, aw, ah);
   const gx = (v) => Math.min(w - 1, Math.max(0, Math.floor((ox + v * sx) * w)));
   const gy = (v) => Math.min(h - 1, Math.max(0, Math.floor((oy + v * sy) * h)));
   let sum = 0, n = 0;
   for (let y = gy(box[1]); y <= gy(box[3]); y++) for (let x = gx(box[0]); x <= gx(box[2]); x++) { sum += px[y * w + x]; n++; }
   return n ? sum / n : 0;
+}
+
+export function wordBackgroundLuminance(root, scene, assets, fps, t, projectGrade, box, fw, fh) {
+  const g = lumaGridAt(root, scene, assets, fps, t, projectGrade);
+  if (!g) return null;
+  const { w, h, px, rgbLuminance } = g;
+  if (g.fill) {
+    return rgbLuminance
+      ? boxMean(Float32Array.from(px, (_, j) => rgbLuminance(j, 1)), w, h, box, fw, fh)
+      : lin(boxMean(px, w, h, box, fw, fh));
+  }
+  const { ox, oy, sx, sy } = coverAxes(fw, fh, w, h);
+  const [left, top, right, bottom] = box.map((v) => Math.max(0, Math.min(1, v)));
+  if (right <= left || bottom <= top) return null;
+  let sum = 0;
+  for (let y = 0; y < h; y++) {
+    const lo = Math.max(top, (y / h - oy) / sy), hi = Math.min(bottom, ((y + 1) / h - oy) / sy);
+    if (hi <= lo) continue;
+    const transmission = mediaDimTransmission(scene.backdrop.dim, lo, hi);
+    for (let x = 0; x < w; x++) {
+      const overlap = Math.min(right, ((x + 1) / w - ox) / sx) - Math.max(left, (x / w - ox) / sx);
+      if (overlap <= 0) continue;
+      const j = y * w + x;
+      const luminance = rgbLuminance ? rgbLuminance(j, transmission) : lin(px[j] * transmission);
+      sum += luminance * overlap * (hi - lo);
+    }
+  }
+  return sum / ((right - left) * (bottom - top));
 }
 
 // Rough frame-space box of a word overlay: CJK glyphs ~1 em wide, Latin/digits ~0.6 em.

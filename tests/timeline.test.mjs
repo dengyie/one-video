@@ -14,8 +14,9 @@ import { beatsFile, gridBeats } from "../cli/lib/audio/beats.mjs";
 import { readWav } from "../cli/lib/audio/wav.mjs";
 import { collectAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
 import { validateNamed } from "../cli/lib/core/schema.mjs";
-import { lumaAt } from "../cli/lib/vision/subject.mjs";
+import { lumaAt, scrimFor, wordBox } from "../cli/lib/vision/subject.mjs";
 import { srgbDecode } from "../shared/colorspace.mjs";
+import { mediaDimGradient, mediaDimTransmission } from "../shared/mediadim.mjs";
 
 test("portrait focus retains the authoring frame for native projects and aspect variants", () => {
   const props = { asset: "photo", regions: [{ x: 0.1, y: 0.1, w: 0.2, h: 0.3 }] };
@@ -246,6 +247,87 @@ test("word scrims sample media after input space conversion and LUT grading", ()
   assert.equal(JSON.stringify(compile({ file: legacy }).timeline), JSON.stringify(beforeUpgrade.timeline));
   assert.deepEqual([...compile({ file: legacy, lut: red }).px], gray(200));
   assert.equal(compile({ lut: bright }, { ...footage, overlays: [{ ...word, scrim: 0 }] }).scrim, 0);
+});
+
+test("MediaFill retains its legacy CSS and interpolates the visible span of a word", () => {
+  assert.equal(mediaDimGradient(), "linear-gradient(180deg, rgba(0,0,0,0.21) 0%, rgba(0,0,0,0.35) 60%, rgba(0,0,0,0.6499999999999999) 100%)");
+  assert.equal(mediaDimGradient(0), "linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0) 60%, rgba(0,0,0,0.3) 100%)");
+  assert.equal(mediaDimTransmission(0.8, 1, 1), 1 - 0.9);
+  assert.equal(mediaDimTransmission(0, -0.4, 0.4), 1);
+  assert.ok(Math.abs(mediaDimTransmission(0, 0.4, 0.8) - 0.9625) < 1e-12);
+});
+
+test("automatic word scrims use the MediaFill gradient once, in the output aspect", () => {
+  const { root, fetchedAssets } = example({ media: ["luts/gray.cube"] });
+  const asset = fetchedAssets.items[0];
+  const luma = join(root, "public", asset.file.replace(/\.jpg$/, ".luma.json"));
+  const lut = { file: "luts/gray.cube", license: "CC0", source: "test" };
+  writeFileSync(join(root, "public", lut.file), `LUT_3D_SIZE 2\n${"0.94 0.94 0.94\n".repeat(8)}`);
+  const words = [0.15, 0.6, 0.85].map((y) => ({ type: "word", text: "AB", color: "#ffffff", at: 1, y }));
+  const overlays = [...words, { ...words[0], scrim: 0 }, { ...words[2], scrim: 0.42 }];
+  for (const legacy of [false, true]) {
+    writeFileSync(luma, JSON.stringify({ w: 1, h: 1, frames: [Buffer.of(245).toString("base64")],
+      ...(!legacy && { rgbFrames: [Buffer.of(245, 245, 245).toString("base64")] }) }));
+    for (const useLut of [false, true]) for (const aspect of ["16:9", "9:16"]) {
+      const sample = useLut ? 240 : 245;
+      const compile = (scene) => {
+        const { timeline, errors } = compileTimeline({
+          root, config: { aspect }, assets: { items: [{ ...asset, ...(useLut && { lut }) }] },
+          script: { scenes: [{ id: scene.id }] }, storyboard: { scenes: [scene] },
+        });
+        assert.deepEqual(errors, []);
+        return timeline;
+      };
+      const id = "plate";
+      const source = { asset: asset.id };
+      const scrims = ({ scenes }) => scenes[0].overlays.map((o) => o.scrim ?? 0);
+      for (const dim of [undefined, 0.38, 0]) {
+        const timeline = compile({ id, type: "title", props: { title: "Plate" },
+          backdrop: { ...source, ...(dim !== undefined && { dim }) }, overlays });
+        const expectedDim = dim ?? 0.62;
+        assert.equal(timeline.scenes[0].backdrop.dim, expectedDim);
+        const [top, mid, bottom] = words.map((word) => {
+          const [, y0, , y1] = wordBox(word, timeline.width, timeline.height);
+          return scrimFor(1, sample * mediaDimTransmission(expectedDim, y0, y1));
+        });
+        assert.deepEqual(scrims(timeline), [top, mid, bottom, 0, 0.42]);
+        if (dim === 0.38) assert.ok(top > mid && mid > bottom);
+        if (dim === 0) assert.ok(top === mid && mid >= bottom);
+      }
+      for (const type of ["footage", "parallax"]) {
+        const unchanged = scrimFor(1, sample);
+        assert.deepEqual(scrims(compile({ id, type, props: { ...source, dim: 0.7 },
+          backdrop: { ...source, dim: 0.38 }, overlays })), [unchanged, unchanged, unchanged, 0, 0.42]);
+      }
+    }
+  }
+});
+
+test("automatic backdrop word scrims sample bright rows before averaging contrast", () => {
+  const { root, fetchedAssets } = example({ media: ["luts/gray.cube"] });
+  const asset = fetchedAssets.items[0];
+  const luma = join(root, "public", asset.file.replace(/\.jpg$/, ".luma.json"));
+  const file = "luts/gray.cube";
+  const rows = Array.from({ length: 8 }, (_, i) => [i & 1, (i >> 1) & 1, i >> 2].map((v) => v * (182 / 194)).join(" "));
+  writeFileSync(join(root, "public", file), `LUT_3D_SIZE 2\n${rows.join("\n")}\n`);
+  for (const useLut of [false, true]) {
+    const px = Buffer.concat([Buffer.alloc(12, useLut ? 194 : 182), Buffer.alloc(4)]);
+    const rgb = Buffer.from([...px].flatMap((v) => [v, v, v]));
+    writeFileSync(luma, JSON.stringify({ w: 4, h: 4, frames: [px.toString("base64")],
+      ...(useLut && { rgbFrames: [rgb.toString("base64")] }) }));
+    const { timeline, errors } = compileTimeline({
+      root, config: { width: 1080, height: 1080 },
+      assets: { items: [{ ...asset, ...(useLut && { lut: { file, license: "CC0", source: "test" } }) }] },
+      script: { scenes: [{ id: "plate" }] },
+      storyboard: { scenes: [{
+        id: "plate", type: "title", props: { title: "Plate" }, backdrop: { asset: asset.id, dim: 0 },
+        overlays: [{ type: "word", text: "AB", color: "#ffffff", at: 1, y: 0.75, size: 216 }],
+      }] },
+    });
+    assert.deepEqual(errors, []);
+    // Half the word crosses bright sky (mean transmission .92875), the other half black ground.
+    assert.equal(timeline.scenes[0].overlays[0].scrim, 0.09);
+  }
 });
 
 test("mixed-source scenes dissolve across the visual cut without shifting narration or captions", () => {

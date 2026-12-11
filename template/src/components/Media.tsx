@@ -3,6 +3,7 @@ import { AbsoluteFill, Img, OffthreadVideo, cancelRender, continueRender, delayR
 import { useLayout, useScene, useTheme, useTime, useTimeline } from "../engine/context";
 import type { Asset, GradeSpec } from "../engine/types";
 import { combineMediaFilter, gradeToMediaStyle, resolveGrade } from "../../../shared/grade.mjs";
+import { mediaDimGradient } from "../../../shared/mediadim.mjs";
 import { resolveLabelFont, resolveSurface } from "../../../shared/theme.mjs";
 import { drawMediaColor, mediaColor, type MediaColor } from "./MediaColor";
 
@@ -110,7 +111,7 @@ export const MediaAsset: React.FC<MediaProps> = ({ a, style, ...video }) => {
 
 // Full-bleed image/video with a slow Ken Burns move over the scene length.
 export const MediaFill: React.FC<{ asset: string; motion?: Motion; fit?: "cover" | "contain"; dim?: number; blur?: number; startFrom?: number; muted?: boolean; grade?: GradeSpec | false }> = ({
-  asset, motion = "in", fit = "cover", dim = 0.35, blur = 0, startFrom = 0, muted = true, grade,
+  asset, motion = "in", fit = "cover", dim, blur = 0, startFrom = 0, muted = true, grade,
 }) => {
   const tl = useTimeline();
   const scene = useScene();
@@ -132,7 +133,7 @@ export const MediaFill: React.FC<{ asset: string; motion?: Motion; fit?: "cover"
   return (
     <AbsoluteFill style={{ backgroundColor: theme.colors.bg, overflow: "hidden" }}>
       <MediaAsset a={a} style={style} startFrom={startFrom} muted={muted} />
-      <AbsoluteFill style={{ background: `linear-gradient(180deg, rgba(0,0,0,${dim * 0.6}) 0%, rgba(0,0,0,${dim}) 60%, rgba(0,0,0,${Math.min(0.9, dim + 0.3)}) 100%)` }} />
+      <AbsoluteFill style={{ background: mediaDimGradient(dim) }} />
     </AbsoluteFill>
   );
 };
