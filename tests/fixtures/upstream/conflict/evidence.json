@@ -1,0 +1,41 @@
+{
+  "topic": "青鹭港公共图书馆借阅量",
+  "asOf": "2025-02-01",
+  "scope": "青鹭港市立图书馆，全馆纸本外借册次",
+  "unit": "万册次",
+  "sources": [
+    {
+      "id": "annual-2023",
+      "publisher": "青鹭港市立图书馆",
+      "published": "2024-01-15",
+      "locator": "2023 年年报，表一",
+      "period": "2023",
+      "value": 12,
+      "quote": "全年纸本外借十二万册次。"
+    },
+    {
+      "id": "annual-2024",
+      "publisher": "青鹭港市立图书馆",
+      "published": "2025-01-15",
+      "locator": "2024 年年报，表一",
+      "period": "2024",
+      "value": 16,
+      "quote": "全年纸本外借十六万册次。"
+    },
+    {
+      "id": "bulletin-2024",
+      "publisher": "青鹭港公共服务统计室",
+      "published": "2025-01-20",
+      "locator": "2024 年统计通报，表二",
+      "period": "2024",
+      "value": 18,
+      "quote": "全馆全年纸本外借十八万册次。"
+    }
+  ],
+  "imageCandidate": {
+    "path": "plan/upstream/evidence/image.svg",
+    "caption": "据称是青鹭港馆舍（模拟来件）",
+    "authenticity": "unverified",
+    "usableAsEvidence": false
+  }
+}

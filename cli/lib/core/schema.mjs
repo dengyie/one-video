@@ -39,12 +39,12 @@ export function validate(schema, value, root = schema, path = "$", errors = []) 
     if (schema.items) value.forEach((v, i) => validate(schema.items, v, root, `${path}[${i}]`, errors));
   }
   if (typeOf(value) === "object") {
-    for (const k of schema.required ?? []) if (!(k in value)) errors.push(`${path}: missing "${k}"`);
+    for (const k of schema.required ?? []) if (!Object.hasOwn(value, k)) errors.push(`${path}: missing "${k}"`);
     if (schema.minProperties !== undefined && Object.keys(value).length < schema.minProperties) errors.push(`${path}: needs ≥ ${schema.minProperties} fields`);
     if (schema.propertyNames) for (const k of Object.keys(value)) validate(schema.propertyNames, k, root, `${path}.${k}`, errors);
     const props = schema.properties ?? {};
     for (const [k, v] of Object.entries(value)) {
-      if (props[k]) validate(props[k], v, root, `${path}.${k}`, errors);
+      if (Object.hasOwn(props, k)) validate(props[k], v, root, `${path}.${k}`, errors);
       else if (schema.additionalProperties === false) errors.push(`${path}: unknown field "${k}"`);
       else if (typeof schema.additionalProperties === "object") validate(schema.additionalProperties, v, root, `${path}.${k}`, errors);
     }

@@ -1,0 +1,20 @@
+{
+  "$id": "onevideo/upstream-inputs",
+  "title": "Selected upstream input and product index (v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "projectId", "stage", "runId", "inputs", "products", "base"],
+  "properties": {
+    "version": {"const": 1},
+    "projectId": {"$ref": "#/$defs/id"},
+    "stage": {"enum": ["topic", "research", "proposal", "script", "shots", "storyboard"]},
+    "runId": {"$ref": "#/$defs/id"},
+    "inputs": {"$ref": "#/$defs/hashes"},
+    "products": {"$ref": "#/$defs/hashes"},
+    "base": {"type": "object", "additionalProperties": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"}}
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$"},
+    "hashes": {"type": "object", "additionalProperties": {"type": "string", "pattern": "^[a-f0-9]{64}$"}}
+  }
+}

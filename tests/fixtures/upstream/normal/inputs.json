@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "projectId": "evidence-normal",
+  "stage": "topic",
+  "runId": "fixture-normal",
+  "inputs": {
+    "plan/upstream/evidence/evidence.json": "31fa3f0fb37579fb156e7da6466159d11b477f00b60f1384e3e1df2193a4648f",
+    "plan/upstream/evidence/image.svg": "ebb77e50265e278fd3469d1dd24ec686cb2a27ba765b3f92834b36193edc9885"
+  },
+  "products": {
+    "plan/upstream/topic.json": "58c8df32292e80ac865ebb9c3b43b0dfdbe1cdeea50f6931b611d7526f8c350c"
+  },
+  "base": {
+    "plan/upstream/topic.json": null,
+    "plan/upstream/topic.inputs.json": null
+  }
+}

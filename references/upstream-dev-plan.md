@@ -66,10 +66,11 @@ U0 合同、离线夹具与架构守卫
 
 **依赖/归属：** 无；拟新增 `schemas/upstream-run.schema.json`、`schemas/upstream-inputs.schema.json`、`cli/lib/core/upstream-state.mjs`、`tests/fixtures/upstream/`、`tests/upstream-state.test.mjs`；触及 `schemas/project.schema.json`、`cli/lib/core/{schema,state}.mjs`、`tests/architecture.test.mjs` 和[架构文档](architecture.md)。CLI 暂不暴露半成品；旧配置与旧状态无新增必填项。
 
-- [ ] 定义版本、哈希、停点、拒绝原因、缓存命中/作废、并发锁粒度和写入顺序；`upstream` 未启用走原签核路径；未知版本、缺失 sidecar、上游输入变更不能被误报为当期通过。
+- [x] 定义版本、哈希、停点、拒绝原因、缓存命中/作废、并发锁粒度和写入顺序；`upstream` 未启用走原签核路径；未知版本、缺失 sidecar、上游输入变更不能被误报为当期通过。
 - [ ] 固定两个可公开分发的离线证据小包（正常事实与冲突反例），含中文数字/专名、跨期统计、真实性未定的图片候选； fixture 经人工检查许可。固定旧 `documentary/data-explainer` 与 `fiction/shorts` 回归，不能只测新项目。
-- [ ] 把新版本和输入依赖检查放 core，生成器不可构造/写入签核；并发、旧候选套用、部分写盘失败均保留上次正式内容/签核或可诊断地阻断，不能出现半套工程可继续的窗口。
-- [ ] **机械验收：** `node --test tests/{architecture,state,upstream-state}.test.mjs`；缺失、换字节、错哈希、串项目、重放、同路径覆盖及中途失败；旧 `status/approve/build --plan` 行为与现有产物哈希对照。架构守卫将上下游禁止依赖与唯一命令分发作为断言，不依赖人工审 import。
+  - 离线夹具由本仓库原创，许可说明与机械回归见 [fixture README](../tests/fixtures/upstream/README.md) 和 `tests/upstream-state.test.mjs`；本项保留至人工核对许可。
+- [x] 把新版本和输入依赖检查放 core，生成器不可构造/写入签核；并发、旧候选套用、部分写盘失败均保留上次正式内容/签核或可诊断地阻断，不能出现半套工程可继续的窗口。
+- [x] **机械验收：** `node --test tests/{architecture,state,upstream-state}.test.mjs`；缺失、换字节、错哈希、串项目、重放、同路径覆盖及中途失败；旧 `status/approve/build --plan` 行为与现有产物哈希对照。架构守卫将上下游禁止依赖与唯一命令分发作为断言，不依赖人工审 import。
 - [ ] **人工验收：** 审阅数据/权限表及两套 fixture，对照总纲批准文档设计和启用方式；确认档外缓存、授权导出和审批失效说明足以让第二人重放或明确判缺。
 
 ## U1 · 自动产出选题候选，人工选择

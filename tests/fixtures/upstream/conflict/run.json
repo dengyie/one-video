@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "projectId": "evidence-conflict",
+  "stage": "topic",
+  "runId": "fixture-conflict",
+  "versions": {
+    "schema": {
+      "version": "fixture-v1",
+      "sha256": "812018d3e17a8663f453a933c919466361ce1306b0b9a815f4528e24bf6bdf86"
+    },
+    "rules": {
+      "version": "fixture-v1",
+      "sha256": "0aca7f7c55b14a7b432ef79e94b8d745f5bad5c8fad3eb73e4ecc7457d683d95"
+    },
+    "prompt": {
+      "version": "fixture-v1",
+      "sha256": "bdce7298e4a857073e43751e75446d28eac54e0f3fe809489e06adca6e2455b4"
+    }
+  },
+  "operation": "import",
+  "outcome": {
+    "status": "blocked",
+    "reason": "same-scope-2024-conflict"
+  },
+  "queries": [
+    "青鹭港 公共图书馆 纸本外借"
+  ],
+  "retrievedAt": null,
+  "snapshotAt": "2025-02-01T00:00:00Z",
+  "providers": [],
+  "requestSha256": "e3d14bdcdf8a75f4ce05e7095c0cb654484a4c0e2d76da3b350fa5aa61f04344",
+  "parameters": {},
+  "inputs": {
+    "path": "plan/upstream/candidates/fixture-conflict/inputs.json",
+    "sha256": "f6c02eaf32f9321232c63e2439b5eae3b1777289d599cc89a210b6f991241911"
+  },
+  "replay": {
+    "status": "complete",
+    "response": {
+      "path": ".onevideo/upstream/runs/fixture-conflict/response.json",
+      "sha256": "6d277cf4d81c7d91b42173c8188298b2bb3fb4fa124a257aeb9d280debe6894d"
+    },
+    "projectionSha256": "d3d4cb3704834c4ec307fa2874f0acf79757e360fdbdd0b2c3845a0cfa602f0f"
+  }
+}

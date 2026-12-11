@@ -29,6 +29,16 @@
       "type": "boolean",
       "description": "Require an approved director's brief and bind key claims to sources and shots. Enabled by blank init; off if omitted. Set to false for fact-free fiction (fiction: true)."
     },
+    "upstream": {
+      "type": "object",
+      "description": "Opt-in identity and contract version for upstream evidence and selected projects.",
+      "additionalProperties": false,
+      "required": ["version", "projectId"],
+      "properties": {
+        "version": { "const": 1 },
+        "projectId": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$" }
+      }
+    },
     "soundDirection": {
       "type": "boolean",
       "description": "Plan per-scene background music and sound effects from story beats, evidence and timed cues. Enabled by blank init; off if omitted."

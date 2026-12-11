@@ -1,0 +1,110 @@
+{
+  "$id": "onevideo/upstream-run",
+  "title": "Upstream candidate and replay record (v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "projectId",
+    "stage",
+    "runId",
+    "versions",
+    "operation",
+    "outcome",
+    "queries",
+    "retrievedAt",
+    "snapshotAt",
+    "providers",
+    "requestSha256",
+    "parameters",
+    "inputs",
+    "replay"
+  ],
+  "properties": {
+    "version": {"const": 1},
+    "projectId": {"$ref": "#/$defs/id"},
+    "stage": {"enum": ["topic", "research", "proposal", "script", "shots", "storyboard"]},
+    "runId": {"$ref": "#/$defs/id"},
+    "versions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "rules", "prompt"],
+      "properties": {
+        "schema": {"$ref": "#/$defs/revision"},
+        "rules": {"$ref": "#/$defs/revision"},
+        "prompt": {"$ref": "#/$defs/revision"}
+      }
+    },
+    "operation": {"enum": ["generate", "import"]},
+    "outcome": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "reason"],
+      "properties": {"status": {"enum": ["awaiting-selection", "blocked", "rejected"]}, "reason": {"type": "string", "minLength": 1}}
+    },
+    "queries": {"type": "array", "items": {"type": "string"}},
+    "retrievedAt": {"$ref": "#/$defs/time"},
+    "snapshotAt": {"$ref": "#/$defs/time"},
+    "providers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["provider", "model", "outcome"],
+        "properties": {
+          "provider": {"type": "string", "minLength": 1},
+          "model": {"type": ["string", "null"], "minLength": 1},
+          "outcome": {"enum": ["used", "failed", "skipped"]}
+        }
+      }
+    },
+    "requestSha256": {"$ref": "#/$defs/sha256"},
+    "parameters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": {"type": "integer"},
+        "temperature": {"type": "number", "minimum": 0},
+        "maxTokens": {"type": "integer", "minimum": 1}
+      }
+    },
+    "inputs": {"$ref": "#/$defs/file"},
+    "replay": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "response", "projectionSha256"],
+          "properties": {
+            "status": {"const": "complete"},
+            "response": {"$ref": "#/$defs/file"},
+            "projectionSha256": {"$ref": "#/$defs/sha256"}
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "reason"],
+          "properties": {"status": {"const": "incomplete"}, "reason": {"type": "string", "minLength": 1}}
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$"},
+    "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "time": {"type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"},
+    "revision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "sha256"],
+      "properties": {"version": {"$ref": "#/$defs/id"}, "sha256": {"$ref": "#/$defs/sha256"}}
+    },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256"],
+      "properties": {"path": {"type": "string", "minLength": 1}, "sha256": {"$ref": "#/$defs/sha256"}}
+    }
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "projectId": "evidence-conflict",
+  "stage": "topic",
+  "runId": "fixture-conflict",
+  "inputs": {
+    "plan/upstream/evidence/evidence.json": "b604e4ce9977c565fab3434bcb4d18a9dcd5bbb6b072daccb8bf0274793b949c",
+    "plan/upstream/evidence/image.svg": "ebb77e50265e278fd3469d1dd24ec686cb2a27ba765b3f92834b36193edc9885"
+  },
+  "products": {
+    "plan/upstream/topic.json": "6d277cf4d81c7d91b42173c8188298b2bb3fb4fa124a257aeb9d280debe6894d"
+  },
+  "base": {
+    "plan/upstream/topic.json": null,
+    "plan/upstream/topic.inputs.json": null
+  }
+}
