@@ -74,6 +74,7 @@ export async function status() {
   }
   if (existsSync(handoff)) log(`handoff: plan/handoff.md (${statSync(handoff).mtime.toLocaleString()}; what is locked and what the next round changes)`);
   const next = rows.find((r) => !["done", "approved", "optional"].includes(r.status));
+  if (Object.hasOwn(project.config, "upstream")) log("upstream stops and current inputs: onevideo upstream plan");
   if (!next) return log("all stages complete");
   log("");
   log(`next stage: ${next.id}`);
@@ -130,6 +131,10 @@ export async function approve(args) {
   const id = args._[0];
   if (!id) throw new UserError("usage: onevideo approve <stage> [--aspect 9:16] [--note text]");
   const project = loadProject();
+  const recordsReviewer = Object.hasOwn(project.config, "upstream") && Object.hasOwn(args, "reviewer");
+  if (recordsReviewer && (typeof args.reviewer !== "string" || !args.reviewer.trim() || "aspect" in args)) {
+    throw new UserError("--reviewer requires a name and is supported for main upstream project approvals");
+  }
   if ("aspect" in args) {
     if (typeof args.aspect !== "string" || !args.aspect.trim()) {
       throw new UserError("--aspect requires a value such as 9:16");
@@ -145,6 +150,7 @@ export async function approve(args) {
   }
   const pipeline = pipelineDef(project.config.pipeline, project.config);
   const rec = approveStage(project, pipeline, id, args.note, {
+    reviewer: recordsReviewer ? args.reviewer.trim() : undefined,
     validate: (context) => validateApproval(project, pipeline, id, context),
   });
   log(`approved ${id} (${rec.hash})`);

@@ -69,6 +69,8 @@ test("upstream generators and existing pipelines exchange only the core and plan
   const src = join(ROOT, "template", "src");
   const files = [
     ...moduleFiles(LIB).map((file) => join(LIB, file)),
+    ...moduleFiles(join(CLI, "commands")).filter((file) => !["upstream.mjs", "plan.mjs"].includes(file))
+      .map((file) => join(CLI, "commands", file)),
     ...readdirSync(src, { recursive: true }).filter((file) => /\.tsx?$/.test(file)).map((file) => join(src, file)),
   ];
   for (const file of files) {
@@ -82,6 +84,9 @@ test("upstream generators and existing pipelines exchange only the core and plan
       }
       if (generating && target === approval) bad.push(`${file} → approval state`);
       if (!generating && (UPSTREAM.has(dest) || (target === upstreamState && domain !== "core"))) bad.push(`${file} → ${spec}`);
+      if (!generating && domain !== "core" && domain !== "prompts" && dest === "prompts" && /^(topic|research|proposal|script|shotplan)\.mjs$/.test(target.split(sep).at(-1))) {
+        bad.push(`${file} → upstream prompt ${spec}`);
+      }
     }
     const source = readFileSync(file, "utf8");
     if (generating && /(?:from|import\s*\(?)\s*["'](?:node:)?fs(?:\/promises)?["']/.test(source)) bad.push(`${file}: filesystem writes belong at the command/core boundary`);

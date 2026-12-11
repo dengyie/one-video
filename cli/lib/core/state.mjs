@@ -8,7 +8,7 @@ import { DIRECTOR_INTENT, UserError, pipelineDef, readJson, writeJson } from "./
 import { fileSha256 } from "./content-hash.mjs";
 import {
   applyUpstreamSelection, upstreamAppliedDependencies, upstreamAssetPath, upstreamBusyIssue, upstreamConfigIssue, upstreamIssueText,
-  upstreamFileReader, upstreamManifestPath, upstreamMediaHash, upstreamRequiredApprovals, upstreamSelectionIssue, upstreamStage, withUpstreamWriteLock,
+  upstreamFileReader, upstreamManifestPath, upstreamMediaHash, upstreamRequiresLocalInputs, upstreamRequiredApprovals, upstreamSelectionIssue, upstreamStage, withUpstreamWriteLock,
 } from "./upstream-state.mjs";
 
 // Paths enter the hash relative to the project root, so a moved or copied project keeps its approvals.
@@ -31,6 +31,30 @@ export function productsHash(root, products) {
 
 const usesUpstream = (project) => Object.hasOwn(project.config, "upstream");
 const downstreamOfStoryboard = (stageId) => upstreamRequiredApprovals(stageId).includes("storyboard");
+
+export function upstreamCommandStage(command, args = {}) {
+  const assetPreparation = ["capture", "depth", "screen"].includes(command) ||
+    (command === "assets" && ["suggest", "fetch"].includes(args._?.[0]));
+  const cutPreparation = ["build", "music", "bgm", "sfx", "narration", "mix", "timeline", "stills",
+    "preview", "render", "studio", "qc", "publish"].includes(command) ||
+    (command === "tts" && (!args.dry || args.sample || args.audition));
+  return assetPreparation ? "script" : cutPreparation ? "storyboard" : null;
+}
+
+export function upstreamCommandIssue(project, command, args) {
+  const stage = upstreamCommandStage(command, args);
+  return stage && usesUpstream(project) ? upstreamConfigIssue(project.config) ?? upstreamStageApproval(project, stage).problem : null;
+}
+
+export function upstreamWorkerPolicy(project) {
+  if (!usesUpstream(project)) return null;
+  return upstreamRequiresLocalInputs(project) ? "local" : "exclude-private";
+}
+
+export function requireUpstreamCommand(project, command, args) {
+  const problem = upstreamCommandIssue(project, command, args);
+  if (problem) throw new UserError(upstreamIssueText(problem));
+}
 
 // Pipeline products may name the project's video: "out/{name}.mp4".
 export const stageProducts = (project, stage) => [
@@ -61,7 +85,7 @@ function upstreamProblem(project, pipeline, stageId, state, writing = false) {
     const read = upstreamFileReader(project.root);
     try {
       const { media } = JSON.parse(read(upstreamManifestPath("storyboard")));
-      const assetProblem = storyboardMediaApprovalIssue(state, media);
+      const assetProblem = upstreamStoryboardMediaIssue(project, state, media);
       if (assetProblem) return assetProblem;
     } catch { return { code: "unreadable-manifest", path: upstreamManifestPath("storyboard") }; }
   }
@@ -74,17 +98,23 @@ export function applyUpstreamStage(project, manifest, files, { write } = {}) {
     checkApproval: (stageId, media) => {
       const state = loadState(project);
       return upstreamApprovalProblem(project, pipelineDef(project.config.pipeline, project.config), stageId, state, true) ??
-        storyboardMediaApprovalIssue(state, media);
+        upstreamStoryboardMediaIssue(project, state, media);
     },
   });
 }
 
-function storyboardMediaApprovalIssue(state, media) {
+export function upstreamStoryboardMediaIssue(project, state, media) {
   const approved = state.stages.assets?.media;
-  for (const [path, hash] of Object.entries(media ?? {})) {
-    if (approved?.[path] !== hash) return { code: "asset-approval-required", path };
+  let review, stale;
+  for (const [path, expected] of Object.entries(media ?? {})) {
+    let hash;
+    try { hash = upstreamMediaHash(project.root, path); }
+    catch { return { code: "unreadable-file", path }; }
+    if (!hash) return { code: "missing-file", path };
+    if (approved?.[path] !== hash) review ??= { code: "asset-approval-required", path };
+    if (expected !== hash) stale ??= { code: "hash-mismatch", path };
   }
-  return null;
+  return review ?? stale ?? null;
 }
 
 export function approvedUpstreamMedia(project) {
@@ -97,6 +127,19 @@ export function upstreamPrerequisiteIssue(project, stageId) {
     if (problem) return problem;
   }
   return upstreamApprovalProblem(project, pipelineDef(project.config.pipeline, project.config), stageId, loadState(project));
+}
+
+export function upstreamStageApproval(project, stageId, pipeline = pipelineDef(project.config.pipeline, project.config),
+  state = loadState(project)) {
+  const stage = pipeline.stages.find(({ id }) => id === stageId);
+  if (!stage?.approval) return { current: false, record: null, hash: null, problem: { code: "approval-required", path: stageId } };
+  const record = state.stages[stageId] ?? null;
+  const hash = productsHash(project.root, stageProducts(project, stage));
+  const outdated = hash && outdatedFor(project, stageProducts(project, stage));
+  const problem = upstreamProblem(project, pipeline, stageId, state) ??
+    (!hash || hash !== record?.hash ? { code: "approval-required", path: stageId } :
+      outdated ? { code: "approval-outdated", path: outdated } : null);
+  return { current: !problem, record, hash, problem };
 }
 
 export function directorIntentApprovalIssue(project, { writing = false } = {}) {
@@ -288,15 +331,15 @@ export function stageStatus(project, pipeline, state = loadState(project)) {
   return out;
 }
 
-export function approveStage(project, pipeline, stageId, note, { validate } = {}) {
+export function approveStage(project, pipeline, stageId, note, { validate, reviewer } = {}) {
   const approve = (writing) => {
     validate?.({ writing });
-    return approveStageLocked(project, pipeline, stageId, note);
+    return approveStageLocked(project, pipeline, stageId, note, reviewer);
   };
   return usesUpstream(project) ? withUpstreamWriteLock(project.root, () => approve(true)) : approve(false);
 }
 
-function approveStageLocked(project, pipeline, stageId, note) {
+function approveStageLocked(project, pipeline, stageId, note, reviewer) {
   const stage = pipeline.stages.find((s) => s.id === stageId);
   if (!stage) throw new UserError(`pipeline "${pipeline.name}" has no stage "${stageId}" (${pipeline.stages.map((s) => s.id).join(", ")})`);
   const currentState = usesUpstream(project) ? loadState(project) : null;
@@ -316,7 +359,8 @@ function approveStageLocked(project, pipeline, stageId, note) {
       return [path, sha];
     }),
   ) : null;
-  state.stages[stageId] = { hash, at: new Date().toISOString(), ...(note ? { note } : {}), ...(media && { media }) };
+  state.stages[stageId] = { hash, at: new Date().toISOString(), ...(note ? { note } : {}),
+    ...(reviewer ? { reviewer } : {}), ...(media && { media }) };
   writeJson(project.paths.state, state);
   return state.stages[stageId];
 }

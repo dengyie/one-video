@@ -5,8 +5,10 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
-import { ONEVIDEO_ROOT, UserError, findProjectRoot, readJson, CONFIG_FILE, log, warn } from "./project.mjs";
+import { ONEVIDEO_ROOT, UserError, findProjectRoot, loadProject, readJson, CONFIG_FILE, log, warn } from "./project.mjs";
 import { costLedgerPath } from "./costs.mjs";
+import { parseArgs } from "./args.mjs";
+import { requireUpstreamCommand, upstreamWorkerPolicy } from "./state.mjs";
 
 export const HEAVY = new Set(["render", "build", "depth", "stills", "preview"]);
 const SSH = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ControlMaster=auto", "-o", "ControlPath=/tmp/ov-ssh-%C", "-o", "ControlPersist=120"];
@@ -115,8 +117,18 @@ async function runJob(host, project, cmd, argv, root, env) {
 // True when the command was handled on a worker (process.exitCode carries its result); false to run here.
 export async function dispatch(cmd, argv, { jobEnv = () => ({}) } = {}) {
   if (!wantsWorker(cmd, argv)) return false;
+  const args = parseArgs(argv, { booleans: ["plan"] });
+  if (cmd === "build" && args.plan) return false;
   let project;
   try { project = findProjectRoot(); } catch { return false; }
+  const current = loadProject(project);
+  requireUpstreamCommand(current, cmd, args);
+  const upstreamPolicy = upstreamWorkerPolicy(current);
+  if (upstreamPolicy === "local") {
+    log("selected upstream evidence stays local; running here");
+    return false;
+  }
+  const exclusions = [...LOCAL_COST_FILES, ...(upstreamPolicy ? ["--exclude=/.onevideo/upstream/"] : [])];
   if (hasLocalCostPolicy(project)) {
     log("project cost ledger is local; running here");
     return false;
@@ -131,16 +143,19 @@ export async function dispatch(cmd, argv, { jobEnv = () => ({}) } = {}) {
   if (jobs.running.length) throw new UserError(`worker ${host}: a job for this project is still running (log ${jobs.running[0]}.log); wait for it to end, then run again`);
   if (jobs.unsynced.length) {
     log(`worker ${host}: bringing back the results of ${jobs.unsynced.length} earlier job(s)`);
-    rsync(["--update", ...LOCAL_COST_FILES, `${host}:${project}/`, `${project}/`]);
+    rsync(["--update", ...exclusions, `${host}:${project}/`, `${project}/`]);
     ssh(host, `touch ${jobs.unsynced.map((j) => shq(`${j}.synced`)).join(" ")}`);
   }
-  rsync(["--delete", ...LOCAL_COST_FILES, `${project}/`, `${host}:${project}/`]);
+  const refreshed = loadProject(project);
+  requireUpstreamCommand(refreshed, cmd, args);
+  if (upstreamWorkerPolicy(refreshed) !== upstreamPolicy) return false;
+  rsync(["--delete", ...exclusions, `${project}/`, `${host}:${project}/`]);
   // Licensed sound files live outside the repo; the raw import area stays here.
   const ext = process.env.ONEVIDEO_LIBRARY_EXT || "/srv/onevideo/library";
   if (existsSync(ext)) rsync(["--exclude", "_raw", `${ext}/`, `${host}:${ext}/`]);
   const { code, id } = await runJob(host, project, cmd, argv, root, jobEnv(readJson(join(project, CONFIG_FILE))));
   // --update: a file edited here while the job ran is newer than the worker's copy and is kept.
-  rsync(["--update", ...LOCAL_COST_FILES, `${host}:${project}/`, `${project}/`]);
+  rsync(["--update", ...exclusions, `${host}:${project}/`, `${project}/`]);
   ssh(host, `touch ${JOBS}/${id}.synced`);
   log(`worker ${host}: ${cmd} exited ${code}; results synced back`);
   process.exitCode = code;

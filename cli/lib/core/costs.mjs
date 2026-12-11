@@ -17,6 +17,46 @@ function usd(value, label, positive = false) {
   return amount;
 }
 
+function costEstimate(policy, key) {
+  if (!policy || typeof policy !== "object") throw new UserError("restore the project cost policy before using a metered provider");
+  const budget = usd(policy.budgetUsd, "cost.budgetUsd");
+  const threshold = usd(policy.approvalThresholdUsd ?? 0.5, "cost.approvalThresholdUsd");
+  const rate = policy.ratesUsd?.[key];
+  if (rate === undefined) throw new UserError(`no cost estimate for ${key}; set cost.ratesUsd["${key}"]`);
+  const estimate = usd(rate, `cost.ratesUsd["${key}"]`, true);
+  const approval = usd(policy.approvalsUsd?.[key] ?? 0, `cost.approvalsUsd["${key}"]`);
+  if (estimate > threshold && estimate > approval) throw new UserError(`${key} ($${rate}) exceeds the approval threshold; set cost.approvalsUsd["${key}"] to the approved amount`);
+  return { budget, estimate, rate };
+}
+
+function readLedger(path) {
+  const ledger = readJson(path, { version: 1, currency: "USD", operations: {} });
+  if (ledger?.version !== 1 || ledger.currency !== "USD" || !ledger.operations ||
+      typeof ledger.operations !== "object" || Array.isArray(ledger.operations)) {
+    throw new UserError("invalid cost ledger: plan/costs.json");
+  }
+  return ledger;
+}
+
+function checkBudget(operations, key, { budget, estimate, rate }) {
+  const used = Object.values(operations).reduce((total, entry) => {
+    if (!entry || !["reserved", "completed", "uncertain", "released"].includes(entry.status)) throw new UserError("invalid operation in plan/costs.json");
+    return total + usd(entry.status === "reserved" ? entry.estimateUsd : entry.chargedUsd, "plan/costs.json");
+  }, 0);
+  if (estimate > budget - used) throw new UserError(`${key} ($${rate}) exceeds the remaining project budget ($${Math.max(0, budget - used) / SCALE})`);
+}
+
+export function costPermission({ root, config }, key) {
+  try {
+    const estimate = costEstimate(config.cost, key);
+    checkBudget(readLedger(costLedgerPath(root)).operations, key, estimate);
+    return { capability: key, status: "authorized", estimateUsd: estimate.rate };
+  } catch (error) {
+    if (!(error instanceof UserError)) throw error;
+    return { capability: key, status: "blocked", reason: error.message };
+  }
+}
+
 export function projectCosts({ root, config }) {
   const path = costLedgerPath(root);
   const policy = config.cost;
@@ -33,11 +73,7 @@ export function projectCosts({ root, config }) {
       }
     }
     try {
-      const ledger = readJson(path, { version: 1, currency: "USD", operations: {} });
-      if (ledger?.version !== 1 || ledger.currency !== "USD" || !ledger.operations ||
-          typeof ledger.operations !== "object" || Array.isArray(ledger.operations)) {
-        throw new UserError("invalid cost ledger: plan/costs.json");
-      }
+      const ledger = readLedger(path);
       const result = change(ledger.operations);
       writeJson(path, ledger);
       return result;
@@ -46,22 +82,11 @@ export function projectCosts({ root, config }) {
 
   return {
     async reserve(key) {
-      if (!policy || typeof policy !== "object") throw new UserError("restore the project cost policy before using a metered provider");
-      const budget = usd(policy.budgetUsd, "cost.budgetUsd");
-      const threshold = usd(policy.approvalThresholdUsd ?? 0.5, "cost.approvalThresholdUsd");
-      const rate = policy.ratesUsd?.[key];
-      if (rate === undefined) throw new UserError(`no cost estimate for ${key}; set cost.ratesUsd["${key}"]`);
-      const estimate = usd(rate, `cost.ratesUsd["${key}"]`, true);
-      const approval = usd(policy.approvalsUsd?.[key] ?? 0, `cost.approvalsUsd["${key}"]`);
-      if (estimate > threshold && estimate > approval) throw new UserError(`${key} ($${rate}) exceeds the approval threshold; set cost.approvalsUsd["${key}"] to the approved amount`);
+      const estimate = costEstimate(policy, key);
       return update((operations) => {
-        const used = Object.values(operations).reduce((total, entry) => {
-          if (!entry || !["reserved", "completed", "uncertain", "released"].includes(entry.status)) throw new UserError("invalid operation in plan/costs.json");
-          return total + usd(entry.status === "reserved" ? entry.estimateUsd : entry.chargedUsd, "plan/costs.json");
-        }, 0);
-        if (estimate > budget - used) throw new UserError(`${key} ($${rate}) exceeds the remaining project budget ($${Math.max(0, budget - used) / SCALE})`);
+        checkBudget(operations, key, estimate);
         const id = randomUUID();
-        operations[id] = { key, status: "reserved", estimateUsd: rate, startedAt: new Date().toISOString() };
+        operations[id] = { key, status: "reserved", estimateUsd: estimate.rate, startedAt: new Date().toISOString() };
         return id;
       });
     },
