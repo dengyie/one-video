@@ -1,0 +1,38 @@
+# 视频管线 · 媒体、分镜与画幅
+
+## 现状与目标
+
+[`assets/suggest.mjs`](../../cli/lib/assets/suggest.mjs) 推荐候选，[`fetch.mjs`](../../cli/lib/assets/fetch.mjs) 准备授权素材和生成素材；[`assets/media.mjs`](../../cli/lib/assets/media.mjs) 管媒体文件和帧序列，[`assets/compile.mjs`](../../cli/lib/assets/compile.mjs) 解析媒体引用到时间线。[`timeline/compile.mjs`](../../cli/lib/timeline/compile.mjs) 以旁白测时为轴；`shots.mjs` 解析镜头轨、硬切和 `ramp` 节点，`props.mjs` 与 `tableau.mjs` 处理继承及几何，`aspect.mjs` 派生画幅。[`Visuals.tsx`](../../template/src/engine/Visuals.tsx) 唯一挂载 [代码场景](../scene-catalog.md)，`Media.tsx` 处理视频解码或帧序列以及变速取样。混源和竖屏基础已在 C1、D1/D2 落地；全片 D3、U6b 尚未结项。
+
+目标是让实拍、档案、生成示意和代码图表各司其职，镜头随证据和旁白推进；同一声音时钟在 16:9 与 9:16 下维持相同的叙事切点，输出可重复、可核对的实际构图。竖版从主体与数据标签出发，不依赖横版裁切。
+
+## 模块边界
+
+- CLI 命令负责 IO/编排；素材继续在 `assets/`，生成继续在 `generate/`（返回素材数据，向 assets 只可引 `media.mjs`）。视觉测量由 `vision → core`，门禁归 `review → timeline/captions/voice/library/core`；不把分析器或审核规则塞进 scenes。
+- `timeline → assets/vision/library/audio/captions/core`，在时间线层收口，不能引 `voice`、`review`、模板或上游实现。画幅测时复用在命令边界接 `voice/variant.mjs`。CLI 和模板只共用 `shared/camera.mjs`、`shared/tableau.mjs` 等纯几何/时序，不共享 React 或文件读取。
+- 模板 `Visuals → scenes → components/engine`；媒体取样归 `Media.tsx`。视频拥有边界在哪里、镜头如何取景；[特效](effects.md)拥有边界如何视觉过渡，[滤镜](grading.md)拥有像素如何调色；它们不能伸入字幕/音轨。
+
+## Schema 与兼容合同
+
+| 作者输入 | v1 时间线输出 / 默认 |
+|---|---|
+| `plan/assets.json` 的素材 ID、`file/kind/license/source`；分镜媒体 props、`backdrop.asset` | `assets[id].src/kind/credit` 及可选 `seq/frames/fps/depth/depthStep/depthFrames/luma`；按现有处理使用解码视频或已有序列；用到的缺件按现有门禁报告，不臆造素材、不抹出处。深度序列不是可见媒体图像。 |
+| `storyboard.json` 的 `camera`、`shots`、`cues`，如 footage 的 `props.startFrom/ramp[{at,speed}]` | `scenes[].from/durationInFrames` 为全片起帧与长度，`shots[].{t,zoom,x,y,rotate,cut,ease}` 用场内秒、归一坐标；场内 `cues` 也是秒。`startFrom` 为源媒体秒偏移；变速改变视频取样，现有静帧回退可转成镜头运动，两者均不拉长本场、不重定时旁白。 |
+| 目标画幅及既有场景覆盖，如 `media.props.portraitFit` 与 tableau 重构图 | `aspect/width/height` 及各画幅独立 `scenes`；覆写只作用于对应切版，不回写横屏和原始分镜。 |
+
+本轮开发计划先扩夹具和现有字段覆盖，不新增持久字段、不迁移 schema、不改 `version: 1`。若已有字段无法表达新镜头，先提独立合同变更：只加明确启用的可选项，缺省不序列化，写清新能力的最小消费者，不借 `props` 暗改单位或全局默认值。旧手写/已编译时间线可直接播放；同版本渲染环境下未启用能力的固定输入保持镜头轨、切点、声轨和像素结果，不用更新基准遮盖偏移。
+
+## 分阶段 TODO
+
+- [ ] **V0 · 基线。** 冻结 P0、Postman、C1 四类素材混剪的源文件、许可、WAV 和切点；补最小定帧编号短视频，记录原生解码／JPEG 序列 fps、非零起点、最后有效帧、有／无深度。固定每镜头一张中帧及所有硬切左右帧。
+- [ ] **V1 · 媒体取样与排程。** 打表对照 `timeline/shots.mjs` → `Media.tsx` 的 ramp 起止、剪片偏移、短素材尾部、硬切前后与 draft/正式帧号。先用编号帧证明差异，再定位是源取样、项目帧换算或门禁；共享确有重复的纯数学，不能把浏览器解码搬进 shared。未配置 ramp 的旧路径保持一致。
+- [ ] **V2 · 证据镜头与横版节奏。** 以导演意图核对每个关键事实的场景和 cue；验证实拍/档案/生成明确标记、图表单位和来源清楚；逐镜替换装饰性静止画面，检查继承世界的连续性与剪辑节奏。固定现有转场选择用于本阶段，转场表现留给特效。
+- [ ] **V3 · 竖版覆盖。** 用同声轨验证 media focus/contain、tableau/map 与多线图长标签，极端边缘主体和升高字幕；检查首尾、切点、证据揭示帧和 overlay 安全区。保留横版快照，对覆盖缺失报诊断而不是悄悄裁掉事实。
+- [ ] **V4 · 双幅移交。** 交付实际 timeline、镜头/来源清单与采样帧，保留版本与哈希，作为滤镜/特效两管线唯一对照底片。D3/U6b 真片验收不以静帧替代。
+
+## 验收门
+
+- **机械：** `node --test tests/{architecture,schema,timeline,scenes,motion,tableau,gates,renders}.test.mjs`；验证旧快照、相邻帧、非法素材与竖屏不漏字。项目上用 `onevideo validate --need-timings`、`onevideo stills --scene <id> --at 0,0.5,1 [--aspect 9:16]`、`onevideo preview`，人签 preview 后用 `onevideo render`（竖版加 `--aspect 9:16`），分别 `onevideo qc` / `onevideo qc --aspect 9:16`。保持既有静止/黑段/对比度门禁，Postman 实渲 [≥38 dB](../qc-thresholds.md)；未改帧在同环境做逐像素对照，P0 竖版另按 A1 实跑。
+- **人工：** mango 逐镜看横、竖中帧、切点前后和最终实片：主体不出画，档案与示意可区分，证据有效时长足够，节奏不PPT化，标题/出处/字幕不互遮；竖屏在手机全屏复核。接受的告警和未覆盖帧要有时间戳，QC 不能代签。
+
+**非目标：** 新素材平台/生成模型、自动导演修片、调色新品、声音/字幕重做、重新实现 Remotion/FFmpeg 或自动发布。
