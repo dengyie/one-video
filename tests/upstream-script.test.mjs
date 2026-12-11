@@ -246,6 +246,22 @@ test("U3 states the reviewed denominator when the population is narrower than th
   for (const scene of projection.script.scenes.slice(1, -1)) assert.match(scene.narration, /持学生证的读者/);
 });
 
+test("U3 accepts a numeric denominator found only in the reviewed scope", (t) => {
+  const { get, put, setup, issue, ov } = workspace(t, "normal", { targetSeconds: 65 });
+  const path = "plan/upstream/evidence/sources.json";
+  const worksheet = get(path);
+  for (const fact of worksheet.facts) {
+    for (const observation of fact.observations ?? []) observation.basis.denominator = "满18岁的读者";
+    if (fact.formula) fact.formula.basis.denominator = "满18岁的读者";
+  }
+  put(path, worksheet);
+  setup();
+  const run = issue(0, "--import", "response.json");
+  for (const scene of run.projection.script.scenes.slice(1, -1)) assert.match(scene.narration, /满18岁的读者/);
+  issue(0, "--apply", run.runId);
+  ov(0, "approve", "script");
+});
+
 test("U3 plans and binds a U2 calculation that depends on two other calculations", (t) => {
   const { get, put, setup, issue } = workspace(t, "normal", { targetSeconds: 105 });
   const path = "plan/upstream/evidence/sources.json";

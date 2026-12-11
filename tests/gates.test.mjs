@@ -90,6 +90,16 @@ test("numbersGate requires a source on every fact", () => {
   assert.ok(msgs(numbersGate({ scenes: [] }, { facts: [{ id: "x", claim: "c" }] })).some((x) => /no source/.test(x)));
 });
 
+test("numbersGate accepts scope numbers only for upstream scenes bound to the fact", () => {
+  const research = { facts: [{ id: "a", scope: "分母：满18岁的读者", source: { title: "t" } }] };
+  const config = { upstream: { version: 1, projectId: "scope-fixture" } };
+  const scene = { id: "s", narration: "统计口径是满18岁的读者。", claims: ["a"] };
+  assert.deepEqual(numbersGate({ scenes: [scene] }, research, config), []);
+  assert.match(msgs(numbersGate({ scenes: [scene] }, research)).join("\n"), /"18"/);
+  assert.match(msgs(numbersGate({ scenes: [{ ...scene, claims: [] }] }, research, config)).join("\n"), /"18"/);
+  assert.match(msgs(numbersGate({ scenes: [{ ...scene, narration: "下降18%。" }] }, research, config)).join("\n"), /"18%"/);
+});
+
 test("schemaGate validates storyboard props per scene type", () => {
   const sb = { scenes: [{ id: "a", type: "bar-race", props: { periods: "1990" } }] };
   assert.ok(schemaGate("storyboard", sb).length > 0);
