@@ -173,6 +173,28 @@ test("subtracting percentages produces percentage points, not percent change", (
   assert.match(up(1, "research").projection.research.openQuestions[0], /推算缺少/);
 });
 
+test("different observation dates in the same period are separate facts, not a conflict", (t) => {
+  const { up, put, worksheet } = workspace(t, "normal", ({ facts }) => {
+    facts.pop();
+    facts[1].scope.period = facts[0].scope.period;
+    facts[0].observations[0].observedOn = "2023-12-30";
+    facts[1].observations[0].observedOn = "2023-12-31";
+  });
+  const { research } = up(0, "research").projection;
+  assert.deepEqual(research.facts.map(({ value }) => value), [12, 16]);
+  assert.match(research.facts[0].scope, /2023-12-30/);
+  assert.match(research.facts[1].scope, /2023-12-31/);
+  const second = worksheet.facts[1].observations[0];
+  second.observedOn = "2023-12-30";
+  put(SOURCES, worksheet);
+  assert.match(up(1, "research").reason, /duplicate fact scope and observation date/);
+  second.observedOn = "2023-12-31";
+  worksheet.facts[0].observations.push(second);
+  worksheet.facts.pop();
+  put(SOURCES, worksheet);
+  assert.match(up(1, "research").projection.research.openQuestions[0], /数据日期不同/);
+});
+
 test("text observations project exact quoted values without authorizing unsourced numbers", (t) => {
   const { up } = workspace(t, "normal", ({ facts }) => {
     const input = facts[0];

@@ -22,8 +22,9 @@ export function researchWorksheet(bytes) {
   if (errors.length) throw new UserError(`invalid research worksheet: ${errors[0]}`);
   const { sources, facts, asOf } = worksheet;
   const byId = new Map(sources.map((source) => [source.id, source]));
-  if (!validDate(asOf) || byId.size !== sources.length || !unique(facts.map(({ id }) => id)) ||
-      !unique(facts.map(({ scope }) => scopeKey(scope)))) throw new UserError("invalid cutoff date, duplicate ID or duplicate fact scope");
+  if (!validDate(asOf) || byId.size !== sources.length || !unique(facts.map(({ id }) => id))) {
+    throw new UserError("invalid cutoff date or duplicate ID");
+  }
   for (const { url, publishedOn, origin, kind, snapshot, access, id } of sources) {
     sourceUrl(url);
     if ((publishedOn !== "unknown" && !validDate(publishedOn)) || (snapshot && access) ||
@@ -34,12 +35,19 @@ export function researchWorksheet(bytes) {
       chain.add(parent);
     }
   }
-  const factIds = new Set();
-  for (const { id, observations, formula } of facts) {
+  const factDays = new Map();
+  const occupied = new Set();
+  for (const { id, scope, observations, formula } of facts) {
     if (observations?.some(({ source, observedOn, valueKind, basis, raw }) => !byId.has(source) || !validDate(observedOn) ||
         (valueKind === "text" ? basis.unit !== "不适用" : (raw.length > 24 || !numeric.test(raw)))) ||
-        formula?.inputs.some((input) => !factIds.has(input))) throw new UserError(`invalid fact input: ${id}`);
-    factIds.add(id);
+        formula?.inputs.some((input) => !factDays.has(input))) throw new UserError(`invalid fact input: ${id}`);
+    const days = observations ? new Set(observations.map(({ observedOn }) => observedOn)) : factDays.get(formula.inputs[1]);
+    for (const day of days) {
+      const key = canonicalJson([scopeKey(scope), day]);
+      if (occupied.has(key)) throw new UserError("duplicate fact scope and observation date");
+      occupied.add(key);
+    }
+    factDays.set(id, days);
   }
   return worksheet;
 }
