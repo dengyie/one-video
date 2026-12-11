@@ -285,3 +285,19 @@ test("U3 plans and binds a U2 calculation that depends on two other calculations
   assert.deepEqual(chained.formula.inputs, ["loan-change", "later-change"]);
   assert.deepEqual(chained.sources.map(({ factId }) => factId), ["loans-2023", "loans-2024", "loans-2025"]);
 });
+
+test("U3 keeps reported facts when the reviewed publisher's name contains digits", (t) => {
+  const { get, put, setup, issue, ov } = workspace(t);
+  const path = "plan/upstream/evidence/sources.json";
+  const worksheet = get(path);
+  Object.assign(worksheet.sources[0], { kind: "reporting", publisher: "36氪" });
+  put(path, worksheet);
+  setup();
+  const run = issue(0, "--import", "response.json");
+  const sentence = run.projection.bindings[1].sentences[1];
+  assert.equal(sentence.confidence, "reported");
+  assert.equal(sentence.sources[0].publisher, "36氪");
+  assert.match(sentence.text, /据.+报道/);
+  issue(0, "--apply", run.runId);
+  ov(0, "approve", "script");
+});

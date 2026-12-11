@@ -1,4 +1,5 @@
 import { UserError } from "../core/project.mjs";
+import { extractNumbers } from "../core/text.mjs";
 import { canonicalJson } from "../core/upstream-state.mjs";
 import { scriptOpinions, scriptTransitions } from "../prompts/script.mjs";
 
@@ -43,7 +44,8 @@ export function scriptFacts(research, evidence, intent) {
     if (fact.claim !== statement || fact.scope !== scope) {
       throw new UserError(`script fact "${fact.id}" changes the U2 claim or its measurement scope`);
     }
-    const attribution = confidence === "reported" ? `据${fact.source.publisher}报道，`
+    const publisher = extractNumbers(primary.publisher).length ? "媒体" : primary.publisher;
+    const attribution = confidence === "reported" ? `据${publisher}报道，`
       : confidence === "estimate" && typeof value === "string" ? "现有材料只能提供一个估计：" : "";
     const denominator = basis.denominator === "不适用" ? "" : `统计口径是${basis.denominator}。`;
     const support = inputs
@@ -53,9 +55,10 @@ export function scriptFacts(research, evidence, intent) {
       }))).values()]
       : entry.checks.filter(({ status, relation }) => status === "valid" && relation === "support")
         .map(({ source, locator, quote, raw }) => ({
-          id: source, url: sources.get(source)?.finalUrl, title: sources.get(source)?.title, locator, quote, raw,
+          id: source, url: sources.get(source)?.finalUrl, title: sources.get(source)?.title,
+          publisher: sources.get(source)?.publisher, locator, quote, raw,
         }));
-    if (!support.length || support.some(({ url, title }) => !url || !title)) {
+    if (!support.length || support.some(({ url, title, publisher }) => !url || !title || !publisher)) {
       throw new UserError(`script fact "${fact.id}" is missing supporting sources`);
     }
     bound.set(fact.id, {
