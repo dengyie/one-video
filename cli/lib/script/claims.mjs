@@ -44,8 +44,9 @@ export function scriptFacts(research, evidence, intent) {
     }
     const attribution = confidence === "reported" ? `据${fact.source.publisher}报道，`
       : confidence === "estimate" && typeof value === "string" ? "现有材料只能提供一个估计：" : "";
+    const denominator = basis.denominator === "不适用" ? "" : `统计口径是${basis.denominator}。`;
     bound.set(fact.id, {
-      factId: fact.id, claim: fact.claim, text: attribution + statement, value, unit: basis.unit,
+      factId: fact.id, claim: fact.claim, text: denominator + attribution + statement, value, unit: basis.unit,
       scope: entry.scope, basis, observedOn, confidence,
       sources: entry.checks.filter(({ status, relation }) => status === "valid" && relation === "support")
         .map(({ source, locator, quote, raw }) => ({

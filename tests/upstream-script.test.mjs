@@ -16,7 +16,7 @@ const INTENT = "plan/intent.json", RESEARCH = "plan/research.json", STATE = "sta
 const fixture = (name, file) => JSON.parse(readFileSync(join(ROOT, "tests/fixtures/upstream", name, file)));
 const response = fixture("normal", "script-response.json");
 
-function workspace(t, name = "normal", { cost = true, targetSeconds = 53 } = {}) {
+function workspace(t, name = "normal", { cost = true, targetSeconds = 61 } = {}) {
   const root = mkdtempSync(join(tmpdir(), "ov-script-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const path = (file) => join(root, file);
@@ -230,4 +230,18 @@ test("U3 does not call a provider without budget authorization, or with conflict
   assert.equal(conflict.research(1).projection.outcome.reason, "key-evidence-unresolved");
   assert.equal(conflict.issue(1).status, "blocked");
   assert.equal(conflict.exists("calls.txt"), false);
+});
+
+test("U3 states the reviewed denominator when the population is narrower than the fact scope", (t) => {
+  const { get, put, setup, issue } = workspace(t, "normal", { targetSeconds: 65 });
+  const path = "plan/upstream/evidence/sources.json";
+  const worksheet = get(path);
+  for (const fact of worksheet.facts) {
+    for (const observation of fact.observations ?? []) observation.basis.denominator = "持学生证的读者";
+    if (fact.formula) fact.formula.basis.denominator = "持学生证的读者";
+  }
+  put(path, worksheet);
+  setup();
+  const { projection } = issue(0, "--import", "response.json");
+  for (const scene of projection.script.scenes.slice(1, -1)) assert.match(scene.narration, /持学生证的读者/);
 });
