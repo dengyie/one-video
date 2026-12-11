@@ -75,19 +75,31 @@ export const depthPath = (a) => (a.kind === "video" ? a.file.replace(/\.mp4$/i, 
 export const lumaPath = (a) => a.file.replace(/\.[a-z0-9]+$/i, ".luma.json");
 export const countFrames = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => /^\d{4}\.jpg$/.test(f)).length : 0);
 
-export function clipClock(file) {
+const parseRate = (rate) => {
+  const [n, d] = String(rate).split("/").map(Number);
+  const fps = n / d;
+  return Number.isFinite(fps) && fps > 0 ? fps : undefined;
+};
+
+// image2 emits a regular cadence, duplicating or dropping frames from variable-rate sources.
+// Use the nominal rate for legacy sequences and explicitly request it in new extractions.
+const sequenceRate = (v) => parseRate(v.r_frame_rate) ? v.r_frame_rate : v.avg_frame_rate;
+
+export function clipClock(file, { sequence = false } = {}) {
   const v = ffprobeSync(file).streams.find((s) => s.codec_type === "video");
   if (!v) return {};
-  const [n, d] = v.avg_frame_rate.split("/").map(Number);
-  const fps = n / d;
+  const fps = parseRate(sequence ? sequenceRate(v) : v.avg_frame_rate);
   const frames = Number(v.nb_frames);
-  return Number.isFinite(fps) && fps > 0 ? { fps, ...(frames > 0 && { frames }) } : {};
+  return fps ? { fps, ...(frames > 0 && { frames }) } : {};
 }
 
 export async function clipFrames(mp4, dir) {
+  const v = (await ffprobe(mp4)).streams.find((s) => s.codec_type === "video");
+  if (!v) throw new Error(`no video stream in ${mp4}`);
+  const rate = sequenceRate(v);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  await ffmpeg(["-y", "-i", mp4, "-an", "-q:v", "4", "-start_number", "1", join(dir, "%04d.jpg")]);
+  await ffmpeg(["-y", "-i", mp4, "-map", "0:v:0", "-an", ...(parseRate(rate) ? ["-r", rate] : []), "-q:v", "4", "-start_number", "1", join(dir, "%04d.jpg")]);
   const n = countFrames(dir);
   if (!n) throw new Error(`no frames extracted from ${mp4}`);
   return n;

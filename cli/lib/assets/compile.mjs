@@ -55,7 +55,7 @@ export function compileSceneVisuals(scene, props, overlays, { assetById, usedAss
       const seq = framesDir(a.file);
       const frames = countFrames(join(root, "public", seq));
       if (existsSync(file)) {
-        try { Object.assign(usedAssets[id], clipClock(file)); }
+        try { Object.assign(usedAssets[id], clipClock(file, { sequence: Boolean(frames) })); }
         catch { /* Older projects can still use an extracted sequence without a probe. */ }
       }
       if (frames) Object.assign(usedAssets[id], { seq, frames, fps: usedAssets[id].fps ?? 30 });
