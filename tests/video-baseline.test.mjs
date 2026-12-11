@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { writeWav } from "../cli/lib/audio/wav.mjs";
-import { clipFrames, framesDir } from "../cli/lib/assets/media.mjs";
+import { clipClock, clipFrames, framesDir } from "../cli/lib/assets/media.mjs";
 import { ffmpeg, ffprobe } from "../cli/lib/core/ffmpeg.mjs";
 import { loadProject } from "../cli/lib/core/project.mjs";
 import { checkProject } from "../cli/lib/review/check.mjs";
@@ -76,6 +76,26 @@ it("does not extract thousands of JPEGs per second from a fine VFR timestamp gri
     assert.equal(stream.avg_frame_rate, "11500/1319");
     return { fps: 11500 / 1319, frames: 26 };
   });
+});
+
+it("probes and extracts the MP4 main track instead of a preceding alternate track", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ov-v1-main-track-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const image = join(root, "frame.png");
+  writeFileSync(image, encodeRgbPng(renderNumberedRgb(1), CLIP_WIDTH, CLIP_HEIGHT));
+  const src = join(root, "clip.mp4");
+  await ffmpeg(["-loop", "1", "-framerate", "10", "-i", image, "-loop", "1", "-framerate", "15", "-i", image,
+    "-map", "0:v", "-map", "1:v", "-filter:v:0", "scale=80:44", "-disposition:v:0", "0",
+    "-disposition:v:1", "default", "-t", "1", "-c:v", "libx264", src]);
+  const legacy = join(root, "legacy.jpg");
+  await ffmpeg(["-i", src, "-an", "-q:v", "4", "-frames:v", "1", "-update", "1", legacy]);
+  assert.deepEqual(clipClock(src, { sequence: true }), { fps: 15, frames: 15 });
+  const seq = join(root, framesDir("clip.mp4"));
+  assert.equal(await clipFrames(src, seq), 15);
+  const [jpeg] = (await ffprobe(join(seq, "0001.jpg"))).streams;
+  const [expected] = (await ffprobe(legacy)).streams;
+  assert.deepEqual([jpeg.width, jpeg.height], [CLIP_WIDTH, CLIP_HEIGHT]);
+  assert.deepEqual([jpeg.width, jpeg.height], [expected.width, expected.height]);
 });
 
 describe("video pipeline V0 frozen baselines (P0, Postman, C1)", () => {

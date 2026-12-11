@@ -90,8 +90,25 @@ const sequenceRate = (v) => {
   return average && average <= 210 ? v.avg_frame_rate : "30/1";
 };
 
+// Match FFmpeg's automatic video selection for MP4 tracks (ties keep the first stream).
+const sequenceStream = (streams) => {
+  let selected;
+  let best = -1;
+  for (const stream of streams) {
+    if (stream.codec_type !== "video") continue;
+    const score = stream.disposition?.attached_pic ? 0
+      : stream.width * stream.height + (stream.disposition?.default ? 5_000_000 : 0);
+    if (score > best) {
+      selected = stream;
+      best = score;
+    }
+  }
+  return selected;
+};
+
 export function clipClock(file, { sequence = false } = {}) {
-  const v = ffprobeSync(file).streams.find((s) => s.codec_type === "video");
+  const { streams } = ffprobeSync(file);
+  const v = sequence ? sequenceStream(streams) : streams.find((s) => s.codec_type === "video");
   if (!v) return {};
   const fps = parseRate(sequence ? sequenceRate(v) : v.avg_frame_rate);
   const frames = Number(v.nb_frames);
@@ -99,12 +116,12 @@ export function clipClock(file, { sequence = false } = {}) {
 }
 
 export async function clipFrames(mp4, dir) {
-  const v = (await ffprobe(mp4)).streams.find((s) => s.codec_type === "video");
+  const v = sequenceStream((await ffprobe(mp4)).streams);
   if (!v) throw new Error(`no video stream in ${mp4}`);
   const rate = sequenceRate(v);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  await ffmpeg(["-y", "-i", mp4, "-map", "0:v:0", "-an", ...(parseRate(rate) ? ["-r", rate] : []), "-q:v", "4", "-start_number", "1", join(dir, "%04d.jpg")]);
+  await ffmpeg(["-y", "-i", mp4, "-map", `0:${v.index}`, "-an", "-r", rate, "-q:v", "4", "-start_number", "1", join(dir, "%04d.jpg")]);
   const n = countFrames(dir);
   if (!n) throw new Error(`no frames extracted from ${mp4}`);
   return n;
