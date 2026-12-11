@@ -47,6 +47,7 @@ engine/Video                               只做合成，由 Root 引用
 | `prompts/` | 所有发给模型的提示词，一个提示词一个纯函数（数据进、字符串出） | `index.mjs` |
 | `topic/` | v1 选题 brief、假设性候选、稳定排序与淘汰理由；不检索来源或素材，不选赢家 | `index.mjs` |
 | `research/` | 公开正文获取、事实/冲突对照、证据索引及提案草案；不检索视觉素材、不签核 | `index.mjs` |
+| `script/` | 中文旁白编排、逐句 U2 证据绑定与节奏估算；不合成、不签核 | `index.mjs` |
 | `generate/` | 生图（多 take + 视觉挑选）、生视频（提交 / 轮询 / 质检截取）、共用配置与模型回退 | `index.mjs` |
 | `assets/` | 素材来源（NASA / Wikimedia / Openverse / Pexels 搜索与排序）、按场景推荐候选（`suggest.mjs`：检索词 → 检索 → 排序 → 清单条目）、取素材（`fetchAsset`）、媒体文件（剪片、帧序列、深度 / 亮度图路径） | `index.mjs` |
 | `vision/` | 画面分析：深度主体与对比度、屏幕检测、UI 截图（自起 Chrome）、联系表、成片 QC | `subject` `screen` `capture` `sheet` `qc` |
@@ -74,6 +75,7 @@ core                         （无领域依赖）
 llm · audio · vision         → core
 topic                        → core, llm, prompts
 research                     → core, llm, prompts
+script                       → core, llm, prompts
 library                      → audio, core
 captions                     → vision, core
 voice                        → captions, audio, core
@@ -94,9 +96,9 @@ commands                     → 以上任意
 - 加一个检索站点：在 `assets/sources.mjs` 的 `PROVIDERS` 登记。
 - 时间线新工序：在 `timeline/` 加文件，导出纯函数，由 `compile.mjs` 调用，并加进 `timeline/index.mjs`。
 
-### 上游边界（U0–U2）
+### 上游边界（U0–U3）
 
-U0 提供合同与 core 检查，U1 启用 `topic/`，U2 启用 `research/`。上游领域（含后续 `script/`、`shotplan/`）只依赖 `core/llm/prompts` 和纯 `shared/`，不得互引、读取 `assets/` 或 `generate/`、导入审批状态或直接操作项目文件。唯一命令入口仍是 `onevideo.mjs`；`commands/upstream.mjs` 负责编排、用 core 原子应用选择（不签核），在命令边界调用现有 review 门禁校验正式投影。下游只消费既有 plan 产物与 `core/state.mjs` 通用新鲜度门，不能引用上游生成实现、专用状态实现或原始缓存。渲染器不读取这些 sidecar。
+U0 提供合同与 core 检查，U1 启用 `topic/`，U2 启用 `research/`，U3 启用 `script/`。上游领域（含后续 `shotplan/`）只依赖 `core/llm/prompts` 和纯 `shared/`，不得互引、读取 `assets/` 或 `generate/`、导入审批状态或直接操作项目文件。唯一命令入口仍是 `onevideo.mjs`；`commands/upstream.mjs` 负责编排、用 core 原子应用选择（不签核），在命令边界调用现有 review 门禁校验正式投影。下游只消费既有 plan 产物与 `core/state.mjs` 通用新鲜度门，不能引用上游生成实现、专用状态实现或原始缓存。渲染器不读取这些 sidecar。
 
 启用须在支持的非虚构 `documentary` / `data-explainer` 项目开启 `directorIntent` 并声明 `upstream: { "version": 1, "projectId": "<稳定的唯一标识>" }`。复制到另一项目不重用该标识；移动同一项目保留它。不声明该对象则沿用旧配置、状态、审批产品和哈希。
 

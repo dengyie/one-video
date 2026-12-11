@@ -12,16 +12,17 @@ import {
 } from "../lib/core/upstream-state.mjs";
 import { collectSources, draftProposal, projectResearch, researchWorksheet, SOURCE_LIMITS } from "../lib/research/index.mjs";
 import { checkProject } from "../lib/review/check.mjs";
+import { askForScript, projectScript, scriptFacts, scriptProvider, scriptRequestSha, SCRIPT_PARAMETERS } from "../lib/script/index.mjs";
 import { askForTopics, projectTopics, readTopicBrief, TOPIC_PARAMETERS, topicProvider, topicRequestSha } from "../lib/topic/index.mjs";
 
 const STAGE = "topic";
 const PRODUCT = "plan/upstream/topic.json";
 const MANIFEST = upstreamManifestPath(STAGE);
-const runPaths = (id) => {
+const runPaths = (id, projectionFile = "candidates.json") => {
   const cache = `.onevideo/upstream/runs/${id}`;
   const candidates = `plan/upstream/candidates/${id}`;
   return {
-    run: `${candidates}/run.json`, inputs: `${candidates}/inputs.json`, projection: `${candidates}/candidates.json`,
+    run: `${candidates}/run.json`, inputs: `${candidates}/inputs.json`, projection: `${candidates}/${projectionFile}`,
     response: `${cache}/response.txt`, frozen: (path) => `${cache}/frozen/${path}`,
   };
 };
@@ -215,10 +216,10 @@ function researchTopic(read) {
   return topic.selected.assessment;
 }
 
-function proposalInputs(read) {
+function researchInputs(read) {
   const selected = jsonFile(read(upstreamManifestPath("research")), "selected research inputs");
   const path = evidencePath(selected.runId);
-  if (!Object.hasOwn(selected.inputs, path)) throw new UserError("proposal requires an applied U2 source evidence index");
+  if (!Object.hasOwn(selected.inputs, path)) throw new UserError("requires an applied U2 source evidence index");
   const evidence = jsonFile(read(path), path);
   const research = jsonFile(read(RESEARCH), RESEARCH);
   if (validateNamed("research", research).length || validateNamed("source-evidence", evidence).length) {
@@ -233,7 +234,7 @@ function u2Files(stage, projection) {
 }
 
 function proposalProjection(read, inputPath) {
-  const { research, evidence } = proposalInputs(read);
+  const { research, evidence } = researchInputs(read);
   const draft = inputPath ? readProposalDraft(read(inputPath)) : draftProposal(research, evidence);
   return { ...draft, outcome: { status: "awaiting-selection", reason: "human-selection-required" } };
 }
@@ -280,7 +281,7 @@ async function generateU2(project, stage, read, args) {
   if (!worksheet) {
     const path = evidencePath(jsonFile(frozenRead(upstreamManifestPath("research")), "selected research inputs").runId);
     frozen[path] = requiredInput(read, path);
-    proposalInputs(frozenRead);
+    researchInputs(frozenRead);
     if (inputPath) readProposalDraft(frozenRead(inputPath));
   }
   const queries = worksheet?.sources.map(({ url }) => url) ?? [];
@@ -383,20 +384,191 @@ function applyU2(project, result) {
   return { status: "applied", stage, runId: result.runId, paths: Object.keys(files), approved: false };
 }
 
-function outputU2(result, json) {
+const SCRIPT = "plan/script.json";
+const SCRIPT_MANIFEST = upstreamManifestPath("script");
+const SCRIPT_CONFIG = "onevideo.json";
+const scriptVersions = () => ({
+  schema: revision("schemas/script-draft.schema.json", "schemas/script.schema.json", "schemas/research.schema.json",
+    "schemas/source-evidence.schema.json", "schemas/intent.schema.json", "schemas/project.schema.json"),
+  rules: revision("cli/lib/script/index.mjs", "cli/lib/script/claims.mjs", "cli/lib/core/text.mjs",
+    "cli/lib/review/gates-plan.mjs", "cli/lib/review/gates-intent.mjs", "cli/lib/review/gates-pacing.mjs",
+    "cli/lib/captions/lines.mjs", "cli/lib/captions/gate.mjs"),
+  prompt: revision("cli/lib/prompts/script.mjs"),
+});
+
+function scriptContext(read) {
+  const { research, evidence, path } = researchInputs(read);
+  const intent = jsonFile(read(INTENT), INTENT);
+  const config = jsonFile(read(SCRIPT_CONFIG), SCRIPT_CONFIG);
+  const proposal = requiredInput(read, PROPOSAL).toString();
+  check(upstreamConfigIssue(config));
+  if (validateNamed("intent", intent).length || !proposal.trim()) throw new UserError("script requires a valid reviewed proposal and intent");
+  const facts = scriptFacts(research, evidence, intent);
+  return { research, intent, config, proposal, facts, evidencePath: path };
+}
+
+function scriptDiff(before, after) {
+  let previous;
+  try { previous = JSON.parse(before?.toString()); canonicalJson(previous); }
+  catch { previous = null; }
+  const change = (left, right) => canonicalJson(left) === canonicalJson(right) ? [] : [{ before: left, after: right }];
+  const byId = new Map((Array.isArray(previous?.scenes) ? previous.scenes : []).filter((scene) => scene?.id).map((scene) => [scene.id, scene]));
+  const next = new Map(after.scenes.map((scene) => [scene.id, scene]));
+  return {
+    baseline: before === null ? "missing" : validateNamed("script", previous).length ? "invalid" : "script",
+    metadata: change({ title: previous?.title ?? null, summary: previous?.summary ?? null, lexicon: previous?.lexicon ?? null },
+      { title: after.title, summary: after.summary ?? null, lexicon: after.lexicon ?? null }),
+    order: change([...byId.keys()], [...next.keys()]),
+    scenes: [...new Set([...byId.keys(), ...next.keys()])].flatMap((id) =>
+      change(byId.get(id) ?? null, next.get(id) ?? null).map((entry) => ({ id, ...entry }))),
+  };
+}
+
+function scriptCandidate(context, bytes, previous) {
+  const projection = projectScript(context, bytes);
+  if (!projection.script) return projection;
+  const { script, warnings } = projection;
+  const plan = { research: context.research, intent: context.intent, script };
+  const relevant = new Set(["schema:project", "schema:script", "schema:research", "schema:intent",
+    "claim-source", "facts", "budget", "captions", "question"]);
+  const issues = checkProject({ config: context.config }, { plan }).issues.filter(({ gate }) => relevant.has(gate));
+  const error = issues.find(({ level }) => level === "error");
+  if (error) return { version: 1, outcome: { status: "rejected", reason: error.msg }, issues };
+  return { ...projection, warnings: [...warnings, ...issues], diff: scriptDiff(previous, script) };
+}
+
+function scriptFiles(projection, previous) {
+  if (!projection.script) return { [SCRIPT]: canonicalJson(projection.outcome) };
+  const bytes = canonicalJson(projection.script);
+  try { if (canonicalJson(JSON.parse(previous?.toString())) === bytes) return { [SCRIPT]: previous }; }
+  catch { /* Keep the canonical projection. */ }
+  return { [SCRIPT]: bytes };
+}
+
+async function generateScript(project, read, args) {
+  check(upstreamBusyIssue(project.root));
+  check(upstreamPrerequisiteIssue(project, "script"));
+  const researchManifest = upstreamManifestPath("research");
+  const proposalManifest = upstreamManifestPath("proposal");
+  const selectedEvidence = evidencePath(jsonFile(read(researchManifest), researchManifest).runId);
+  const input = args.import ? briefPath(relative(project.root, resolve(args.import))) : null;
+  if (input?.startsWith("plan/") || input === SCRIPT_CONFIG) throw new UserError("script draft import must be outside plan/ and onevideo.json");
+  const frozen = Object.fromEntries([SCRIPT_CONFIG, PROPOSAL, INTENT, RESEARCH, researchManifest, proposalManifest, selectedEvidence,
+    ...(input ? [input] : [])].map((path) => [path, requiredInput(read, path)]));
+  const context = scriptContext((path) => frozen[path] ?? null);
+  const provider = input ? { provider: "author-import", model: null } : scriptProvider(context.config);
+  const requestSha256 = scriptRequestSha(context, provider);
+  const inputs = hashes(frozen);
+  const targets = [SCRIPT, SCRIPT_MANIFEST];
+  if (args.plan) return {
+    status: "planned", stage: "script", inputs, targets, requestSha256, provider: provider.provider, model: provider.model,
+    ...(input ? {} : { costCapability: `llm/${provider.model}` }),
+  };
+  const previous = read(SCRIPT);
+  const selected = read(SCRIPT_MANIFEST);
+  const base = { [SCRIPT]: previous === null ? null : sha256(previous), [SCRIPT_MANIFEST]: selected === null ? null : sha256(selected) };
+  const runId = randomUUID(), paths = runPaths(runId, "script-draft.json"), snapshotAt = new Date().toISOString();
+  const versions = scriptVersions();
+  let response = null, reason, providerOutcome;
+  try {
+    response = input ? frozen[input] : await askForScript(context, provider, projectCosts(project));
+    providerOutcome = "used";
+  } catch (error) {
+    providerOutcome = error instanceof UserError ? "skipped" : "failed";
+    reason = providerOutcome === "skipped" ? error.message : "script LLM request failed or returned no usable text";
+  }
+  const retrievedAt = response === null || input ? null : new Date().toISOString();
+  const projection = response === null ? null : scriptCandidate(context, response, previous);
+  const outcome = projection?.outcome ?? { status: "blocked", reason };
+  const identity = { version: 1, stage: "script", runId, projectId: project.config.upstream.projectId };
+  const manifest = { ...identity, inputs, base, products: hashes(scriptFiles(projection ?? { outcome }, previous)) };
+  const run = {
+    ...identity, versions, operation: input ? "import" : "generate", outcome, queries: [], snapshotAt, retrievedAt,
+    providers: [{ provider: provider.provider, model: provider.model, outcome: providerOutcome }],
+    requestSha256, parameters: input ? {} : SCRIPT_PARAMETERS,
+    inputs: { path: paths.inputs, sha256: sha256(canonicalJson(manifest)) },
+    replay: projection === null ? { status: "incomplete", reason } : {
+      status: "complete", response: { path: paths.response, sha256: sha256(response) }, projectionSha256: sha256(canonicalJson(projection)),
+    },
+  };
+  publishRun(project, read, paths, { run, manifest, frozen: { ...frozen, ...(previous === null ? {} : { [SCRIPT]: previous }) }, response, projection });
+  return { status: outcome.status, stage: "script", reason: outcome.reason, runId, runPath: paths.run, projection };
+}
+
+function replayScript(project, read, runId) {
+  const paths = runPaths(runId);
+  const run = jsonFile(read(paths.run), paths.run);
+  if (validateNamed("upstream-run", run).length || run.providers.length !== 1 || run.inputs.path !== paths.inputs ||
+      (run.replay.status === "complete" && run.replay.response.path !== paths.response)) throw new UserError("invalid script run");
+  const imported = run.operation === "import";
+  const provider = run.providers[0];
+  if (imported !== (provider.model === null) || (imported && provider.provider !== "author-import") ||
+      canonicalJson(run.parameters) !== canonicalJson(imported ? {} : SCRIPT_PARAMETERS)) throw new UserError("invalid script run provider");
+  const manifestBytes = requiredInput(read, paths.inputs);
+  if (sha256(manifestBytes) !== run.inputs.sha256) throw new UserError("upstream hash-mismatch: " + paths.inputs);
+  const manifest = jsonFile(manifestBytes, paths.inputs);
+  if (validateNamed("upstream-inputs", manifest).length) throw new UserError("invalid script input manifest");
+  const frozen = new Map();
+  const readFrozen = (path) => {
+    if (!frozen.has(path)) frozen.set(path, read(paths.frozen(path)));
+    return frozen.get(path);
+  };
+  const verifiedInput = (path) => {
+    if (!Object.hasOwn(manifest.inputs, path)) return null;
+    const bytes = readFrozen(path);
+    if (bytes === null || sha256(bytes) !== manifest.inputs[path]) throw new UserError("upstream hash-mismatch: frozen " + path);
+    return bytes;
+  };
+  const context = scriptContext(verifiedInput);
+  const expectedPaths = [SCRIPT_CONFIG, PROPOSAL, INTENT, RESEARCH, upstreamManifestPath("research"),
+    upstreamManifestPath("proposal"), context.evidencePath];
+  const extra = Object.keys(manifest.inputs).filter((path) => !expectedPaths.includes(path));
+  if (extra.length !== Number(imported) || (imported && sha256(verifiedInput(extra[0])) !== run.replay.response?.sha256)) {
+    throw new UserError("script run has unexpected frozen inputs");
+  }
+  const previous = manifest.base[SCRIPT] === null ? null : readFrozen(SCRIPT);
+  if ((previous === null ? null : sha256(previous)) !== manifest.base[SCRIPT]) throw new UserError("upstream hash-mismatch: frozen " + SCRIPT);
+  const result = replayUpstreamRun({
+    run,
+    expected: { projectId: project.config.upstream.projectId, stage: "script", runId, versions: scriptVersions(),
+      requestSha256: scriptRequestSha(context, provider) },
+    readFrozen: (path) => path === paths.inputs ? manifestBytes : path === paths.response ? read(path) : verifiedInput(path),
+    projectResponse: ({ response }) => scriptCandidate(context, response, previous),
+  });
+  if (result.status === "replayed" && (canonicalJson(run.outcome) !== canonicalJson(result.projection.outcome) ||
+      canonicalJson(manifest.products) !== canonicalJson(hashes(scriptFiles(result.projection, previous))))) {
+    throw new UserError("script run projection metadata does not match");
+  }
+  return { ...result, stage: "script", runId };
+}
+
+function applyScript(project, read, result) {
+  if (result.status !== "replayed" || result.projection.outcome.status !== "awaiting-selection") {
+    throw new UserError(`cannot apply script: ${result.code ?? result.projection?.outcome.reason ?? result.status}`);
+  }
+  const files = scriptFiles(result.projection, read(SCRIPT));
+  applyUpstreamStage(project, result.manifest, files);
+  return { status: "applied", stage: "script", runId: result.runId, paths: Object.keys(files), approved: false };
+}
+
+function outputUpstream(result, json) {
   if (json) console.log(JSON.stringify(result, null, 2));
   else {
     console.log([`Upstream ${result.stage}: ${result.status}`, result.runId, result.code, result.reason ?? result.projection?.outcome.reason]
       .filter(Boolean).join(" · "));
     if (result.status === "planned") console.log("No request or write. Targets: " + result.targets.join(", "));
+    if (result.costCapability) console.log(`Requires cost rate ${result.costCapability} via ${result.provider}`);
     if (result.runPath) console.log(result.runPath);
+    if (result.stage === "script" && result.runPath && result.projection) {
+      console.log(result.runPath.replace(/run\.json$/, "script-draft.json"));
+    }
     if (result.status === "applied") console.log(`${result.paths.join(", ")} (not approved)`);
     for (const question of result.projection?.research?.openQuestions ?? []) console.log(`未决：${question}`);
   }
   if (["blocked", "incomplete", "rejected"].includes(result.status)) process.exitCode = 1;
 }
 
-async function upstreamU2(args) {
+async function upstreamFormal(args) {
   const stage = args._[0];
   const option = stage === "research" ? "sources" : "import";
   const has = (key) => Object.hasOwn(args, key);
@@ -414,16 +586,20 @@ async function upstreamU2(args) {
     check(upstreamConfigIssue(project.config));
     const read = upstreamFileReader(project.root);
     const id = args.replay ?? args.apply;
+    if (stage === "script") {
+      const result = id ? replayScript(project, read, id) : await generateScript(project, read, args);
+      return outputUpstream(args.apply ? applyScript(project, read, result) : result, args.json);
+    }
     const result = id ? replayU2(project, stage, read, id) : await generateU2(project, stage, read, args);
-    outputU2(args.apply ? applyU2(project, result) : result, args.json);
+    outputUpstream(args.apply ? applyU2(project, result) : result, args.json);
   } catch (error) {
     if (!args.json || !(error instanceof UserError)) throw error;
-    outputU2({ stage, status: "blocked", reason: error.message }, true);
+    outputUpstream({ stage, status: "blocked", reason: error.message }, true);
   }
 }
 
 export async function upstream(args) {
-  if (["research", "proposal"].includes(args._[0])) return upstreamU2(args);
+  if (["research", "proposal", "script"].includes(args._[0])) return upstreamFormal(args);
   const usage = "upstream topic --brief <file> [--plan] | --replay <run-id> | --apply <run-id> --select <topic-id> [--reason <text>]; all accept --json";
   const options = ["_", "brief", "plan", "replay", "apply", "select", "reason", "json"];
   const has = (key) => Object.hasOwn(args, key);

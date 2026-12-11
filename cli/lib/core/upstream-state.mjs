@@ -12,7 +12,8 @@ const STAGES = {
   topic: { products: [PLAN + "topic.json"], dependencies: [] },
   research: { products: ["plan/research.json"], dependencies: ["topic"] },
   proposal: { products: ["plan/proposal.md", "plan/intent.json"], dependencies: ["research"] },
-  script: { products: ["plan/script.json"], dependencies: ["proposal"] },
+  script: { products: ["plan/script.json"], dependencies: ["proposal"],
+    inputs: ["onevideo.json", "plan/research.json", PLAN + "research.inputs.json"] },
   shots: { products: [PLAN + "shots.json"], dependencies: ["script"] },
   storyboard: { products: ["plan/storyboard.json"], dependencies: ["shots"], inputs: ["plan/assets.json"] },
 };

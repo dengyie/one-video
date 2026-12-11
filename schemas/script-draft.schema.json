@@ -1,0 +1,59 @@
+{
+  "$id": "onevideo/script-draft",
+  "title": "U3 evidence-bound narration draft (v1)",
+  "type": "object",
+  "required": ["version", "scenes"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {"const": 1},
+    "scenes": {"type": "array", "minItems": 3, "maxItems": 60, "items": {"$ref": "#/$defs/scene"}},
+    "lexicon": {"type": "object", "propertyNames": {"pattern": "^[A-Z]{2,12}$"}, "additionalProperties": {"type": "string", "maxLength": 23}}
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$", "maxLength": 80},
+    "question": {"enum": ["opening", "first", "next", "comparison", "limits"]},
+    "scene": {
+      "type": "object",
+      "required": ["id", "beat", "question", "sentences"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "beat": {"enum": ["hook", "setup", "build", "turn", "climax", "landing"]},
+        "question": {"$ref": "#/$defs/question"},
+        "sentences": {"type": "array", "minItems": 1, "maxItems": 60, "items": {"$ref": "#/$defs/sentence"}},
+        "explicitLines": {"type": "boolean"}
+      }
+    },
+    "sentence": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["kind", "factId"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {"enum": ["fact", "inference"]},
+            "factId": {"$ref": "#/$defs/id"}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "phrase"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {"const": "transition"},
+            "phrase": {"enum": ["opening", "first", "next", "comparison", "limits", "closing"]}
+          }
+        },
+        {
+          "type": "object",
+          "required": ["kind", "phrase"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {"const": "opinion"},
+            "phrase": {"enum": ["caution", "perspective"]}
+          }
+        }
+      ]
+    }
+  }
+}

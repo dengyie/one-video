@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "scenes": [
+    {"id":"hook","beat":"hook","question":"opening","explicitLines":true,"sentences":[{"kind":"transition","phrase":"opening"}]},
+    {"id":"first-year","beat":"setup","question":"first","sentences":[{"kind":"transition","phrase":"first"},{"kind":"fact","factId":"loans-2023"}]},
+    {"id":"next-year","beat":"build","question":"next","sentences":[{"kind":"transition","phrase":"next"},{"kind":"fact","factId":"loans-2024"}]},
+    {"id":"compare","beat":"climax","question":"comparison","sentences":[{"kind":"transition","phrase":"comparison"},{"kind":"inference","factId":"loan-change"}]},
+    {"id":"wrap","beat":"landing","question":"limits","sentences":[{"kind":"transition","phrase":"limits"},{"kind":"opinion","phrase":"caution"},{"kind":"transition","phrase":"closing"}]}
+  ]
+}
