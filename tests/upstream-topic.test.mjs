@@ -89,6 +89,16 @@ test("topic plan validates a brief without files, network, or a budget", (t) => 
   assert.equal(result.status, "planned");
   assert.equal(result.costCapability, "llm/topic-fixture");
   assert.deepEqual(snapshot(), before);
+  const baseUrl = config.llm.baseUrl;
+  for (const delimiter of ["?", "#"]) {
+    config.llm.baseUrl = baseUrl + delimiter;
+    put("onevideo.json", JSON.stringify(config));
+    const invalid = ov("--brief", BRIEF, "--plan");
+    assert.equal(invalid.status, 1);
+    assert.match(invalid.stderr, /without credentials, query or fragment/);
+  }
+  config.llm.baseUrl = baseUrl;
+  put("onevideo.json", JSON.stringify(config));
   assert.match(ov("--brief", "../brief.json", "--plan").stderr, /inside the project/);
   put(BRIEF, JSON.stringify({ ...brief, timeWindow: { start: "2024-02-30", end: "2024-12-31" } }));
   assert.match(ov("--brief", BRIEF, "--plan").stderr, /timeWindow/);

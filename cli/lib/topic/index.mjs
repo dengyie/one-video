@@ -29,7 +29,7 @@ export function topicProvider(config) {
   const { baseUrl, models, keyEnv } = llmConfig(config);
   let url;
   try { url = new URL(viaApiBase(baseUrl)); } catch { throw new UserError("invalid topic LLM base URL"); }
-  if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
+  if (url.protocol !== "https:" || url.username || url.password || /[?#]/.test(url.href)) {
     throw new UserError("topic LLM base URL must be HTTPS without credentials, query or fragment");
   }
   const model = models[0];
