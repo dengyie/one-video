@@ -7,6 +7,8 @@ import { test } from "node:test";
 import { loadProject, pipelineDef } from "../cli/lib/core/project.mjs";
 import { applyUpstreamStage, approveStage, stageStatus } from "../cli/lib/core/state.mjs";
 import { sha256, upstreamManifestPath } from "../cli/lib/core/upstream-state.mjs";
+import { shotPrompt } from "../cli/lib/prompts/shotplan.mjs";
+import { validateShotPlan } from "../cli/lib/shotplan/index.mjs";
 import { ROOT } from "./helpers.mjs";
 
 const configPath = "onevideo.json", state = "state.json", script = "plan/script.json", assets = "plan/assets.json";
@@ -236,6 +238,27 @@ test("U4 rejects unprojectable stat-card precision before the shot plan can be a
   w.select([selections[0], { id: "first-year", type: "bullets" }, selections[2]]);
   const accepted = w.up(0, "storyboard", "--import", "selection.json");
   assert.equal(accepted.projection.storyboard.scenes[1].props.items[0].text, "纸本外借12.123456万册次。");
+});
+
+test("U4 prompts for reviewed statements for the whole scene when any fact cannot render as a stat card", (t) => {
+  const w = workspace(t, { firstValue: "12.123456" });
+  const scriptPlan = w.json(script);
+  const intent = w.json("plan/intent.json"), research = w.json("plan/research.json");
+  const requirements = JSON.parse(fixture("normal/shot-response.json"));
+  scriptPlan.scenes[1].claims.push("loans-2024");
+  const first = requirements.scenes[1];
+  const shot = first.shots[0];
+  shot.cue = "纸本外借12.123456万册次";
+  shot.evidence.push({ factId: "loans-2024", display: "value" });
+  const validate = () => validateShotPlan({ script: scriptPlan, intent, research }, JSON.stringify(requirements));
+  assert.throws(validate, /loans-2023.*exact stat card/);
+  first.sceneType = "bullets";
+  shot.evidence[0].display = "statement";
+  assert.throws(validate, /evidence display does not match the scene type/);
+  shot.evidence[1].display = "statement";
+  assert.deepEqual(validate(), requirements);
+  assert.match(shotPrompt({ script: scriptPlan, intent, facts: research.facts }, {}),
+    /同一场景.*所有.*stat-cards.*value.*任一.*整场.*bullets.*所有.*statement/);
 });
 
 test("U4 does not overwrite the main aspect and is unavailable when upstream is off", (t) => {
