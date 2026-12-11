@@ -940,7 +940,7 @@ function inspectFlow(project) {
     command: ["upstream", "plan"], recovery: "Follow references/upstream-production.md before clearing any interrupted apply or lock" };
   const stages = order.map((stage) => {
     const selection = selections[stage];
-    const approval = pipeline.stages.some(({ id, approval }) => id === stage && approval)
+    let approval = pipeline.stages.some(({ id, approval }) => id === stage && approval)
       ? upstreamStageApproval(project, stage, pipeline, state) : null;
     const dependency = selection ? upstreamPrerequisiteIssue(project, stage)
       : upstreamStageApproval(project, "script", pipeline, state).problem;
@@ -951,6 +951,17 @@ function inspectFlow(project) {
     const missingSelection = selection?.problem?.code === "missing-file" && selection.problem.path === upstreamManifestPath(stage);
     const editedTopic = stage === STAGE && selection.files.some(({ path, expected, current }) =>
       path === PRODUCT && expected !== null && current !== null && expected !== current);
+    if (stage === "assets" && approval?.current) {
+      const locked = approval.record.media ?? {};
+      const storyboard = selections.storyboard;
+      const changed = storyboard.runId
+        ? storyboard.files.find(({ path, current }) => Object.hasOwn(locked, path) && locked[path] !== current)?.path
+        : Object.keys(locked).find((path) => {
+          try { return upstreamMediaHash(project.root, path) !== locked[path]; }
+          catch { return true; }
+        });
+      if (changed) approval = { ...approval, current: false, problem: { code: "asset-approval-required", path: changed } };
+    }
     let status, action;
     if (busy || dependency) {
       status = "blocked";
@@ -961,9 +972,7 @@ function inspectFlow(project) {
       action = { action: "recover", code: "edited-product", command: ["upstream", "plan"],
         recovery: "Restore the exact selected topic from a trusted copy before generating or selecting a replacement" };
     } else if (stage === "assets" || applied) {
-      const changedMedia = stage === "assets" && selections.storyboard.files.some(({ path, current }) =>
-        path.startsWith("public/") && Object.hasOwn(approval.record?.media ?? {}, path) && approval.record.media[path] !== current);
-      status = changedMedia ? "stale" : !approval || approval.current ? "reused" :
+      status = !approval || approval.current ? "reused" :
         approval.record ? "stale" : approval.hash ? "awaiting-approval" : "awaiting-generation";
       if (status !== "reused") {
         action = approval.hash ? { action: "approve", code: "human-review-required", command: ["approve", stage] }
@@ -985,7 +994,7 @@ function inspectFlow(project) {
       stage, status, dependencies: selection ? upstreamAppliedDependencies(stage) : [],
       requiresApprovals: selection ? upstreamRequiredApprovals(stage) : ["script"],
       runId: selection?.runId ?? null,
-      approval: status === "stale" && stage === "assets" ? { ...approval, current: false } : approval,
+      approval,
       files: selection?.files ?? [{ path: ASSETS, expected: null, current: approval?.hash ? sha256(read(ASSETS)) : null }], problem,
     };
   });

@@ -169,11 +169,12 @@ function checkCandidateFaults(w, stage, run, { consume, consumeWithChangedInput 
     const { stdout, stderr } = w.ov(1, ...args, "--json");
     assert.match(stdout ? JSON.parse(stdout).reason : stderr, pattern);
   };
-  const reportedCandidate = () => w.plan().candidates.find(({ runId }) => runId === run.runId);
+  const reportedCandidate = (exit = 0) => w.up(exit, "plan").candidates.find(({ runId }) => runId === run.runId);
   const runRecord = w.json(run.runPath);
   withChangedBytes(w, input, () => {
-    assert.equal(reportedCandidate().status, "stale");
-    assert.match(reportedCandidate().reason, /hash-mismatch/);
+    const candidate = reportedCandidate(stage === "research" ? 1 : 0);
+    assert.equal(candidate.status, "stale");
+    assert.match(candidate.reason, /hash-mismatch/);
     applyError(/hash-mismatch/);
     consumeWithChangedInput?.();
   });
@@ -269,6 +270,21 @@ test("U5 resumes at each human stop and hands the reviewed offline branch to exi
     { id: "hook", type: "media", assetId: "illustration", fit: "cover", portraitFit: "contain" },
     { id: "first-year", type: "stat-cards" }, { id: "next-year", type: "stat-cards" }, { id: "wrap", type: "title" },
   ] });
+  await t.test("changed media requires renewed asset approval before the first storyboard", () => {
+    const original = w.get(mediaPath);
+    w.put(mediaPath, Buffer.concat([original, Buffer.from("\n")]));
+    const changed = w.snapshot();
+    const plan = w.plan();
+    assert.equal(plan.next.stage, "assets");
+    assert.equal(plan.next.action, "approve");
+    assert.equal(plan.stages.find(({ stage }) => stage === "assets").approval.current, false);
+    assert.match(w.next(1, "--execute", "storyboard", "--import", "selection.json").reason, /current stop is approve/);
+    assert.deepEqual(w.snapshot(), changed);
+    w.review("assets");
+    assert.equal(w.plan().next.stage, "storyboard");
+    w.put(mediaPath, original);
+    w.review("assets");
+  });
   const board = w.execute("storyboard", "--import", "selection.json");
   await t.test("storyboard selection and prerequisite gate", () => checkCandidateFaults(w, "storyboard", board));
   w.apply("storyboard", board.runId);
