@@ -9,6 +9,11 @@ function quotedNumber(excerpt, raw, unit) {
   for (const match of excerpt.matchAll(/(?<![\d.,−－-])[−－-]?\d+(?:,\d{3})*(?:\.\d+)?(?:[eE][+−－-]?\d+)?(?![\d.,])/gu)) {
     const token = match[0];
     if (token.replace(/^[−－]/u, "-") !== raw) continue;
+    if (/^[−－-]/u.test(token)) {
+      const before = excerpt.slice(0, match.index).trimEnd();
+      const preceding = before.endsWith(unit) ? before.slice(0, -unit.length).trimEnd() : before;
+      if (/\d$/u.test(preceding)) continue;
+    }
     const suffix = excerpt.slice(match.index + token.length).trimStart();
     if (!suffix.startsWith(unit)) continue;
     const afterUnit = suffix.slice(unit.length);

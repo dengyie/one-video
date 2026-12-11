@@ -228,6 +228,21 @@ test("numeric verification cannot match the unsigned or exponent fragment of a q
   assert.equal(first.unit, "%");
 });
 
+test("dashes after a measurement are not negative signs", (t) => {
+  const { up, put, worksheet } = workspace(t);
+  const observation = worksheet.facts[0].observations[0];
+  for (const [measurement, expected] of [["10℃－12℃", false], ["10℃-12℃", false], ["10-12℃", false], ["10℃，－12℃", true]]) {
+    const body = `${observation.locator.label}：${measurement}。`;
+    put(rawPath(observation.source), body);
+    Object.assign(observation, {
+      raw: "-12", basis: { ...observation.basis, unit: "℃" }, locator: { ...observation.locator, end: body.length },
+    });
+    put(SOURCES, worksheet);
+    const { facts } = up(1, "research").projection.research;
+    assert.equal(facts.some(({ id, value }) => id === "loans-2023" && value === -12), expected, measurement);
+  }
+});
+
 test("unit verification accepts adjacent Chinese prose but not a prefix of a per-unit measurement", (t) => {
   const { up, put, worksheet } = workspace(t, "normal", ({ facts }, { put }) => {
     const observation = facts[0].observations[0];
