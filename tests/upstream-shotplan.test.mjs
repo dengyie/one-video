@@ -197,9 +197,12 @@ test("U4 blocks stale apply, unsupported framing and hand edits; an explicit cod
   assert.equal(w.up(1, "storyboard", "--replay", rebuild.runId).code, "hash-mismatch");
 });
 
-test("U4 rejects a code-only storyboard when the timeline requires media", (t) => {
+test("U4 rejects a code-only storyboard when the timeline requires media, even with media-named cues", (t) => {
   const w = workspace(t);
   w.ov(0, "approve", "script");
+  const requirements = JSON.parse(fixture("normal/shot-response.json"));
+  for (const [i, id] of ["asset", "avatar", "logo"].entries()) requirements.scenes[i].shots[0].id = id;
+  w.put("requirements.json", requirements);
   w.applyShots();
   w.put(assets, { items: [] });
   w.ov(0, "approve", "assets");

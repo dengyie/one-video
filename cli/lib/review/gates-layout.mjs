@@ -184,8 +184,8 @@ export function densityGate(timeline, assets, config) {
   if (!g.minAssetsPerMinute && !g.goodAssetsPerMinute) return [];
   const generated = new Set((assets?.items ?? []).filter((a) => a.generate || normalizeLicense(a.license) === "generated").map((a) => a.id));
   const out = [];
-  const refs = [...assetRefs(timeline.scenes)];
   const measured = timeline.duration !== undefined;
+  const refs = [...assetRefs(measured ? timeline.scenes : timeline.scenes.map(({ cues, ...scene }) => scene))];
   // Without measured timings, the only guaranteed rate is zero when nothing references media.
   if (!measured && refs.length) return [];
   const rate = measured ? refs.length / (Math.max(timeline.duration, 1) / 60) : 0;
