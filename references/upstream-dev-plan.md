@@ -186,6 +186,8 @@ U0 合同、离线夹具与架构守卫
 
 **依赖/归属：** U6a、[A1 冻结输入](phase-a-baseline/README.md)，完整新流程验收还需 U5；触及验收证据文档与既有回归/夹具，不新增 CLI、不改 schema。现有 `voice/captions/audio/assets/timeline/review/publish/archive` 保有责任，U6b 不以跨域改码替代人审。B1 的 relay 真实可用性/费用/授权与回退仍按总纲单列，冻结基准不得为此重合成。
 
+冻结 P0 本轮的[机械证据与未覆盖项](u6b-p0-acceptance.md)单列，不代表下列验收完成。
+
 - [ ] **机械验收：** 恢复冻结 P0 副本复核输入清单/环境；另以 U5 审过的题实际走一份生产。给横版 `validate --need-timings`、`preview`、人签 preview、正式渲染、`qc`；给 9:16 独立渲染和 `qc --aspect 9:16`，按 D3 跑 `node template/render-regression.mjs --p0-portrait <冻结副本>`。记录提交、渲染器/字体、MP4/timeline、预览证据、WAV/48 kHz 分轨/母带、字幕与 QC hash。检查无黑段/冻结/掉句、证据可读、响度/真峰、变体 caption 对位及实际构图，不用局部片段替全片。依 [QC 阈值](qc-thresholds.md)保留 warn/fail/未覆盖。
 - [ ] **机械验收：** 用隔离副本验证主片及变体无当期 review、换文件或字幕错版时不得作为已验收交付；验证实际发布包清单、来源/描述、格式和 SHA-256，归档只走已有许可路径。用 `tests/{publish,publish-web,state,archive,renders}.test.mjs` 回归；保留架构检查，不增加任何人为签核旁路。
 - [ ] **人工验收：** 逐张审实际 QC 帧并从头到尾看/听横竖成片；移动设备全屏及耳机复核。按 B2/B5、C2/C3、D3、E3 核对读音、停连、BGM/SFX 是否遮人、剪辑节奏/色彩、数字与实证画面、字幕/来源条/水印安全区；声音导演按既有同响度比较，不拿技术报告替主观听感。
