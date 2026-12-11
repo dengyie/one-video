@@ -6,9 +6,10 @@ const scopeText = ({ entity, region, period }, { denominator, basePeriod }, day)
   `${entity}；${region}；${period}；分母：${denominator}；基期：${basePeriod}；数据日期：${day}`;
 function quotedNumber(excerpt, raw, unit) {
   if (!excerpt) return false;
-  for (const match of excerpt.matchAll(/(?<![\d.,])-?\d+(?:,\d{3})*(?:\.\d+)?(?![\d.,])/gu)) {
-    if (match[0] !== raw) continue;
-    const suffix = excerpt.slice(match.index + raw.length).trimStart();
+  for (const match of excerpt.matchAll(/(?<![\d.,−－-])[−－-]?\d+(?:,\d{3})*(?:\.\d+)?(?:[eE][+−－-]?\d+)?(?![\d.,])/gu)) {
+    const token = match[0];
+    if (token.replace(/^[−－]/u, "-") !== raw) continue;
+    const suffix = excerpt.slice(match.index + token.length).trimStart();
     if (suffix.startsWith(unit) && (suffix.length === unit.length || /^[^\p{L}\p{N}]/u.test(suffix.slice(unit.length)))) return true;
   }
   return false;

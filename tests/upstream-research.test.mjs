@@ -187,6 +187,25 @@ test("text observations project exact quoted values without authorizing unsource
   assert.equal(research.allowNumbers, undefined);
 });
 
+test("numeric verification cannot match the unsigned or exponent fragment of a quote", (t) => {
+  const { up, put, worksheet } = workspace(t);
+  const observation = worksheet.facts[0].observations[0];
+  const quote = (text, raw, unit) => {
+    const body = `${observation.locator.label}：${text}。`;
+    put(rawPath(observation.source), body);
+    Object.assign(observation, { raw, basis: { ...observation.basis, unit }, locator: { ...observation.locator, end: body.length } });
+    put(SOURCES, worksheet);
+  };
+  quote("−12%", "12", "%");
+  assert.match(up(1, "research").projection.research.openQuestions[0], /原值/);
+  quote("1e12元", "12", "元");
+  assert.match(up(1, "research").projection.research.openQuestions[0], /原值/);
+  quote("−12%", "-12", "%");
+  const first = up(1, "research").projection.research.facts[0];
+  assert.equal(first.value, -12);
+  assert.equal(first.unit, "%");
+});
+
 test("fake locators and incompatible measurement bases are unresolved; reprints don't add independent support", (t) => {
   const { up, put, worksheet } = workspace(t, "normal", ({ sources, facts }) => {
     sources.push({ ...sources[0], id: "wire-copy", url: "https://copy.example.org/reprint", kind: "reprint", origin: sources[0].id });
