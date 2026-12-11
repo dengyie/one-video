@@ -31,6 +31,16 @@ const NUMBERED_BASELINE = JSON.parse(readFileSync(join(FIXTURE_DIR, "numbered-cl
 const TEMPLATE_ENTRY = join(process.cwd(), "template/src/index.ts");
 const HAS_REMOTION = existsSync(join(process.cwd(), "template/node_modules/@remotion/renderer"));
 
+function compileClip(root, file) {
+  const { timeline, errors } = compileTimeline({
+    config: {}, root, assets: { items: [{ id: "clip", kind: "video", file }] },
+    script: { scenes: [{ id: "s" }] },
+    storyboard: { scenes: [{ id: "s", type: "footage", props: { asset: "clip" } }] },
+  });
+  assert.deepEqual(errors, []);
+  return timeline.assets.clip;
+}
+
 async function verifyVfrSequence(t, framerate, durations, expectedRate) {
   const root = mkdtempSync(join(tmpdir(), "ov-v1-vfr-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -45,15 +55,7 @@ async function verifyVfrSequence(t, framerate, durations, expectedRate) {
   const [stream] = (await ffprobe(src)).streams;
   assert.notEqual(stream.avg_frame_rate, stream.r_frame_rate);
   const sequence = join(publicDir, framesDir(file));
-  const compile = () => {
-    const { timeline, errors } = compileTimeline({
-      config: {}, root, assets: { items: [{ id: "clip", kind: "video", file }] },
-      script: { scenes: [{ id: "s" }] },
-      storyboard: { scenes: [{ id: "s", type: "footage", props: { asset: "clip" } }] },
-    });
-    assert.deepEqual(errors, []);
-    return timeline.assets.clip;
-  };
+  const compile = () => compileClip(root, file);
   mkdirSync(sequence);
   await ffmpeg(["-i", src, "-an", "-q:v", "4", "-start_number", "1", join(sequence, "%04d.jpg")]);
   const { fps, frames } = expectedRate(stream);
@@ -76,6 +78,31 @@ it("does not extract thousands of JPEGs per second from a fine VFR timestamp gri
     assert.equal(stream.avg_frame_rate, "11500/1319");
     return { fps: 11500 / 1319, frames: 26 };
   });
+});
+
+it("uses the cadence of existing high-FPS JPEGs without changing the fresh extraction clock", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ov-v1-high-fps-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const image = join(root, "frame.png");
+  writeFileSync(image, encodeRgbPng(renderNumberedRgb(1), CLIP_WIDTH, CLIP_HEIGHT));
+  const file = "clip.mp4";
+  const src = join(root, "public", file);
+  mkdirSync(join(root, "public"));
+  await ffmpeg(["-loop", "1", "-framerate", "240", "-i", image, "-t", "0.5", "-c:v", "libx264", src]);
+  const [stream] = (await ffprobe(src)).streams;
+  assert.equal(stream.r_frame_rate, "240/1");
+  assert.equal(stream.avg_frame_rate, "240/1");
+  const sequence = join(root, "public", framesDir(file));
+  mkdirSync(sequence);
+  await ffmpeg(["-i", src, "-an", "-q:v", "4", "-start_number", "1", join(sequence, "%04d.jpg")]);
+  const clock = () => {
+    const { fps, frames } = compileClip(root, file);
+    return [fps, frames];
+  };
+  assert.deepEqual(clock(), [240, 120]);
+  const freshFrames = await clipFrames(src, sequence);
+  assert.ok(freshFrames > 0 && freshFrames < 120);
+  assert.deepEqual(clock(), [30, freshFrames]);
 });
 
 it("probes and extracts the MP4 main track instead of a preceding alternate track", async (t) => {

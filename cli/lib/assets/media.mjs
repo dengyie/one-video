@@ -106,11 +106,21 @@ const sequenceStream = (streams) => {
   return selected;
 };
 
-export function clipClock(file, { sequence = false } = {}) {
+export function clipClock(file, { sequence = false, sequenceFrames = 0 } = {}) {
   const { streams } = ffprobeSync(file);
   const v = sequence ? sequenceStream(streams) : streams.find((s) => s.codec_type === "video");
   if (!v) return {};
-  const fps = parseRate(sequence ? sequenceRate(v) : v.avg_frame_rate);
+  let fps = parseRate(sequence ? sequenceRate(v) : v.avg_frame_rate);
+  if (sequence && sequenceFrames && fps) {
+    const nominal = parseRate(v.r_frame_rate);
+    const duration = Number(v.duration);
+    // Existing sequences can predate the extraction rate cap. Choose the cadence that
+    // accounts for their JPEG count, allowing a frame of rounding at the clip boundary.
+    if (nominal > 210 && Number.isFinite(duration) && duration > 0) {
+      const error = Math.abs(sequenceFrames - fps * duration);
+      if (error > 1 && Math.abs(sequenceFrames - nominal * duration) < error) fps = nominal;
+    }
+  }
   const frames = Number(v.nb_frames);
   return fps ? { fps, ...(frames > 0 && { frames }) } : {};
 }
