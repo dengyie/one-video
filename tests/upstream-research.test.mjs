@@ -243,6 +243,20 @@ test("dashes after a measurement are not negative signs", (t) => {
   }
 });
 
+test("whitespace separates a negative measurement from the preceding table field", (t) => {
+  const { up, put, worksheet } = workspace(t, "normal", ({ facts }) => { facts.pop(); });
+  const observation = worksheet.facts[0].observations[0];
+  for (const separator of ["\t", " ", "\n"]) {
+    const body = `${observation.locator.label}：2024${separator}-12%。`;
+    put(rawPath(observation.source), body);
+    Object.assign(observation, {
+      raw: "-12", basis: { ...observation.basis, unit: "%" }, locator: { ...observation.locator, end: body.length },
+    });
+    put(SOURCES, worksheet);
+    assert.equal(up(0, "research").projection.research.facts[0].value, -12, JSON.stringify(separator));
+  }
+});
+
 test("unit verification accepts adjacent Chinese prose but not a prefix of a per-unit measurement", (t) => {
   const { up, put, worksheet } = workspace(t, "normal", ({ facts }, { put }) => {
     const observation = facts[0].observations[0];
