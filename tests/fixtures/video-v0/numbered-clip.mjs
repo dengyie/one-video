@@ -214,16 +214,19 @@ export function extractBaselineFrames(timeline) {
       const startSec = dedup[s].t;
       const endSec = s + 1 < dedup.length ? dedup[s + 1].t : sc.duration;
       if (dedup[s].cut && startSec > 0) {
-        const cutFrame = clampFrame(sc.from + Math.round(startSec * fps));
-        hardCuts.push({
-          kind: "shot",
-          fromScene: sc.id,
-          scene: sc.id,
-          shotIndex: s,
-          cutFrame,
-          leftFrame: cutFrame - 1,
-          rightFrame: cutFrame,
-        });
+        const floor = Math.floor(startSec * fps);
+        const cutFrame = sc.from + (floor / fps >= startSec ? floor : floor + 1);
+        if (cutFrame <= lastSceneFrame) {
+          hardCuts.push({
+            kind: "shot",
+            fromScene: sc.id,
+            scene: sc.id,
+            shotIndex: s,
+            cutFrame,
+            leftFrame: cutFrame - 1,
+            rightFrame: cutFrame,
+          });
+        }
       }
       if (endSec <= startSec && dedup.length > 1) continue;
       const midSec = (startSec + Math.max(startSec, endSec)) / 2;

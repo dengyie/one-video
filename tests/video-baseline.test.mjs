@@ -165,8 +165,8 @@ describe("video pipeline V0 frozen baselines (P0, Postman, C1)", () => {
   });
 });
 
-describe("video pipeline V0 numbered-frame short video baseline", { skip: !HAS_REMOTION && "template/node_modules not installed" }, () => {
-  it("verifies native vs JPEG seq fps, non-zero startFrom, last valid frame hold, depth on/off, and mid/hard-cut frames", async () => {
+describe("video pipeline V1 numbered-frame baseline", { skip: !HAS_REMOTION && "template/node_modules not installed" }, () => {
+  it("verifies native vs JPEG source frames, ramps, offsets, tails, depth, cuts and draft scale", async () => {
     const [{ bundle }, { renderStill, selectComposition }] = await Promise.all([
       import("../template/node_modules/@remotion/bundler/dist/index.js"),
       import("../template/node_modules/@remotion/renderer/dist/index.js"),
@@ -196,9 +196,9 @@ describe("video pipeline V0 numbered-frame short video baseline", { skip: !HAS_R
         })),
       };
 
-      const compile = (scenes) => {
+      const compile = (scenes, fps) => {
         const { timeline, errors } = compileTimeline({
-          config: { width: CLIP_WIDTH, height: CLIP_HEIGHT, fps: 30 },
+          config: { width: CLIP_WIDTH, height: CLIP_HEIGHT, fps },
           root: dir,
           assets,
           script: { scenes: scenes.map((s) => ({ id: s.id })) },
@@ -212,19 +212,22 @@ describe("video pipeline V0 numbered-frame short video baseline", { skip: !HAS_R
       const { cases, spec } = NUMBERED_BASELINE;
 
       await withRegressionBrowser(dir, async ({ executable, check }) => {
-        const renderAndDecode = async (name, scenes, sampleFrames) => {
-          const timeline = compile(scenes);
+        const renderAndDecode = async (name, scenes, sampleFrames, { fps = spec.projectFps, draft = false } = {}) => {
+          const timeline = compile(scenes, fps);
           const opts = { serveUrl, inputProps: timeline, browserExecutable: executable };
           const composition = await selectComposition({ ...opts, id: "OneVideo" });
+          assert.equal(composition.fps, fps);
+          assert.equal(composition.durationInFrames, timeline.totalFrames);
           const results = [];
           for (const frame of sampleFrames) {
-            const png = join(dir, `${name}-${frame}.png`);
-            await renderStill({ ...opts, composition, frame, output: png, imageFormat: "png", overwrite: true });
-            const { rgb } = await frameRgb(png, { width: CLIP_WIDTH });
+            const output = join(dir, `${name}-${frame}.${draft ? "jpg" : "png"}`);
+            await renderStill({ ...opts, composition, frame, output, ...(draft ? { scale: 0.5, imageFormat: "jpeg", jpegQuality: 70 } : { imageFormat: "png" }), overwrite: true });
+            const { rgb } = await frameRgb(output, { width: CLIP_WIDTH });
             results.push({
               frame,
               decoded: decodeBarcodeFrame(rgb, CLIP_WIDTH, CLIP_HEIGHT),
               subjectRgb: sampleBoxMeanRgb(rgb, CLIP_WIDTH, spec.subjectSampleBox),
+              cutGreen: sampleBoxMeanRgb(rgb, CLIP_WIDTH, [48, 59, 49, 63])[1],
             });
           }
           return { timeline, results, extracted: extractBaselineFrames(timeline) };
@@ -290,6 +293,31 @@ describe("video pipeline V0 numbered-frame short video baseline", { skip: !HAS_R
           cutsRes.results.map(({ frame, decoded }) => ({ frame, decoded })),
           cutsCase.frames,
         );
+
+        const rampCase = cases["ramp-and-cuts"];
+        const cutNeighbors = new Set(rampCase.hardCuts.flatMap(({ leftFrame, rightFrame }) => [leftFrame, rightFrame]));
+        for (const asset of [c15Native.id, c15Seq.id]) {
+          const scenes = [
+            { id: "s1", type: "footage", enter: "cut", exit: "cut", camera: "static", duration: 1,
+              props: { asset, dim: 0, startFrom: rampCase.startFrom, ramp: rampCase.ramp.map(({ t, speed }) => ({ at: t, speed })) },
+              shots: [{ at: 0, zoom: 1 }, { at: 0.34, zoom: 1.1, cut: true }] },
+            { id: "s2", type: "footage", enter: "cut", exit: "cut", camera: "static", duration: 0.5,
+              props: { asset, dim: 0, startFrom: 0.2 } },
+          ];
+          for (const draft of [false, true]) {
+            const probes = draft ? rampCase.frames.filter(({ frame }) => cutNeighbors.has(frame)) : rampCase.frames;
+            const name = `${asset}-ramp-${draft ? "draft" : "release"}`;
+            const { extracted, results, timeline } = await renderAndDecode(name, scenes, probes.map(({ frame }) => frame), { fps: rampCase.projectFps, draft });
+            assert.equal(timeline.version, 1);
+            assert.deepEqual(timeline.scenes[0].props.ramp.map(({ t, speed }) => ({ t, speed })), rampCase.ramp);
+            assert.deepEqual(extracted.shots, rampCase.shots);
+            assert.deepEqual(extracted.hardCuts, rampCase.hardCuts);
+            assert.deepEqual(results.map(({ frame, decoded }) => ({ frame, decoded })), probes, name);
+            const [{ leftFrame, rightFrame }] = rampCase.hardCuts;
+            assert.ok(results.find(({ frame }) => frame === leftFrame).cutGreen < 80, `${name}: wide frame before hard cut`);
+            assert.ok(results.find(({ frame }) => frame === rightFrame).cutGreen > 125, `${name}: zoomed frame on hard cut`);
+          }
+        }
         check();
       });
     } finally {

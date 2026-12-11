@@ -3,7 +3,8 @@ import { AbsoluteFill, staticFile, useVideoConfig } from "remotion";
 import { textEms, useLayout, useScene, useTheme, useTime, useTimeline } from "../engine/context";
 import { clamp01, easeInOut, easeOut, lerp } from "../engine/motion";
 import { seenSpan } from "../engine/camera";
-import { MediaAsset, mediaGrade, mediaStyle, rampTime, seqSrc, useMediaSize, type Ramp } from "../components/Media";
+import { MediaAsset, mediaGrade, mediaStyle, seqSrc, useMediaSize } from "../components/Media";
+import { footageTime, type Ramp } from "../../../shared/media-timing.mjs";
 import { mediaColor } from "../components/MediaColor";
 import { depthSrc, ForegroundCut, ParallaxCanvas, type Matte, type ParallaxMove } from "../components/Depth";
 import type { GradeSpec } from "../engine/types";
@@ -91,7 +92,8 @@ export const FootageScene: React.FC<{ asset: string; startFrom?: number; ramp?: 
   const t = useTime();
   const a = tl.assets[asset];
   if (!a) throw new Error(`asset "${asset}" not in timeline.assets`);
-  const s = startFrom + rampTime(Math.max(0, t), ramp, tl.fps);
+  const s = footageTime(t, startFrom, ramp, tl.fps);
+  const time = (a.seq && a.frames) || startFrom || ramp?.length ? s : undefined;
   const blur = tl.aspect === "9:16" ? portraitBackdropBlur : undefined;
   const needsSharpBounds = Boolean(blur && (screen || windows || title?.behind));
   const size = useMediaSize(needsSharpBounds ? (a.seq ? seqSrc(a, 0) : staticFile(a.src)) : null, a.kind === "video" && !a.seq);
@@ -107,7 +109,7 @@ export const FootageScene: React.FC<{ asset: string; startFrom?: number; ramp?: 
   const local = t - (title?.t ?? 0.2);
   const cut = title?.behind && photo && depth && local >= 0 && (title.duration === undefined || local < title.duration + 0.3);
   const filter = mediaGrade(tl.grade, a, grade);
-  const base = (extra: React.CSSProperties = {}, blurPx?: number) => <MediaAsset a={a} style={mediaStyle({ ...style, ...extra }, filter, blurPx)} time={s} />;
+  const base = (extra: React.CSSProperties = {}, blurPx?: number) => <MediaAsset a={a} style={mediaStyle({ ...style, ...extra }, filter, blurPx)} startFrom={startFrom} time={time} />;
   const sharpBase = (extra?: React.CSSProperties) => base({ objectFit: blur ? "contain" : "cover", ...extra });
   const ins = screen && tl.assets[screen.asset];
   const insOn = screen ? easeOut((t - (screen.t ?? 0)) / 0.3) : 0;
@@ -129,7 +131,7 @@ export const FootageScene: React.FC<{ asset: string; startFrom?: number; ramp?: 
               const p = tl.assets[id];
               if (!p) throw new Error(`asset "${id}" not in timeline.assets`);
               const pageGrade = mediaGrade(tl.grade, p, grade);
-              if (p.kind === "video") return <MediaAsset a={p} style={mediaStyle({ ...style, objectPosition: "top" }, pageGrade)} time={Math.max(0, t - (screen.t ?? 0))} />;
+              if (p.kind === "video") return <MediaAsset a={p} style={mediaStyle({ ...style, objectPosition: "top" }, pageGrade)} time={p.seq ? Math.max(0, t - (screen.t ?? 0)) : undefined} />;
               // A full-page capture is `pages` screens tall and slides up as it scrolls.
               const pages = Math.max(1, p.pages ?? 1);
               return <MediaAsset a={p} style={mediaStyle({ position: "absolute", left: 0, top: `${-scroll * (pages - 1) * 100}%`, width: "100%", height: `${pages * 100}%`, objectFit: "fill" }, pageGrade)} />;
@@ -151,7 +153,7 @@ export const FootageScene: React.FC<{ asset: string; startFrom?: number; ramp?: 
         const cw = 100 / n, half = (cw * (1 - gap) * (1 - o)) / 2 + (cw * gap) / 2;
         return (
           <AbsoluteFill key={i} style={{ clipPath: `inset(0 ${100 - (i + 1) * cw + half}% 0 ${i * cw + half}%)` }}>
-            <MediaAsset a={win} style={mediaStyle(win.kind === "video" ? style : { ...style, transform: `scale(${lerp(1.15, 1.03, o)})` }, mediaGrade(tl.grade, win, grade))} time={Math.max(0, t)} />
+            <MediaAsset a={win} style={mediaStyle(win.kind === "video" ? style : { ...style, transform: `scale(${lerp(1.15, 1.03, o)})` }, mediaGrade(tl.grade, win, grade))} time={win.seq ? Math.max(0, t) : undefined} />
           </AbsoluteFill>
         );
       })}

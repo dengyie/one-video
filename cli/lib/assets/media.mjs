@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ffmpeg, ffprobe } from "../core/ffmpeg.mjs";
+import { ffmpeg, ffprobe, ffprobeSync } from "../core/ffmpeg.mjs";
 import { pickClipPrompt } from "../prompts/index.mjs";
 
 export const CLIP_MAX = 20;
@@ -74,6 +74,15 @@ export const depthPath = (a) => (a.kind === "video" ? a.file.replace(/\.mp4$/i, 
 // Coarse luma grid written alongside it, for text legibility (see cli/py/luma.py).
 export const lumaPath = (a) => a.file.replace(/\.[a-z0-9]+$/i, ".luma.json");
 export const countFrames = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => /^\d{4}\.jpg$/.test(f)).length : 0);
+
+export function clipClock(file) {
+  const v = ffprobeSync(file).streams.find((s) => s.codec_type === "video");
+  if (!v) return {};
+  const [n, d] = v.avg_frame_rate.split("/").map(Number);
+  const fps = n / d;
+  const frames = Number(v.nb_frames);
+  return Number.isFinite(fps) && fps > 0 ? { fps, ...(frames > 0 && { frames }) } : {};
+}
 
 export async function clipFrames(mp4, dir) {
   rmSync(dir, { recursive: true, force: true });

@@ -10,10 +10,11 @@ import { placeCaptions } from "../cli/lib/captions/layout.mjs";
 import { beatsFile, detectBeats, everyFourth, gridBeats, snapToBar, snapToBeat } from "../cli/lib/audio/beats.mjs";
 import { bestOffset, resolveMusic } from "../cli/lib/audio/music.mjs";
 import { openingGate, rhythmGate, schemaGate } from "../cli/lib/review/gates.mjs";
-import { coverPoint, dodgeX, hexLuminance, nearCentroid, rampTime, scrimFor, subjectFocus } from "../cli/lib/vision/subject.mjs";
+import { coverPoint, dodgeX, hexLuminance, nearCentroid, scrimFor, subjectFocus } from "../cli/lib/vision/subject.mjs";
 import { example } from "./helpers.mjs";
 import { dipOpacity, throughScale, transitionProgress, whipBlur, wipeMask, zoomScale } from "../shared/transition.mjs";
 import { musicVolumeProps } from "../shared/music-envelope.mjs";
+import { rampTime } from "../shared/media-timing.mjs";
 
 test("transition curves are bounded with shared endpoints and preserve dip's black midpoint", () => {
   assert.equal(transitionProgress(2, 8), 0.0625);

@@ -1,5 +1,5 @@
 // Remotion ships ffmpeg/ffprobe builds; run them through its CLI so no system install is needed.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { ONEVIDEO_ROOT, UserError } from "./project.mjs";
@@ -35,6 +35,13 @@ export function ffmpeg(args, opts) {
 // Both run in the template directory: a relative path is resolved against the caller's cwd first.
 export async function ffprobe(file) {
   requireRemotion();
-  const { stdout } = await run(REMOTION_BIN, ["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", resolve(file)]);
+  const { stdout } = await run(REMOTION_BIN, probeArgs(file));
   return JSON.parse(stdout);
+}
+
+const probeArgs = (file) => ["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", resolve(file)];
+
+export function ffprobeSync(file) {
+  requireRemotion();
+  return JSON.parse(execFileSync(REMOTION_BIN, probeArgs(file), { cwd: TEMPLATE_DIR, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }));
 }
