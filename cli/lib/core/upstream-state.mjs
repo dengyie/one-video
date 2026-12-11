@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileSha256 } from "./content-hash.mjs";
 import { UserError } from "./project.mjs";
 import { validateNamed } from "./schema.mjs";
 
@@ -65,6 +66,8 @@ function manifestIssue(manifest, { projectId, stage, runId }) {
   if (validateNamed("upstream-inputs", manifest).length) return issue("invalid-manifest", "input manifest");
   if (manifest.projectId !== projectId) return issue("wrong-project", manifest.projectId);
   if (manifest.stage !== stage || (runId !== undefined && manifest.runId !== runId)) return issue("wrong-candidate", manifest.runId);
+  if (manifest.media && (stage !== "storyboard" || Object.keys(manifest.media).some((path) =>
+    !path.startsWith("public/") || upstreamAssetPath(path.slice(7)) !== path))) return issue("invalid-media-path", stage);
   const { products, dependencies, inputs = [] } = STAGES[stage];
   const sidecar = upstreamManifestPath(stage);
   if (!keysMatch(manifest.products, products) || !keysMatch(manifest.base, [...products, sidecar])) {
@@ -142,7 +145,8 @@ export function upstreamCacheStatus(args, readCurrent) {
   const replay = replayUpstreamRun(args);
   if (replay.status !== "replayed") return { ...replay, status: "miss" };
   if (args.run.outcome.status !== "awaiting-selection") return { status: "miss", code: "no-candidate" };
-  const problem = checkHashes(readCurrent, replay.manifest.inputs) ?? baseIssue(readCurrent, replay.manifest.base);
+  const problem = checkHashes(readCurrent, replay.manifest.inputs) ??
+    checkHashes(readCurrent, replay.manifest.media ?? {}) ?? baseIssue(readCurrent, replay.manifest.base);
   return problem ? { status: "miss", ...problem } : { ...replay, status: "hit" };
 }
 
@@ -167,6 +171,25 @@ export function upstreamFileReader(root) {
   };
 }
 
+export function upstreamAssetPath(file) {
+  return typeof file === "string" && file && safePath(file) ? "public/" + file : null;
+}
+
+export function upstreamMediaHash(root, path) {
+  const stat = pathStat(root, path);
+  return stat?.isFile() && stat.size > 0 ? fileSha256(join(root, path)) : null;
+}
+
+function mediaIssue(root, media) {
+  for (const [path, hash] of Object.entries(media ?? {})) {
+    let current;
+    try { current = upstreamMediaHash(root, path); } catch { return issue("unreadable-file", path); }
+    if (current === null) return issue("missing-file", path);
+    if (current !== hash) return issue("hash-mismatch", path);
+  }
+  return null;
+}
+
 function pendingIssue(root) {
   try {
     return pathStat(root, PENDING) ? issue("apply-interrupted", PENDING) : null;
@@ -179,16 +202,16 @@ export function upstreamBusyIssue(root) {
   } catch { return issue("unreadable-lock", LOCK); }
 }
 
-function selectedIssue(read, stage, projectId, seen = new Set()) {
+function selectedIssue(root, read, stage, projectId, seen = new Set()) {
   if (seen.has(stage)) return null;
   seen.add(stage);
   const path = upstreamManifestPath(stage);
   const { value: manifest, problem: decode } = fileIssueResult(read, path);
   const problem = decode ?? manifestIssue(manifest, { projectId, stage }) ??
-    checkHashes(read, manifest.products) ?? checkHashes(read, manifest.inputs);
+    checkHashes(read, manifest.products) ?? checkHashes(read, manifest.inputs) ?? mediaIssue(root, manifest.media);
   if (problem) return problem;
   for (const dep of upstreamAppliedDependencies(stage)) {
-    const failed = selectedIssue(read, dep, projectId, seen);
+    const failed = selectedIssue(root, read, dep, projectId, seen);
     if (failed) return failed;
   }
   return null;
@@ -198,7 +221,7 @@ export function upstreamSelectionIssue(project, stage, { writing = false } = {})
   if (!Object.hasOwn(project.config, "upstream")) return null;
   const busy = () => writing ? pendingIssue(project.root) : upstreamBusyIssue(project.root);
   return upstreamConfigIssue(project.config) ?? busy() ??
-    selectedIssue(upstreamFileReader(project.root), stage, project.config.upstream.projectId) ?? busy();
+    selectedIssue(project.root, upstreamFileReader(project.root), stage, project.config.upstream.projectId) ?? busy();
 }
 
 export function withUpstreamWriteLock(root, write) {
@@ -248,8 +271,9 @@ export function applyUpstreamSelection(project, manifest, files, { write = repla
   const read = upstreamFileReader(root);
   return withUpstreamWriteLock(root, () => {
     must(checkHashes(read, manifest.inputs));
-    for (const dep of upstreamAppliedDependencies(stage)) must(selectedIssue(read, dep, config.upstream.projectId));
-    must(checkApproval(stage));
+    must(mediaIssue(root, manifest.media));
+    for (const dep of upstreamAppliedDependencies(stage)) must(selectedIssue(root, read, dep, config.upstream.projectId));
+    must(checkApproval(stage, manifest.media));
     if (!keysMatch(files, STAGES[stage].products)) must(issue("unexpected-products", stage));
     must(checkHashes((path) => files[path], manifest.products));
     must(baseIssue(read, manifest.base));

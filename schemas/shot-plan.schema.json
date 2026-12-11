@@ -1,0 +1,64 @@
+{
+  "$id": "onevideo/shot-plan",
+  "title": "Upstream shot requirements, not a storyboard or asset selection",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "scenes"],
+  "properties": {
+    "version": {"const": 1},
+    "scenes": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/scene"}}
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$"},
+    "text": {"type": "string", "pattern": "\\S", "maxLength": 280},
+    "scene": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "sceneType", "shots", "landscapeIntent", "portraitIntent"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "sceneType": {"enum": ["media", "stat-cards", "bullets", "title"]},
+        "landscapeIntent": {"$ref": "#/$defs/text"},
+        "portraitIntent": {"$ref": "#/$defs/text"},
+        "shots": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"$ref": "#/$defs/shot"}}
+      }
+    },
+    "shot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "function", "subject", "evidence", "illustration", "assetNeed", "cue", "pace", "framing", "safeArea"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "function": {"$ref": "#/$defs/text"},
+        "subject": {"$ref": "#/$defs/text"},
+        "evidence": {"type": "array", "maxItems": 8, "items": {"$ref": "#/$defs/evidence"}},
+        "illustration": {"type": "boolean"},
+        "assetNeed": {"anyOf": [{"type": "null"}, {"$ref": "#/$defs/assetNeed"}]},
+        "cue": {"$ref": "#/$defs/text"},
+        "pace": {"enum": ["hold", "reveal", "cut"]},
+        "framing": {"enum": ["wide", "detail"]},
+        "safeArea": {"$ref": "#/$defs/text"}
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["factId", "display"],
+      "properties": {
+        "factId": {"$ref": "#/$defs/id"},
+        "display": {"enum": ["value", "statement"]}
+      }
+    },
+    "assetNeed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "brief", "alternatives"],
+      "properties": {
+        "kind": {"enum": ["image", "video"]},
+        "brief": {"$ref": "#/$defs/text"},
+        "alternatives": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/text"}},
+        "codeFallback": {"const": "title"}
+      }
+    }
+  }
+}

@@ -99,6 +99,10 @@ export async function validate(args) {
 // re-checked, plus the stills probe's spots for stickers over text; --apply writes them (the previous storyboard is kept in out/qc/storyboard.before-fix.json).
 export async function fix(args) {
   const project = loadProject();
+  const upstream = Object.hasOwn(project.config, "upstream");
+  if (args.apply && upstream) {
+    throw new UserError("fix --apply cannot overwrite a tracked upstream storyboard; review the dry run and apply a new upstream storyboard candidate");
+  }
   const plan = loadPlan(project);
   if (!plan.storyboard || !plan.timings) throw new UserError("fix needs plan/storyboard.json and plan/timings.json (run onevideo tts first)");
   const before = checkProject(project, { plan: { ...plan, storyboard: structuredClone(plan.storyboard) } });
@@ -112,7 +116,11 @@ export async function fix(args) {
     printIssues(check.errors);
     throw new UserError("these fixes add errors; storyboard left as it is");
   }
-  if (!args.apply) { log("dry run: onevideo fix --apply writes these to plan/storyboard.json"); return; }
+  if (!args.apply) {
+    log(upstream ? "dry run only: apply a new upstream storyboard candidate to change the storyboard"
+      : "dry run: onevideo fix --apply writes these to plan/storyboard.json");
+    return;
+  }
   writeJson(join(project.paths.out, "qc", "storyboard.before-fix.json"), original);
   writeJson(project.paths.storyboard, plan.storyboard);
   log(`wrote plan/storyboard.json (before: out/qc/storyboard.before-fix.json); run onevideo timeline, then preview, and approve storyboard again if it was approved`);

@@ -4,14 +4,19 @@ import { dirname, join, relative, resolve } from "node:path";
 import { projectCosts } from "../lib/core/costs.mjs";
 import { loadProject, ONEVIDEO_ROOT, UserError } from "../lib/core/project.mjs";
 import { loadSchema, validate, validateNamed } from "../lib/core/schema.mjs";
-import { applyUpstreamStage, upstreamPrerequisiteIssue } from "../lib/core/state.mjs";
+import { applyUpstreamStage, approvedUpstreamMedia, upstreamPrerequisiteIssue } from "../lib/core/state.mjs";
 import {
   canonicalJson, replayUpstreamRun, sha256, upstreamBusyIssue, upstreamConfigIssue,
   upstreamAppliedDependencies, upstreamFileReader, upstreamIssueText, upstreamManifestPath, withUpstreamWriteLock,
+  upstreamAssetPath, upstreamMediaHash,
   upstreamResearchEvidencePath as evidencePath,
 } from "../lib/core/upstream-state.mjs";
 import { collectSources, draftProposal, projectResearch, researchWorksheet, SOURCE_LIMITS } from "../lib/research/index.mjs";
 import { checkProject } from "../lib/review/check.mjs";
+import { claimEvidenceGate } from "../lib/review/gates-intent.mjs";
+import { assetsGate, schemaGate, storyboardGate } from "../lib/review/gates-plan.mjs";
+import { askForShots, parseCandidate, shotProvider, shotRequestSha, SHOT_PARAMETERS, validateShotPlan } from "../lib/shotplan/index.mjs";
+import { materializeStoryboard } from "../lib/shotplan/materialize.mjs";
 import { askForScript, projectScript, scriptFacts, scriptProvider, scriptRequestSha, SCRIPT_PARAMETERS } from "../lib/script/index.mjs";
 import { askForTopics, projectTopics, readTopicBrief, TOPIC_PARAMETERS, topicProvider, topicRequestSha } from "../lib/topic/index.mjs";
 
@@ -564,6 +569,205 @@ function applyScript(project, read, result) {
   return { status: "applied", stage: "script", runId: result.runId, paths: Object.keys(files), approved: false };
 }
 
+const SHOTS = "plan/upstream/shots.json", BOARD = "plan/storyboard.json", ASSETS = "plan/assets.json";
+const isBoard = (stage) => stage === "storyboard";
+const shotProduct = (stage) => isBoard(stage) ? BOARD : SHOTS;
+const shotVersions = (stage) => ({
+  schema: revision("schemas/shot-plan.schema.json", "schemas/script.schema.json", "schemas/intent.schema.json",
+    "schemas/research.schema.json", ...(isBoard(stage) ?
+      ["schemas/storyboard-selection.schema.json", "schemas/storyboard.schema.json", "schemas/assets.schema.json"] : [])),
+  rules: revision("cli/lib/shotplan/index.mjs", "cli/lib/core/text.mjs", ...(isBoard(stage) ?
+    ["cli/lib/shotplan/materialize.mjs", "cli/lib/review/gates-plan.mjs", "cli/lib/review/gates-intent.mjs"] : [])),
+  prompt: revision(...(isBoard(stage) ? [] : ["cli/lib/prompts/shotplan.mjs"])),
+});
+const shotInputs = (stage, input) => [
+  SCRIPT_CONFIG, SCRIPT, INTENT, RESEARCH,
+  ...(isBoard(stage) ? [SHOTS, upstreamManifestPath("shots"), ASSETS] : [SCRIPT_MANIFEST]),
+  ...(input ? [input] : []),
+];
+
+function shotContext(stage, read) {
+  const validated = (schema, path) => parseCandidate(schema, requiredInput(read, path));
+  const config = validated("project", SCRIPT_CONFIG);
+  check(upstreamConfigIssue(config));
+  const context = { config, script: validated("script", SCRIPT), intent: validated("intent", INTENT), research: validated("research", RESEARCH) };
+  if (!isBoard(stage)) return context;
+  if ((config.aspect ?? "16:9") !== "16:9" ||
+      ((config.width || config.height) && config.width * 9 !== config.height * 16)) {
+    throw new UserError("upstream storyboard requires a 16:9 main frame; portrait intent does not replace the main frame");
+  }
+  const shotBytes = requiredInput(read, SHOTS);
+  return { ...context, shots: validateShotPlan(context, shotBytes), shotPlanSha256: sha256(shotBytes), assets: validated("assets", ASSETS) };
+}
+
+function shotDiff(previous, product) {
+  let scenes;
+  try { scenes = JSON.parse(previous?.toString())?.scenes; } catch { /* no valid baseline */ }
+  const before = new Map((Array.isArray(scenes) ? scenes : []).filter((scene) => typeof scene?.id === "string").map((scene) => [scene.id, scene]));
+  const after = new Map(product.scenes.map((scene) => [scene.id, scene]));
+  return {
+    order: { before: [...before.keys()], after: [...after.keys()] },
+    scenes: [...new Set([...before.keys(), ...after.keys()])].flatMap((id) => {
+      const left = before.get(id) ?? null, right = after.get(id) ?? null;
+      return canonicalJson(left) === canonicalJson(right) ? [] : [{ id, before: left, after: right }];
+    }),
+  };
+}
+
+function shotCandidate(stage, context, response, previous, media) {
+  try {
+    if (!isBoard(stage)) {
+      const shots = validateShotPlan(context, response);
+      return { version: 1, outcome: { status: "awaiting-selection", reason: "human-shot-plan-review-required" }, shots,
+        diff: shotDiff(previous, shots) };
+    }
+    const storyboard = materializeStoryboard(context, response, media);
+    const usedAssets = new Set(storyboard.scenes.filter(({ type }) => type === "media").map(({ props }) => props.asset));
+    const issues = [
+      ...schemaGate("storyboard", storyboard),
+      ...claimEvidenceGate(context.intent, context.script, storyboard),
+      ...storyboardGate(storyboard, context.script, context.config, context.assets).map((entry) =>
+        entry.gate === "slideshow" ? { ...entry, level: "warn" } : entry),
+      ...assetsGate({ items: context.assets.items.filter(({ id }) => usedAssets.has(id)) }, context.config),
+    ];
+    const error = issues.find(({ level }) => level === "error");
+    if (error) return { version: 1, outcome: { status: "rejected", reason: error.msg }, issues };
+    return { version: 1, outcome: { status: "awaiting-selection", reason: "human-storyboard-review-required" }, storyboard,
+      diff: shotDiff(previous, storyboard), warnings: issues };
+  } catch (error) {
+    if (!(error instanceof UserError)) throw error;
+    return { version: 1, outcome: { status: "rejected", reason: error.message } };
+  }
+}
+
+function shotFiles(stage, projection, previous) {
+  const product = projection[stage] ?? projection.outcome;
+  const bytes = canonicalJson(product);
+  if (projection[stage]) {
+    try { if (canonicalJson(JSON.parse(previous?.toString())) === bytes) return { [shotProduct(stage)]: previous }; }
+    catch { /* Keep the canonical projection. */ }
+  }
+  return { [shotProduct(stage)]: bytes };
+}
+
+function selectedMedia(project, context, response) {
+  let selection;
+  try { selection = parseCandidate("storyboard-selection", response); } catch { return {}; }
+  const approved = approvedUpstreamMedia(project);
+  const ids = new Set(selection.scenes.filter(({ type }) => type === "media").map(({ assetId }) => assetId));
+  const paths = new Set(context.assets.items.filter(({ id }) => ids.has(id)).map(({ file }) => upstreamAssetPath(file)));
+  const media = {};
+  for (const path of paths) {
+    if (!path || !Object.hasOwn(approved, path)) continue;
+    try {
+      if (upstreamMediaHash(project.root, path) === approved[path]) media[path] = approved[path];
+    } catch { /* An unreadable file is not an available approved asset. */ }
+  }
+  return media;
+}
+
+async function generateShots(project, stage, read, args) {
+  check(upstreamBusyIssue(project.root));
+  check(upstreamPrerequisiteIssue(project, stage));
+  const input = args.import ? briefPath(relative(project.root, resolve(args.import))) : null;
+  if (input?.startsWith("plan/") || input === SCRIPT_CONFIG) throw new UserError(`${stage} import must be outside plan/ and onevideo.json`);
+  const targets = [shotProduct(stage), upstreamManifestPath(stage)];
+  const frozen = Object.fromEntries(shotInputs(stage, input).map((path) => [path, requiredInput(read, path)]));
+  const context = shotContext(stage, (path) => frozen[path] ?? null);
+  const provider = input || isBoard(stage) ? { provider: "author-import", model: null } : shotProvider(context.config);
+  const inputs = hashes(frozen);
+  const media = isBoard(stage) && input ? selectedMedia(project, context, frozen[input]) : {};
+  const requestSha256 = shotRequestSha(context, provider, { inputs, media }, stage);
+  if (args.plan) return {
+    status: "planned", stage, inputs, targets, requestSha256, provider: provider.provider, model: provider.model,
+    ...(isBoard(stage) && { shotPlanSha256: context.shotPlanSha256, selectionRequired: !input, media }),
+    ...(provider.model !== null && { costCapability: `llm/${provider.model}` }),
+  };
+  if (isBoard(stage) && !input) throw new UserError("storyboard requires --import <selection.json> with human asset or code choices");
+  const previous = read(targets[0]), selected = read(targets[1]);
+  const base = { [targets[0]]: previous === null ? null : sha256(previous), [targets[1]]: selected === null ? null : sha256(selected) };
+  const runId = randomUUID(), paths = runPaths(runId, `${stage}-draft.json`), snapshotAt = new Date().toISOString();
+  let response = null, reason, providerOutcome;
+  try {
+    response = input ? frozen[input] : await askForShots(context, provider, projectCosts(project));
+    providerOutcome = "used";
+  } catch (error) {
+    providerOutcome = error instanceof UserError ? "skipped" : "failed";
+    reason = providerOutcome === "skipped" ? error.message : "shots LLM request failed or returned no usable text";
+  }
+  const retrievedAt = response === null || input ? null : new Date().toISOString();
+  const projection = response === null ? null : shotCandidate(stage, context, response, previous, media);
+  const outcome = projection?.outcome ?? { status: "blocked", reason };
+  const identity = { version: 1, stage, runId, projectId: project.config.upstream.projectId };
+  const manifest = { ...identity, inputs, base, products: hashes(shotFiles(stage, projection ?? { outcome }, previous)),
+    ...(isBoard(stage) && { media }) };
+  const run = {
+    ...identity, versions: shotVersions(stage), operation: input ? "import" : "generate", outcome, queries: [],
+    snapshotAt, retrievedAt, providers: [{ provider: provider.provider, model: provider.model, outcome: providerOutcome }],
+    requestSha256, parameters: input ? {} : SHOT_PARAMETERS,
+    inputs: { path: paths.inputs, sha256: sha256(canonicalJson(manifest)) },
+    replay: projection === null ? { status: "incomplete", reason } : {
+      status: "complete", response: { path: paths.response, sha256: sha256(response) }, projectionSha256: sha256(canonicalJson(projection)),
+    },
+  };
+  publishRun(project, read, paths, { run, manifest, frozen: { ...frozen, ...(previous === null ? {} : { [targets[0]]: previous }) },
+    response, projection });
+  return { status: outcome.status, stage, reason: outcome.reason, runId, runPath: paths.run, projection };
+}
+
+function replayShots(project, stage, read, runId) {
+  const paths = runPaths(runId, `${stage}-draft.json`);
+  const run = parseCandidate("upstream-run", requiredInput(read, paths.run));
+  if (run.inputs.path !== paths.inputs || run.providers.length !== 1 ||
+      (run.replay.status === "complete" && run.replay.response.path !== paths.response)) throw new UserError("invalid shots/storyboard run");
+  const manifestBytes = requiredInput(read, paths.inputs);
+  if (sha256(manifestBytes) !== run.inputs.sha256) throw new UserError("upstream hash-mismatch: " + paths.inputs);
+  const manifest = parseCandidate("upstream-inputs", manifestBytes);
+  const required = shotInputs(stage, null);
+  const imports = Object.keys(manifest.inputs).filter((path) => !required.includes(path));
+  const input = imports[0];
+  if (imports.length !== (run.operation === "import" ? 1 : 0) || (isBoard(stage) && !input) ||
+      required.some((path) => !Object.hasOwn(manifest.inputs, path)) ||
+      (input && (briefPath(input).startsWith("plan/") || input === SCRIPT_CONFIG))) throw new UserError("invalid shots/storyboard inputs");
+  const frozen = (path) => {
+    const bytes = read(paths.frozen(path));
+    if (bytes === null || sha256(bytes) !== manifest.inputs[path]) throw new UserError("upstream hash-mismatch: frozen " + path);
+    return bytes;
+  };
+  const context = shotContext(stage, frozen);
+  const provider = input ? { provider: "author-import", model: null } : shotProvider(context.config);
+  if (run.providers[0].provider !== provider.provider || run.providers[0].model !== provider.model ||
+      canonicalJson(run.parameters) !== canonicalJson(input ? {} : SHOT_PARAMETERS) ||
+      (input && run.replay.response?.sha256 !== manifest.inputs[input])) throw new UserError("shots/storyboard provider metadata does not match");
+  const productPath = shotProduct(stage), media = manifest.media ?? {};
+  const previous = read(paths.frozen(productPath));
+  if ((previous === null ? null : sha256(previous)) !== manifest.base[productPath]) {
+    throw new UserError("upstream hash-mismatch: frozen " + productPath);
+  }
+  const result = replayUpstreamRun({
+    run,
+    expected: { projectId: project.config.upstream.projectId, stage, runId, versions: shotVersions(stage),
+      requestSha256: shotRequestSha(context, provider, { inputs: manifest.inputs, media }, stage) },
+    readFrozen: (path) => path === paths.inputs ? manifestBytes : path === paths.response ? read(path) : frozen(path),
+    projectResponse: ({ response }) => shotCandidate(stage, context, response, previous, media),
+  });
+  if (result.status === "replayed" && (canonicalJson(run.outcome) !== canonicalJson(result.projection.outcome) ||
+      canonicalJson(manifest.products) !== canonicalJson(hashes(shotFiles(stage, result.projection, previous))))) {
+    throw new UserError("shots/storyboard run projection metadata does not match");
+  }
+  return { ...result, stage, runId };
+}
+
+function applyShots(project, read, result) {
+  const { stage, runId } = result;
+  if (result.status !== "replayed" || result.projection.outcome.status !== "awaiting-selection") {
+    throw new UserError(`cannot apply ${stage}: ${result.code ?? result.projection?.outcome.reason ?? result.status}`);
+  }
+  const files = shotFiles(stage, result.projection, read(shotProduct(stage)));
+  applyUpstreamStage(project, result.manifest, files);
+  return { status: "applied", stage, runId, paths: Object.keys(files), approved: false };
+}
+
 function outputUpstream(result, json) {
   if (json) console.log(JSON.stringify(result, null, 2));
   else {
@@ -572,9 +776,11 @@ function outputUpstream(result, json) {
     if (result.status === "planned") console.log("No request or write. Targets: " + result.targets.join(", "));
     if (result.costCapability) console.log(`Requires cost rate ${result.costCapability} via ${result.provider}`);
     if (result.runPath) console.log(result.runPath);
-    if (result.stage === "script" && result.runPath && result.projection) {
-      console.log(result.runPath.replace(/run\.json$/, "script-draft.json"));
+    if (["script", "shots", "storyboard"].includes(result.stage) && result.runPath && result.projection) {
+      console.log(result.runPath.replace(/run\.json$/, `${result.stage}-draft.json`));
     }
+    if (result.shotPlanSha256) console.log("Shot plan SHA-256: " + result.shotPlanSha256);
+    if (result.selectionRequired) console.log("Review assets or code visuals and supply --import <selection.json>.");
     if (result.status === "applied") console.log(`${result.paths.join(", ")} (not approved)`);
     for (const question of result.projection?.research?.openQuestions ?? []) console.log(`未决：${question}`);
   }
@@ -603,16 +809,21 @@ async function upstreamFormal(args) {
       const result = id ? replayScript(project, read, id) : await generateScript(project, read, args);
       return outputUpstream(args.apply ? applyScript(project, read, result) : result, args.json);
     }
+    if (["shots", "storyboard"].includes(stage)) {
+      const result = id ? replayShots(project, stage, read, id) : await generateShots(project, stage, read, args);
+      return outputUpstream(args.apply ? applyShots(project, read, result) : result, args.json);
+    }
     const result = id ? replayU2(project, stage, read, id) : await generateU2(project, stage, read, args);
     outputUpstream(args.apply ? applyU2(project, result) : result, args.json);
   } catch (error) {
     if (!args.json || !(error instanceof UserError)) throw error;
-    outputUpstream({ stage, status: "blocked", reason: error.message }, true);
+    outputUpstream({ stage, status: "blocked", reason: error.message, ...(["shots", "storyboard"].includes(stage) &&
+      (args.apply || args.replay) && { runId: args.apply ?? args.replay }) }, true);
   }
 }
 
 export async function upstream(args) {
-  if (["research", "proposal", "script"].includes(args._[0])) return upstreamFormal(args);
+  if (["research", "proposal", "script", "shots", "storyboard"].includes(args._[0])) return upstreamFormal(args);
   const usage = "upstream topic --brief <file> [--plan] | --replay <run-id> | --apply <run-id> --select <topic-id> [--reason <text>]; all accept --json";
   const options = ["_", "brief", "plan", "replay", "apply", "select", "reason", "json"];
   const has = (key) => Object.hasOwn(args, key);

@@ -77,7 +77,7 @@ U0 合同、离线夹具与架构守卫
 
 **依赖/归属：** U0；拟新增 `cli/lib/topic/{index,rank}.mjs`、`cli/lib/prompts/topic.mjs`、`schemas/topic.schema.json` 和 `tests/upstream-topic.test.mjs`；在 `upstream.mjs` 暴露 `upstream topic --brief <file>` 与 `upstream topic --apply <run-id> --select <topic-id>`。不增 pipeline stage，不改 proposal/intent schema。
 
-项目须按[上游边界](architecture.md#上游边界u0u1)启用 `upstream`。把 JSON brief 保存为项目内可跟踪文件，例如 `brief.json`：
+项目须按[上游边界](architecture.md#上游边界u0u4)启用 `upstream`。把 JSON brief 保存为项目内可跟踪文件，例如 `brief.json`：
 
 ```json
 {
@@ -125,10 +125,27 @@ U0 合同、离线夹具与架构守卫
 
 **依赖/归属：** U3；正式分镜还依赖既有已审素材清单（按所选 pipeline 办理）。拟新增 `cli/lib/shotplan/{index,materialize}.mjs`、`cli/lib/prompts/shotplan.mjs`、`schemas/shot-plan.schema.json`、`tests/upstream-shotplan.test.mjs`；CLI 为 `upstream shots` → `upstream storyboard`。保留 assets/storyboard schema；新增待选镜头状态只进上游 sidecar。
 
-- [ ] 给每场生成镜头需求：场景/镜头 ID、叙事功能、建议场景型、画面主体、证据 fact ID/展示方式、非事实示意标记、素材需求与可授权替代、基于旁白短语的 cue、节奏与安全区意图。优先用[场景目录](scene-catalog.md)和[动效约束](motion-rules.md)的现有能力，不编造素材 ID、帧号、绝对秒点或新场景类型。
-- [ ] **两段交接：** `shots` 只出需求单；人通过现有 `assets suggest/fetch` 或人工填选获取已许可素材并 `approve assets`。正式 storyboard 只把通过审批并可用的资产 ID 映射到具体镜头；无合适素材回交人工，或明确选择已审代码图表/示意，不私下下载、合成、以档案名义冒充 AI 或复用失效资产。
-- [ ] 投影 `storyboard.json`：与脚本场景一对一、顺序/ID 可核对，每处关键主张有本场 `shots[].evidence`，视觉事实数值与口径可对照，cue 能定位到文本；检查可生成的景别/构图与静止率警告。16:9 先交付；9:16 只出独立构图意图与现有覆盖字段（适用时），不改横版，也不承诺已测屏幕安全区；后续以实测时间线与实帧为准。
-- [ ] **机械验收：** `node --test tests/{upstream-shotplan,director-intent,gates,timeline,architecture}.test.mjs`；证据漏绑/串场、cue 文本消失、未批准或被替换素材、无法投影画幅/场景型的反例；未用自动化的旧 `storyboard`、显式 cue 和画幅覆盖不变。架构新增 `shotplan → core,llm,prompts`，映射只读 assets 数据，不导入素材、视觉或时间线实现。
+先人工 `onevideo approve script`。用 `onevideo upstream shots --plan --json` 查看输入和成本权限；默认生成只调用配置的首个受预算约束的 LLM，或用 `--import <requirements.json>` 离线导入同一需求合同。审过候选后显式 `--apply <run-id>` 写 `plan/upstream/shots.json`。
+
+再经现有素材流程准备素材并人工 `onevideo approve assets`（全为代码画面时可用空素材清单）。`onevideo upstream storyboard --plan --json` 给出 `shotPlanSha256`；将它和按场景顺序的人工选择写入 `storyboard-selection` v1 文件：
+
+```json
+{
+  "version": 1,
+  "shotPlanSha256": "<上一步给出的 SHA-256>",
+  "scenes": [
+    {"id":"hook","type":"media","assetId":"reviewed-illustration","fit":"cover","portraitFit":"contain"},
+    {"id":"evidence","type":"stat-cards"}
+  ]
+}
+```
+
+`onevideo upstream storyboard --import <selection.json> --json` 只生成离线候选，映射已审素材或明确选择的代码场景（`media` 示意、`stat-cards` 取已审数值/单位/口径、`bullets` 取已审文字/口径、`title` 非事实示意）。同场 media 使用同一素材变换景别；无法安全投影的镜头须交回人工，不会改成另一种素材或自造档案。两个命令均可 `--replay <run-id>` 只读复现；`--apply <run-id>` 不签核、不联网。对正式分镜需要手工修改的内容，先修需求或选择再生成新候选；启用工程的 `fix --apply` 不可写已跟踪分镜。正式分镜由人另行 `onevideo approve storyboard`；9:16 意图及可用覆盖都不是实帧验收。
+
+- [x] 给每场生成镜头需求：场景/镜头 ID、叙事功能、建议场景型、画面主体、证据 fact ID/展示方式、非事实示意标记、素材需求与可授权替代、基于旁白短语的 cue、节奏与安全区意图。优先用[场景目录](scene-catalog.md)和[动效约束](motion-rules.md)的现有能力，不编造素材 ID、帧号、绝对秒点或新场景类型。
+- [x] **两段交接：** `shots` 只出需求单；人通过现有 `assets suggest/fetch` 或人工填选获取已许可素材并 `approve assets`。正式 storyboard 只把通过审批并可用的资产 ID 映射到具体镜头；无合适素材回交人工，或明确选择已审代码图表/示意，不私下下载、合成、以档案名义冒充 AI 或复用失效资产。
+- [x] 投影 `storyboard.json`：与脚本场景一对一、顺序/ID 可核对，每处关键主张有本场 `shots[].evidence`，视觉事实数值与口径可对照，cue 能定位到文本；检查可生成的景别/构图与静止率警告。16:9 先交付；9:16 只出独立构图意图与现有覆盖字段（适用时），不改横版，也不承诺已测屏幕安全区；后续以实测时间线与实帧为准。
+- [x] **机械验收：** `node --test tests/{upstream-shotplan,director-intent,gates,timeline,architecture}.test.mjs`；证据漏绑/串场、cue 文本消失、未批准或被替换素材、无法投影画幅/场景型的反例；未用自动化的旧 `storyboard`、显式 cue 和画幅覆盖不变。架构新增 `shotplan → core,llm,prompts`，映射只读 assets 数据，不导入素材、视觉或时间线实现。
 - [ ] **人工验收：** 按场看镜头清单及来源，确认图表数据与单位、实拍与示意区分、选材伦理与许可、旁白/画面互补；单独审横版与竖版意图，缺件留待办，签核落盘后的 storyboard 而不是模型提案。
 
 ## U5 · 上游编排、恢复与端到端交接

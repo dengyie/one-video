@@ -17,3 +17,7 @@ not constitute human review of the production data/permission design.
 
 U3 uses `normal/script-response.json` as a synthetic model response against the applied U2
 normal bundle. The conflict bundle must stop before script generation or a model request.
+
+U4 uses `normal/shot-response.json` for the requirement review, including an explicitly
+non-factual use of the original SVG. `conflict/shot-binding.json` is an attempted binding
+of the disputed-period ID to the wrong scene and must not become a storyboard shot.
