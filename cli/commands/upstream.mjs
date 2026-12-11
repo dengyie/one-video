@@ -203,13 +203,20 @@ const requiredInput = (read, path) => {
 };
 // Pre-U3 used the digest of the entire command module in the U2 rules revision.
 const LEGACY_U2_COMMAND = "6f758712b476ce88e87cf2a0cee408fe51a5575dfb585f85ecfa24ea917c12aa";
-const u2Versions = (stage, legacy = false) => ({
+// Pre-U5 and initial U5 command revisions have the same frozen projection rules.
+const U2_COMPATIBLE_V2_COMMANDS = {
+  research: ["fa746df48f37b28fd7ca03fd08a31281bc51639933b86db6f8ffc3297c84e561",
+    "2727a5d474125e454ad8816be75ec7085a163e5df5e1ba2f57a0abc3971ac5d4"],
+  proposal: ["69be6ecb421af6b880abd690d58df07aa4d30935b58202c6fcfecdb08cfad9db",
+    "70d6470d3c07613189e3770c5aff0119c97f9daa005a836dbf3bd06c3f70e5eb"],
+};
+const u2Versions = (stage, legacy = false, commandFingerprint) => ({
   schema: revision("schemas/research.schema.json", "schemas/source-evidence.schema.json",
     stage === "research" ? "schemas/research-sources.schema.json" : "schemas/intent.schema.json"),
   rules: {
     version: legacy ? "1" : "2",
     sha256: sha256(canonicalJson([
-      legacy ? LEGACY_U2_COMMAND : sha256(canonicalJson([
+      legacy ? LEGACY_U2_COMMAND : commandFingerprint ?? sha256(canonicalJson([
         { stage, products: PRODUCTS[stage], sources: DEFAULT_SOURCES },
         ...[u2RequestSha, generateU2, replayU2, u2Files, validateU2Projection,
           ...(stage === "research" ? [researchTopic] : [proposalProjection, researchInputs, readProposalDraft])]
@@ -221,6 +228,14 @@ const u2Versions = (stage, legacy = false) => ({
   },
   prompt: revision(`cli/lib/prompts/${stage}.mjs`),
 });
+
+function u2ReplayVersions(stage, rules) {
+  const current = u2Versions(stage, rules.version === "1");
+  if (rules.version !== "2" || rules.sha256 === current.rules.sha256) return current;
+  return U2_COMPATIBLE_V2_COMMANDS[stage].map((fingerprint) => u2Versions(stage, false, fingerprint))
+    .find(({ rules: historical }) => historical.sha256 === rules.sha256) ?? current;
+}
+
 const u2RequestSha = (stage, sourcePath, inputs, runId) => sha256(canonicalJson({
   stage, sourcePath, inputs: Object.fromEntries(Object.entries(inputs).filter(([path]) =>
     stage !== "research" || (path !== evidencePath(runId) && !path.startsWith(".onevideo/")))),
@@ -373,7 +388,7 @@ function replayU2(project, stage, read, runId) {
   const result = replayUpstreamRun({
     run,
     expected: {
-      projectId: project.config.upstream.projectId, stage, runId, versions: u2Versions(stage, run.versions.rules.version === "1"),
+      projectId: project.config.upstream.projectId, stage, runId, versions: u2ReplayVersions(stage, run.versions.rules),
       requestSha256: response ? u2RequestSha(stage, inputPath, manifest.inputs, runId) : run.requestSha256,
     },
     readFrozen: (path) => path === paths.inputs ? manifestBytes : path === paths.response ? response : read(paths.frozen(path)),

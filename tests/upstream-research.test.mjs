@@ -160,6 +160,30 @@ test("research and proposal can replay the rules fingerprint issued by U2 before
   legacy("proposal", up(0, "proposal"));
 });
 
+test("rules-v2 research and proposal candidates recorded before the replay fix remain selectable", (t) => {
+  const { up, get, put, command } = workspace(t);
+  const previous = {
+    research: ["3b29654e70c75baeffb9b0b40014c0f55bd1d305bae871393916be5d9ee78451",
+      "40ec6d30865b059d90c8b1d0091f7f221d86c5aada264820a787deff5eaec2f1"],
+    proposal: ["061899e8f656beb13ce61c6c9c8fc81fdf376a2bd638b51b20525f0c8c25ca5c",
+      "84bbf855d7299519e983bfabe754c223a353fbd97ab856bc6f39a6f8b05c6f21"],
+  };
+  for (const stage of ["research", "proposal"]) {
+    const runs = previous[stage].map((sha256) => {
+      const run = up(0, stage);
+      const record = get(run.runPath);
+      put(run.runPath, { ...record, versions: { ...record.versions, rules: { version: "2", sha256 } } });
+      assert.deepEqual(up(0, stage, "--replay", run.runId).projection, run.projection);
+      return run;
+    });
+    const plan = up(0, "plan");
+    assert.equal(plan.next.action, "select");
+    for (const run of runs) assert.equal(plan.candidates.find(({ runId }) => runId === run.runId).status, "awaiting-selection");
+    assert.equal(up(0, stage, "--apply", runs[0].runId).approved, false);
+    command(0, "approve", stage);
+  }
+});
+
 test("conflicting U0 fixture evidence stays out of research facts and cannot be applied", (t) => {
   const { up, exists } = workspace(t, "conflict");
   const run = up(1, "research");
