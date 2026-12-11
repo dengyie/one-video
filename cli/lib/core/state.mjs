@@ -85,7 +85,7 @@ function upstreamProblem(project, pipeline, stageId, state, writing = false) {
     const read = upstreamFileReader(project.root);
     try {
       const { media } = JSON.parse(read(upstreamManifestPath("storyboard")));
-      const assetProblem = storyboardMediaApprovalIssue(state, media);
+      const assetProblem = upstreamStoryboardMediaIssue(project, state, media);
       if (assetProblem) return assetProblem;
     } catch { return { code: "unreadable-manifest", path: upstreamManifestPath("storyboard") }; }
   }
@@ -98,17 +98,23 @@ export function applyUpstreamStage(project, manifest, files, { write } = {}) {
     checkApproval: (stageId, media) => {
       const state = loadState(project);
       return upstreamApprovalProblem(project, pipelineDef(project.config.pipeline, project.config), stageId, state, true) ??
-        storyboardMediaApprovalIssue(state, media);
+        upstreamStoryboardMediaIssue(project, state, media);
     },
   });
 }
 
-function storyboardMediaApprovalIssue(state, media) {
+export function upstreamStoryboardMediaIssue(project, state, media) {
   const approved = state.stages.assets?.media;
-  for (const [path, hash] of Object.entries(media ?? {})) {
-    if (approved?.[path] !== hash) return { code: "asset-approval-required", path };
+  let review, stale;
+  for (const [path, expected] of Object.entries(media ?? {})) {
+    let hash;
+    try { hash = upstreamMediaHash(project.root, path); }
+    catch { return { code: "unreadable-file", path }; }
+    if (!hash) return { code: "missing-file", path };
+    if (approved?.[path] !== hash) review ??= { code: "asset-approval-required", path };
+    if (expected !== hash) stale ??= { code: "hash-mismatch", path };
   }
-  return null;
+  return review ?? stale ?? null;
 }
 
 export function approvedUpstreamMedia(project) {

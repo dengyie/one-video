@@ -289,11 +289,24 @@ test("U5 resumes at each human stop and hands the reviewed offline branch to exi
     w.review("assets");
   });
   const board = w.execute("storyboard", "--import", "selection.json");
-  withChangedBytes(w, mediaPath, () => {
-    const plan = w.plan();
-    assert.equal(plan.next.stage, "assets");
-    assert.equal(plan.next.action, "approve");
-    assert.equal(plan.stages.find(({ stage }) => stage === "assets").approval.current, false);
+  await t.test("changed and restored storyboard media require review against the latest asset approval", () => {
+    const original = w.get(mediaPath);
+    const approve = () => {
+      const plan = w.plan();
+      assert.deepEqual(plan.next.command, ["approve", "assets"]);
+      assert.equal(plan.stages.find(({ stage }) => stage === "assets").approval.current, false);
+      w.ov(0, ...plan.next.command, "--reviewer", "独立审阅员");
+    };
+    w.put(mediaPath, Buffer.concat([original, Buffer.from("\n")]));
+    approve();
+    assert.equal(w.plan().next.action, "generate");
+    w.put(mediaPath, original);
+    approve();
+    const { next } = w.plan();
+    assert.deepEqual(next.command, ["upstream", "storyboard", "--apply", board.runId]);
+    w.ov(0, ...next.command);
+    w.remove("plan/storyboard.json");
+    w.remove(manifestPath("storyboard"));
   });
   await t.test("unused missing catalog media does not block the first storyboard candidate", () => {
     const original = w.get(unusedMedia);
@@ -306,11 +319,29 @@ test("U5 resumes at each human stop and hands the reviewed offline branch to exi
       assert.equal(plan.next.action, "select");
       assert.equal(plan.next.runId, board.runId);
       assert.deepEqual(w.snapshot(), missing);
-      assert.equal(w.apply("storyboard", board.runId).approved, false);
+      assert.equal(JSON.parse(w.ov(0, ...plan.next.command, "--json").stdout).approved, false);
       w.remove("plan/storyboard.json");
       w.remove(manifestPath("storyboard"));
       assert.deepEqual(w.snapshot(), missing);
     } finally { w.put(unusedMedia, original); }
+  });
+  await t.test("missing selected media allows a replacement storyboard using available approved media", () => {
+    const original = w.get(mediaPath);
+    const selection = w.json("selection.json");
+    selection.scenes[0].assetId = "unused";
+    w.put("alternate-selection.json", selection);
+    w.remove(mediaPath);
+    try {
+      const { next } = w.plan();
+      assert.deepEqual(next.command, ["upstream", "next", "--execute", "storyboard", "--import", "<selection.json>"]);
+      const alternate = JSON.parse(w.ov(0, ...next.command.slice(0, -1), "alternate-selection.json", "--json").stdout);
+      assert.equal(alternate.status, "awaiting-selection");
+      const apply = w.plan().next.command;
+      assert.deepEqual(apply, ["upstream", "storyboard", "--apply", alternate.runId]);
+      assert.equal(JSON.parse(w.ov(0, ...apply, "--json").stdout).approved, false);
+      w.remove("plan/storyboard.json");
+      w.remove(manifestPath("storyboard"));
+    } finally { w.put(mediaPath, original); }
   });
   await t.test("storyboard selection and prerequisite gate", () => checkCandidateFaults(w, "storyboard", board));
   w.apply("storyboard", board.runId);

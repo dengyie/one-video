@@ -4,7 +4,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { costPermission, projectCosts } from "../lib/core/costs.mjs";
 import { loadProject, ONEVIDEO_ROOT, pipelineDef, UserError } from "../lib/core/project.mjs";
 import { loadSchema, validate, validateNamed } from "../lib/core/schema.mjs";
-import { applyUpstreamStage, approvedUpstreamMedia, loadState, upstreamPrerequisiteIssue, upstreamStageApproval } from "../lib/core/state.mjs";
+import { applyUpstreamStage, approvedUpstreamMedia, loadState, upstreamPrerequisiteIssue, upstreamStageApproval, upstreamStoryboardMediaIssue } from "../lib/core/state.mjs";
 import {
   canonicalJson, inspectUpstreamSelection, replayUpstreamRun, sha256, upstreamBusyIssue, upstreamCandidateIds,
   upstreamCandidateIssue, upstreamConfigIssue, upstreamRequiredApprovals, upstreamStages,
@@ -858,7 +858,7 @@ function candidateReason(run, projection) {
   return "provider-blocked";
 }
 
-function inspectCandidates(project, read, selections, busy, staleStoryboardMedia) {
+function inspectCandidates(project, read, selections, busy, state, storyboardReviewStops) {
   return upstreamCandidateIds(project.root).map((runId) => {
     const paths = runPaths(runId);
     const result = { runId, path: paths.run, stage: null, status: "blocked" };
@@ -888,10 +888,13 @@ function inspectCandidates(project, read, selections, busy, staleStoryboardMedia
       }
       if (replay.status !== "replayed") return { ...result, code: replay.code, reason: replay.reason };
       const problem = upstreamCandidateIssue(project.root, replay.manifest);
-      if (run.stage === "storyboard" && problem && Object.hasOwn(replay.manifest.media ?? {}, problem.path)) {
-        staleStoryboardMedia.set(runId, problem.path);
+      const mediaProblem = run.stage === "storyboard" && (!problem || Object.hasOwn(replay.manifest.media ?? {}, problem.path))
+        ? upstreamStoryboardMediaIssue(project, state, replay.manifest.media) : null;
+      if (mediaProblem?.code === "asset-approval-required") {
+        storyboardReviewStops.set(runId, mediaProblem);
       }
-      if (problem) return { ...result, status: "stale", code: problem.code, reason: upstreamIssueText(problem) };
+      const stale = problem ?? mediaProblem;
+      if (stale) return { ...result, status: "stale", code: stale.code, reason: upstreamIssueText(stale) };
       return { ...result, status: "awaiting-selection", ...(run.stage === STAGE && {
         choices: replay.projection.candidates.filter(({ status }) => status === "eligible").map(({ id }) => id),
       }) };
@@ -940,10 +943,10 @@ function inspectFlow(project) {
   const pipeline = pipelineDef(project.config.pipeline, project.config);
   const state = loadState(project);
   const selections = Object.fromEntries(upstreamStages.map((stage) => [stage, inspectUpstreamSelection(project, stage)]));
-  const staleStoryboardMedia = new Map();
-  const candidates = inspectCandidates(project, read, selections, busy, staleStoryboardMedia);
+  const storyboardReviewStops = new Map();
+  const candidates = inspectCandidates(project, read, selections, busy, state, storyboardReviewStops);
   const pendingStoryboard = candidates.find(({ stage, status }) => stage === "storyboard" && status === "awaiting-selection") ??
-    candidates.find(({ runId }) => staleStoryboardMedia.has(runId));
+    candidates.find(({ runId }) => storyboardReviewStops.has(runId));
   const cost = {
     topic: inspectCost(project, topicProvider),
     research: { status: "local-snapshots-or-explicit-public-free" },
@@ -971,11 +974,11 @@ function inspectFlow(project) {
     if (stage === "assets" && approval?.current) {
       const locked = approval.record.media ?? {};
       const storyboard = selections.storyboard;
-      const pendingPath = staleStoryboardMedia.get(pendingStoryboard?.runId);
-      const changed = storyboard.runId
-        ? storyboard.files.find(({ path, current }) => Object.hasOwn(locked, path) && locked[path] !== current)?.path
-        : pendingPath && Object.hasOwn(locked, pendingPath) && availableMediaHash(project, pendingPath) !== locked[pendingPath] && pendingPath;
-      if (changed) approval = { ...approval, current: false, problem: { code: "asset-approval-required", path: changed } };
+      const problem = storyboard.runId
+        ? upstreamStoryboardMediaIssue(project, state, Object.fromEntries(storyboard.files
+          .filter(({ path }) => Object.hasOwn(locked, path)).map(({ path, expected }) => [path, expected])))
+        : storyboardReviewStops.get(pendingStoryboard?.runId);
+      if (problem?.code === "asset-approval-required") approval = { ...approval, current: false, problem };
     }
     let status, action;
     if (busy || dependency) {
