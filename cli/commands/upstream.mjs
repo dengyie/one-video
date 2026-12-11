@@ -14,6 +14,7 @@ import {
 import { collectSources, draftProposal, projectResearch, researchWorksheet, SOURCE_LIMITS } from "../lib/research/index.mjs";
 import { checkProject } from "../lib/review/check.mjs";
 import { claimEvidenceGate } from "../lib/review/gates-intent.mjs";
+import { densityGate } from "../lib/review/gates-layout.mjs";
 import { assetsGate, schemaGate, storyboardGate } from "../lib/review/gates-plan.mjs";
 import { askForShots, parseCandidate, shotProvider, shotRequestSha, SHOT_PARAMETERS, validateShotPlan } from "../lib/shotplan/index.mjs";
 import { materializeStoryboard } from "../lib/shotplan/materialize.mjs";
@@ -577,7 +578,7 @@ const shotVersions = (stage) => ({
     "schemas/research.schema.json", ...(isBoard(stage) ?
       ["schemas/storyboard-selection.schema.json", "schemas/storyboard.schema.json", "schemas/assets.schema.json"] : [])),
   rules: revision("cli/lib/shotplan/index.mjs", "cli/lib/core/text.mjs", ...(isBoard(stage) ?
-    ["cli/lib/shotplan/materialize.mjs", "cli/lib/review/gates-plan.mjs", "cli/lib/review/gates-intent.mjs"] : [])),
+    ["cli/lib/shotplan/materialize.mjs", "cli/lib/review/gates-plan.mjs", "cli/lib/review/gates-intent.mjs", "cli/lib/review/gates-layout.mjs"] : [])),
   prompt: revision(...(isBoard(stage) ? [] : ["cli/lib/prompts/shotplan.mjs"])),
 });
 const shotInputs = (stage, input) => [
@@ -626,6 +627,7 @@ function shotCandidate(stage, context, response, previous, media) {
     const issues = [
       ...schemaGate("storyboard", storyboard),
       ...claimEvidenceGate(context.intent, context.script, storyboard),
+      ...densityGate(storyboard, context.assets, context.config),
       ...storyboardGate(storyboard, context.script, context.config, context.assets).map((entry) =>
         entry.gate === "slideshow" ? { ...entry, level: "warn" } : entry),
       ...assetsGate({ items: context.assets.items.filter(({ id }) => usedAssets.has(id)) }, context.config),
@@ -678,6 +680,10 @@ async function generateShots(project, stage, read, args) {
   const inputs = hashes(frozen);
   const media = isBoard(stage) && input ? selectedMedia(project, context, frozen[input]) : {};
   const requestSha256 = shotRequestSha(context, provider, { inputs, media }, stage);
+  if (args.plan && isBoard(stage) && input) {
+    const projection = shotCandidate(stage, context, frozen[input], null, media);
+    if (projection.outcome.status === "rejected") return { stage, ...projection.outcome, projection };
+  }
   if (args.plan) return {
     status: "planned", stage, inputs, targets, requestSha256, provider: provider.provider, model: provider.model,
     ...(isBoard(stage) && { shotPlanSha256: context.shotPlanSha256, selectionRequired: !input, media }),

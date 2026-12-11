@@ -127,7 +127,7 @@ U0 合同、离线夹具与架构守卫
 
 先人工 `onevideo approve script`。用 `onevideo upstream shots --plan --json` 查看输入和成本权限；默认生成只调用配置的首个受预算约束的 LLM，或用 `--import <requirements.json>` 离线导入同一需求合同。审过候选后显式 `--apply <run-id>` 写 `plan/upstream/shots.json`。
 
-再经现有素材流程准备素材并人工 `onevideo approve assets`（全为代码画面时可用空素材清单）。`onevideo upstream storyboard --plan --json` 给出 `shotPlanSha256`；将它和按场景顺序的人工选择写入 `storyboard-selection` v1 文件：
+再经现有素材流程准备素材并人工 `onevideo approve assets`（全为代码画面且项目不要求最低素材密度时可用空素材清单）。`onevideo upstream storyboard --plan --json` 给出 `shotPlanSha256`；将它和按场景顺序的人工选择写入 `storyboard-selection` v1 文件：
 
 ```json
 {

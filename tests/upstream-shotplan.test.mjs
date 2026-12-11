@@ -17,7 +17,7 @@ const selections = [
   { id: "first-year", type: "stat-cards" }, { id: "next-year", type: "stat-cards" },
 ];
 
-function workspace(t, { aspect = "16:9", pipeline = "data-explainer" } = {}) {
+function workspace(t, { aspect = "16:9", pipeline = "data-explainer", gates = {} } = {}) {
   const root = mkdtempSync(join(tmpdir(), "ov-shots-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const put = (path, value) => {
@@ -40,7 +40,7 @@ function workspace(t, { aspect = "16:9", pipeline = "data-explainer" } = {}) {
   const select = (entries = selections) => put("selection.json", { version: 1, shotPlanSha256: sha256(get(shots)), scenes: entries });
   const config = {
     ...JSON.parse(readFileSync(join(ROOT, "examples/leap-year-intent/onevideo.json"))), pipeline, aspect,
-    ...(pipeline === "documentary" && { gates: { staticRatioMax: 0.3 } }),
+    gates: { ...(pipeline === "documentary" && { staticRatioMax: 0.3 }), ...gates },
     targetSeconds: 30, upstream: { version: 1, projectId: "shot-fixture" },
   };
   put(configPath, config);
@@ -165,7 +165,7 @@ test("U4 rejects missing or cross-scene evidence, vanished cues, and invented st
 });
 
 test("U4 blocks stale apply, unsupported framing and hand edits; an explicit code fallback remains possible", (t) => {
-  const w = workspace(t, { pipeline: "documentary" });
+  const w = workspace(t, { pipeline: "documentary", gates: { minAssetsPerMinute: 0 } });
   w.ov(0, "approve", "script");
   w.applyShots();
   w.ov(0, "approve", "assets");
@@ -191,6 +191,22 @@ test("U4 blocks stale apply, unsupported framing and hand edits; an explicit cod
   const cache = `.onevideo/upstream/runs/${rebuild.runId}/response.txt`;
   w.put(cache, "{}");
   assert.equal(w.up(1, "storyboard", "--replay", rebuild.runId).code, "hash-mismatch");
+});
+
+test("U4 rejects a code-only storyboard when the timeline requires media", (t) => {
+  const w = workspace(t);
+  w.ov(0, "approve", "script");
+  w.applyShots();
+  w.put(assets, { items: [] });
+  w.ov(0, "approve", "assets");
+  w.select([{ id: "hook", type: "title" }, ...selections.slice(1)]);
+  const beforePlan = w.snapshot();
+  assert.match(w.up(1, "storyboard", "--plan", "--import", "selection.json").reason, /0 assets.*min 4\/min/);
+  assert.deepEqual(w.snapshot(), beforePlan);
+  const draft = w.up(1, "storyboard", "--import", "selection.json");
+  assert.match(draft.reason, /0 assets.*min 4\/min/);
+  assert.match(w.up(1, "storyboard", "--apply", draft.runId).reason, /min 4\/min/);
+  assert.ok(!w.exists(board));
 });
 
 test("U4 does not overwrite the main aspect and is unavailable when upstream is off", (t) => {
