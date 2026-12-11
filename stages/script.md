@@ -34,3 +34,12 @@
 `onevideo validate` 会检查：numbers（旁白数字有出处）、captions（行宽）、budget（估算时长 vs targetSeconds，±12% 警告 / ±25% 报错）、question（旁白场景缺观众问题时警告）。
 
 审批：`onevideo approve script`。
+
+## 可选：上游脚本草案（U3）
+
+仅启用 `upstream` 的事实项目可用，需当期的 research 和 proposal 审批。先运行 `onevideo upstream script --plan --json` 查看输入、目标、请求指纹及所需成本权限，不写盘、不联网。
+
+- `onevideo upstream script` 用配置的首个 LLM 模型，只发一次请求；需配置 `cost.budgetUsd`、`cost.ratesUsd["llm/<model>"]`，并满足账本审批与余额。已审提案、意图和事实陈述会发给模型；不得提交无权分享的材料。
+- 或将人工编排保存为项目内、`plan/` 外的 v1 [草案 JSON](../schemas/script-draft.schema.json)，用 `onevideo upstream script --import draft.json` 离线生成、重新校验。草案选择已审 fact ID 和固定过场/看法，不接受模型自由改写事实；投影保留原口径、数字、出处和限定语。
+- 审阅 `plan/upstream/candidates/<run-id>/script-draft.json` 的逐句证据、估算节奏、告警和场景 diff。用 `onevideo upstream script --replay <run-id> --json` 从冻结数据只读重放；未能冻结响应的尝试不会伪造重放。草案内的时长只是朗读估计。
+- 确认后运行 `onevideo upstream script --apply <run-id>`。改动了输入或基线就停止；不覆盖手改的正式稿。语义相同的草案可以按正式稿的原字节重新导入以便重审。应用只写脚本和选中索引，不签核、不生成音频或字幕；仍须通读、朗读后 `onevideo approve script`。

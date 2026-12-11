@@ -9,7 +9,7 @@ import { archiveFiles } from "../cli/lib/archive/index.mjs";
 import { loadProject } from "../cli/lib/core/project.mjs";
 import { validateNamed } from "../cli/lib/core/schema.mjs";
 import { applyUpstreamStage } from "../cli/lib/core/state.mjs";
-import { sha256 } from "../cli/lib/core/upstream-state.mjs";
+import { canonicalJson, sha256 } from "../cli/lib/core/upstream-state.mjs";
 import { fetchSource, sourceUrl, SOURCE_LIMITS } from "../cli/lib/research/sources.mjs";
 import { ROOT } from "./helpers.mjs";
 
@@ -139,6 +139,25 @@ test("U2 plans, applies and replays the normal U0 fixture; approvals remain expl
   assert.match(up(1, "proposal", "--apply", proposal.runId).reason, /hash-mismatch: plan\/research.json/);
   assert.match(command(1, "approve", "proposal").stderr, /hash-mismatch: plan\/research.json/);
   assert.equal(up(0, "proposal", "--replay", proposal.runId).status, "replayed");
+});
+
+test("research and proposal can replay the rules fingerprint issued by U2 before U3", (t) => {
+  const { up, get, put, command } = workspace(t);
+  const legacyCommand = "6f758712b476ce88e87cf2a0cee408fe51a5575dfb585f85ecfa24ea917c12aa";
+  const legacy = (stage, run) => {
+    const record = get(run.runPath);
+    const modules = stage === "research" ? ["index", "sources", "verify"] : ["index", "proposal"];
+    record.versions.rules.sha256 = sha256(canonicalJson([legacyCommand, ...modules.map((name) =>
+      sha256(readFileSync(join(ROOT, "cli/lib/research", name + ".mjs"))))]));
+    record.versions.rules.version = "1";
+    put(run.runPath, record);
+    assert.deepEqual(up(0, stage, "--replay", run.runId).projection, run.projection);
+  };
+  const research = up(0, "research");
+  legacy("research", research);
+  up(0, "research", "--apply", research.runId);
+  command(0, "approve", "research");
+  legacy("proposal", up(0, "proposal"));
 });
 
 test("conflicting U0 fixture evidence stays out of research facts and cannot be applied", (t) => {

@@ -169,7 +169,8 @@ test("only selected dependencies stale approvals; an assets lock edit stops stor
   approve(project, "research");
   apply(project, proposalCandidate(project));
   approve(project, "proposal");
-  apply(project, candidate(project, "script", { [script]: planFile(script) }, [proposal, intent, selected("proposal")]));
+  apply(project, candidate(project, "script", { [script]: planFile(script) },
+    [proposal, intent, selected("proposal"), "onevideo.json", research, selected("research")]));
   approve(project, "script");
   apply(project, candidate(project, "shots", { [shots]: "{}" }, [script, selected("script")]));
   put(project, assets, '{"items":[]}');

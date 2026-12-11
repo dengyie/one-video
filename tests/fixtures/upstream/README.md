@@ -14,3 +14,6 @@ permission does not establish what the image depicts. Do not use it as corrobora
 relative plan and cache paths as logical names for those frozen files and map the project evidence inputs
 to `evidence.json` and `image.svg`; no provider or URL is needed. A fixture replay check does
 not constitute human review of the production data/permission design.
+
+U3 uses `normal/script-response.json` as a synthetic model response against the applied U2
+normal bundle. The conflict bundle must stop before script generation or a model request.

@@ -55,6 +55,7 @@ export function schemaGate(name, value) {
 // Every number spoken in narration must equal a number in a research fact (claim, value or quote),
 // token for token: "25万亿" is not sourced by a "2025年" fact, and "1.8万亿" is not "1.85万亿".
 // Units must agree when both sides carry one; a numeric fact value also matches by magnitude ("857亿" = 85.7e9).
+// Upstream scenes can also speak exact numeric tokens from the scope of their bound facts.
 // A story (config.fiction) without research has no claims to check; with one, it is held like any.
 export function numbersGate(script, research, config = {}) {
   if (!research) return config.fiction === true ? [] : [issue("warn", "facts", "no plan/research.json; narration numbers are unchecked (a made-up story: \"fiction\": true in onevideo.json)")];
@@ -69,14 +70,17 @@ export function numbersGate(script, research, config = {}) {
     sourced.some((c) => same(c.value, n.value) && (!c.unit || !n.unit || c.unit === n.unit)) ||
     (n.amount !== n.value && amounts.some((a) => same(a, n.amount)));
   const allowed = new Set((research.allowNumbers ?? []).map((a) => String(a).replace(/[\s,]/g, "")));
+  const scopes = new Map(config.upstream ? (research.facts ?? []).map(({ id, scope }) =>
+    [id, extractNumbers(scope ?? "").map((token) => token.replace(/,/g, ""))]) : []);
   const out = [];
   for (const s of script.scenes) {
+    const scoped = new Set((s.claims ?? []).flatMap((id) => scopes.get(id) ?? []));
     // The text actually spoken: explicit lines win over narration, as in sceneLines.
     const text = Array.isArray(s.lines) ? s.lines.map((l) => (typeof l === "string" ? l : l.text)).join("") : s.narration ?? "";
     for (const tok of extractNumbers(text)) {
       const n = parseNumber(tok);
       const plain = tok.replace(/,/g, "");
-      if (allowed.has(plain) || allowed.has(String(n.value))) continue;
+      if (allowed.has(plain) || allowed.has(String(n.value)) || scoped.has(plain)) continue;
       if (!n.unit && Number.isInteger(n.value) && n.value < 10 && !/[.,]/.test(tok)) continue; // bare single digits ("3 个原因") are structure, not claims
       if (!isSourced(n)) out.push(issue("error", "facts", `scene "${s.id}": number "${tok}" not found in research facts (add a sourced fact or list it in research.allowNumbers)`));
     }

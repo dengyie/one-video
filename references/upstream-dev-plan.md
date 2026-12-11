@@ -115,10 +115,10 @@ U0 合同、离线夹具与架构守卫
 
 **依赖/归属：** U2 两份当期审批；拟新增 `cli/lib/script/{index,claims}.mjs`、`cli/lib/prompts/script.mjs`、`schemas/script-draft.schema.json`、`tests/upstream-script.test.mjs`。在 `upstream.mjs` 加 `upstream script`；应用保留 `script.json` schema、作者写法及可选读音词典，不改 caption/TTS 代码。
 
-- [ ] 从经审提案、意图、范围内事实和时长估计生成逐场稿：稳定 scene ID、beat、观众问题、旁白、显式 fact ID、可能的字幕断句/读音提示仅用现有字段；首段建立问题，结尾回扣且不引新事实。按[中文写作](writing-zh.md)和脚本合同回答观众问题、写短句、标术语与中文数字读法。
-- [ ] 保留逐句主张→事实→来源的对照表与改稿 diff，区分事实、推导、看法与过场；逐句验证 ID 在已审底稿，显式覆盖每个 key claim，禁止对统计相关性、口径、置信度擅自升级。
-- [ ] 校验 schema、预算、数字匹配、claim-source 和场景引用；审稿时代入原始单位和范围，不以词面匹配当验证；所有时长为估计，不能生成实测 WAV、标准行时间、SRT/VTT 或 cue 帧。应用后交 `approve script`，禁止脚本步骤触发 TTS。
-- [ ] **机械验收：** `node --test tests/{upstream-script,director-intent,gates,architecture}.test.mjs`；断链、漏 key claim、坏场景 ID、幻觉数字、事实口径交换和失效上游的负例；旧脚本/时间线兼容，对照无任何声音或字幕文件写入。架构新增 `script → core,llm,prompts`，不导入 voice/captions。
+- [x] 从经审提案、意图、范围内事实和时长估计生成逐场稿：稳定 scene ID、beat、观众问题、旁白、显式 fact ID、可能的字幕断句/读音提示仅用现有字段；首段建立问题，结尾回扣且不引新事实。按[中文写作](writing-zh.md)和脚本合同回答观众问题、写短句、标术语与中文数字读法。
+- [x] 保留逐句主张→事实→来源的对照表与改稿 diff，区分事实、推导、看法与过场；逐句验证 ID 在已审底稿，显式覆盖每个 key claim，禁止对统计相关性、口径、置信度擅自升级。
+- [x] 校验 schema、预算、数字匹配、claim-source 和场景引用；审稿时代入原始单位和范围，不以词面匹配当验证；所有时长为估计，不能生成实测 WAV、标准行时间、SRT/VTT 或 cue 帧。应用后交 `approve script`，禁止脚本步骤触发 TTS。
+- [x] **机械验收：** `node --test tests/{upstream-script,director-intent,gates,architecture}.test.mjs`；断链、漏 key claim、坏场景 ID、幻觉数字、事实口径交换和失效上游的负例；旧脚本/时间线兼容，对照无任何声音或字幕文件写入。架构新增 `script → core,llm,prompts`，不导入 voice/captions。
 - [ ] **人工验收：** 按 [script](../stages/script.md) 通读再朗读，核对事实、来源与标题、开头吸引力、结尾、数字/专名、停连；检查口播不像资料拼贴、对弱证据正确降调。记录人审意见及签核版本。
 
 ## U4 · 上游镜头需求与正式分镜
