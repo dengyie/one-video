@@ -13,6 +13,7 @@ const ALLOWED = {
   prompts: [], core: [], llm: ["core"], audio: ["core"], vision: ["core"], library: ["audio", "core"],
   captions: ["vision", "core"], voice: ["captions", "audio", "core"],
   topic: ["core", "llm", "prompts"],
+  research: ["core", "llm", "prompts"],
   generate: ["prompts", "llm", "vision", "assets", "core"], assets: ["generate", "llm", "prompts", "vision", "core"], archive: ["core"],
   timeline: ["captions", "vision", "library", "audio", "assets", "core"],
   review: ["timeline", "captions", "voice", "library", "core"], publish: ["review", "timeline", "captions", "voice", "core"],

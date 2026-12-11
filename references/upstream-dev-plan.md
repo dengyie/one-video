@@ -105,10 +105,10 @@ U0 合同、离线夹具与架构守卫
 
 **依赖/归属：** U1；拟新增 `cli/lib/research/{index,sources,verify,proposal}.mjs`、`cli/lib/prompts/{research,proposal}.mjs`、`schemas/source-evidence.schema.json`、`tests/upstream-research.test.mjs`。触及 `cli/commands/{upstream,plan}.mjs`；复用 `checkProject/claimSourceGate`，不另做平行事实门。CLI 为 `upstream research [--sources <file>]`、`upstream proposal` 及共用计划/重放/应用参数。严格保留 research/intent schema；多来源、原文偏移和裁决留 sidecar，不向严格旧 schema 塞字段。
 
-- [ ] **采集：** 首版接受人工给定的公开来源/本地快照，添加可替换 HTTP(S) 正文获取适配器；若配置检索服务，候选结果须再取原文才能作证。记录原始/规范/最终 URL、标题、发布者、来源类型、作者/日期（未知显式标记）、抓取 UTC、许可/引用限制、内容哈希、页/段/表格定位、必要短引文和支持/反证关系。保留出处链，不把转载当独立信源；超时/变更/下线不静默使用搜索摘要。
-- [ ] **核查：** 固定 `asOf` 和比较口径，每条事实有对象、地区/时期、单位/分母、原值/归一化值、主来源与佐证或反证。按[数据纪律](data-integrity.md)标 `confirmed/reported/estimate`；可变数字标注日期，推算保留公式与输入 ID，`allowNumbers` 仅用于可解释计算/非事实数字，不放开无出处数字。冲突先分口径/日期，未决仅入 `openQuestions`；关键证据不足停在 U2，不能靠模型评分升格。
-- [ ] **投影与审阅：** `--apply` 将已选事实投影到 `research.json` 并固定其 evidence 索引；待 `approve research`，才草拟并应用 `proposal.md/intent.json`。关键主张只用已审唯一 fact ID；结构给出观众逐段追问、适用边界和明确不讲的内容。保持 proposal 签核兼绑意图与底稿；新工作流先校验 research 当期，`approve proposal` 仍由人执行。
-- [ ] **机械验收：** `node --test tests/{upstream-research,director-intent,gates,state,archive}.test.mjs`；覆盖伪 URL/定位、转载去重、单位或基期冲突、来源内容换字节、抓取超限/内网重定向、未许可快照不归档、旧 research schema 校验、改 research 后续阻断。架构增加 `research → core,llm,prompts`，事实检索与视觉检索不可共用实现。
+- [x] **采集：** 首版接受人工给定的公开来源/本地快照，添加可替换 HTTP(S) 正文获取适配器；若配置检索服务，候选结果须再取原文才能作证。记录原始/规范/最终 URL、标题、发布者、来源类型、作者/日期（未知显式标记）、抓取 UTC、许可/引用限制、内容哈希、页/段/表格定位、必要短引文和支持/反证关系。保留出处链，不把转载当独立信源；超时/变更/下线不静默使用搜索摘要。
+- [x] **核查：** 固定 `asOf` 和比较口径，每条事实有对象、地区/时期、单位/分母、原值/归一化值、主来源与佐证或反证。按[数据纪律](data-integrity.md)标 `confirmed/reported/estimate`；可变数字标注日期，推算保留公式与输入 ID，`allowNumbers` 仅用于可解释计算/非事实数字，不放开无出处数字。冲突先分口径/日期，未决仅入 `openQuestions`；关键证据不足停在 U2，不能靠模型评分升格。
+- [x] **投影与审阅：** `--apply` 将已选事实投影到 `research.json` 并固定其 evidence 索引；待 `approve research`，才草拟并应用 `proposal.md/intent.json`。关键主张只用已审唯一 fact ID；结构给出观众逐段追问、适用边界和明确不讲的内容。保持 proposal 签核兼绑意图与底稿；新工作流先校验 research 当期，`approve proposal` 仍由人执行。
+- [x] **机械验收：** `node --test tests/{upstream-research,director-intent,gates,state,archive}.test.mjs`；覆盖伪 URL/定位、转载去重、单位或基期冲突、来源内容换字节、抓取超限/内网重定向、未许可快照不归档、旧 research schema 校验、改 research 后续阻断。架构增加 `research → core,llm,prompts`，事实检索与视觉检索不可共用实现。
 - [ ] **人工验收：** 逐条打开来源或合法快照比对短引文、定位、范围、日期、单位及支持程度；人工判冲突、悬而未决和排除项；确认提案没有制造原证据不支持的悬念，分别签核 research 与 proposal。
 
 ## U3 · 中文旁白脚本生成

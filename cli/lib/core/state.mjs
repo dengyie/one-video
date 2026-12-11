@@ -7,7 +7,7 @@ import { previewEvidence, previewInputs } from "./preview-inputs.mjs";
 import { DIRECTOR_INTENT, UserError, pipelineDef, readJson, writeJson } from "./project.mjs";
 import { fileSha256 } from "./content-hash.mjs";
 import {
-  applyUpstreamSelection, upstreamBusyIssue, upstreamConfigIssue, upstreamIssueText, upstreamManifestPath,
+  applyUpstreamSelection, upstreamAppliedDependencies, upstreamBusyIssue, upstreamConfigIssue, upstreamIssueText, upstreamManifestPath,
   upstreamRequiredApprovals, upstreamSelectionIssue, upstreamStage, withUpstreamWriteLock,
 } from "./upstream-state.mjs";
 
@@ -64,6 +64,14 @@ export function applyUpstreamStage(project, manifest, files, { write } = {}) {
     write,
     checkApproval: (stageId) => upstreamApprovalProblem(project, pipelineDef(project.config.pipeline, project.config), stageId, loadState(project), true),
   });
+}
+
+export function upstreamPrerequisiteIssue(project, stageId) {
+  for (const dependency of upstreamAppliedDependencies(stageId)) {
+    const problem = upstreamSelectionIssue(project, dependency);
+    if (problem) return problem;
+  }
+  return upstreamApprovalProblem(project, pipelineDef(project.config.pipeline, project.config), stageId, loadState(project));
 }
 
 export function directorIntentApprovalIssue(project, { writing = false } = {}) {

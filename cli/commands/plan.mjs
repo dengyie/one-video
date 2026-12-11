@@ -3,6 +3,9 @@ import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } f
 import { join, resolve, basename } from "node:path";
 import { ONEVIDEO_ROOT, CONFIG_FILE, UserError, loadProject, pipelineDef, styleDef, writeJson, readJson, log } from "../lib/core/project.mjs";
 import { stageStatus, approveStage, approveAspectReview, directorIntentApprovalIssue } from "../lib/core/state.mjs";
+import {
+  upstreamFileReader, upstreamIssueText, upstreamManifestPath, upstreamResearchEvidencePath, upstreamSelectionIssue,
+} from "../lib/core/upstream-state.mjs";
 import { checkProject, loadPlan, printIssues } from "../lib/review/check.mjs";
 import { describeFix, fixPlan } from "../lib/review/fixes.mjs";
 import { storedProbes } from "../lib/review/probe.mjs";
@@ -141,6 +144,17 @@ export async function approve(args) {
 
 function validateApproval(project, pipeline, id, context) {
   const stage = pipeline.stages.find((s) => s.id === id);
+  if (id === "research" && Object.hasOwn(project.config, "upstream")) {
+    const problem = upstreamSelectionIssue(project, id, context);
+    if (problem) throw new UserError(`cannot approve "research": ${upstreamIssueText(problem)}`);
+    const read = upstreamFileReader(project.root);
+    const selection = JSON.parse(read(upstreamManifestPath(id)));
+    const path = upstreamResearchEvidencePath(selection.runId);
+    const evidence = Object.hasOwn(selection.inputs, path) && read(path);
+    if (!evidence || schemaGate("source-evidence", JSON.parse(evidence)).length) {
+      throw new UserError("approve research requires an applied source evidence index");
+    }
+  }
   if (stage && ["proposal", "script", "storyboard"].includes(id)) {
     const errors = schemaGate("project", project.config);
     if (errors.length) {

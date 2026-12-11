@@ -1,0 +1,331 @@
+{
+  "$id": "onevideo/source-evidence",
+  "title": "U2 source evidence and verification index (v1)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "asOf",
+    "sources",
+    "facts"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "asOf": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "sources": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/source"}
+    },
+    "facts": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/fact"}
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,79}$"
+    },
+    "text": {
+      "type": "string",
+      "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
+      "maxLength": 240
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "knownDate": {
+      "oneOf": [
+        {"$ref": "#/$defs/date"},
+        {
+          "const": "unknown"
+        }
+      ]
+    },
+    "url": {
+      "type": "string",
+      "pattern": "^https?://",
+      "maxLength": 2048
+    },
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "metric",
+        "entity",
+        "region",
+        "period"
+      ],
+      "properties": {
+        "metric": {"$ref": "#/$defs/text"},
+        "entity": {"$ref": "#/$defs/text"},
+        "region": {"$ref": "#/$defs/text"},
+        "period": {"$ref": "#/$defs/text"}
+      }
+    },
+    "basis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "unit",
+        "denominator",
+        "basePeriod"
+      ],
+      "properties": {
+        "unit": {"$ref": "#/$defs/text"},
+        "denominator": {"$ref": "#/$defs/text"},
+        "basePeriod": {"$ref": "#/$defs/text"}
+      }
+    },
+    "license": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "terms",
+        "excerpt",
+        "snapshot"
+      ],
+      "properties": {
+        "terms": {"$ref": "#/$defs/text"},
+        "excerpt": {
+          "type": "boolean"
+        },
+        "snapshot": {
+          "type": "boolean"
+        }
+      }
+    },
+    "location": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "label",
+        "start",
+        "end"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "page",
+            "paragraph",
+            "table"
+          ]
+        },
+        "label": {"$ref": "#/$defs/text"},
+        "start": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "formula": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "operation",
+        "inputs",
+        "basis"
+      ],
+      "properties": {
+        "operation": {
+          "enum": [
+            "difference",
+            "percent-change"
+          ]
+        },
+        "inputs": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {"$ref": "#/$defs/id"}
+        },
+        "basis": {"$ref": "#/$defs/basis"}
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "url",
+        "title",
+        "publisher",
+        "author",
+        "publishedOn",
+        "kind",
+        "origin",
+        "license",
+        "canonicalUrl",
+        "finalUrl",
+        "retrievedAt",
+        "contentSha256",
+        "status",
+        "originId"
+      ],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "url": {"$ref": "#/$defs/url"},
+        "title": {"$ref": "#/$defs/text"},
+        "publisher": {"$ref": "#/$defs/text"},
+        "author": {"$ref": "#/$defs/text"},
+        "publishedOn": {"$ref": "#/$defs/knownDate"},
+        "kind": {
+          "enum": [
+            "primary",
+            "official",
+            "reporting",
+            "secondary",
+            "reprint"
+          ]
+        },
+        "origin": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,79}$"
+        },
+        "license": {"$ref": "#/$defs/license"},
+        "canonicalUrl": {
+          "type": "string",
+          "pattern": "^https?://",
+          "maxLength": 2048
+        },
+        "finalUrl": {
+          "type": "string",
+          "pattern": "^https?://",
+          "maxLength": 2048
+        },
+        "retrievedAt": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$"
+        },
+        "contentSha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "status": {
+          "enum": [
+            "available",
+            "unlicensed",
+            "unavailable"
+          ]
+        },
+        "originId": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,79}$"
+        }
+      }
+    },
+    "fact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "key",
+        "scope",
+        "status",
+        "checks"
+      ],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "key": {
+          "type": "boolean"
+        },
+        "scope": {"$ref": "#/$defs/scope"},
+        "formula": {"$ref": "#/$defs/formula"},
+        "status": {
+          "enum": [
+            "verified",
+            "unresolved"
+          ]
+        },
+        "confidence": {
+          "enum": [
+            "confirmed",
+            "reported",
+            "estimate"
+          ]
+        },
+        "normalized": {"type": ["string", "number"]},
+        "reason": {
+          "type": "string",
+          "pattern": "^[^\\r\\n]*\\S[^\\r\\n]*$",
+          "maxLength": 240
+        },
+        "primary": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,79}$"
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "source",
+              "locator",
+              "basis",
+              "observedOn",
+              "raw",
+              "relation",
+              "status",
+              "originId"
+            ],
+            "properties": {
+              "source": {"$ref": "#/$defs/id"},
+              "locator": {"$ref": "#/$defs/location"},
+              "basis": {"$ref": "#/$defs/basis"},
+              "observedOn": {"$ref": "#/$defs/date"},
+              "raw": {"$ref": "#/$defs/text"},
+              "valueKind": {"enum": ["number", "text"]},
+              "relation": {
+                "enum": [
+                  "support",
+                  "counter"
+                ]
+              },
+              "status": {
+                "enum": [
+                  "valid",
+                  "invalid",
+                  "duplicate"
+                ]
+              },
+              "originId": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[a-z0-9][a-z0-9_-]{0,79}$"
+              },
+              "normalized": {"type": ["string", "number"]},
+              "quote": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 320
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

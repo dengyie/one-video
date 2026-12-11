@@ -18,6 +18,7 @@ const STAGES = {
 };
 
 export const upstreamManifestPath = (stage) => PLAN + stage + ".inputs.json";
+export const upstreamResearchEvidencePath = (runId) => PLAN + "evidence/" + runId + ".json";
 export const upstreamStage = (stage) => Object.hasOwn(STAGES, stage);
 export const upstreamAppliedDependencies = (stage) => STAGES[stage].dependencies;
 const REQUIRED_APPROVALS = {
@@ -44,6 +45,8 @@ const hashJson = (value) => sha256(canonicalJson(value));
 const safePath = (path) => path.split("/").every((part) => /^[\p{L}\p{N}_.-]+$/u.test(part) && part !== "." && part !== "..");
 const trackedPath = (path) => safePath(path) && !path.startsWith(".") && !path.startsWith("out/") &&
   ![PENDING, "state.json"].includes(path);
+const researchSnapshot = (path, stage) => stage === "research" &&
+  /^\.onevideo\/upstream\/sources\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(path);
 const keysMatch = (record, paths) => Object.keys(record).length === paths.length && paths.every((path) => Object.hasOwn(record, path));
 
 export function upstreamConfigIssue(config) {
@@ -68,7 +71,7 @@ function manifestIssue(manifest, { projectId, stage, runId }) {
   }
   const required = [...inputs, ...dependencies.flatMap((dep) => [...STAGES[dep].products, upstreamManifestPath(dep)])];
   for (const path of Object.keys(manifest.inputs)) {
-    if (!trackedPath(path) || products.includes(path) || (path.startsWith(PLAN) && !path.startsWith(PLAN + "evidence/") && !required.includes(path))) {
+    if ((!trackedPath(path) && !researchSnapshot(path, stage)) || products.includes(path) || (path.startsWith(PLAN) && !path.startsWith(PLAN + "evidence/") && !required.includes(path))) {
       return issue("invalid-input-path", path);
     }
   }
