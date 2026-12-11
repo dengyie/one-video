@@ -50,3 +50,9 @@
 - 长度先按 `targetSeconds` 定，脚本阶段用 budget 门控对齐（每秒约 4.8 个音节）。
 
 审批：`onevideo approve proposal`。
+
+### 已启用 upstream 的项目
+
+当期 research 签核后，运行 `onevideo upstream proposal [--plan]`。生成的草案只引用已审事实；用 `--replay <run-id>` 离线复核，用 `--apply <run-id>` 明确采用，不写审批。以上均接受 `--json`。
+
+人工改稿可通过 `onevideo upstream proposal --import <file>` 生成一个新候选：JSON 包含 `proposal`（Markdown 字符串）和 `intent`（对象，或需保持原字节时用 JSON 字符串）。应用不会覆盖已手改的不同字节，且引用仍须指向当期已审事实。最后由人检查提案有没有越过证据，并运行 `onevideo approve proposal`。

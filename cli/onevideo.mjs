@@ -54,7 +54,9 @@ const COMMANDS = {
   restore: [archive.restore, "restore [paths…] [--force] | restore <project> [--into dir]   bring archived files back from MangoDrive"],
   handoff: [director.handoff, "handoff [--lock …] [--next …]   where the project stands → plan/handoff.md (read it when taking over)"],
   doctor: [render.doctor, "doctor                       environment check"],
-  upstream: [upstream, "upstream topic --brief <file> [--plan] | --replay <run-id> | --apply <run-id> --select <topic-id> [--reason <text>]  [--json]"],
+  upstream: [upstream, "upstream topic --brief <file> [--plan] | --replay <run-id> | --apply <run-id> --select <topic-id> [--reason <text>]  [--json]\n"
+    + "  upstream research [--sources <file>] [--plan | --replay <run-id> | --apply <run-id>] [--json]\n"
+    + "  upstream proposal [--import <file>] [--plan | --replay <run-id> | --apply <run-id>] [--json]"],
 };
 
 function help() {
