@@ -245,3 +245,43 @@ test("U3 states the reviewed denominator when the population is narrower than th
   const { projection } = issue(0, "--import", "response.json");
   for (const scene of projection.script.scenes.slice(1, -1)) assert.match(scene.narration, /持学生证的读者/);
 });
+
+test("U3 plans and binds a U2 calculation that depends on two other calculations", (t) => {
+  const { get, put, setup, issue } = workspace(t, "normal", { targetSeconds: 105 });
+  const path = "plan/upstream/evidence/sources.json";
+  const worksheet = get(path);
+  worksheet.asOf = "2026-02-01";
+  const recentBody = "2025 年年报，表一：纸本外借 18万册次";
+  const snapshot = ".onevideo/upstream/sources/annual-2025.txt";
+  put(snapshot, recentBody);
+  const title = "2025 年年报，表一";
+  worksheet.sources.push({ ...worksheet.sources[1], id: "annual-2025", title, publishedOn: "2026-01-15",
+    url: "https://data.example.org/annual-2025.txt", snapshot });
+  worksheet.facts.splice(2, 0, {
+    id: "loans-2025", key: true, scope: { ...worksheet.facts[1].scope, period: "2025" },
+    observations: [{ ...worksheet.facts[1].observations[0], source: "annual-2025", raw: "18",
+      observedOn: "2025-12-31", locator: { kind: "table", label: title, start: 0, end: recentBody.length } }],
+  });
+  const first = worksheet.facts.at(-1);
+  worksheet.facts.push({
+    ...first, id: "later-change", scope: { ...first.scope, period: "2023–2025" },
+    formula: { ...first.formula, inputs: ["loans-2023", "loans-2025"] },
+  }, {
+    ...first, id: "change-difference", scope: { ...first.scope, metric: "纸本外借增长率差" },
+    formula: { operation: "difference", inputs: ["loan-change", "later-change"],
+      basis: { ...first.formula.basis, unit: "pp", basePeriod: first.scope.period } },
+  });
+  put(path, worksheet);
+  setup();
+  assert.equal(get(RESEARCH).facts.at(-1).id, "change-difference");
+  assert.equal(issue(0, "--plan").status, "planned");
+  const draft = structuredClone(response);
+  draft.scenes[2].sentences.push({ kind: "fact", factId: "loans-2025" });
+  draft.scenes[3].sentences.push({ kind: "inference", factId: "later-change" }, { kind: "inference", factId: "change-difference" });
+  put("response.json", draft);
+  const { projection } = issue(0, "--import", "response.json");
+  const chained = projection.bindings[3].sentences.at(-1);
+  assert.equal(chained.observedOn, "2025-12-31");
+  assert.deepEqual(chained.formula.inputs, ["loan-change", "later-change"]);
+  assert.deepEqual(chained.sources.map(({ factId }) => factId), ["loans-2023", "loans-2024", "loans-2025"]);
+});

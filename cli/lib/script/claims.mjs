@@ -23,12 +23,13 @@ export function scriptFacts(research, evidence, intent) {
     const check = entry?.checks.find(({ source, status, relation }) =>
       source === entry.primary && status === "valid" && relation === "support");
     const basis = entry?.formula?.basis ?? check?.basis;
-    const observedOn = check?.observedOn ?? entries.get(entry?.formula?.inputs.at(-1))?.checks.find(({ status }) => status === "valid")?.observedOn;
+    const inputs = entry?.formula?.inputs.map((id) => bound.get(id));
+    const observedOn = check?.observedOn ?? inputs?.[1]?.observedOn;
     if (entry?.status !== "verified" || primary?.status !== "available" || !primary.license.excerpt ||
       fact.confidence !== entry.confidence || fact.value !== entry.normalized || fact.unit !== basis?.unit ||
       fact.source.url !== primary.finalUrl || fact.source.title !== primary.title || fact.source.publisher !== primary.publisher ||
       (check && (fact.quote !== check.quote || fact.source.locator !== check.locator.label)) ||
-      (!entry.formula && !check) || !fact.scope || !observedOn) {
+      (!entry.formula && !check) || inputs?.some((input) => !input) || !fact.scope || !observedOn) {
       throw new UserError(`script fact "${fact.id}" does not match verified U2 evidence`);
     }
     const { entity, region, period, metric } = entry.scope;
@@ -36,7 +37,7 @@ export function scriptFacts(research, evidence, intent) {
     const unit = basis.unit === "pp" ? "个百分点" : basis.unit;
     const { value, confidence } = fact;
     const statement = entry.formula
-      ? `${context}${metric}约为${value}${unit}（按${entries.get(entry.formula.inputs[0])?.scope.period}至${entries.get(entry.formula.inputs[1])?.scope.period}同口径值推算）。`
+      ? `${context}${metric}约为${value}${unit}（按${inputs[0].scope.period}至${inputs[1].scope.period}同口径值推算）。`
       : `${context}${typeof value === "string" ? `${metric}：${value}` : `${metric}为${confidence === "estimate" ? "约" : ""}${value}${basis.unit}`}（${observedOn}）。`;
     const scope = `${entity}；${region}；${period}；分母：${basis.denominator}；基期：${basis.basePeriod}；数据日期：${observedOn}`;
     if (fact.claim !== statement || fact.scope !== scope) {
@@ -45,21 +46,23 @@ export function scriptFacts(research, evidence, intent) {
     const attribution = confidence === "reported" ? `据${fact.source.publisher}报道，`
       : confidence === "estimate" && typeof value === "string" ? "现有材料只能提供一个估计：" : "";
     const denominator = basis.denominator === "不适用" ? "" : `统计口径是${basis.denominator}。`;
-    bound.set(fact.id, {
-      factId: fact.id, claim: fact.claim, text: denominator + attribution + statement, value, unit: basis.unit,
-      scope: entry.scope, basis, observedOn, confidence,
-      sources: entry.checks.filter(({ status, relation }) => status === "valid" && relation === "support")
+    const support = inputs
+      ? [...new Map(inputs.flatMap((input) => input.sources.map((source) => {
+        const origin = { ...source, factId: source.factId ?? input.factId };
+        return [`${origin.factId}/${source.id}`, origin];
+      }))).values()]
+      : entry.checks.filter(({ status, relation }) => status === "valid" && relation === "support")
         .map(({ source, locator, quote, raw }) => ({
           id: source, url: sources.get(source)?.finalUrl, title: sources.get(source)?.title, locator, quote, raw,
-        })),
+        }));
+    if (!support.length || support.some(({ url, title }) => !url || !title)) {
+      throw new UserError(`script fact "${fact.id}" is missing supporting sources`);
+    }
+    bound.set(fact.id, {
+      factId: fact.id, claim: fact.claim, text: denominator + attribution + statement, value, unit: basis.unit,
+      scope: entry.scope, basis, observedOn, confidence, sources: support,
       ...(entry.formula && { formula: entry.formula }),
     });
-  }
-  for (const fact of bound.values()) {
-    if (fact.sources.some(({ url, title }) => !url || !title) ||
-      (fact.formula && fact.formula.inputs.some((id) => !bound.has(id) || bound.get(id).formula))) {
-      throw new UserError(`script fact "${fact.factId}" is missing supporting sources or formula inputs`);
-    }
   }
   if (intent.keyClaims.some((id) => !bound.has(id)) || new Set(intent.keyClaims).size !== intent.keyClaims.length) {
     throw new UserError("script requires every key claim to link to one verified fact");
@@ -83,10 +86,7 @@ export function bindSentences(scenes, facts, keyClaims) {
         throw new UserError(`scene "${id}" needs the reviewed inputs before the inference "${factId}"`);
       }
       used.add(factId);
-      const evidence = { ...fact, ...(fact.formula && {
-        sources: fact.formula.inputs.flatMap((input) => facts.get(input).sources.map((source) => ({ ...source, factId: input }))),
-      }) };
-      return { index, kind, ...evidence };
+      return { index, kind, ...fact };
     }),
   }));
   const missing = keyClaims.filter((id) => !used.has(id));
