@@ -303,6 +303,33 @@ test("automatic word scrims use the MediaFill gradient once, in the output aspec
   }
 });
 
+test("automatic backdrop word scrims sample bright rows before averaging contrast", () => {
+  const { root, fetchedAssets } = example({ media: ["luts/gray.cube"] });
+  const asset = fetchedAssets.items[0];
+  const luma = join(root, "public", asset.file.replace(/\.jpg$/, ".luma.json"));
+  const file = "luts/gray.cube";
+  const rows = Array.from({ length: 8 }, (_, i) => [i & 1, (i >> 1) & 1, i >> 2].map((v) => v * (182 / 194)).join(" "));
+  writeFileSync(join(root, "public", file), `LUT_3D_SIZE 2\n${rows.join("\n")}\n`);
+  for (const useLut of [false, true]) {
+    const px = Buffer.concat([Buffer.alloc(12, useLut ? 194 : 182), Buffer.alloc(4)]);
+    const rgb = Buffer.from([...px].flatMap((v) => [v, v, v]));
+    writeFileSync(luma, JSON.stringify({ w: 4, h: 4, frames: [px.toString("base64")],
+      ...(useLut && { rgbFrames: [rgb.toString("base64")] }) }));
+    const { timeline, errors } = compileTimeline({
+      root, config: { width: 1080, height: 1080 },
+      assets: { items: [{ ...asset, ...(useLut && { lut: { file, license: "CC0", source: "test" } }) }] },
+      script: { scenes: [{ id: "plate" }] },
+      storyboard: { scenes: [{
+        id: "plate", type: "title", props: { title: "Plate" }, backdrop: { asset: asset.id, dim: 0 },
+        overlays: [{ type: "word", text: "AB", color: "#ffffff", at: 1, y: 0.75, size: 216 }],
+      }] },
+    });
+    assert.deepEqual(errors, []);
+    // Half the word crosses bright sky (mean transmission .92875), the other half black ground.
+    assert.equal(timeline.scenes[0].overlays[0].scrim, 0.09);
+  }
+});
+
 test("mixed-source scenes dissolve across the visual cut without shifting narration or captions", () => {
   const read = (file) => JSON.parse(readFileSync(join(ROOT, "examples", "mixed-source", file), "utf8"));
   const config = read("onevideo.json");
