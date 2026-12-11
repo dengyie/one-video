@@ -153,6 +153,26 @@ test("conflicting U0 fixture evidence stays out of research facts and cannot be 
   assert.equal(exists(RESEARCH), false);
 });
 
+test("subtracting percentages produces percentage points, not percent change", (t) => {
+  const { up, put, worksheet } = workspace(t, "normal", ({ facts }, { put }) => {
+    for (const [index, raw] of ["40", "50"].entries()) {
+      const observation = facts[index].observations[0];
+      const body = `${observation.locator.label}：纸本外借占比 ${raw}%。`;
+      put(rawPath(observation.source), body);
+      Object.assign(observation, { raw, basis: { ...observation.basis, unit: "%" }, locator: { ...observation.locator, end: body.length } });
+    }
+    facts.at(-1).formula.operation = "difference";
+    facts.at(-1).formula.basis.unit = "pp";
+  });
+  const fact = up(0, "research").projection.research.facts.at(-1);
+  assert.equal(fact.value, 10);
+  assert.equal(fact.unit, "pp");
+  assert.match(fact.claim, /10个百分点/);
+  worksheet.facts.at(-1).formula.basis.unit = "%";
+  put(SOURCES, worksheet);
+  assert.match(up(1, "research").projection.research.openQuestions[0], /推算缺少/);
+});
+
 test("text observations project exact quoted values without authorizing unsourced numbers", (t) => {
   const { up } = workspace(t, "normal", ({ facts }) => {
     const input = facts[0];

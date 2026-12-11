@@ -116,11 +116,12 @@ function observed(fact, records, asOf) {
 function derived(fact, resolved, records) {
   const { formula: { operation, inputs, basis }, scope } = fact;
   const [a, b] = inputs.map((id) => resolved.get(id));
+  const differenceUnit = a?.basis?.unit === "%" ? "pp" : a?.basis?.unit;
   if (typeof a?.normalized !== "number" || typeof b?.normalized !== "number" || !a.primary || !b.primary || [a, b].some((entry) =>
     entry.scope.metric !== a.scope.metric || entry.scope.region !== scope.region || entry.scope.entity !== scope.entity ||
     canonicalJson(entry.basis) !== canonicalJson(a.basis)) || a.day >= b.day ||
     basis.denominator !== a.basis.denominator || basis.basePeriod !== a.scope.period ||
-    (operation === "difference" && basis.unit !== a.basis.unit) || (operation === "percent-change" && (basis.unit !== "%" || a.normalized <= 0))) {
+    (operation === "difference" && basis.unit !== differenceUnit) || (operation === "percent-change" && (basis.unit !== "%" || a.normalized <= 0))) {
     return { checks: [], reason: "推算缺少已核实的同口径按时序输入" };
   }
   const calculated = operation === "difference" ? b.normalized - a.normalized : (b.normalized - a.normalized) / a.normalized * 100;
@@ -129,7 +130,7 @@ function derived(fact, resolved, records) {
   return {
     checks: [], normalized, primary: b.primary, confidence: "estimate", basis, day: b.day,
     product: {
-      id: fact.id, claim: `${scope.entity}（${scope.region}，${scope.period}）的${scope.metric}约为${normalized}${basis.unit}（按${a.scope.period}至${b.scope.period}同口径值推算）。`,
+      id: fact.id, claim: `${scope.entity}（${scope.region}，${scope.period}）的${scope.metric}约为${normalized}${basis.unit === "pp" ? "个百分点" : basis.unit}（按${a.scope.period}至${b.scope.period}同口径值推算）。`,
       value: normalized, unit: basis.unit, scope: scopeText(scope, basis, b.day),
       confidence: "estimate", source: sourceProjection(records.get(b.primary).meta, b.product.source.locator),
     },
