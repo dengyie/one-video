@@ -73,7 +73,7 @@ export const framesDir = (file) => file.replace(/\.mp4$/i, ".frames");
 export const depthPath = (a) => (a.kind === "video" ? a.file.replace(/\.mp4$/i, ".depth") : a.file.replace(/\.[a-z0-9]+$/i, ".depth.png"));
 // Coarse luma grid written alongside it, for text legibility (see cli/py/luma.py).
 export const lumaPath = (a) => a.file.replace(/\.[a-z0-9]+$/i, ".luma.json");
-export const countFrames = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => /^\d{4}\.jpg$/.test(f)).length : 0);
+export const countFrames = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => /^\d{4,}\.jpg$/.test(f)).length : 0);
 
 const parseRate = (rate) => {
   const [n, d] = String(rate).split("/").map(Number);
@@ -81,9 +81,14 @@ const parseRate = (rate) => {
   return Number.isFinite(fps) && fps > 0 ? fps : undefined;
 };
 
-// image2 emits a regular cadence, duplicating or dropping frames from variable-rate sources.
-// Use the nominal rate for legacy sequences and explicitly request it in new extractions.
-const sequenceRate = (v) => parseRate(v.r_frame_rate) ? v.r_frame_rate : v.avg_frame_rate;
+// A fine timestamp grid is not a playback cadence. Like FFmpeg's rate guess, prefer the
+// average when the nominal rate is unusually high and the average is a normal video rate.
+const sequenceRate = (v) => {
+  const nominal = parseRate(v.r_frame_rate);
+  const average = parseRate(v.avg_frame_rate);
+  if (nominal && nominal <= 210) return v.r_frame_rate;
+  return average && average <= 210 ? v.avg_frame_rate : "30/1";
+};
 
 export function clipClock(file, { sequence = false } = {}) {
   const v = ffprobeSync(file).streams.find((s) => s.codec_type === "video");

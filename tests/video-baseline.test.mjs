@@ -31,19 +31,18 @@ const NUMBERED_BASELINE = JSON.parse(readFileSync(join(FIXTURE_DIR, "numbered-cl
 const TEMPLATE_ENTRY = join(process.cwd(), "template/src/index.ts");
 const HAS_REMOTION = existsSync(join(process.cwd(), "template/node_modules/@remotion/renderer"));
 
-it("compiles existing and freshly extracted VFR JPEG sequences at the extraction rate", async (t) => {
+async function verifyVfrSequence(t, framerate, durations, expectedRate) {
   const root = mkdtempSync(join(tmpdir(), "ov-v1-vfr-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const publicDir = join(root, "public");
   mkdirSync(publicDir);
   writeFileSync(join(root, "frame.png"), encodeRgbPng(renderNumberedRgb(1), CLIP_WIDTH, CLIP_HEIGHT));
   const list = join(root, "frames.ffconcat");
-  writeFileSync(list, Array.from({ length: 12 }, (_, i) => `file frame.png\noption framerate 10\nduration ${i === 4 ? 0.4 : 0.1}\n`).join(""));
+  writeFileSync(list, durations.map((duration) => `file frame.png\noption framerate ${framerate}\nduration ${duration}\n`).join(""));
   const file = "clip.mp4";
   const src = join(publicDir, file);
   await ffmpeg(["-f", "concat", "-safe", "0", "-i", list, "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", src]);
   const [stream] = (await ffprobe(src)).streams;
-  assert.equal(stream.r_frame_rate, "10/1");
   assert.notEqual(stream.avg_frame_rate, stream.r_frame_rate);
   const sequence = join(publicDir, framesDir(file));
   const compile = () => {
@@ -57,9 +56,26 @@ it("compiles existing and freshly extracted VFR JPEG sequences at the extraction
   };
   mkdirSync(sequence);
   await ffmpeg(["-i", src, "-an", "-q:v", "4", "-start_number", "1", join(sequence, "%04d.jpg")]);
-  assert.deepEqual([compile().fps, compile().frames], [10, 15]);
-  assert.equal(await clipFrames(src, sequence), 15);
-  assert.deepEqual([compile().fps, compile().frames], [10, 15]);
+  const { fps, frames } = expectedRate(stream);
+  assert.deepEqual([compile().fps, compile().frames], [fps, frames]);
+  assert.equal(await clipFrames(src, sequence), frames);
+  assert.deepEqual([compile().fps, compile().frames], [fps, frames]);
+}
+
+it("compiles existing and freshly extracted VFR JPEG sequences at the extraction rate", async (t) => {
+  await verifyVfrSequence(t, 10, Array.from({ length: 12 }, (_, i) => i === 4 ? 0.4 : 0.1), (stream) => {
+    assert.equal(stream.r_frame_rate, "10/1");
+    return { fps: 10, frames: 15 };
+  });
+});
+
+it("does not extract thousands of JPEGs per second from a fine VFR timestamp grid", async (t) => {
+  const durations = [23, 48, 119, 181, 256, 91, 105, 29, 39, 333, 87, 173, 55, 128, 177, 41, 123, 149, 200, 209, 39, 222, 173];
+  await verifyVfrSequence(t, 1000, durations.map((ms) => ms / 1000), (stream) => {
+    assert.equal(stream.r_frame_rate, "2000/1");
+    assert.equal(stream.avg_frame_rate, "11500/1319");
+    return { fps: 11500 / 1319, frames: 26 };
+  });
 });
 
 describe("video pipeline V0 frozen baselines (P0, Postman, C1)", () => {
