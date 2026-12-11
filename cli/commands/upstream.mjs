@@ -934,11 +934,17 @@ function inspectFlow(project) {
     const failed = stageCandidates.find(({ status }) => ["blocked", "rejected"].includes(status));
     const applied = selection && !selection.problem;
     const missingSelection = selection?.problem?.code === "missing-file" && selection.problem.path === upstreamManifestPath(stage);
+    const editedTopic = stage === STAGE && selection.files.some(({ path, expected, current }) =>
+      path === PRODUCT && expected !== null && current !== null && expected !== current);
     let status, action;
     if (busy || dependency) {
       status = "blocked";
       action = { action: "recover", code: (busy ?? dependency).code, command: ["upstream", "plan"],
         recovery: "Restore missing or changed inputs or finish the prerequisite review, then inspect again" };
+    } else if (editedTopic) {
+      status = "stale";
+      action = { action: "recover", code: "edited-product", command: ["upstream", "plan"],
+        recovery: "Restore the exact selected topic from a trusted copy before generating or selecting a replacement" };
     } else if (stage === "assets" || applied) {
       const changedMedia = stage === "assets" && selections.storyboard.files.some(({ path, current }) =>
         path.startsWith("public/") && Object.hasOwn(approval.record?.media ?? {}, path) && approval.record.media[path] !== current);

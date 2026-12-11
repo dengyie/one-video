@@ -401,6 +401,22 @@ test("U5 distinguishes model failure, missing retrieval, permission, and conflic
   assert.equal(w.snapshot()["network-called"], undefined);
 });
 
+test("U5 stops before paying to replace a manually edited topic selection", (t) => {
+  const w = workspace(t);
+  const topic = w.topic();
+  w.selectTopic(topic);
+  withChangedBytes(w, "plan/upstream/topic.json", () => {
+    const plan = w.up(1, "plan");
+    assert.equal(plan.next.stage, "topic");
+    assert.equal(plan.next.action, "recover");
+    assert.equal(plan.next.code, "edited-product");
+    assert.match(plan.next.recovery, /restore/i);
+    assert.match(w.next(1, "--execute", "topic", "--brief", "brief.json", "--allow-network").reason, /current stop is recover/);
+    assert.equal(w.get("model-calls").toString(), "fixture\n");
+  });
+  assert.equal(w.plan().next.stage, "research");
+});
+
 test("legacy build planning stays read-only without any upstream stop", (t) => {
   const w = workspace(t);
   const { upstream: _upstream, ...legacy } = w.config;
