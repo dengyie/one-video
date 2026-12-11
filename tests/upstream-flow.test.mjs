@@ -253,8 +253,13 @@ test("U5 resumes at each human stop and hands the reviewed offline branch to exi
     w.review(stage);
   }
   assert.equal(w.plan().next.action, "prepare-assets");
-  w.put(assetsPath, { items: [{ id: "illustration", kind: "image", file: "assets/illustration.svg", license: "own" }] });
+  w.put(assetsPath, { items: [
+    { id: "illustration", kind: "image", file: "assets/illustration.svg", license: "own" },
+    { id: "unused", kind: "image", file: "assets/unused.svg", license: "own" },
+  ] });
+  const unusedMedia = "public/assets/unused.svg";
   w.put(mediaPath, fixture("image.svg"));
+  w.put(unusedMedia, fixture("image.svg"));
   w.ov(0, "assets", "fetch");
   checkReviewStop(w, "assets", "storyboard");
   await t.test("asset preparation and review gate", () => {
@@ -275,10 +280,8 @@ test("U5 resumes at each human stop and hands the reviewed offline branch to exi
     w.put(mediaPath, Buffer.concat([original, Buffer.from("\n")]));
     const changed = w.snapshot();
     const plan = w.plan();
-    assert.equal(plan.next.stage, "assets");
-    assert.equal(plan.next.action, "approve");
-    assert.equal(plan.stages.find(({ stage }) => stage === "assets").approval.current, false);
-    assert.match(w.next(1, "--execute", "storyboard", "--import", "selection.json").reason, /current stop is approve/);
+    assert.equal(plan.next.stage, "storyboard");
+    assert.match(w.next(1, "--execute", "storyboard", "--import", "selection.json").reason, /onevideo approve assets/);
     assert.deepEqual(w.snapshot(), changed);
     w.review("assets");
     assert.equal(w.plan().next.stage, "storyboard");
@@ -286,6 +289,29 @@ test("U5 resumes at each human stop and hands the reviewed offline branch to exi
     w.review("assets");
   });
   const board = w.execute("storyboard", "--import", "selection.json");
+  withChangedBytes(w, mediaPath, () => {
+    const plan = w.plan();
+    assert.equal(plan.next.stage, "assets");
+    assert.equal(plan.next.action, "approve");
+    assert.equal(plan.stages.find(({ stage }) => stage === "assets").approval.current, false);
+  });
+  await t.test("unused missing catalog media does not block the first storyboard candidate", () => {
+    const original = w.get(unusedMedia);
+    w.remove(unusedMedia);
+    const missing = w.snapshot();
+    try {
+      assert.match(w.ov(1, "approve", "assets").stderr, /"unused" needs an available local media file/);
+      const plan = w.plan();
+      assert.equal(plan.next.stage, "storyboard");
+      assert.equal(plan.next.action, "select");
+      assert.equal(plan.next.runId, board.runId);
+      assert.deepEqual(w.snapshot(), missing);
+      assert.equal(w.apply("storyboard", board.runId).approved, false);
+      w.remove("plan/storyboard.json");
+      w.remove(manifestPath("storyboard"));
+      assert.deepEqual(w.snapshot(), missing);
+    } finally { w.put(unusedMedia, original); }
+  });
   await t.test("storyboard selection and prerequisite gate", () => checkCandidateFaults(w, "storyboard", board));
   w.apply("storyboard", board.runId);
   checkReviewStop(w, "storyboard", "storyboard");

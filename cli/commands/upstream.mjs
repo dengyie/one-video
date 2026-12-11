@@ -670,20 +670,26 @@ function shotFiles(stage, projection, previous) {
   return { [shotProduct(stage)]: bytes };
 }
 
+function availableMediaHash(project, path) {
+  try { return upstreamMediaHash(project.root, path); }
+  catch { return null; }
+}
+
 function selectedMedia(project, context, response) {
   let selection;
-  try { selection = parseCandidate("storyboard-selection", response); } catch { return {}; }
+  try { selection = parseCandidate("storyboard-selection", response); } catch { return { media: {} }; }
   const approved = approvedUpstreamMedia(project);
   const ids = new Set(selection.scenes.filter(({ type }) => type === "media").map(({ assetId }) => assetId));
   const paths = new Set(context.assets.items.filter(({ id }) => ids.has(id)).map(({ file }) => upstreamAssetPath(file)));
   const media = {};
+  let unavailable;
   for (const path of paths) {
     if (!path || !Object.hasOwn(approved, path)) continue;
-    try {
-      if (upstreamMediaHash(project.root, path) === approved[path]) media[path] = approved[path];
-    } catch { /* An unreadable file is not an available approved asset. */ }
+    const current = availableMediaHash(project, path);
+    if (current === approved[path]) media[path] = approved[path];
+    else unavailable ??= { path, current };
   }
-  return media;
+  return { media, unavailable };
 }
 
 async function generateShots(project, stage, read, args) {
@@ -696,11 +702,16 @@ async function generateShots(project, stage, read, args) {
   const context = shotContext(stage, (path) => frozen[path] ?? null);
   const provider = input || isBoard(stage) ? { provider: "author-import", model: null } : shotProvider(context.config);
   const inputs = hashes(frozen);
-  const media = isBoard(stage) && input ? selectedMedia(project, context, frozen[input]) : {};
+  const { media, unavailable } = isBoard(stage) && input ? selectedMedia(project, context, frozen[input]) : { media: {} };
   const requestSha256 = shotRequestSha(context, provider, { inputs, media }, stage);
   if (args.plan && isBoard(stage) && input) {
     const projection = shotCandidate(stage, context, frozen[input], null, media);
-    if (projection.outcome.status === "rejected") return { stage, ...projection.outcome, projection };
+    if (projection.outcome.status === "rejected") {
+      const recovery = unavailable && (unavailable.current
+        ? "; review the changed media and run onevideo approve assets"
+        : "; restore the selected media or choose another approved asset");
+      return { stage, ...projection.outcome, reason: projection.outcome.reason + (recovery || ""), projection };
+    }
   }
   if (args.plan) return {
     status: "planned", stage, inputs, targets, requestSha256, provider: provider.provider, model: provider.model,
@@ -847,7 +858,7 @@ function candidateReason(run, projection) {
   return "provider-blocked";
 }
 
-function inspectCandidates(project, read, selections, busy) {
+function inspectCandidates(project, read, selections, busy, staleStoryboardMedia) {
   return upstreamCandidateIds(project.root).map((runId) => {
     const paths = runPaths(runId);
     const result = { runId, path: paths.run, stage: null, status: "blocked" };
@@ -877,6 +888,9 @@ function inspectCandidates(project, read, selections, busy) {
       }
       if (replay.status !== "replayed") return { ...result, code: replay.code, reason: replay.reason };
       const problem = upstreamCandidateIssue(project.root, replay.manifest);
+      if (run.stage === "storyboard" && problem && Object.hasOwn(replay.manifest.media ?? {}, problem.path)) {
+        staleStoryboardMedia.set(runId, problem.path);
+      }
       if (problem) return { ...result, status: "stale", code: problem.code, reason: upstreamIssueText(problem) };
       return { ...result, status: "awaiting-selection", ...(run.stage === STAGE && {
         choices: replay.projection.candidates.filter(({ status }) => status === "eligible").map(({ id }) => id),
@@ -926,7 +940,10 @@ function inspectFlow(project) {
   const pipeline = pipelineDef(project.config.pipeline, project.config);
   const state = loadState(project);
   const selections = Object.fromEntries(upstreamStages.map((stage) => [stage, inspectUpstreamSelection(project, stage)]));
-  const candidates = inspectCandidates(project, read, selections, busy);
+  const staleStoryboardMedia = new Map();
+  const candidates = inspectCandidates(project, read, selections, busy, staleStoryboardMedia);
+  const pendingStoryboard = candidates.find(({ stage, status }) => stage === "storyboard" && status === "awaiting-selection") ??
+    candidates.find(({ runId }) => staleStoryboardMedia.has(runId));
   const cost = {
     topic: inspectCost(project, topicProvider),
     research: { status: "local-snapshots-or-explicit-public-free" },
@@ -954,12 +971,10 @@ function inspectFlow(project) {
     if (stage === "assets" && approval?.current) {
       const locked = approval.record.media ?? {};
       const storyboard = selections.storyboard;
+      const pendingPath = staleStoryboardMedia.get(pendingStoryboard?.runId);
       const changed = storyboard.runId
         ? storyboard.files.find(({ path, current }) => Object.hasOwn(locked, path) && locked[path] !== current)?.path
-        : Object.keys(locked).find((path) => {
-          try { return upstreamMediaHash(project.root, path) !== locked[path]; }
-          catch { return true; }
-        });
+        : pendingPath && Object.hasOwn(locked, pendingPath) && availableMediaHash(project, pendingPath) !== locked[pendingPath] && pendingPath;
       if (changed) approval = { ...approval, current: false, problem: { code: "asset-approval-required", path: changed } };
     }
     let status, action;
