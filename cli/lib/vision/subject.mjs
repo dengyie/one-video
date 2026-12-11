@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { decodeGrayPng } from "./qc.mjs";
 import { gradeLuma, gradeRgbLuminance, resolveGrade } from "../../../shared/grade.mjs";
 import { mediaColorTransform } from "../../../shared/media-color.mjs";
+import { mediaDimTransmission } from "../../../shared/mediadim.mjs";
 
 // Source seconds played by scene time t under a speed ramp; mirrors rampTime() in Media.tsx.
 export function rampTime(t, ramp, fps, blend = 0.3) {
@@ -88,8 +89,9 @@ export function depthAt(root, scene, assets, fps, t) {
 }
 
 // Luma grid (`onevideo depth` writes it beside the depth map) of the subject layer at scene time t:
-// { w, h, px: 0–255 }, or relative luminance (0–1, after backdrop dimming) for color-transformed media.
-export function lumaAt(root, scene, assets, fps, t, projectGrade) {
+// { w, h, px: 0–255 }, or relative luminance (0–1) for color-transformed media.
+// A frame-space word box supplies the backdrop dimming; without one, return the undimmed grid.
+export function lumaAt(root, scene, assets, fps, t, projectGrade, box) {
   const layer = subjectLayer(scene, assets);
   if (!root || !layer?.a.luma) return null;
   const file = join(root, "public", layer.a.luma);
@@ -107,6 +109,7 @@ export function lumaAt(root, scene, assets, fps, t, projectGrade) {
   const cube = layer.a.lut?.cube;
   const rgb = g.rgbFrames?.[i];
   const transform = (rgb || cube) && mediaColorTransform({ colorSpace: layer.a.colorSpace, cube });
+  const transmission = !layer.fill && box ? mediaDimTransmission(scene.backdrop.dim, box[1], box[3]) : 1;
   if (transform) {
     const samples = rgb && Buffer.from(rgb, "base64");
     const rgba = new Uint8ClampedArray(px.length * 4);
@@ -116,13 +119,14 @@ export function lumaAt(root, scene, assets, fps, t, projectGrade) {
       rgba[j * 4 + 3] = 255;
     }
     transform(rgba);
-    const transmission = layer.fill ? 1 : 1 - (scene.backdrop?.dim ?? 0);
     return { w: g.w, h: g.h, px: Float32Array.from(px, (_, j) => {
       const k = j * 4;
       return gradeRgbLuminance(rgba[k], rgba[k + 1], rgba[k + 2], grade, transmission);
-    }), fill: layer.fill, relative: true };
+    }), relative: true };
   }
-  return { w: g.w, h: g.h, px: grade ? Float32Array.from(px, (v) => gradeLuma(v, grade)) : px, fill: layer.fill };
+  return { w: g.w, h: g.h, px: grade || transmission !== 1
+    ? Float32Array.from(px, (v) => (grade ? gradeLuma(v, grade) : v) * transmission)
+    : px };
 }
 const lumaCache = new Map();
 

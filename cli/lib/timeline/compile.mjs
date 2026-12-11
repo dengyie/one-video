@@ -315,11 +315,13 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       const at = Math.min(sc.duration, o.t + 0.3);
       const d = depthAt(root, sc, usedAssets, fps, at);
       if (d && o.x === undefined) { const x = dodgeX(d, o, width, height); if (x !== null) o.x = x; }
-      const g = o.scrim === undefined && lumaAt(root, sc, usedAssets, fps, at, config.grade);
+      if (o.scrim !== undefined) continue;
+      const box = wordBox(o, width, height);
+      const g = lumaAt(root, sc, usedAssets, fps, at, config.grade, box);
       if (g) {
-        const bg = boxMean(g.px, g.w, g.h, wordBox(o, width, height), width, height);
+        const bg = boxMean(g.px, g.w, g.h, box, width, height);
         const text = hexLuminance(o.color ?? theme.colors?.text);
-        const k = g.relative ? scrimForLuminance(text, bg) : scrimFor(text, bg * (g.fill ? 1 : 1 - (sc.backdrop?.dim ?? 0)));
+        const k = g.relative ? scrimForLuminance(text, bg) : scrimFor(text, bg);
         if (k) o.scrim = k;
       }
     }
