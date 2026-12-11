@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, readFileSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileSha256 } from "./content-hash.mjs";
 import { UserError } from "./project.mjs";
@@ -22,6 +22,7 @@ const STAGES = {
 export const upstreamManifestPath = (stage) => PLAN + stage + ".inputs.json";
 export const upstreamResearchEvidencePath = (runId) => PLAN + "evidence/" + runId + ".json";
 export const upstreamStage = (stage) => Object.hasOwn(STAGES, stage);
+export const upstreamStages = Object.keys(STAGES);
 export const upstreamAppliedDependencies = (stage) => STAGES[stage].dependencies;
 const REQUIRED_APPROVALS = {
   proposal: ["research"], script: ["proposal"], shots: ["script"], storyboard: ["script", "assets"],
@@ -148,6 +149,58 @@ export function upstreamCacheStatus(args, readCurrent) {
   const problem = checkHashes(readCurrent, replay.manifest.inputs) ??
     checkHashes(readCurrent, replay.manifest.media ?? {}) ?? baseIssue(readCurrent, replay.manifest.base);
   return problem ? { status: "miss", ...problem } : { ...replay, status: "hit" };
+}
+
+export function upstreamCandidateIssue(root, manifest) {
+  const read = upstreamFileReader(root);
+  const problem = checkHashes(read, manifest.inputs) ?? mediaIssue(root, manifest.media) ?? baseIssue(read, manifest.base);
+  if (problem) return problem;
+  const old = fileIssueResult(read, upstreamManifestPath(manifest.stage)).value;
+  for (const [path, hash] of Object.entries(manifest.base)) {
+    if (Object.hasOwn(manifest.products, path) && hash !== null && hash !== manifest.products[path] && old?.products?.[path] !== hash) {
+      return issue("edited-product", path);
+    }
+  }
+  return null;
+}
+
+export function upstreamCandidateIds(root) {
+  const path = PLAN + "candidates";
+  if (!pathStat(root, path)) return [];
+  return readdirSync(join(root, path), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(entry.name))
+    .map(({ name }) => name).sort();
+}
+
+export function upstreamStageFiles(stage) {
+  return [...STAGES[stage].products, upstreamManifestPath(stage)];
+}
+
+export function inspectUpstreamSelection(project, stage) {
+  const read = upstreamFileReader(project.root);
+  const path = upstreamManifestPath(stage);
+  const { value, problem: decode } = fileIssueResult(read, path);
+  const invalid = decode ?? manifestIssue(value, { stage, projectId: project.config.upstream.projectId });
+  const hash = (file, media = false) => {
+    try {
+      if (media) return upstreamMediaHash(project.root, file);
+      const bytes = read(file);
+      return bytes === null ? null : sha256(bytes);
+    } catch { return null; }
+  };
+  const paths = Object.entries({ ...value?.inputs, ...value?.products, [path]: null });
+  const files = (invalid ? upstreamStageFiles(stage).map((file) => [file, null]) : paths)
+    .map(([file, expected]) => ({ path: file, expected, current: hash(file) }));
+  if (!invalid) for (const [file, expected] of Object.entries(value.media ?? {})) {
+    files.push({ path: file, expected, current: hash(file, true) });
+  }
+  return { runId: invalid ? null : value.runId, files, problem: invalid ?? upstreamSelectionIssue(project, stage) };
+}
+
+export function upstreamRequiresLocalInputs(project) {
+  const read = upstreamFileReader(project.root);
+  return upstreamStages.some((stage) => Object.keys(fileIssueResult(read, upstreamManifestPath(stage)).value?.inputs ?? {})
+    .some((path) => path.startsWith(CACHE)));
 }
 
 function pathStat(root, path) {

@@ -3,7 +3,7 @@
 import { parseArgs } from "./lib/core/args.mjs";
 import { loadProject, UserError } from "./lib/core/project.mjs";
 import { productionProfile } from "./lib/core/production.mjs";
-import { requireDirectorIntentApproval } from "./lib/core/state.mjs";
+import { requireDirectorIntentApproval, requireUpstreamCommand, upstreamCommandStage } from "./lib/core/state.mjs";
 import * as plan from "./commands/plan.mjs";
 import * as media from "./commands/media.mjs";
 import { bgm } from "./commands/bgm.mjs";
@@ -24,7 +24,7 @@ const COMMANDS = {
   status: [plan.status, "status                       stage table + next director doc"],
   validate: [plan.validate, "validate [--strict] [--json] schemas + pre-compose gates"],
   fix: [plan.fix, "fix [--apply]                the gates' own fixes (sticker positions, a late opening cue), re-checked; --apply writes plan/storyboard.json"],
-  approve: [plan.approve, "approve <stage> [--aspect 9:16] [--note …]   human sign-off (hash-locked)"],
+  approve: [plan.approve, "approve <stage> [--aspect 9:16] [--note …] [--reviewer … (upstream)]   human sign-off (hash-locked)"],
   tts: [media.tts, "tts [--sample] [--audition \"描述1|描述2\"] [--dry] [--force] [--verify] [--only s1,s2]   sentence-level narration → plan/timings.json; --verify: check spoken pronunciation and align captions"],
   narration: [narration, "narration [--aspect 9:16]   record an existing measured narration take without synthesizing"],
   mix: [mix, "mix [--aspect 9:16] [--compare [MP4]]   render shadow PCM stems and master; optionally compare with rendered AAC"],
@@ -59,7 +59,9 @@ const COMMANDS = {
     + "  upstream proposal [--import <file>] [--plan | --replay <run-id> | --apply <run-id>] [--json]\n"
     + "  upstream script [--import <file>] [--plan | --replay <run-id> | --apply <run-id>] [--json]\n"
     + "  upstream shots [--import <file>] [--plan | --replay <run-id> | --apply <run-id>] [--json]\n"
-    + "  upstream storyboard [--import <selection.json>] [--plan | --replay <run-id> | --apply <run-id>] [--json]"],
+    + "  upstream storyboard [--import <selection.json>] [--plan | --replay <run-id> | --apply <run-id>] [--json]\n"
+    + "  upstream plan [--json]\n"
+    + "  upstream next [--execute <stage> [--brief <file> | --sources <file> | --import <file>] [--allow-network]] [--json]"],
 };
 
 function help() {
@@ -80,11 +82,12 @@ else if (!COMMANDS[cmd]) {
 } else {
   try {
     // render / build / depth / stills / preview / publish --formats go to a worker when ONEVIDEO_WORKERS is set (--local: run here).
-    const args = parseArgs(rest, { booleans: ["force", "dry", "sample", "draft", "strict", "json", "stems", "full", "dark", "local", "write", "noLlm", "prune", "noArchive", "noWeb", "webOnly", "all", "noGenerate", "legacyAudio", "plan", "acceptVariant", "verify"] });
+    const args = parseArgs(rest, { booleans: ["force", "dry", "sample", "draft", "strict", "json", "stems", "full", "dark", "local", "write", "noLlm", "prune", "noArchive", "noWeb", "webOnly", "all", "noGenerate", "legacyAudio", "plan", "acceptVariant", "verify", "allowNetwork"] });
     const needsIntent = ["timeline", "preview", "render", "stills"].includes(cmd)
       || (cmd === "build" && !args.plan)
       || (cmd === "tts" && (!args.dry || args.sample || args.audition))
       || (cmd === "assets" && ["suggest", "fetch"].includes(args._[0]));
+    if (!(cmd === "build" && args.plan) && upstreamCommandStage(cmd, args)) requireUpstreamCommand(loadProject(), cmd, args);
     if (needsIntent) requireDirectorIntentApproval(loadProject());
     const localBuild = cmd === "build" && (args.plan || productionProfile(loadProject().config, args).spendPolicy === "free-only");
     if (localBuild || !(await dispatch(cmd, rest, { jobEnv: workerMusicEnv }))) await COMMANDS[cmd][0](args);

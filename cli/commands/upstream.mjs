@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { projectCosts } from "../lib/core/costs.mjs";
-import { loadProject, ONEVIDEO_ROOT, UserError } from "../lib/core/project.mjs";
+import { costPermission, projectCosts } from "../lib/core/costs.mjs";
+import { loadProject, ONEVIDEO_ROOT, pipelineDef, UserError } from "../lib/core/project.mjs";
 import { loadSchema, validate, validateNamed } from "../lib/core/schema.mjs";
-import { applyUpstreamStage, approvedUpstreamMedia, upstreamPrerequisiteIssue } from "../lib/core/state.mjs";
+import { applyUpstreamStage, approvedUpstreamMedia, loadState, upstreamPrerequisiteIssue, upstreamStageApproval } from "../lib/core/state.mjs";
 import {
-  canonicalJson, replayUpstreamRun, sha256, upstreamBusyIssue, upstreamConfigIssue,
+  canonicalJson, inspectUpstreamSelection, replayUpstreamRun, sha256, upstreamBusyIssue, upstreamCandidateIds,
+  upstreamCandidateIssue, upstreamConfigIssue, upstreamRequiredApprovals, upstreamStages,
   upstreamAppliedDependencies, upstreamFileReader, upstreamIssueText, upstreamManifestPath, withUpstreamWriteLock,
   upstreamAssetPath, upstreamMediaHash,
   upstreamResearchEvidencePath as evidencePath,
@@ -307,11 +308,13 @@ async function generateU2(project, stage, read, args) {
   const providerFor = (source) => source.snapshot ? "local-snapshot" : "public-http";
   const providers = worksheet ? [...new Set(worksheet.sources.map(providerFor))]
     : [inputPath ? "author-import" : "deterministic-proposal"];
+  const external = worksheet?.sources.some((source) => source.license.excerpt && source.access === "public-free") ?? false;
   const targets = [...PRODUCTS[stage], upstreamManifestPath(stage)];
   if (args.plan) return {
-    status: "planned", stage, inputs: hashes(frozen), targets, queries, providers,
+    status: "planned", stage, inputs: hashes(frozen), targets, queries, providers, external,
     localSnapshots: worksheet?.sources.flatMap(({ snapshot }) => snapshot ? [snapshot] : []) ?? [],
   };
+  if (args.offline && external) throw new UserError("public retrieval requires --allow-network; provide local licensed snapshots for offline research");
   const base = Object.fromEntries(targets.map((path) => {
     const bytes = read(path);
     return [path, bytes === null ? null : sha256(bytes)];
@@ -793,6 +796,239 @@ function outputUpstream(result, json) {
   if (["blocked", "incomplete", "rejected"].includes(result.status)) process.exitCode = 1;
 }
 
+function replayStage(project, stage, read, id) {
+  if (stage === STAGE) return replayTopic(project, read, loadSchema("topic"), id);
+  if (stage === "script") return replayScript(project, read, id);
+  if (["shots", "storyboard"].includes(stage)) return replayShots(project, stage, read, id);
+  return replayU2(project, stage, read, id);
+}
+
+function generateStage(project, stage, read, args) {
+  if (stage === STAGE) return generateTopic(project, read, loadSchema("topic"), args);
+  if (stage === "script") return generateScript(project, read, args);
+  if (["shots", "storyboard"].includes(stage)) return generateShots(project, stage, read, args);
+  return generateU2(project, stage, read, args);
+}
+
+const generationCommands = {
+  topic: ["upstream", "next", "--execute", "topic", "--brief", "<brief.json>", "--allow-network"],
+  research: ["upstream", "next", "--execute", "research", "--sources", "<sources.json>"],
+  proposal: ["upstream", "next", "--execute", "proposal"],
+  script: ["upstream", "next", "--execute", "script", "--import", "<script-draft.json>"],
+  shots: ["upstream", "next", "--execute", "shots", "--import", "<shot-plan.json>"],
+  storyboard: ["upstream", "next", "--execute", "storyboard", "--import", "<selection.json>"],
+};
+
+function candidateReason(run, projection) {
+  if (run.stage === "research") {
+    const sources = projection?.evidence?.sources ?? [];
+    if (sources.some(({ status }) => status === "unavailable")) return "retrieval-missing";
+    if (sources.some(({ status, license }) => status === "unlicensed" || !license?.snapshot) ||
+        run.replay.status === "incomplete") return "license-restricted";
+    return "evidence-unresolved";
+  }
+  if (run.outcome.status === "rejected") return "rejected";
+  if (run.providers.some(({ outcome }) => outcome === "failed")) return "model-error";
+  return "provider-blocked";
+}
+
+function inspectCandidates(project, read, selections, busy) {
+  return upstreamCandidateIds(project.root).map((runId) => {
+    const paths = runPaths(runId);
+    const result = { runId, path: paths.run, stage: null, status: "blocked" };
+    try {
+      const bytes = read(paths.run);
+      if (bytes === null) return { ...result, code: "interrupted-candidate", reason: "No committed run record; preserve it for inspection and generate a separate candidate" };
+      const run = jsonFile(bytes, paths.run);
+      if (validateNamed("upstream-run", run).length || run.runId !== runId || run.projectId !== project.config.upstream.projectId) {
+        return { ...result, code: "invalid-run", reason: "Run metadata or project identity does not match" };
+      }
+      Object.assign(result, { stage: run.stage, snapshotAt: run.snapshotAt, versions: run.versions });
+      if (selections[run.stage].runId === runId) return { ...result, status: "applied" };
+      if (busy) return { ...result, code: busy.code, reason: upstreamIssueText(busy) };
+      const replay = replayStage(project, run.stage, read, runId);
+      if (replay.status === "blocked") return { ...result, code: replay.code, reason: replay.reason ?? replay.path };
+      const projectionPath = ["script", "shots", "storyboard"].includes(run.stage) ? runPaths(runId, `${run.stage}-draft.json`).projection : paths.projection;
+      if (replay.status === "replayed") {
+        const displayed = read(projectionPath);
+        if (displayed === null || sha256(displayed) !== run.replay.projectionSha256) {
+          return { ...result, code: displayed === null ? "missing-file" : "hash-mismatch", reason: projectionPath };
+        }
+      }
+      if (run.outcome.status !== "awaiting-selection") {
+        const projection = replay.projection ?? (run.stage === "research" && read(paths.projection)
+          ? jsonFile(read(paths.projection), paths.projection) : null);
+        return { ...result, status: run.outcome.status, code: candidateReason(run, projection), reason: run.outcome.reason };
+      }
+      if (replay.status !== "replayed") return { ...result, code: replay.code, reason: replay.reason };
+      const problem = upstreamCandidateIssue(project.root, replay.manifest);
+      if (problem) return { ...result, status: "stale", code: problem.code, reason: upstreamIssueText(problem) };
+      return { ...result, status: "awaiting-selection", ...(run.stage === STAGE && {
+        choices: replay.projection.candidates.filter(({ status }) => status === "eligible").map(({ id }) => id),
+      }) };
+    } catch (error) {
+      if (!(error instanceof UserError)) throw error;
+      const code = error.message.startsWith("upstream hash-mismatch:") ? "hash-mismatch" : "invalid-run";
+      return { ...result, code, reason: error.message };
+    }
+  }).sort((a, b) => (b.snapshotAt ?? "").localeCompare(a.snapshotAt ?? "") || a.runId.localeCompare(b.runId));
+}
+
+function inspectCost(project, providerFor) {
+  try {
+    return costPermission(project, `llm/${providerFor(project.config).model}`);
+  } catch (error) {
+    if (!(error instanceof UserError)) throw error;
+    return { capability: null, status: "blocked", reason: error.message };
+  }
+}
+
+function handoffInfo(project, read, stages, candidates) {
+  const byId = new Map(candidates.map((candidate) => [candidate.runId, candidate]));
+  const readProduct = (path) => jsonFile(read(path), path);
+  const evidence = readProduct(evidencePath(stages.find(({ stage }) => stage === "research").runId));
+  const assets = readProduct(ASSETS);
+  const files = new Map(stages.flatMap(({ files }) => files).filter(({ current }) => current !== null)
+    .map(({ path, current }) => [path, { path, sha256: current, private: path.startsWith(".onevideo/") }]));
+  const media = stages.find(({ stage }) => stage === "storyboard").files.map(({ path }) => path);
+  return {
+    projectId: project.config.upstream.projectId,
+    revisions: stages.filter(({ runId }) => runId).map(({ stage, runId }) => ({
+      stage, runId, versions: byId.get(runId)?.versions ?? null,
+    })),
+    approvals: stages.flatMap(({ stage, approval }) => approval?.current ? [{ stage, ...approval.record }] : []),
+    evidence: evidence.sources.map(({ id, url, license }) => ({ id, url, license })),
+    media: assets.items.filter(({ file }) => media.includes(upstreamAssetPath(file)))
+      .map(({ id, file, source, license }) => ({ id, file, source: source ?? null, license: license ?? null })),
+    files: [...files.values()].sort((a, b) => a.path.localeCompare(b.path)),
+    commands: [["build", "--plan"], ["build", "--mode", "preview"], ["approve", "preview"], ["render"], ["qc"]],
+  };
+}
+
+function inspectFlow(project) {
+  const read = upstreamFileReader(project.root);
+  const busy = upstreamBusyIssue(project.root);
+  const pipeline = pipelineDef(project.config.pipeline, project.config);
+  const state = loadState(project);
+  const selections = Object.fromEntries(upstreamStages.map((stage) => [stage, inspectUpstreamSelection(project, stage)]));
+  const candidates = inspectCandidates(project, read, selections, busy);
+  const cost = {
+    topic: inspectCost(project, topicProvider),
+    research: { status: "local-snapshots-or-explicit-public-free" },
+    proposal: { status: "offline" },
+    script: inspectCost(project, scriptProvider),
+    shots: inspectCost(project, shotProvider),
+    storyboard: { status: "offline-import" },
+  };
+  const order = [...upstreamStages.slice(0, -1), "assets", "storyboard"];
+  let next = busy && { action: "recover", stage: null, code: busy.code, reason: upstreamIssueText(busy),
+    command: ["upstream", "plan"], recovery: "Follow references/upstream-production.md before clearing any interrupted apply or lock" };
+  const stages = order.map((stage) => {
+    const selection = selections[stage];
+    const approval = pipeline.stages.some(({ id, approval }) => id === stage && approval)
+      ? upstreamStageApproval(project, stage, pipeline, state) : null;
+    const dependency = selection ? upstreamPrerequisiteIssue(project, stage)
+      : upstreamStageApproval(project, "script", pipeline, state).problem;
+    const stageCandidates = candidates.filter((candidate) => candidate.stage === stage);
+    const latest = stageCandidates.find((candidate) => candidate.status === "awaiting-selection");
+    const failed = stageCandidates.find(({ status }) => ["blocked", "rejected"].includes(status));
+    const applied = selection && !selection.problem;
+    const missingSelection = selection?.problem?.code === "missing-file" && selection.problem.path === upstreamManifestPath(stage);
+    let status, action;
+    if (busy || dependency) {
+      status = "blocked";
+      action = { action: "recover", code: (busy ?? dependency).code, command: ["upstream", "plan"],
+        recovery: "Restore missing or changed inputs or finish the prerequisite review, then inspect again" };
+    } else if (stage === "assets" || applied) {
+      const changedMedia = stage === "assets" && selections.storyboard.files.some(({ path, current }) =>
+        path.startsWith("public/") && Object.hasOwn(approval.record?.media ?? {}, path) && approval.record.media[path] !== current);
+      status = changedMedia ? "stale" : !approval || approval.current ? "reused" :
+        approval.record ? "stale" : approval.hash ? "awaiting-approval" : "awaiting-generation";
+      if (status !== "reused") {
+        action = approval.hash ? { action: "approve", code: "human-review-required", command: ["approve", stage] }
+          : { action: "prepare-assets", code: "missing-assets", command: ["assets", "suggest", "--no-llm"] };
+      }
+    } else if (latest) {
+      status = "awaiting-selection";
+      action = { action: "select", code: "human-selection-required", runId: latest.runId,
+        command: ["upstream", stage, "--apply", latest.runId, ...(stage === STAGE ? ["--select", "<topic-id>"] : [])] };
+    } else {
+      status = missingSelection ? failed ? "blocked" : "awaiting-generation" : "stale";
+      action = { action: "generate", code: failed?.code ?? (missingSelection ? "no-current-candidate" : selection.problem?.code),
+        ...(failed && { recovery: failed.reason }),
+        command: generationCommands[stage] };
+    }
+    const problem = busy ?? dependency ?? selection?.problem ?? approval?.problem ?? null;
+    if (!next && action) next = { stage, ...action, ...(problem && { reason: upstreamIssueText(problem) }) };
+    return {
+      stage, status, dependencies: selection ? upstreamAppliedDependencies(stage) : [],
+      requiresApprovals: selection ? upstreamRequiredApprovals(stage) : ["script"],
+      runId: selection?.runId ?? null,
+      approval: status === "stale" && stage === "assets" ? { ...approval, current: false } : approval,
+      files: selection?.files ?? [{ path: ASSETS, expected: null, current: approval?.hash ? sha256(read(ASSETS)) : null }], problem,
+    };
+  });
+  next ??= { action: "handoff", stage: null, code: "upstream-reviewed", command: ["build", "--plan"] };
+  const handoff = next.action === "handoff" ? handoffInfo(project, read, stages, candidates) : null;
+  return { version: 1, status: next.action === "recover" ? "blocked" : handoff ? "ready" : "waiting",
+    projectId: project.config.upstream.projectId, stages, candidates, cost, next, handoff };
+}
+
+function outputFlow(flow, json) {
+  if (json) console.log(JSON.stringify(flow, null, 2));
+  else {
+    for (const row of flow.stages ?? []) console.log(`${row.stage}: ${row.status}${row.problem ? " — " + upstreamIssueText(row.problem) : ""}`);
+    for (const row of flow.candidates ?? []) console.log(`${row.stage ?? "candidate"} ${row.runId}: ${row.status}${row.code ? " — " + row.code : ""}`);
+    if (flow.next) console.log(`Next (${flow.next.action}): onevideo ${flow.next.command.join(" ")}`);
+    for (const [stage, policy] of Object.entries(flow.cost ?? {})) console.log(`Cost ${stage}: ${policy.status}${policy.reason ? " — " + policy.reason : ""}`);
+    if (flow.next?.recovery) console.log(flow.next.recovery);
+    if (flow.handoff) console.log("Upstream reviewed only; run downstream commands manually. Use --json for the handoff inventory.");
+    if (flow.reason) console.log(flow.reason);
+  }
+  if (flow.status === "blocked") process.exitCode = 1;
+}
+
+async function upstreamFlow(args) {
+  const command = args._[0];
+  const stage = args.execute;
+  const option = stage === STAGE ? "brief" : stage === "research" ? "sources" : "import";
+  const value = (key) => typeof args[key] === "string" && args[key].trim().length > 0;
+  const allowed = ["_", "json", ...(command === "next" ? ["execute", option, "allowNetwork"] : [])];
+  if (args._.length !== 1 || Object.keys(args).some((key) => !allowed.includes(key)) ||
+      ("json" in args && args.json !== true) || ("execute" in args && !upstreamStages.includes(stage)) ||
+      (option in args && (!stage || !value(option))) || ("allowNetwork" in args && (!stage || args.allowNetwork !== true))) {
+    throw new UserError("usage: upstream plan [--json] | upstream next [--execute <stage> [--brief|--sources|--import <file>] [--allow-network]] [--json]");
+  }
+  try {
+    const project = loadProject();
+    if (!Object.hasOwn(project.config, "upstream")) throw new UserError("upstream is not enabled in onevideo.json");
+    check(upstreamConfigIssue(project.config));
+    const flow = inspectFlow(project);
+    if (!stage) return outputFlow(flow, args.json);
+    if (flow.next.stage !== stage || flow.next.action !== "generate") {
+      throw new UserError(`cannot execute ${stage}; the current stop is ${flow.next.action}: onevideo ${flow.next.command.join(" ")}`);
+    }
+    if (stage === STAGE && !value("brief")) throw new UserError("topic requires --brief <file>");
+    if (stage === "storyboard" && !value("import")) throw new UserError("storyboard requires a human-reviewed --import <selection.json>");
+    const read = upstreamFileReader(project.root);
+    const options = { [option]: args[option], offline: !args.allowNetwork };
+    const preflight = await generateStage(project, stage, read, { ...options, plan: true });
+    if (preflight.status !== "planned") return outputUpstream(preflight, args.json);
+    if (options.offline && (preflight.costCapability || preflight.external)) {
+      throw new UserError("external requests require --allow-network; use an offline import or licensed local snapshots where supported");
+    }
+    if (preflight.costCapability) {
+      const permission = costPermission(project, preflight.costCapability);
+      if (permission.status === "blocked") throw new UserError(permission.reason);
+    }
+    const result = await generateStage(project, stage, read, options);
+    outputUpstream({ ...result, stage, reason: result.reason ?? result.projection?.outcome.reason }, args.json);
+  } catch (error) {
+    if (!(error instanceof UserError)) throw error;
+    outputFlow({ version: 1, status: "blocked", reason: error.message }, args.json);
+  }
+}
+
 async function upstreamFormal(args) {
   const stage = args._[0];
   const option = stage === "research" ? "sources" : "import";
@@ -811,16 +1047,10 @@ async function upstreamFormal(args) {
     check(upstreamConfigIssue(project.config));
     const read = upstreamFileReader(project.root);
     const id = args.replay ?? args.apply;
-    if (stage === "script") {
-      const result = id ? replayScript(project, read, id) : await generateScript(project, read, args);
-      return outputUpstream(args.apply ? applyScript(project, read, result) : result, args.json);
-    }
-    if (["shots", "storyboard"].includes(stage)) {
-      const result = id ? replayShots(project, stage, read, id) : await generateShots(project, stage, read, args);
-      return outputUpstream(args.apply ? applyShots(project, read, result) : result, args.json);
-    }
-    const result = id ? replayU2(project, stage, read, id) : await generateU2(project, stage, read, args);
-    outputUpstream(args.apply ? applyU2(project, result) : result, args.json);
+    const result = id ? replayStage(project, stage, read, id) : await generateStage(project, stage, read, args);
+    const apply = () => stage === "script" ? applyScript(project, read, result) :
+      ["shots", "storyboard"].includes(stage) ? applyShots(project, read, result) : applyU2(project, result);
+    outputUpstream(args.apply ? apply() : result, args.json);
   } catch (error) {
     if (!args.json || !(error instanceof UserError)) throw error;
     outputUpstream({ stage, status: "blocked", reason: error.message, ...(["shots", "storyboard"].includes(stage) &&
@@ -829,6 +1059,7 @@ async function upstreamFormal(args) {
 }
 
 export async function upstream(args) {
+  if (["plan", "next"].includes(args._[0])) return upstreamFlow(args);
   if (["research", "proposal", "script", "shots", "storyboard"].includes(args._[0])) return upstreamFormal(args);
   const usage = "upstream topic --brief <file> [--plan] | --replay <run-id> | --apply <run-id> --select <topic-id> [--reason <text>]; all accept --json";
   const options = ["_", "brief", "plan", "replay", "apply", "select", "reason", "json"];
@@ -847,7 +1078,7 @@ export async function upstream(args) {
   check(upstreamConfigIssue(project.config));
   const schema = loadSchema("topic");
   const read = upstreamFileReader(project.root);
-  if (args.brief) return output(await generateTopic(project, read, schema, args), args.json);
-  const result = replayTopic(project, read, schema, args.replay ?? args.apply);
+  if (args.brief) return output(await generateStage(project, STAGE, read, args), args.json);
+  const result = replayStage(project, STAGE, read, args.replay ?? args.apply);
   output(args.apply ? applyTopic(project, schema, result, args) : result, args.json);
 }

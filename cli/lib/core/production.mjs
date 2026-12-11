@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { linkSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { pipelineDef, readJson, UserError, writeJson } from "./project.mjs";
-import { directorIntentApprovalIssue, previewOutdated, stageStatus } from "./state.mjs";
+import { directorIntentApprovalIssue, previewOutdated, stageStatus, upstreamCommandIssue } from "./state.mjs";
+import { upstreamIssueText } from "./upstream-state.mjs";
 
 const PROFILES = {
   draft: { output: "draft", spendPolicy: "free-only" },
@@ -62,6 +63,7 @@ export function buildPlan(project, profile) {
   const stage = (id, action, reason) => ({ id, action, reason });
   const blocked = lock && lock.runtime !== runtime;
   const intentIssue = directorIntentApprovalIssue(project);
+  const upstream = upstreamCommandIssue(project, "build");
   const stages = [
     ...(config.directorIntent === true ? [stage("proposal", intentIssue ? "blocked" : "reuse", intentIssue ?? "director intent approved")] : []),
     stage("runtime", blocked ? "blocked" : lock ? "reuse" : "run", blocked ? `locked to ${lock.runtime}` : lock ? "runtime already locked" : "lock runtime on execution"),
@@ -79,6 +81,11 @@ export function buildPlan(project, profile) {
     stage("qc", output === "release" ? "conditional" : "skip", "only for a release render"),
     stage("publish", "skip", "separate command and approval"),
   ];
+  if (upstream) {
+    const reason = upstreamIssueText(upstream) + "; run onevideo upstream next";
+    stages.splice(0, stages.length, stage("upstream", "blocked", reason),
+      ...stages.map((row) => row.action === "skip" ? row : stage(row.id, "blocked", reason)));
+  }
   return { version: 1, pipeline: config.pipeline, mode, runtime, spendPolicy, stages };
 }
 

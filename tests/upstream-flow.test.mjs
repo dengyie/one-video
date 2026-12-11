@@ -1,0 +1,274 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, dirname, join } from "node:path";
+import { test } from "node:test";
+import { archiveFiles } from "../cli/lib/archive/index.mjs";
+import { sha256 } from "../cli/lib/core/upstream-state.mjs";
+import { estimatedTimings, ROOT } from "./helpers.mjs";
+
+const fixture = (path) => readFileSync(join(ROOT, "tests/fixtures/upstream", path));
+const sourcePath = "plan/upstream/evidence/sources.json";
+const mediaPath = "public/assets/illustration.svg";
+const scriptPath = "plan/script.json";
+const shotPath = "plan/upstream/shots.json";
+const assetsPath = "plan/assets.json";
+const manifestPath = (stage) => `plan/upstream/${stage}.inputs.json`;
+
+function workspace(t, type = "normal") {
+  const root = mkdtempSync(join(tmpdir(), "ov-flow-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const put = (path, value) => {
+    const dest = join(root, path);
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(dest, typeof value === "string" || Buffer.isBuffer(value) ? value : JSON.stringify(value));
+  };
+  const get = (path) => readFileSync(join(root, path));
+  const json = (path) => JSON.parse(get(path));
+  const snapshot = () => Object.fromEntries(readdirSync(root, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile()).map(({ parentPath, name }) => {
+      const path = join(parentPath, name).slice(root.length + 1);
+      return [path, sha256(get(path))];
+    }));
+  const ov = (exit, ...args) => {
+    const res = spawnSync(process.execPath, [join(ROOT, "cli/onevideo.mjs"), ...args], {
+      cwd: root, encoding: "utf8", timeout: 15_000, env: {
+        ...process.env, ONEVIDEO_WORKERS: "forbidden-worker", ONEVIDEO_ON_WORKER: "",
+        ONEVIDEO_API_BASE: "", UPSTREAM_FIXTURE_KEY: "fixture-only", PATH: join(root, "bin") + delimiter + process.env.PATH,
+      },
+    });
+    assert.equal(res.status, exit, res.error?.message ?? (res.stderr || res.stdout));
+    return res;
+  };
+  const up = (exit, ...args) => JSON.parse(ov(exit, "upstream", ...args, "--json").stdout);
+  const plan = () => up(0, "plan");
+  const next = (exit, ...args) => up(exit, "next", ...args);
+  const execute = (stage, ...args) => next(0, "--execute", stage, ...args);
+  const apply = (stage, runId, ...args) => up(0, stage, "--apply", runId, ...args);
+  const review = (stage) => ov(0, "approve", stage, "--reviewer", "独立审阅员");
+  const config = {
+    ...JSON.parse(readFileSync(join(ROOT, "examples/leap-year-intent/onevideo.json"))),
+    targetSeconds: 44, upstream: { version: 1, projectId: "offline-flow" },
+    llm: { baseUrl: "https://relay.example/v1", keyEnv: "UPSTREAM_FIXTURE_KEY", models: ["flow-fixture"] },
+    cost: { budgetUsd: 1, ratesUsd: { "llm/flow-fixture": 0.01 } },
+  };
+  put("onevideo.json", config);
+  const sample = JSON.parse(fixture(`${type}/evidence.json`));
+  put("brief.json", {
+    version: 1, scope: "纸本借阅统计", audience: "中文观众", durationMinutes: 1,
+    timeWindow: { start: "2022-01-01", end: "2025-12-31" }, exclusions: [], seedLeads: [],
+  });
+  put("topic-response.json", { candidates: [{
+    question: sample.topic, angle: "按年对照", difficulty: "核对馆藏统计口径", minimumSources: ["官方年报"],
+    conflictRisk: "不同口径", evidenceGaps: [], sourceLeads: ["图书馆年报"], scopeFit: true, referenceDate: sample.asOf,
+    ratings: Object.fromEntries(["answerability", "audienceValue", "evidenceAvailability", "timeliness", "visualFeasibility"]
+      .map((key) => [key, { score: 4, reason: "有候选资料待复核" }])),
+  }] });
+  mkdirSync(join(root, "bin"));
+  const script = `#!${process.execPath}
+const fs = require("node:fs");
+const request = fs.readFileSync(0, "utf8");
+fs.appendFileSync("model-calls", "fixture\\n");
+if (!request.includes('url = "https://relay.example/v1/chat/completions"') || fs.existsSync("model-error")) process.exit(22);
+process.stdout.write(JSON.stringify({ choices: [{ message: { content: fs.readFileSync("topic-response.json", "utf8") } }] }) + "\\n200");
+`;
+  writeFileSync(join(root, "bin/curl"), script, { mode: 0o755 });
+  writeFileSync(join(root, "bin/ssh"), `#!${process.execPath}\nrequire("node:fs").appendFileSync("worker-called", "unexpected"); process.exit(1);\n`, { mode: 0o755 });
+  const observations = new Map();
+  const sources = sample.sources.map((row) => {
+    const snapshot = `.onevideo/upstream/sources/${row.id}.txt`;
+    const body = `${row.locator}：纸本外借 ${row.value}${sample.unit}；${row.quote}`;
+    put(snapshot, body);
+    const group = observations.get(row.period) ?? [];
+    group.push({ source: row.id, raw: String(row.value), locator: { kind: "table", label: row.locator, start: 0, end: body.length },
+      basis: { unit: sample.unit, denominator: "全馆纸本外借", basePeriod: "不适用" }, observedOn: `${row.period}-12-31`, relation: "support" });
+    observations.set(row.period, group);
+    return {
+      id: row.id, url: `https://data.example.org/${row.id}.txt`, title: row.locator, publisher: row.publisher,
+      author: "unknown", publishedOn: row.published, kind: "official", origin: null, snapshot,
+      license: { terms: "synthetic", excerpt: true, snapshot: true },
+    };
+  });
+  const worksheet = { version: 1, asOf: sample.asOf, sources, facts: [...observations].map(([period, entries]) => ({
+    id: `loans-${period}`, key: true, scope: { entity: "青鹭港市立图书馆", metric: "纸本外借", region: "青鹭港", period },
+    observations: entries,
+  })) };
+  put(sourcePath, worksheet);
+  const draft = JSON.parse(fixture("normal/script-response.json"));
+  draft.scenes = draft.scenes.filter(({ id }) => id !== "compare");
+  put("script-draft.json", draft);
+  const shots = JSON.parse(fixture("normal/shot-response.json"));
+  shots.scenes[0].shots[0].cue = "到底能从证据里看出什么";
+  for (const scene of shots.scenes.slice(1)) scene.shots[0].cue = "纸本外借为";
+  shots.scenes.push({ ...shots.scenes[0], id: "wrap", sceneType: "title",
+    shots: [{ ...shots.scenes[0].shots[0], id: "limits", cue: "又有哪些边界", assetNeed: null }] });
+  put("shot-plan.json", shots);
+  const topic = () => execute("topic", "--brief", "brief.json", "--allow-network");
+  const selectTopic = ({ runId, candidates }) => apply("topic", runId, "--select", candidates[0].id);
+  return { root, put, get, json, snapshot, ov, up, plan, next, execute, apply, review, config, worksheet, topic, selectTopic };
+}
+
+test("U5 resumes at each human stop and hands the reviewed offline branch to existing commands", async (t) => {
+  const w = workspace(t);
+  const initial = w.snapshot();
+  const first = w.plan();
+  assert.deepEqual(w.next(0), first);
+  assert.equal(first.next.stage, "topic");
+  assert.equal(first.cost.topic.status, "authorized");
+  assert.match(w.next(1, "--execute", "topic", "--brief", "brief.json").reason, /--allow-network/);
+  assert.match(w.ov(1, "build", "--mode", "release", "--force").stderr, /upstream.*storyboard/);
+  assert.match(w.ov(1, "assets", "fetch").stderr, /upstream.*script/);
+  const blockedBuild = JSON.parse(w.ov(0, "build", "--plan", "--json").stdout);
+  assert.equal(blockedBuild.stages.find(({ id }) => id === "upstream").action, "blocked");
+  assert.deepEqual(w.snapshot(), initial);
+  const failed = w.topic();
+  const candidate = w.plan();
+  assert.equal(candidate.next.runId, failed.runId);
+  assert.equal(candidate.next.action, "select");
+  assert.match(w.next(1, "--execute", "topic", "--brief", "brief.json", "--allow-network").reason, /current stop is select/);
+  const cached = `.onevideo/upstream/runs/${failed.runId}/response.txt`;
+  const original = w.get(cached);
+  w.put(cached, "tampered");
+  assert.equal(w.plan().candidates.find(({ runId }) => runId === failed.runId).code, "hash-mismatch");
+  w.put(cached, original);
+  w.selectTopic(failed);
+  assert.equal(w.plan().next.stage, "research");
+  for (const stage of ["research", "proposal", "script", "shots"]) {
+    const args = stage === "script" ? ["--import", "script-draft.json"] : stage === "shots" ? ["--import", "shot-plan.json"] : [];
+    const before = w.snapshot()["state.json"];
+    const run = w.execute(stage, ...args);
+    assert.equal(run.status, "awaiting-selection");
+    assert.equal(w.plan().next.action, "select");
+    w.apply(stage, run.runId);
+    assert.equal(w.snapshot()["state.json"], before);
+    if (stage === "shots") continue;
+    assert.equal(w.plan().next.action, "approve");
+    assert.match(w.next(1, "--execute", stage).reason, /current stop is approve/);
+    if (stage === "script") assert.match(w.ov(1, "assets", "fetch").stderr, /approval-required: script/);
+    w.review(stage);
+  }
+  assert.equal(w.plan().next.action, "prepare-assets");
+  w.put(assetsPath, { items: [{ id: "illustration", kind: "image", file: "assets/illustration.svg", license: "own" }] });
+  w.put(mediaPath, fixture("image.svg"));
+  w.ov(0, "assets", "fetch");
+  w.review("assets");
+  w.put("selection.json", { version: 1, shotPlanSha256: sha256(w.get(shotPath)), scenes: [
+    { id: "hook", type: "media", assetId: "illustration", fit: "cover", portraitFit: "contain" },
+    { id: "first-year", type: "stat-cards" }, { id: "next-year", type: "stat-cards" }, { id: "wrap", type: "title" },
+  ] });
+  const board = w.execute("storyboard", "--import", "selection.json");
+  w.apply("storyboard", board.runId);
+  const draft = w.ov(0, "validate", "--json");
+  assert.doesNotMatch(draft.stdout, /approval-required/);
+  for (const args of [["render", "--force"], ["preview", "--force"], ["timeline", "--force"], ["publish", "--web-only"]]) {
+    assert.match(w.ov(1, ...args).stderr, /approval-required: storyboard/);
+  }
+  w.review("storyboard");
+  const ready = w.snapshot();
+  const report = w.next(0);
+  assert.deepEqual(w.plan(), report);
+  assert.equal(report.status, "ready");
+  assert.deepEqual(report.next.command, ["build", "--plan"]);
+  assert.equal(report.handoff.approvals.length, 5);
+  assert.ok(report.handoff.approvals.every(({ reviewer }) => reviewer === "独立审阅员"));
+  assert.equal(report.handoff.revisions.find(({ stage }) => stage === "storyboard").runId, board.runId);
+  assert.equal(report.handoff.evidence[0].license.terms, "synthetic");
+  assert.equal(report.handoff.media[0].license, "own");
+  assert.equal(report.handoff.files.find(({ path }) => path === mediaPath).sha256, sha256(w.get(mediaPath)));
+  assert.ok(!archiveFiles(w.root).some((path) => path.startsWith(".onevideo/")));
+  assert.ok(!JSON.parse(w.ov(0, "build", "--plan", "--json").stdout).stages.some(({ action }) => action === "blocked"));
+  assert.deepEqual(w.snapshot(), ready);
+  assert.ok(!Object.keys(ready).some((path) => /^(out\/|worker-called|plan\/timeline)/.test(path)));
+  assert.equal(w.get("model-calls").toString(), "fixture\n");
+
+  w.put("plan/timings.json", await estimatedTimings(w.json(scriptPath), w.config));
+  w.ov(0, "timeline", "--force");
+  const timeline = w.get("plan/timeline.json");
+  assert.equal(JSON.parse(timeline).scenes.length, 4);
+  const state = w.get("state.json");
+  const script = w.get(scriptPath);
+  w.put(scriptPath, Buffer.concat([script, Buffer.from(" ")]));
+  assert.equal(w.plan().next.stage, "script");
+  assert.match(w.ov(1, "timeline", "--force").stderr, /hash-mismatch: plan\/script.json/);
+  assert.match(w.ov(1, "approve", "script").stderr, /hash-mismatch: plan\/script.json/);
+  assert.deepEqual(w.get("plan/timeline.json"), timeline);
+  assert.deepEqual(w.get("state.json"), state);
+  w.put(scriptPath, script);
+  w.put(mediaPath, "<svg/>");
+  const mediaChanged = w.plan();
+  assert.equal(mediaChanged.next.stage, "assets");
+  assert.equal(mediaChanged.stages.find(({ stage }) => stage === "script").approval.current, true);
+  w.review("assets");
+  assert.equal(w.plan().next.stage, "storyboard");
+  w.put(mediaPath, fixture("image.svg"));
+  w.review("assets");
+  assert.equal(w.plan().status, "ready");
+  const oldResearch = w.get(manifestPath("research"));
+  w.put(sourcePath, Buffer.concat([w.get(sourcePath), Buffer.from("\n")]));
+  const stale = w.plan();
+  assert.equal(stale.next.stage, "research");
+  assert.equal(stale.stages.find(({ stage }) => stage === "topic").status, "reused");
+  assert.match(w.ov(1, "build", "--mode", "release", "--force").stderr, /hash-mismatch: plan\/upstream\/evidence\/sources.json/);
+  const revised = w.execute("research");
+  const selected = w.plan();
+  assert.equal(selected.next.runId, revised.runId);
+  assert.ok(selected.candidates.some(({ stage, status }) => stage === "research" && status === "applied"));
+  assert.deepEqual(w.get(manifestPath("research")), oldResearch);
+  w.apply("research", revised.runId);
+  assert.equal(w.plan().next.command.join(" "), "approve research");
+  assert.deepEqual(w.get("plan/timeline.json"), timeline);
+  w.put("plan/upstream/pending.json", { version: 1 });
+  assert.equal(w.next(1).next.code, "apply-interrupted");
+  assert.match(w.ov(1, "depth", "--force").stderr, /apply-interrupted/);
+  assert.deepEqual(w.get("plan/timeline.json"), timeline);
+  assert.equal(w.snapshot()["worker-called"], undefined);
+});
+
+test("U5 distinguishes model failure, missing retrieval, permission, and conflicting evidence", (t) => {
+  const w = workspace(t, "conflict");
+  w.put("model-error", "fail offline provider fixture");
+  w.next(1, "--execute", "topic", "--brief", "brief.json", "--allow-network");
+  assert.equal(w.plan().next.code, "model-error");
+  rmSync(join(w.root, "model-error"));
+  w.selectTopic(w.topic());
+  const { worksheet } = w;
+  const one = worksheet.sources[0];
+  const bytes = w.get(one.snapshot);
+  const remote = structuredClone(worksheet);
+  delete remote.sources[0].snapshot;
+  remote.sources[0].access = "public-free";
+  w.put(sourcePath, remote);
+  const before = w.snapshot();
+  assert.match(w.next(1, "--execute", "research").reason, /--allow-network/);
+  assert.deepEqual(w.snapshot(), before);
+  w.put(sourcePath, worksheet);
+  rmSync(join(w.root, one.snapshot));
+  w.next(1, "--execute", "research");
+  assert.equal(w.plan().next.code, "retrieval-missing");
+  w.put(one.snapshot, bytes);
+  one.license = { ...one.license, excerpt: false, snapshot: false };
+  w.put(sourcePath, worksheet);
+  w.next(1, "--execute", "research");
+  assert.equal(w.plan().next.code, "license-restricted");
+  one.license = { ...one.license, excerpt: true, snapshot: true };
+  w.put(sourcePath, worksheet);
+  const conflict = w.next(1, "--execute", "research");
+  assert.equal(conflict.projection.outcome.reason, "key-evidence-unresolved");
+  assert.equal(w.plan().next.code, "evidence-unresolved");
+  assert.match(w.ov(1, "approve", "research").stderr, /missing-file/);
+  assert.ok(!Object.keys(w.snapshot()).some((path) => ["state.json", manifestPath("research")].includes(path)));
+});
+
+test("legacy build planning stays read-only without any upstream stop", (t) => {
+  const w = workspace(t);
+  const { upstream: _upstream, ...legacy } = w.config;
+  w.put("onevideo.json", legacy);
+  w.put(scriptPath, { scenes: [] });
+  w.put("plan/timeline.json", { sentinel: "unchanged" });
+  const before = w.snapshot();
+  const result = JSON.parse(w.ov(0, "build", "--plan", "--json").stdout);
+  assert.ok(!result.stages.some(({ id }) => id === "upstream"));
+  assert.deepEqual(w.snapshot(), before);
+  assert.match(w.up(1, "plan").reason, /not enabled/);
+});
