@@ -7,8 +7,8 @@ import { previewEvidence, previewInputs } from "./preview-inputs.mjs";
 import { DIRECTOR_INTENT, UserError, pipelineDef, readJson, writeJson } from "./project.mjs";
 import { fileSha256 } from "./content-hash.mjs";
 import {
-  applyUpstreamSelection, upstreamAppliedDependencies, upstreamBusyIssue, upstreamConfigIssue, upstreamIssueText, upstreamManifestPath,
-  upstreamRequiredApprovals, upstreamSelectionIssue, upstreamStage, withUpstreamWriteLock,
+  applyUpstreamSelection, upstreamAppliedDependencies, upstreamAssetPath, upstreamBusyIssue, upstreamConfigIssue, upstreamIssueText,
+  upstreamFileReader, upstreamManifestPath, upstreamMediaHash, upstreamRequiredApprovals, upstreamSelectionIssue, upstreamStage, withUpstreamWriteLock,
 } from "./upstream-state.mjs";
 
 // Paths enter the hash relative to the project root, so a moved or copied project keeps its approvals.
@@ -56,14 +56,39 @@ function upstreamProblem(project, pipeline, stageId, state, writing = false) {
   const problem = upstreamConfigIssue(project.config) ?? (upstreamStage(stageId)
     ? upstreamSelectionIssue(project, stageId, { writing })
     : writing ? null : upstreamBusyIssue(project.root));
-  return problem ?? upstreamApprovalProblem(project, pipeline, stageId, state, writing);
+  if (problem) return problem;
+  if (stageId === "storyboard") {
+    const read = upstreamFileReader(project.root);
+    try {
+      const { media } = JSON.parse(read(upstreamManifestPath("storyboard")));
+      const assetProblem = storyboardMediaApprovalIssue(state, media);
+      if (assetProblem) return assetProblem;
+    } catch { return { code: "unreadable-manifest", path: upstreamManifestPath("storyboard") }; }
+  }
+  return upstreamApprovalProblem(project, pipeline, stageId, state, writing);
 }
 
 export function applyUpstreamStage(project, manifest, files, { write } = {}) {
   return applyUpstreamSelection(project, manifest, files, {
     write,
-    checkApproval: (stageId) => upstreamApprovalProblem(project, pipelineDef(project.config.pipeline, project.config), stageId, loadState(project), true),
+    checkApproval: (stageId, media) => {
+      const state = loadState(project);
+      return upstreamApprovalProblem(project, pipelineDef(project.config.pipeline, project.config), stageId, state, true) ??
+        storyboardMediaApprovalIssue(state, media);
+    },
   });
+}
+
+function storyboardMediaApprovalIssue(state, media) {
+  const approved = state.stages.assets?.media;
+  for (const [path, hash] of Object.entries(media ?? {})) {
+    if (approved?.[path] !== hash) return { code: "asset-approval-required", path };
+  }
+  return null;
+}
+
+export function approvedUpstreamMedia(project) {
+  return loadState(project).stages.assets?.media ?? {};
 }
 
 export function upstreamPrerequisiteIssue(project, stageId) {
@@ -283,7 +308,15 @@ function approveStageLocked(project, pipeline, stageId, note) {
   const outdated = outdatedFor(project, products);
   if (outdated) throw new UserError(`cannot approve "${stageId}": ${outdated}`);
   const state = currentState ?? loadState(project);
-  state.stages[stageId] = { hash, at: new Date().toISOString(), ...(note ? { note } : {}) };
+  const media = usesUpstream(project) && stageId === "assets" ? Object.fromEntries(
+    (readJson(project.paths.assets).items ?? []).map(({ file, id }) => {
+      const path = upstreamAssetPath(file);
+      const sha = path && upstreamMediaHash(project.root, path);
+      if (!sha) throw new UserError(`cannot approve "assets": "${id}" needs an available local media file`);
+      return [path, sha];
+    }),
+  ) : null;
+  state.stages[stageId] = { hash, at: new Date().toISOString(), ...(note ? { note } : {}), ...(media && { media }) };
   writeJson(project.paths.state, state);
   return state.stages[stageId];
 }

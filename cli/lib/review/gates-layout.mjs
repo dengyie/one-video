@@ -173,8 +173,8 @@ export function fitOverlays(timeline, config) {
   return moved;
 }
 
-// Material density on the compiled timeline: distinct assets (photos, footage, captures, logos and
-// AI-generated stills and clips alike) per minute, and text-only scenes held with nothing to look at.
+// Material density: distinct assets (photos, footage, captures, logos and AI-generated stills
+// and clips alike) per minute, and text-only scenes held with nothing to look at.
 // Charts, maps and timelines are their own evidence and are not flagged.
 export const DENSITY_DEFAULTS = { minAssetsPerMinute: 4, goodAssetsPerMinute: 8, bareTextMax: 6 };
 export function densityGate(timeline, assets, config) {
@@ -184,13 +184,17 @@ export function densityGate(timeline, assets, config) {
   if (!g.minAssetsPerMinute && !g.goodAssetsPerMinute) return [];
   const generated = new Set((assets?.items ?? []).filter((a) => a.generate || normalizeLicense(a.license) === "generated").map((a) => a.id));
   const out = [];
-  const minutes = Math.max(timeline.duration, 1) / 60;
-  const refs = [...assetRefs(timeline.scenes)];
-  const rate = refs.length / minutes;
+  const measured = timeline.duration !== undefined;
+  const refs = [...assetRefs(measured ? timeline.scenes : timeline.scenes.map(({ cues, ...scene }) => scene))];
+  // Without measured timings, the only guaranteed rate is zero when nothing references media.
+  if (!measured && refs.length) return [];
+  const rate = measured ? refs.length / (Math.max(timeline.duration, 1) / 60) : 0;
   const ai = refs.filter((r) => generated.has(r)).length;
-  const msg = `${refs.length} assets${ai ? ` (${ai} AI-generated)` : ""} in ${Math.round(timeline.duration)}s (${rate.toFixed(1)}/min)`;
+  const msg = measured ? `${refs.length} assets${ai ? ` (${ai} AI-generated)` : ""} in ${Math.round(timeline.duration)}s (${rate.toFixed(1)}/min)`
+    : "0 assets referenced (0.0/min)";
   if (g.minAssetsPerMinute && rate < g.minAssetsPerMinute) out.push(issue("error", "density", `${msg}; min ${g.minAssetsPerMinute}/min — run onevideo assets suggest and put photos/footage behind the talk (gates.minAssetsPerMinute, 0 disables)`));
-  else if (g.goodAssetsPerMinute && rate < g.goodAssetsPerMinute) out.push(issue("warn", "density", `${msg}; ${g.goodAssetsPerMinute}/min reads as well-sourced — onevideo assets suggest finds more (gates.goodAssetsPerMinute)`));
+  if (!measured) return out;
+  if (!out.length && g.goodAssetsPerMinute && rate < g.goodAssetsPerMinute) out.push(issue("warn", "density", `${msg}; ${g.goodAssetsPerMinute}/min reads as well-sourced — onevideo assets suggest finds more (gates.goodAssetsPerMinute)`));
   for (const sc of timeline.scenes) {
     if (!TEXT_TYPES.has(sc.type) || sc.type === "sources" || sc.duration <= g.bareTextMax) continue;
     if (!assetRefs(sc).size) out.push(issue("warn", "density", `scene "${sc.id}" is ${sc.duration.toFixed(1)}s of ${sc.type} text with no photo, footage or logo — add a backdrop, photo-stack or image overlay`));

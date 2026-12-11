@@ -6,3 +6,4 @@ export * from "./inspect-clip.mjs";
 export * from "./look.mjs";
 export * from "./suggest-assets.mjs";
 export * from "./topic.mjs";
+export * from "./shotplan.mjs";

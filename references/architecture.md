@@ -96,9 +96,9 @@ commands                     → 以上任意
 - 加一个检索站点：在 `assets/sources.mjs` 的 `PROVIDERS` 登记。
 - 时间线新工序：在 `timeline/` 加文件，导出纯函数，由 `compile.mjs` 调用，并加进 `timeline/index.mjs`。
 
-### 上游边界（U0–U3）
+### 上游边界（U0–U4）
 
-U0 提供合同与 core 检查，U1 启用 `topic/`，U2 启用 `research/`，U3 启用 `script/`。上游领域（含后续 `shotplan/`）只依赖 `core/llm/prompts` 和纯 `shared/`，不得互引、读取 `assets/` 或 `generate/`、导入审批状态或直接操作项目文件。唯一命令入口仍是 `onevideo.mjs`；`commands/upstream.mjs` 负责编排、用 core 原子应用选择（不签核），在命令边界调用现有 review 门禁校验正式投影。下游只消费既有 plan 产物与 `core/state.mjs` 通用新鲜度门，不能引用上游生成实现、专用状态实现或原始缓存。渲染器不读取这些 sidecar。
+U0 提供合同与 core 检查，U1 启用 `topic/`，U2 启用 `research/`，U3 启用 `script/`，U4 启用 `shotplan/`。上游领域只依赖 `core/llm/prompts` 和纯 `shared/`，不得互引、读取 `assets/` 或 `generate/`、导入审批状态或直接操作项目文件。唯一命令入口仍是 `onevideo.mjs`；`commands/upstream.mjs` 负责编排、用 core 原子应用选择（不签核），在命令边界调用现有 review 门禁校验正式投影。下游只消费既有 plan 产物与 `core/state.mjs` 通用新鲜度门，不能引用上游生成实现、专用状态实现或原始缓存。渲染器不读取这些 sidecar。
 
 启用须在支持的非虚构 `documentary` / `data-explainer` 项目开启 `directorIntent` 并声明 `upstream: { "version": 1, "projectId": "<稳定的唯一标识>" }`。复制到另一项目不重用该标识；移动同一项目保留它。不声明该对象则沿用旧配置、状态、审批产品和哈希。
 
@@ -109,6 +109,8 @@ U0 提供合同与 core 检查，U1 启用 `topic/`，U2 启用 `research/`，U3
 | 人工审批 | 仅现有审批入口经 core 写 `state.json`，生成、重放、应用均不签核。历史产品哈希仍是按路径及原字节计算的截短 SHA-1；已启用项目的正式审批额外绑定选中索引。 |
 
 运行记录区分待选择、阻断、拒绝。apply 前须核对项目、版本、输入、产物与基线，不能覆盖手改内容；可以用相同字节重新导入后重审。选择链为 topic → research → proposal/intent → script → shots → storyboard，正式 storyboard 另绑定 assets；无当前审批的前置阶段是停点。未选候选不参与审批。改素材锁不会使研究或脚本审批失效。
+
+U4 的 `approve assets` 另外记录本地素材原字节 SHA-256；正式分镜只绑定选用的素材字节，无需把媒体复制到冻结包。分镜应用、后续查询和签核会检查所选文件及其审批快照。`fix` 在启用工程只允许 dry run；`fix --apply` 不能旁路已应用分镜的输入索引。旧工程不变。
 
 原始文件按字节哈希；语义投影按 UTF-8 JSON（对象键用 JS 字符串顺序排列，数组顺序保留）计算 SHA-256。重放只读合法冻结数据，核对身份、版本、请求指纹、冻结输入、响应和投影哈希，不重新调用提供方。缓存命中还需当前输入与原基线相同，且结论为待选择；同路径换字节、缺件、错版本或重放不完整均为 miss。新外呼不是重放。U1 只支持通过成本账本授权的一次 LLM 请求；来源文本一律当作不可信数据。
 

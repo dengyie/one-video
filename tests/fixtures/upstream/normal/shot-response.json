@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "scenes": [
+    {
+      "id": "hook", "sceneType": "media",
+      "landscapeIntent": "主体居中，底部留给字幕", "portraitIntent": "保留完整几何图，不横向裁剪",
+      "shots": [
+        {"id":"opening","function":"引入观众问题","subject":"图书馆概念图","evidence":[],"illustration":true,
+          "assetNeed":{"kind":"image","brief":"不冒充实拍的原创配图","alternatives":["自绘几何示意"],"codeFallback":"title"},
+          "cue":"借阅量变了多少","pace":"hold","framing":"wide","safeArea":"不遮字幕与来源条"}
+      ]
+    },
+    {
+      "id": "first-year", "sceneType": "stat-cards",
+      "landscapeIntent": "数字卡片居中", "portraitIntent": "单列保留统计口径与单位",
+      "shots": [
+        {"id":"annual","function":"说明首年统计","subject":"已审年报数值","evidence":[{"factId":"loans-2023","display":"value"}],
+          "illustration":false,"assetNeed":null,"cue":"纸本外借十二万册次","pace":"reveal","framing":"wide","safeArea":"口径说明与数字同时可读"}
+      ]
+    },
+    {
+      "id": "next-year", "sceneType": "stat-cards",
+      "landscapeIntent": "维持对照尺寸", "portraitIntent": "单列保留统计口径与单位",
+      "shots": [
+        {"id":"annual","function":"说明次年统计","subject":"已审年报数值","evidence":[{"factId":"loans-2024","display":"value"}],
+          "illustration":false,"assetNeed":null,"cue":"纸本外借十六万册次","pace":"reveal","framing":"wide","safeArea":"留出字幕空间"}
+      ]
+    }
+  ]
+}

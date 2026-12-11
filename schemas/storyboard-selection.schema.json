@@ -1,0 +1,43 @@
+{
+  "$id": "onevideo/storyboard-selection",
+  "title": "Human mapping from shot requirements to approved assets or code visuals",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "shotPlanSha256", "scenes"],
+  "properties": {
+    "version": {"const": 1},
+    "shotPlanSha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "type", "assetId", "fit", "portraitFit"],
+            "properties": {
+              "id": {"$ref": "#/$defs/id"},
+              "type": {"const": "media"},
+              "assetId": {"$ref": "#/$defs/id"},
+              "fit": {"enum": ["cover", "contain"]},
+              "portraitFit": {"enum": ["cover", "contain"]}
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "type"],
+            "properties": {
+              "id": {"$ref": "#/$defs/id"},
+              "type": {"enum": ["stat-cards", "bullets", "title"]}
+            }
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$"}
+  }
+}

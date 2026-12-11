@@ -10,6 +10,7 @@
     "stage": {"enum": ["topic", "research", "proposal", "script", "shots", "storyboard"]},
     "runId": {"$ref": "#/$defs/id"},
     "inputs": {"$ref": "#/$defs/hashes"},
+    "media": {"$ref": "#/$defs/hashes", "description": "For storyboard only: approved local media hashes, not copied into replay bundles"},
     "products": {"$ref": "#/$defs/hashes"},
     "base": {"type": "object", "additionalProperties": {"type": ["string", "null"], "pattern": "^[a-f0-9]{64}$"}}
   },

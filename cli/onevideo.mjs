@@ -57,7 +57,9 @@ const COMMANDS = {
   upstream: [upstream, "upstream topic --brief <file> [--plan] | --replay <run-id> | --apply <run-id> --select <topic-id> [--reason <text>]  [--json]\n"
     + "  upstream research [--sources <file>] [--plan | --replay <run-id> | --apply <run-id>] [--json]\n"
     + "  upstream proposal [--import <file>] [--plan | --replay <run-id> | --apply <run-id>] [--json]\n"
-    + "  upstream script [--import <file>] [--plan | --replay <run-id> | --apply <run-id>] [--json]"],
+    + "  upstream script [--import <file>] [--plan | --replay <run-id> | --apply <run-id>] [--json]\n"
+    + "  upstream shots [--import <file>] [--plan | --replay <run-id> | --apply <run-id>] [--json]\n"
+    + "  upstream storyboard [--import <selection.json>] [--plan | --replay <run-id> | --apply <run-id>] [--json]"],
 };
 
 function help() {
