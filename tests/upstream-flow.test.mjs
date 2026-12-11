@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, dirname, join } from "node:path";
+import { basename, delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
 import { archiveFiles } from "../cli/lib/archive/index.mjs";
 import { sha256 } from "../cli/lib/core/upstream-state.mjs";
@@ -15,6 +15,7 @@ const scriptPath = "plan/script.json";
 const shotPath = "plan/upstream/shots.json";
 const assetsPath = "plan/assets.json";
 const manifestPath = (stage) => `plan/upstream/${stage}.inputs.json`;
+const pendingPath = "plan/upstream/pending.json";
 
 function workspace(t, type = "normal") {
   const root = mkdtempSync(join(tmpdir(), "ov-flow-"));
@@ -25,6 +26,7 @@ function workspace(t, type = "normal") {
     writeFileSync(dest, typeof value === "string" || Buffer.isBuffer(value) ? value : JSON.stringify(value));
   };
   const get = (path) => readFileSync(join(root, path));
+  const remove = (path) => rmSync(join(root, path));
   const json = (path) => JSON.parse(get(path));
   const snapshot = () => Object.fromEntries(readdirSync(root, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile()).map(({ parentPath, name }) => {
@@ -36,6 +38,7 @@ function workspace(t, type = "normal") {
       cwd: root, encoding: "utf8", timeout: 15_000, env: {
         ...process.env, ONEVIDEO_WORKERS: "forbidden-worker", ONEVIDEO_ON_WORKER: "",
         ONEVIDEO_API_BASE: "", UPSTREAM_FIXTURE_KEY: "fixture-only", PATH: join(root, "bin") + delimiter + process.env.PATH,
+        NODE_OPTIONS: [process.env.NODE_OPTIONS, `--import=${join(root, "no-fetch.mjs")}`].filter(Boolean).join(" "),
       },
     });
     assert.equal(res.status, exit, res.error?.message ?? (res.stderr || res.stdout));
@@ -75,6 +78,12 @@ process.stdout.write(JSON.stringify({ choices: [{ message: { content: fs.readFil
 `;
   writeFileSync(join(root, "bin/curl"), script, { mode: 0o755 });
   writeFileSync(join(root, "bin/ssh"), `#!${process.execPath}\nrequire("node:fs").appendFileSync("worker-called", "unexpected"); process.exit(1);\n`, { mode: 0o755 });
+  put("no-fetch.mjs", `import { appendFileSync } from "node:fs";
+globalThis.fetch = () => {
+  appendFileSync("network-called", "unexpected");
+  throw new Error("Unexpected network fetch in the offline fixture");
+};
+`);
   const observations = new Map();
   const sources = sample.sources.map((row) => {
     const snapshot = `.onevideo/upstream/sources/${row.id}.txt`;
@@ -106,7 +115,97 @@ process.stdout.write(JSON.stringify({ choices: [{ message: { content: fs.readFil
   put("shot-plan.json", shots);
   const topic = () => execute("topic", "--brief", "brief.json", "--allow-network");
   const selectTopic = ({ runId, candidates }) => apply("topic", runId, "--select", candidates[0].id);
-  return { root, put, get, json, snapshot, ov, up, plan, next, execute, apply, review, config, worksheet, topic, selectTopic };
+  return { root, put, get, remove, json, snapshot, ov, up, plan, next, execute, apply, review, config, worksheet, topic, selectTopic };
+}
+
+const candidateGates = {
+  topic: { input: "brief.json", product: "plan/upstream/topic.json" },
+  research: { input: "plan/upstream/topic.json", product: "plan/research.json" },
+  proposal: { input: "plan/research.json", product: "plan/intent.json", prerequisite: "research" },
+  script: { input: "plan/intent.json", product: scriptPath, prerequisite: "proposal" },
+  shots: { input: scriptPath, product: shotPath, prerequisite: "script" },
+  storyboard: { input: shotPath, product: "plan/storyboard.json", prerequisite: "assets" },
+};
+
+function withChangedBytes(w, path, check) {
+  const bytes = w.get(path);
+  w.put(path, Buffer.concat([bytes, Buffer.from("\n")]));
+  const faulted = w.snapshot();
+  try {
+    check();
+    assert.deepEqual(w.snapshot(), faulted, path);
+  } finally { w.put(path, bytes); }
+}
+
+function withoutApproval(w, stage, check) {
+  const bytes = w.get("state.json");
+  const state = JSON.parse(bytes);
+  assert.ok(state.stages[stage], stage);
+  delete state.stages[stage];
+  w.put("state.json", state);
+  const faulted = w.snapshot();
+  try {
+    check();
+    assert.deepEqual(w.snapshot(), faulted, stage);
+  } finally { w.put("state.json", bytes); }
+}
+
+function checkReviewStop(w, stage, following) {
+  const before = w.snapshot();
+  const report = w.plan();
+  assert.equal(report.next.stage, stage);
+  assert.equal(report.next.action, "approve");
+  assert.equal(report.stages.find((row) => row.stage === stage).approval.current, false);
+  assert.match(w.next(1, "--execute", following).reason, /current stop is approve/);
+  assert.deepEqual(w.snapshot(), before);
+}
+
+function checkCandidateFaults(w, stage, run, { consume, consumeWithChangedInput } = {}) {
+  const { input, product, prerequisite } = candidateGates[stage];
+  const base = w.snapshot();
+  const args = ["upstream", stage, "--apply", run.runId,
+    ...(stage === "topic" ? ["--select", run.candidates[0].id] : [])];
+  const applyError = (pattern) => {
+    const { stdout, stderr } = w.ov(1, ...args, "--json");
+    assert.match(stdout ? JSON.parse(stdout).reason : stderr, pattern);
+  };
+  const reportedCandidate = () => w.plan().candidates.find(({ runId }) => runId === run.runId);
+  const runRecord = w.json(run.runPath);
+  withChangedBytes(w, input, () => {
+    assert.equal(reportedCandidate().status, "stale");
+    assert.match(reportedCandidate().reason, /hash-mismatch/);
+    applyError(/hash-mismatch/);
+    consumeWithChangedInput?.();
+  });
+  withChangedBytes(w, runRecord.replay.response.path, () => {
+    assert.equal(reportedCandidate().code, "hash-mismatch");
+    assert.equal(w.up(1, stage, "--replay", run.runId).status, "blocked");
+    applyError(/hash-mismatch/);
+  });
+  if (prerequisite) withoutApproval(w, prerequisite, () => {
+    applyError(new RegExp(`approval-required: ${prerequisite}`));
+  });
+
+  const part = join(dirname(product), `.${basename(product)}.part`);
+  w.put(part, "interrupted output");
+  assert.match(w.ov(1, ...args).stderr, /EEXIST/);
+  const journal = w.json(pendingPath);
+  assert.equal(journal.stage, stage);
+  assert.equal(journal.runId, run.runId);
+  const interrupted = w.snapshot();
+  assert.equal(w.next(1).next.code, "apply-interrupted");
+  applyError(/apply-interrupted/);
+  const build = JSON.parse(w.ov(0, "build", "--plan", "--json").stdout);
+  assert.match(build.stages.find(({ id }) => id === "upstream").reason, /apply-interrupted/);
+  consume?.();
+  assert.deepEqual(w.snapshot(), interrupted);
+  for (const [path, hash] of Object.entries(journal.base)) {
+    if (hash === null && Object.hasOwn(interrupted, path)) w.remove(path);
+    else if (hash !== null) assert.equal(sha256(w.get(path)), hash, path);
+  }
+  w.remove(part);
+  w.remove(pendingPath);
+  assert.deepEqual(w.snapshot(), base);
 }
 
 test("U5 resumes at each human stop and hands the reviewed offline branch to existing commands", async (t) => {
@@ -132,6 +231,7 @@ test("U5 resumes at each human stop and hands the reviewed offline branch to exi
   w.put(cached, "tampered");
   assert.equal(w.plan().candidates.find(({ runId }) => runId === failed.runId).code, "hash-mismatch");
   w.put(cached, original);
+  await t.test("topic selection gate", () => checkCandidateFaults(w, "topic", failed));
   w.selectTopic(failed);
   assert.equal(w.plan().next.stage, "research");
   for (const stage of ["research", "proposal", "script", "shots"]) {
@@ -140,11 +240,14 @@ test("U5 resumes at each human stop and hands the reviewed offline branch to exi
     const run = w.execute(stage, ...args);
     assert.equal(run.status, "awaiting-selection");
     assert.equal(w.plan().next.action, "select");
+    assert.match(w.next(1, "--execute", stage).reason, /current stop is select/);
+    await t.test(`${stage} selection and prerequisite gate`, () => checkCandidateFaults(w, stage, run));
     w.apply(stage, run.runId);
     assert.equal(w.snapshot()["state.json"], before);
     if (stage === "shots") continue;
     assert.equal(w.plan().next.action, "approve");
     assert.match(w.next(1, "--execute", stage).reason, /current stop is approve/);
+    checkReviewStop(w, stage, { research: "proposal", proposal: "script", script: "shots" }[stage]);
     if (stage === "script") assert.match(w.ov(1, "assets", "fetch").stderr, /approval-required: script/);
     w.review(stage);
   }
@@ -152,13 +255,24 @@ test("U5 resumes at each human stop and hands the reviewed offline branch to exi
   w.put(assetsPath, { items: [{ id: "illustration", kind: "image", file: "assets/illustration.svg", license: "own" }] });
   w.put(mediaPath, fixture("image.svg"));
   w.ov(0, "assets", "fetch");
+  checkReviewStop(w, "assets", "storyboard");
+  await t.test("asset preparation and review gate", () => {
+    const shots = w.up(0, "shots", "--import", "shot-plan.json");
+    checkCandidateFaults(w, "shots", shots, {
+      consume: () => assert.match(w.ov(1, "depth", "--force").stderr, /apply-interrupted/),
+      consumeWithChangedInput: () => assert.match(w.ov(1, "assets", "fetch").stderr, /hash-mismatch: plan\/script\.json/),
+    });
+    withoutApproval(w, "script", () => assert.match(w.ov(1, "assets", "fetch").stderr, /approval-required: script/));
+  });
   w.review("assets");
   w.put("selection.json", { version: 1, shotPlanSha256: sha256(w.get(shotPath)), scenes: [
     { id: "hook", type: "media", assetId: "illustration", fit: "cover", portraitFit: "contain" },
     { id: "first-year", type: "stat-cards" }, { id: "next-year", type: "stat-cards" }, { id: "wrap", type: "title" },
   ] });
   const board = w.execute("storyboard", "--import", "selection.json");
+  await t.test("storyboard selection and prerequisite gate", () => checkCandidateFaults(w, "storyboard", board));
   w.apply("storyboard", board.runId);
+  checkReviewStop(w, "storyboard", "storyboard");
   const draft = w.ov(0, "validate", "--json");
   assert.doesNotMatch(draft.stdout, /approval-required/);
   for (const args of [["render", "--force"], ["preview", "--force"], ["timeline", "--force"], ["publish", "--web-only"]]) {
@@ -186,6 +300,30 @@ test("U5 resumes at each human stop and hands the reviewed offline branch to exi
   w.ov(0, "timeline", "--force");
   const timeline = w.get("plan/timeline.json");
   assert.equal(JSON.parse(timeline).scenes.length, 4);
+  await t.test("downstream handoff gate", () => {
+    withoutApproval(w, "storyboard", () => {
+      assert.equal(w.plan().next.action, "approve");
+      assert.match(w.ov(1, "timeline", "--force").stderr, /approval-required: storyboard/);
+      assert.match(w.ov(1, "publish", "--web-only").stderr, /approval-required: storyboard/);
+    });
+    const replacement = w.up(0, "storyboard", "--import", "selection.json");
+    const cache = w.json(replacement.runPath).replay.response.path;
+    withChangedBytes(w, cache, () => {
+      const plan = w.plan();
+      assert.equal(plan.candidates.find(({ runId }) => runId === replacement.runId).code, "hash-mismatch");
+      assert.equal(plan.status, "ready");
+      assert.ok(!JSON.parse(w.ov(0, "build", "--plan", "--json").stdout).stages.some(({ action }) => action === "blocked"));
+    });
+    withChangedBytes(w, "plan/storyboard.json", () => {
+      assert.match(w.ov(1, "timeline", "--force").stderr, /hash-mismatch: plan\/storyboard\.json/);
+    });
+    checkCandidateFaults(w, "storyboard", replacement, {
+      consume: () => assert.match(w.ov(1, "timeline", "--force").stderr, /apply-interrupted/),
+      consumeWithChangedInput: () => assert.match(w.ov(1, "timeline", "--force").stderr, /hash-mismatch: plan\/upstream\/shots\.json/),
+    });
+    assert.equal(w.plan().status, "ready");
+    assert.deepEqual(w.get("plan/timeline.json"), timeline);
+  });
   const state = w.get("state.json");
   const script = w.get(scriptPath);
   w.put(scriptPath, Buffer.concat([script, Buffer.from(" ")]));
@@ -223,6 +361,8 @@ test("U5 resumes at each human stop and hands the reviewed offline branch to exi
   assert.match(w.ov(1, "depth", "--force").stderr, /apply-interrupted/);
   assert.deepEqual(w.get("plan/timeline.json"), timeline);
   assert.equal(w.snapshot()["worker-called"], undefined);
+  assert.equal(w.snapshot()["network-called"], undefined);
+  assert.equal(w.get("model-calls").toString(), "fixture\n");
 });
 
 test("U5 distinguishes model failure, missing retrieval, permission, and conflicting evidence", (t) => {
@@ -258,6 +398,7 @@ test("U5 distinguishes model failure, missing retrieval, permission, and conflic
   assert.equal(w.plan().next.code, "evidence-unresolved");
   assert.match(w.ov(1, "approve", "research").stderr, /missing-file/);
   assert.ok(!Object.keys(w.snapshot()).some((path) => ["state.json", manifestPath("research")].includes(path)));
+  assert.equal(w.snapshot()["network-called"], undefined);
 });
 
 test("legacy build planning stays read-only without any upstream stop", (t) => {
