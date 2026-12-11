@@ -206,6 +206,24 @@ test("numeric verification cannot match the unsigned or exponent fragment of a q
   assert.equal(first.unit, "%");
 });
 
+test("unit verification accepts adjacent Chinese prose but not a prefix of a per-unit measurement", (t) => {
+  const { up, put, worksheet } = workspace(t, "normal", ({ facts }, { put }) => {
+    const observation = facts[0].observations[0];
+    const body = `${observation.locator.label}：12万册次后趋稳。`;
+    put(rawPath(observation.source), body);
+    observation.locator.end = body.length;
+  });
+  assert.equal(up(0, "research").projection.research.facts[0].value, 12);
+  const observation = worksheet.facts[0].observations[0];
+  for (const compound of ["元/人", "元 ／ 人"]) {
+    const body = `${observation.locator.label}：12${compound}。`;
+    put(rawPath(observation.source), body);
+    Object.assign(observation, { basis: { ...observation.basis, unit: "元" }, locator: { ...observation.locator, end: body.length } });
+    put(SOURCES, worksheet);
+    assert.match(up(1, "research").projection.research.openQuestions[0], /原值/);
+  }
+});
+
 test("fake locators and incompatible measurement bases are unresolved; reprints don't add independent support", (t) => {
   const { up, put, worksheet } = workspace(t, "normal", ({ sources, facts }) => {
     sources.push({ ...sources[0], id: "wire-copy", url: "https://copy.example.org/reprint", kind: "reprint", origin: sources[0].id });

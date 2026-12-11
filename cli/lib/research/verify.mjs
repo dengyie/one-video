@@ -10,7 +10,10 @@ function quotedNumber(excerpt, raw, unit) {
     const token = match[0];
     if (token.replace(/^[−－]/u, "-") !== raw) continue;
     const suffix = excerpt.slice(match.index + token.length).trimStart();
-    if (suffix.startsWith(unit) && (suffix.length === unit.length || /^[^\p{L}\p{N}]/u.test(suffix.slice(unit.length)))) return true;
+    if (!suffix.startsWith(unit)) continue;
+    const afterUnit = suffix.slice(unit.length);
+    if (/^\s*[\/／⁄∕]/u.test(afterUnit)) continue;
+    if (!afterUnit || /^(?:\p{Script=Han}|[^\p{L}\p{N}])/u.test(afterUnit)) return true;
   }
   return false;
 }
