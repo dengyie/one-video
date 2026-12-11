@@ -83,12 +83,30 @@ archive                      → core
 commands                     → 以上任意
 ```
 
-- 这张表由 `tests/architecture.test.mjs` 守住：新领域、越层引用、分发入口以外对命令模块的引用、`cli/lib/` 下的散文件都会让测试失败。
+- 这张表由 `tests/architecture.test.mjs` 守住：新领域、越层引用、分发入口 `cli/onevideo.mjs` 以外对命令模块的引用、`cli/lib/` 下的散文件都会让测试失败。领域检查覆盖嵌套文件并按实际解析路径判定。
 - `assets` 与 `generate` 互相用到，但只在文件层单向：`assets/fetch.mjs` → `generate/`，`generate/video.mjs` → `assets/media.mjs`，没有循环。
 - 领域之外从 `index.mjs` 引入；领域内部、或需要避免循环时，直接引具体文件（如 `generate/video.mjs` 引 `assets/media.mjs`，而不是 `assets/index.mjs`）。
 - 加一个提示词：在 `prompts/` 新建 `<名字>.mjs` 导出构造函数，加进 `prompts/index.mjs`，调用方 `ask({ prompt: xxxPrompt({...}) })`。
 - 加一个检索站点：在 `assets/sources.mjs` 的 `PROVIDERS` 登记。
 - 时间线新工序：在 `timeline/` 加文件，导出纯函数，由 `compile.mjs` 调用，并加进 `timeline/index.mjs`。
+
+### 上游边界（U0）
+
+U0 只提供合同与 core 检查，不注册新命令或建立空领域。以后 `topic/`、`research/`、`script/`、`shotplan/` 只依赖 `core/llm/prompts` 和纯 `shared/`，不得互引、导入审批状态或直接操作文件。唯一命令入口仍是 `onevideo.mjs`；未来的 `commands/upstream.mjs` 负责编排、调用现有 review 门禁校验正式投影，而非让生成领域调用门禁。下游只消费既有 plan 产物与 `core/state.mjs` 通用新鲜度门，不能引用上游生成实现、专用状态实现或原始缓存。渲染器不读取这些 sidecar。
+
+启用须在支持的非虚构 `documentary` / `data-explainer` 项目开启 `directorIntent` 并声明 `upstream: { "version": 1, "projectId": "<稳定的唯一标识>" }`。复制到另一项目不重用该标识；移动同一项目保留它。不声明该对象则沿用旧配置、状态、审批产品和哈希。U0 暂无面向用户的启用或恢复命令。
+
+| 数据 | 位置 / 访问与权限 |
+|---|---|
+| 应用分支 | `plan/upstream/<stage>.inputs.json`（v1），topic 和 shots 正式产物同目录，其他正式产物沿用 `plan/` 接口。索引只记录已选输入和产物的相对路径、原字节 SHA-256，以及候选制作时的目标基线。可归档证据可引用 `plan/upstream/evidence/`；不要把无权再分发的原文放在可归档目录。 |
+| 候选及冻结响应 | `plan/upstream/candidates/<runId>/` 存候选、v1 run 和输入清单；合法冻结的响应及原始缓存放在 `.onevideo/upstream/runs/<runId>/`，不默认归档。请求指纹须剔除凭据，记录实际提供方/模型、回退、查询、时间及支持的参数。导出只接受有再分发许可的内容；不能合法冻结所需内容则标 `incomplete` 并说明人工复查原因。 |
+| 人工审批 | 仅现有审批入口经 core 写 `state.json`，生成、重放、应用均不签核。历史产品哈希仍是按路径及原字节计算的截短 SHA-1；已启用项目的正式审批额外绑定选中索引。 |
+
+运行记录区分待选择、阻断、拒绝。apply 前须核对项目、版本、输入、产物与基线，不能覆盖手改内容；可以用相同字节重新导入后重审。选择链为 topic → research → proposal/intent → script → shots → storyboard，正式 storyboard 另绑定 assets；无当前审批的前置阶段是停点。未选候选不参与审批。改素材锁不会使研究或脚本审批失效。
+
+原始文件按字节哈希；语义投影按 UTF-8 JSON（对象键用 JS 字符串顺序排列，数组顺序保留）计算 SHA-256。重放只读合法冻结数据，核对身份、版本、请求指纹、冻结输入、响应和投影哈希，不重新调用提供方。缓存命中还需当前输入与原基线相同，且结论为待选择；同路径换字节、缺件、错版本或重放不完整均为 miss。新外呼不是重放。外呼适配器和预算执行在后续阶段；来源文本一律当作不可信数据。
+
+项目级写锁 `.onevideo/upstream/write.lock` 串行化应用和审批。先在锁内验证依赖与基线，再落 `plan/upstream/pending.json`，逐个原子替换产品，最后发布选中索引并清除 pending，再释放锁。拒绝不改正式文件；若写到一半失败，pending 保留，状态与签核可诊断地阻断，旧签核记录不被重写。不能按时间强拆锁或跳过 pending；确认无写进程后，先按日志的基线从可信副本核对并恢复整套旧文件和索引，再移除遗留的 pending、临时文件与锁。不能恢复时保留阻断等待人工复查。U5 才接通各下游执行/派发入口的完整防旁路。
 
 ## 字幕、声音、画面如何扩展
 

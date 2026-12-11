@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "projectId": "evidence-normal",
+  "stage": "topic",
+  "runId": "fixture-normal",
+  "versions": {
+    "schema": {
+      "version": "fixture-v1",
+      "sha256": "812018d3e17a8663f453a933c919466361ce1306b0b9a815f4528e24bf6bdf86"
+    },
+    "rules": {
+      "version": "fixture-v1",
+      "sha256": "0aca7f7c55b14a7b432ef79e94b8d745f5bad5c8fad3eb73e4ecc7457d683d95"
+    },
+    "prompt": {
+      "version": "fixture-v1",
+      "sha256": "bdce7298e4a857073e43751e75446d28eac54e0f3fe809489e06adca6e2455b4"
+    }
+  },
+  "operation": "import",
+  "outcome": {
+    "status": "awaiting-selection",
+    "reason": "comparable-annual-reports"
+  },
+  "queries": [
+    "青鹭港 公共图书馆 纸本外借"
+  ],
+  "retrievedAt": null,
+  "snapshotAt": "2025-02-01T00:00:00Z",
+  "providers": [],
+  "requestSha256": "0937944bdd35631e7751c3a3548f8dcf0d8173c766c7f1865eb4fc29a135fe3c",
+  "parameters": {},
+  "inputs": {
+    "path": "plan/upstream/candidates/fixture-normal/inputs.json",
+    "sha256": "c21061ce1248ceab0ef59cb3b453e8b6650a2d9acc9eacd4a93d73cb176d1617"
+  },
+  "replay": {
+    "status": "complete",
+    "response": {
+      "path": ".onevideo/upstream/runs/fixture-normal/response.json",
+      "sha256": "58c8df32292e80ac865ebb9c3b43b0dfdbe1cdeea50f6931b611d7526f8c350c"
+    },
+    "projectionSha256": "e0871fc21beddd7cffe92503042a3dff6cbf8ab80d776030d847b35ec4452651"
+  }
+}

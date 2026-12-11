@@ -77,7 +77,8 @@ export async function status() {
   log(`  director: ${join(ONEVIDEO_ROOT, next.director)}`);
   if (next.command) log(`  command:  ${next.command}`);
   if (next.status === "awaiting-approval") log(`  review the products, then: onevideo approve ${next.id}`);
-  if (next.status === "stale") log(`  ${next.reason ?? "products changed since approval; review again"}, then: onevideo approve ${next.id}`);
+  if (next.reason?.startsWith("upstream ")) log(`  ${next.reason}`);
+  else if (next.status === "stale") log(`  ${next.reason ?? "products changed since approval; review again"}, then: onevideo approve ${next.id}`);
 }
 
 export async function validate(args) {
@@ -132,6 +133,13 @@ export async function approve(args) {
     return;
   }
   const pipeline = pipelineDef(project.config.pipeline, project.config);
+  const rec = approveStage(project, pipeline, id, args.note, {
+    validate: (context) => validateApproval(project, pipeline, id, context),
+  });
+  log(`approved ${id} (${rec.hash})`);
+}
+
+function validateApproval(project, pipeline, id, context) {
   const stage = pipeline.stages.find((s) => s.id === id);
   if (stage && ["proposal", "script", "storyboard"].includes(id)) {
     const errors = schemaGate("project", project.config);
@@ -154,7 +162,7 @@ export async function approve(args) {
     }
   }
   if (trackedClaims) {
-    const reason = directorIntentApprovalIssue(project);
+    const reason = directorIntentApprovalIssue(project, context);
     if (reason) throw new UserError(reason);
   }
   if (stage?.schema) {
@@ -169,6 +177,4 @@ export async function approve(args) {
       throw new UserError(`fix the errors above before approving "${id}"`);
     }
   }
-  const rec = approveStage(project, pipeline, id, args.note);
-  log(`approved ${id} (${rec.hash})`);
 }

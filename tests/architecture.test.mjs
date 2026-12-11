@@ -19,16 +19,20 @@ const ALLOWED = {
 };
 
 const imports = (file) => [...readFileSync(file, "utf8").matchAll(/\b(?:from|import\s*\(?)\s*["'](\.[^"']+)["']/g)].map((m) => m[1]);
+const moduleFiles = (root) => readdirSync(root, { recursive: true }).filter((f) => f.endsWith(".mjs"));
+const targetOf = (file, spec) => resolve(dirname(file), spec.split(/[?#]/, 1)[0]);
+const domainOf = (file) => file.startsWith(LIB + sep) ? file.slice(LIB.length + 1).split(sep)[0] : null;
+const UPSTREAM = new Set(["topic", "research", "script", "shotplan"]);
 
 test("CLI commands are only imported by the dispatcher", () => {
   const dispatcher = join(CLI, "onevideo.mjs");
   const commands = join(CLI, "commands") + sep;
   const bad = [];
-  for (const f of readdirSync(CLI, { recursive: true }).filter((x) => x.endsWith(".mjs"))) {
+  for (const f of moduleFiles(CLI)) {
     const file = join(CLI, f);
     if (file === dispatcher) continue;
     for (const spec of imports(file)) {
-      const target = resolve(dirname(file), spec.split(/[?#]/, 1)[0]);
+      const target = targetOf(file, spec);
       if (target === dispatcher || target.startsWith(commands)) bad.push(`${f} → ${spec}`);
     }
   }
@@ -40,16 +44,47 @@ test("lib domains only import the layers below them", () => {
   assert.deepEqual(dirs.sort(), Object.keys(ALLOWED).sort(), "a new domain needs a row in ALLOWED and in references/architecture.md");
   assert.deepEqual(readdirSync(LIB).filter((f) => f.endsWith(".mjs")), [], "no loose modules at cli/lib/");
   const bad = [];
-  for (const d of dirs) for (const f of readdirSync(join(LIB, d)).filter((x) => x.endsWith(".mjs"))) {
-    for (const spec of imports(join(LIB, d, f))) {
-      const m = spec.match(/^\.\.\/([a-z]+)\//);
-      if (spec.startsWith("../../../shared/")) continue; // the bottom layer, shared with the renderer
-      if (spec.startsWith("../../")) { bad.push(`${d}/${f} → ${spec}`); continue; }
-      if (m && !ALLOWED[d].includes(m[1])) bad.push(`${d}/${f} → ${spec}`);
+  for (const f of moduleFiles(LIB)) {
+    const file = join(LIB, f);
+    const d = domainOf(file);
+    for (const spec of imports(file)) {
+      const target = targetOf(file, spec);
+      const dest = domainOf(target);
+      if (target.startsWith(join(ROOT, "shared") + sep)) continue;
+      if (!dest || (dest !== d && !ALLOWED[d].includes(dest))) bad.push(`${f} → ${spec}`);
+      if (d === "generate" && dest === "assets" && target !== join(LIB, "assets", "media.mjs")) bad.push(`${f} → ${spec}`);
     }
   }
-  // generate reaches into assets only for the media helpers, never the fetch barrel.
-  for (const f of readdirSync(join(LIB, "generate"))) for (const spec of imports(join(LIB, "generate", f))) if (spec.startsWith("../assets/") && spec !== "../assets/media.mjs") bad.push(`generate/${f} → ${spec}`);
+  assert.deepEqual(bad, []);
+});
+
+test("upstream generators and existing pipelines exchange only the core and plan contracts", () => {
+  const bad = [];
+  const approval = join(LIB, "core", "state.mjs");
+  const upstreamState = join(LIB, "core", "upstream-state.mjs");
+  const src = join(ROOT, "template", "src");
+  const files = [
+    ...moduleFiles(LIB).map((file) => join(LIB, file)),
+    ...readdirSync(src, { recursive: true }).filter((file) => /\.tsx?$/.test(file)).map((file) => join(src, file)),
+  ];
+  for (const file of files) {
+    const domain = domainOf(file);
+    const generating = UPSTREAM.has(domain);
+    for (const spec of imports(file)) {
+      const target = targetOf(file, spec);
+      const dest = domainOf(target);
+      if (generating && dest !== domain && !["core", "llm", "prompts"].includes(dest) && !target.startsWith(join(ROOT, "shared") + sep)) {
+        bad.push(`${file} → ${spec}`);
+      }
+      if (generating && target === approval) bad.push(`${file} → approval state`);
+      if (!generating && (UPSTREAM.has(dest) || (target === upstreamState && domain !== "core"))) bad.push(`${file} → ${spec}`);
+    }
+    const source = readFileSync(file, "utf8");
+    if (generating && /(?:from|import\s*\(?)\s*["'](?:node:)?fs(?:\/promises)?["']/.test(source)) bad.push(`${file}: filesystem writes belong at the command/core boundary`);
+    if (!generating && domain !== "core" && /["'`](?:\.onevideo(?:\/upstream)?|plan\/upstream)(?:[/"'`])/.test(source)) {
+      bad.push(`${file}: reads upstream private paths`);
+    }
+  }
   assert.deepEqual(bad, []);
 });
 
