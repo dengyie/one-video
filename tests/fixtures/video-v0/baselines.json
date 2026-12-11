@@ -1,0 +1,671 @@
+{
+  "version": 1,
+  "phase": "V0",
+  "p0": {
+    "project": "examples/p0-documentary",
+    "aspect": "16:9",
+    "fps": 30,
+    "totalFrames": 1191,
+    "durationSeconds": 39.7,
+    "portraitBaselineRef": "tests/fixtures/p0-portrait/manifest.json",
+    "sourceFiles": {
+      "onevideo.json": "5cc7a724b3bd54d7a24eca4c68564d9c681834d093ea0eed4d775ab2c2558f00",
+      "plan/proposal.md": "a4697921750c9806ea8c5e78fb30756f5e8053e9d476c47f374223757cc77b02",
+      "plan/intent.json": "5187c58e1fe02e03e736bd79c94c269770e7259e46a7c2f029e2a21dd314b884",
+      "plan/research.json": "0b256a1258d53554ec0a26bfe8e7ce1cdcfdfe981ce7208b53b1bfd787af8da5",
+      "plan/script.json": "b5f93a84a9e960c203d87d083e4067c6c6e2cd41271f8c7829327acfb7f82af0",
+      "plan/storyboard.json": "9828a70bb82b97ea7d2b0149bc0f06a6fd71b29dec09e0e6e9d392eb3b541881",
+      "plan/assets.json": "cd4267076380060d35f4691ded3d6b9a4f8fce4a5351138446856cbc061da5f7",
+      "plan/sfx-lock.json": "fcaeaa602be68e4e0f068007e9a109945ee406303c9c4997ff7b013bb578976b",
+      "plan/baseline.json": "6c48b521125323c127050e7cb37208e7200065abecedeb5cf8a1eeb7999a2319"
+    },
+    "assets": [
+      {
+        "id": "launch-film",
+        "kind": "video",
+        "file": "public/assets/launch-film.mp4",
+        "sha256": "274e96f51a31c43c454b44ece5dcd0db2eb86cf5f2c038b990e2588a2c683ad3",
+        "license": "Public domain",
+        "author": "NASA/Kennedy Space Center",
+        "source": "https://commons.wikimedia.org/wiki/File:Apollo_11_launch,_video_of_engines_at_500_fps_(camera_E-8).ogv",
+        "clip": [
+          103,
+          26
+        ],
+        "jpegSequence": {
+          "directory": "public/assets/launch-film.frames",
+          "frames": 780,
+          "sha256": "c7623918cbbc68641fcc9bd7b8a9a761c3a049e857715f4a751ce42d440cbe72",
+          "algorithm": "SHA-256 of concatenated '<file SHA-256>  <basename>\\n' entries in basename order"
+        }
+      },
+      {
+        "id": "bootprint-photo",
+        "kind": "image",
+        "file": "public/assets/bootprint-photo.jpg",
+        "sha256": "60341c15da23e345ef9d2a17de42f542c4fe1aa5b7735f0ed6846a3d09054535",
+        "license": "Public domain",
+        "author": "NASA",
+        "source": "https://images.nasa.gov/details/as11-40-5877"
+      }
+    ],
+    "wavs": {
+      "public/music/bgm.wav": "7e87ff79dec2ca351f1ab54335e6621753535766091e048de99d0335f306a91e",
+      "public/sfx/swish.wav": "f43d5cd431c6672e507c6b35e2bf0afcda4d7f9d7a2cf1636e40e539efd7845d",
+      "public/audio/opening.wav": "b5799eb8efff0c3c5469c5827d879879a6fad5bd51bd836b636b9eda0c4dd875",
+      "public/audio/launch.wav": "0e55fc4113cbb7c74c0c0f595e45effd48200b3203bf21132bc1070b184cd454",
+      "public/audio/bootprint.wav": "1af501e511a393f078082a7538d410be7a2cf7df66e7c2969ff8e4f8f781fb3a",
+      "public/audio/chapter.wav": "0a95c4ea3c75dda424c43422154697b54fcb4b8404315fc55108b2d9fa449b6f",
+      "public/audio/dates.wav": "37d35973e4831bc64f3521d6cc8616de1b4911a5acd1027325fa9ce1d72ba7b4"
+    },
+    "sceneCuts": [
+      {
+        "scene": "opening",
+        "type": "title",
+        "from": 0,
+        "durationInFrames": 128,
+        "transitionIn": "cut"
+      },
+      {
+        "scene": "launch",
+        "type": "footage",
+        "from": 128,
+        "durationInFrames": 281,
+        "transitionIn": "cut"
+      },
+      {
+        "scene": "bootprint",
+        "type": "media",
+        "from": 409,
+        "durationInFrames": 293,
+        "transitionIn": "fade"
+      },
+      {
+        "scene": "chapter",
+        "type": "chapter",
+        "from": 702,
+        "durationInFrames": 86,
+        "transitionIn": "wipe"
+      },
+      {
+        "scene": "dates",
+        "type": "bar-compare",
+        "from": 788,
+        "durationInFrames": 403,
+        "transitionIn": "fade"
+      }
+    ],
+    "shots": [
+      {
+        "scene": "opening",
+        "shotIndex": 0,
+        "startSec": 0,
+        "endSec": 4.267,
+        "midFrame": 64
+      },
+      {
+        "scene": "launch",
+        "shotIndex": 0,
+        "startSec": 0,
+        "endSec": 2.842,
+        "midFrame": 170
+      },
+      {
+        "scene": "launch",
+        "shotIndex": 1,
+        "startSec": 2.842,
+        "endSec": 5.183,
+        "midFrame": 248
+      },
+      {
+        "scene": "launch",
+        "shotIndex": 2,
+        "startSec": 5.183,
+        "endSec": 7.525,
+        "midFrame": 318
+      },
+      {
+        "scene": "launch",
+        "shotIndex": 3,
+        "startSec": 7.525,
+        "endSec": 9.367,
+        "midFrame": 381
+      },
+      {
+        "scene": "bootprint",
+        "shotIndex": 0,
+        "startSec": 0,
+        "endSec": 4,
+        "midFrame": 469
+      },
+      {
+        "scene": "bootprint",
+        "shotIndex": 1,
+        "startSec": 4,
+        "endSec": 7.5,
+        "midFrame": 581
+      },
+      {
+        "scene": "bootprint",
+        "shotIndex": 2,
+        "startSec": 7.5,
+        "endSec": 9.767,
+        "midFrame": 668
+      },
+      {
+        "scene": "chapter",
+        "shotIndex": 0,
+        "startSec": 0,
+        "endSec": 2.867,
+        "midFrame": 745
+      },
+      {
+        "scene": "dates",
+        "shotIndex": 0,
+        "startSec": 0,
+        "endSec": 3.471,
+        "midFrame": 840
+      },
+      {
+        "scene": "dates",
+        "shotIndex": 1,
+        "startSec": 3.471,
+        "endSec": 6.797,
+        "midFrame": 942
+      },
+      {
+        "scene": "dates",
+        "shotIndex": 2,
+        "startSec": 6.797,
+        "endSec": 13.433,
+        "midFrame": 1091
+      }
+    ],
+    "hardCuts": [
+      {
+        "kind": "scene",
+        "fromScene": "opening",
+        "scene": "launch",
+        "cutFrame": 128,
+        "leftFrame": 127,
+        "rightFrame": 128
+      }
+    ],
+    "checkpoints": [
+      {
+        "scene": "launch",
+        "frame": 212,
+        "sceneFrame": 84,
+        "sha256": "73396c22f30588a65c27c441febfb525ede91efeb047e5c0bcf52d8c56ea52be"
+      },
+      {
+        "scene": "bootprint",
+        "frame": 635,
+        "sceneFrame": 226,
+        "sha256": "518625f405a5aa40775f4db2ae8e4734468b1e1cd3d5d7075343f405c2da4707"
+      },
+      {
+        "scene": "chapter",
+        "frame": 744,
+        "sceneFrame": 42,
+        "sha256": "0b65ef87cabdff38ff10b70c3fd77326963ace36d74336ac7584961c17869216"
+      },
+      {
+        "scene": "dates",
+        "frame": 1012,
+        "sceneFrame": 224,
+        "sha256": "16f2e4e75274ad7978a1da2839450f6bd6fa9af660c3c7dd4f1d7af6b8ebbad2"
+      },
+      {
+        "scene": "dates",
+        "frame": 1110,
+        "sceneFrame": 322,
+        "sha256": "e3323fb32560a8a3d1c39423cb2f967ce3421648861def3ecd2324c974ef8028"
+      }
+    ]
+  },
+  "postman": {
+    "project": "examples/postman",
+    "aspect": "16:9",
+    "fps": 30,
+    "totalFrames": 1233,
+    "durationSeconds": 41.1,
+    "drawn": true,
+    "stillsBaselineRef": "tests/fixtures/postman-stills/manifest.json",
+    "sourceFiles": {
+      "onevideo.json": "1951bb0b57729db4bb30eec1d152b3619e9456d80f87cc4c0dfe61cb94e9bcbb",
+      "plan/proposal.md": "4a8d2833af6a7e042c339916368366cfd7103cb1d16a29f26188e844cb2059a0",
+      "plan/script.json": "262f27cacba489c518add4e63f9d1de90f8b4305ac7fc56686144743efb3b56a",
+      "plan/storyboard.json": "ddb8a26e561df12fc719f2b23f682202fdb6fc4f413779ffbbba592ee1560af1"
+    },
+    "assets": [],
+    "licenses": "code-drawn (no external visual assets)",
+    "wavGenerator": ".github/prepare-silent-voice.mjs",
+    "wavs": {
+      "public/audio/hook.wav": "8123260f8a716f46f40bfa73911e98b4b432764a87a1334700305b632ac5ec85",
+      "public/audio/walk.wav": "a60c0efbe05695db299de5092fdd9388a0e1d185e02f02725326b30e195693b1",
+      "public/audio/snow.wav": "f01acaea25c1874fca9d9d72c996eae6eb3dc5b21f2697b2756f8ccc822323ad",
+      "public/audio/lights.wav": "30d1d48134097d2ff8f075ec8025a7238dfcb6dda47130a776bbf2ce2e590c6c",
+      "public/audio/dawn.wav": "a60c0efbe05695db299de5092fdd9388a0e1d185e02f02725326b30e195693b1"
+    },
+    "sceneCuts": [
+      {
+        "scene": "hook",
+        "type": "tableau",
+        "from": 0,
+        "durationInFrames": 148,
+        "transitionIn": "cut"
+      },
+      {
+        "scene": "walk",
+        "type": "tableau",
+        "from": 148,
+        "durationInFrames": 191,
+        "transitionIn": "cut"
+      },
+      {
+        "scene": "snow",
+        "type": "tableau",
+        "from": 339,
+        "durationInFrames": 243,
+        "transitionIn": "dip"
+      },
+      {
+        "scene": "lights",
+        "type": "tableau",
+        "from": 582,
+        "durationInFrames": 292,
+        "transitionIn": "cut"
+      },
+      {
+        "scene": "dawn",
+        "type": "tableau",
+        "from": 874,
+        "durationInFrames": 224,
+        "transitionIn": "dip"
+      },
+      {
+        "scene": "credits",
+        "type": "title",
+        "from": 1098,
+        "durationInFrames": 135,
+        "transitionIn": "dip"
+      }
+    ],
+    "shots": [
+      {
+        "scene": "hook",
+        "shotIndex": 0,
+        "startSec": 0,
+        "endSec": 0.664,
+        "midFrame": 9
+      },
+      {
+        "scene": "hook",
+        "shotIndex": 1,
+        "startSec": 0.664,
+        "endSec": 2.807,
+        "midFrame": 52
+      },
+      {
+        "scene": "hook",
+        "shotIndex": 2,
+        "startSec": 2.807,
+        "endSec": 4.933,
+        "midFrame": 116
+      },
+      {
+        "scene": "walk",
+        "shotIndex": 0,
+        "startSec": 0,
+        "endSec": 3.047,
+        "midFrame": 193
+      },
+      {
+        "scene": "walk",
+        "shotIndex": 1,
+        "startSec": 3.047,
+        "endSec": 3.6,
+        "midFrame": 247
+      },
+      {
+        "scene": "walk",
+        "shotIndex": 2,
+        "startSec": 3.6,
+        "endSec": 6.367,
+        "midFrame": 297
+      },
+      {
+        "scene": "snow",
+        "shotIndex": 0,
+        "startSec": 0,
+        "endSec": 0.901,
+        "midFrame": 352
+      },
+      {
+        "scene": "snow",
+        "shotIndex": 1,
+        "startSec": 0.901,
+        "endSec": 4.285,
+        "midFrame": 416
+      },
+      {
+        "scene": "snow",
+        "shotIndex": 2,
+        "startSec": 4.285,
+        "endSec": 8.1,
+        "midFrame": 524
+      },
+      {
+        "scene": "lights",
+        "shotIndex": 0,
+        "startSec": 0,
+        "endSec": 3.77,
+        "midFrame": 638
+      },
+      {
+        "scene": "lights",
+        "shotIndex": 1,
+        "startSec": 3.77,
+        "endSec": 7.356,
+        "midFrame": 748
+      },
+      {
+        "scene": "lights",
+        "shotIndex": 2,
+        "startSec": 7.356,
+        "endSec": 9.733,
+        "midFrame": 838
+      },
+      {
+        "scene": "dawn",
+        "shotIndex": 0,
+        "startSec": 0,
+        "endSec": 1.618,
+        "midFrame": 898
+      },
+      {
+        "scene": "dawn",
+        "shotIndex": 1,
+        "startSec": 1.618,
+        "endSec": 4.011,
+        "midFrame": 958
+      },
+      {
+        "scene": "dawn",
+        "shotIndex": 2,
+        "startSec": 4.011,
+        "endSec": 7.467,
+        "midFrame": 1046
+      },
+      {
+        "scene": "credits",
+        "shotIndex": 0,
+        "startSec": 0,
+        "endSec": 4.5,
+        "midFrame": 1165
+      }
+    ],
+    "hardCuts": [
+      {
+        "kind": "scene",
+        "fromScene": "hook",
+        "scene": "walk",
+        "cutFrame": 148,
+        "leftFrame": 147,
+        "rightFrame": 148
+      },
+      {
+        "kind": "scene",
+        "fromScene": "snow",
+        "scene": "lights",
+        "cutFrame": 582,
+        "leftFrame": 581,
+        "rightFrame": 582
+      }
+    ]
+  },
+  "c1": {
+    "project": "examples/mixed-source",
+    "c1Variant": "4-type mixed media (archive video, archive photo, AI image, AI video + still fallback)",
+    "sourceFiles": {
+      "examples/mixed-source/onevideo.json": "377fff4ce9312bcd0739fe4814c37fc69cf907244ca532a9dea27c848e5e7a8e",
+      "examples/mixed-source/plan/proposal.md": "a814cdd0d238e8c06ba668c885d2f6bdfbe5fcf950ef952b16ce8c3d447cb59f",
+      "examples/mixed-source/plan/research.json": "a52e9310111e0257a1502cf569e093e886af27b8602df7a181706a08fb5ffa76",
+      "examples/mixed-source/plan/script.json": "ae3e85ecfddea99ce659b478ab063c99c117bce179d47e2b7e7555d08a3aafa0",
+      "examples/mixed-source/plan/storyboard.json": "adaf61cf2e7965f24e56a98f0294e48701fdcc090d84246591f6bafe3192628b",
+      "examples/mixed-source/plan/assets.json": "d7aa76bb1d8ef917f2b5bfaea4bfc16175f4b8438cddd14c7c4b5970717a5959",
+      "references/phase-c-acceptance/c1-assets-clip.json": "9a1a537047e7bd04adad1d83c6a9a0f7811aedc0a242f312d3f9135e03331d1a",
+      "references/phase-c-acceptance/c1-assets-fallback.json": "9a4d21fde744ca55d0ee4ca625fe485eb7ebbf27699654b25cd0c6dd5501fb58",
+      "references/phase-c-acceptance/c1-timelines.json": "a2e04a9539cb34de20cdb66495aee9e56e025f738cf9933f87c6450d12f416d0"
+    },
+    "assets": [
+      {
+        "id": "launch",
+        "kind": "video",
+        "via": "url",
+        "file": "public/assets/launch.mp4",
+        "license": "Public domain",
+        "author": "NASA/Kennedy Space Center",
+        "source": "https://commons.wikimedia.org/wiki/File:Apollo_11_launch,_video_of_engines_at_500_fps_(camera_E-8).ogv",
+        "clip": [
+          0,
+          26
+        ]
+      },
+      {
+        "id": "bootprint",
+        "kind": "image",
+        "via": "url",
+        "file": "public/assets/bootprint.jpg",
+        "license": "Public domain",
+        "author": "NASA",
+        "source": "https://images.nasa.gov/details/as11-40-5877"
+      },
+      {
+        "id": "horizon",
+        "kind": "image",
+        "via": "generate",
+        "file": "public/assets/horizon.png",
+        "license": "generated",
+        "author": "gpt-image-2.5"
+      },
+      {
+        "id": "horizon-drift",
+        "kind": "video",
+        "via": "generate",
+        "file": "public/assets/horizon-drift.mp4",
+        "license": "generated",
+        "author": "grok-imagine-video",
+        "generateFrom": "horizon"
+      }
+    ],
+    "fallbackAsset": {
+      "id": "horizon-drift",
+      "kind": "image",
+      "via": "still",
+      "file": "public/assets/horizon.png",
+      "license": "generated",
+      "author": "gpt-image-2.5",
+      "fallbackFrom": "horizon"
+    },
+    "variants": {
+      "16:9": {
+        "aspect": "16:9",
+        "width": 1280,
+        "height": 720,
+        "fps": 30,
+        "totalFrames": 727,
+        "durationSeconds": 24.233,
+        "wavs": {
+          "public/audio/launch.wav": "cae924071f3bb0aa1e2339d62c0a1c0e2a344bf771230230e85ae10ca31277e2",
+          "public/audio/bootprint.wav": "718a183d4e3236f0bbe1b8f1b43ea0fb152f4a7f505ad20f665526afa0a5c2e8",
+          "public/audio/horizon.wav": "cae924071f3bb0aa1e2339d62c0a1c0e2a344bf771230230e85ae10ca31277e2"
+        },
+        "sceneCuts": [
+          {
+            "scene": "launch",
+            "type": "footage",
+            "from": 0,
+            "durationInFrames": 240,
+            "transitionIn": "cut"
+          },
+          {
+            "scene": "bootprint",
+            "type": "media",
+            "from": 240,
+            "durationInFrames": 235,
+            "transitionIn": "fade"
+          },
+          {
+            "scene": "horizon",
+            "type": "media",
+            "from": 475,
+            "durationInFrames": 252,
+            "transitionIn": "fade"
+          }
+        ],
+        "shots": [
+          {
+            "scene": "launch",
+            "shotIndex": 0,
+            "startSec": 0,
+            "endSec": 8,
+            "midFrame": 120
+          },
+          {
+            "scene": "bootprint",
+            "shotIndex": 0,
+            "startSec": 0,
+            "endSec": 3.3,
+            "midFrame": 289
+          },
+          {
+            "scene": "bootprint",
+            "shotIndex": 1,
+            "startSec": 3.3,
+            "endSec": 7.833,
+            "midFrame": 406
+          },
+          {
+            "scene": "horizon",
+            "shotIndex": 0,
+            "startSec": 0,
+            "endSec": 2.8,
+            "midFrame": 517
+          },
+          {
+            "scene": "horizon",
+            "shotIndex": 1,
+            "startSec": 2.8,
+            "endSec": 5.6,
+            "midFrame": 600
+          },
+          {
+            "scene": "horizon",
+            "shotIndex": 2,
+            "startSec": 5.6,
+            "endSec": 8.2,
+            "midFrame": 681
+          },
+          {
+            "scene": "horizon",
+            "shotIndex": 3,
+            "startSec": 8.2,
+            "endSec": 8.4,
+            "midFrame": 724
+          }
+        ],
+        "hardCuts": []
+      },
+      "9:16": {
+        "aspect": "9:16",
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "totalFrames": 775,
+        "durationSeconds": 25.833,
+        "wavs": {
+          "public/audio/launch.wav": "65649b93b5af1f2321a48537622dd56cc0776d9c9efda9fef00e7a78978f523d",
+          "public/audio/bootprint.wav": "e5a4775b7752eb2fefefbed7aec6201475ad066f2769854c0cb381ec3dee554f",
+          "public/audio/horizon.wav": "0673473dda45bacb71c5659eab0ef26fff69b6e76fee72cf8fc87d9cfa34c41d"
+        },
+        "sceneCuts": [
+          {
+            "scene": "launch",
+            "type": "footage",
+            "from": 0,
+            "durationInFrames": 255,
+            "transitionIn": "cut"
+          },
+          {
+            "scene": "bootprint",
+            "type": "media",
+            "from": 255,
+            "durationInFrames": 250,
+            "transitionIn": "fade"
+          },
+          {
+            "scene": "horizon",
+            "type": "media",
+            "from": 505,
+            "durationInFrames": 270,
+            "transitionIn": "fade"
+          }
+        ],
+        "shots": [
+          {
+            "scene": "launch",
+            "shotIndex": 0,
+            "startSec": 0,
+            "endSec": 8.5,
+            "midFrame": 127
+          },
+          {
+            "scene": "bootprint",
+            "shotIndex": 0,
+            "startSec": 0,
+            "endSec": 3.55,
+            "midFrame": 308
+          },
+          {
+            "scene": "bootprint",
+            "shotIndex": 1,
+            "startSec": 3.55,
+            "endSec": 8.333,
+            "midFrame": 433
+          },
+          {
+            "scene": "horizon",
+            "shotIndex": 0,
+            "startSec": 0,
+            "endSec": 3,
+            "midFrame": 550
+          },
+          {
+            "scene": "horizon",
+            "shotIndex": 1,
+            "startSec": 3,
+            "endSec": 6,
+            "midFrame": 640
+          },
+          {
+            "scene": "horizon",
+            "shotIndex": 2,
+            "startSec": 6,
+            "endSec": 8.2,
+            "midFrame": 718
+          },
+          {
+            "scene": "horizon",
+            "shotIndex": 3,
+            "startSec": 8.2,
+            "endSec": 9,
+            "midFrame": 763
+          }
+        ],
+        "hardCuts": []
+      }
+    }
+  }
+}
