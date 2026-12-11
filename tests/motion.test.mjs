@@ -14,7 +14,15 @@ import { coverPoint, dodgeX, hexLuminance, nearCentroid, scrimFor, subjectFocus 
 import { example } from "./helpers.mjs";
 import { dipOpacity, throughScale, transitionProgress, whipBlur, wipeMask, zoomScale } from "../shared/transition.mjs";
 import { musicVolumeProps } from "../shared/music-envelope.mjs";
-import { rampTime } from "../shared/media-timing.mjs";
+import { footageTime, mediaFrame, rampTime } from "../shared/media-timing.mjs";
+
+test("source sampling preserves frame-aligned offsets despite floating-point roundoff", () => {
+  const time = footageTime(5 / 30, 1 / 30, undefined, 30);
+  assert.equal(mediaFrame(time, 30), 7);
+  assert.equal(mediaFrame(0.58, 50), 30);
+  assert.equal(mediaFrame(time - 1e-10, 30), 6);
+  assert.equal(mediaFrame(time, 30, 6), 6);
+});
 
 test("transition curves are bounded with shared endpoints and preserve dip's black midpoint", () => {
   assert.equal(transitionProgress(2, 8), 0.0625);

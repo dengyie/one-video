@@ -26,4 +26,10 @@ export const footageTime = (t, startFrom, ramp, fps) => startFrom + rampTime(Mat
 
 // One-based sequence index, holding on either end of the source.
 /** @param {number} time @param {number} fps @param {number} [frames] */
-export const mediaFrame = (time, fps, frames = Infinity) => Math.min(frames, Math.max(1, Math.floor(time * fps) + 1));
+export function mediaFrame(time, fps, frames = Infinity) {
+  const frame = time * fps;
+  const nearest = Math.round(frame);
+  const tolerance = 2 * Number.EPSILON * Math.max(1, Math.abs(frame));
+  const index = Math.abs(frame - nearest) <= tolerance ? nearest : Math.floor(frame);
+  return Math.min(frames, Math.max(1, index + 1));
+}
