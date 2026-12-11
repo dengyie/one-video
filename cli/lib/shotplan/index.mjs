@@ -51,6 +51,18 @@ export function parseCandidate(schema, bytes) {
   return draft;
 }
 
+export function statCardValue(fact) {
+  const raw = String(fact.value);
+  const decimals = raw.split(".")[1]?.length ?? 0;
+  const value = Number(raw);
+  if (!/^-?(?:0|[1-9]\d*)(?:\.\d{1,4})?$/.test(raw) ||
+      !Number.isSafeInteger(Math.round(value * 10 ** decimals)) ||
+      !fact.unit?.trim() || value.toFixed(decimals) !== raw) {
+    throw new UserError(`fact "${fact.id}" cannot be displayed as an exact stat card; use a reviewed statement`);
+  }
+  return { value, format: { compact: "none", decimals, suffix: fact.unit } };
+}
+
 export function validateShotPlan({ script, intent, research }, bytes) {
   const plan = parseCandidate("shot-plan", bytes);
   if (plan.scenes.length !== script.scenes.length || script.scenes.some(({ id }, i) => id !== plan.scenes[i].id) ||
@@ -80,6 +92,7 @@ export function validateShotPlan({ script, intent, research }, bytes) {
         if (!expected.has(factId) || !facts.has(factId)) fail(`evidence "${factId}" must be a reviewed key claim linked by this scene`);
         if (bound.has(factId)) fail(`duplicate evidence "${factId}"`);
         if (display !== (scene.sceneType === "stat-cards" ? "value" : "statement")) fail("evidence display does not match the scene type");
+        if (display === "value") statCardValue(facts.get(factId));
         bound.add(factId);
       }
     }

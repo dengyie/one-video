@@ -17,7 +17,7 @@ const selections = [
   { id: "first-year", type: "stat-cards" }, { id: "next-year", type: "stat-cards" },
 ];
 
-function workspace(t, { aspect = "16:9", pipeline = "data-explainer", gates = {} } = {}) {
+function workspace(t, { aspect = "16:9", pipeline = "data-explainer", gates = {}, firstValue } = {}) {
   const root = mkdtempSync(join(tmpdir(), "ov-shots-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const put = (path, value) => {
@@ -60,6 +60,10 @@ function workspace(t, { aspect = "16:9", pipeline = "data-explainer", gates = {}
     id: "loans-" + source.period, claim: source.quote, scope: source.period + " 年，" + sample.scope,
     value: source.value, unit: sample.unit, source: { title: source.publisher + "年报", locator: source.locator },
   }));
+  if (firstValue !== undefined) {
+    facts[0].value = firstValue;
+    facts[0].claim = `纸本外借${firstValue}${sample.unit}。`;
+  }
   const research = "plan/research.json", proposal = "plan/proposal.md", intent = "plan/intent.json", topic = "plan/upstream/topic.json";
   apply("topic", { [topic]: {} }, []);
   apply("research", { [research]: { topic: sample.topic, asOf: sample.asOf, facts } }, [topic, upstreamManifestPath("topic")]);
@@ -207,6 +211,28 @@ test("U4 rejects a code-only storyboard when the timeline requires media", (t) =
   assert.match(draft.reason, /0 assets.*min 4\/min/);
   assert.match(w.up(1, "storyboard", "--apply", draft.runId).reason, /min 4\/min/);
   assert.ok(!w.exists(board));
+});
+
+test("U4 rejects unprojectable stat-card precision before the shot plan can be applied", (t) => {
+  const w = workspace(t, { firstValue: "12.123456" });
+  w.ov(0, "approve", "script");
+  const requirements = JSON.parse(fixture("normal/shot-response.json"));
+  const first = requirements.scenes[1];
+  first.shots[0].cue = "纸本外借12.123456万册次";
+  w.put("requirements.json", requirements);
+  const rejected = w.up(1, "shots", "--import", "requirements.json");
+  assert.match(rejected.reason, /loans-2023.*exact stat card.*reviewed statement/);
+  assert.match(w.up(1, "shots", "--apply", rejected.runId).reason, /exact stat card/);
+  assert.ok(!w.exists(shots));
+
+  first.sceneType = "bullets";
+  first.shots[0].evidence[0].display = "statement";
+  w.put("requirements.json", requirements);
+  w.applyShots();
+  w.ov(0, "approve", "assets");
+  w.select([selections[0], { id: "first-year", type: "bullets" }, selections[2]]);
+  const accepted = w.up(0, "storyboard", "--import", "selection.json");
+  assert.equal(accepted.projection.storyboard.scenes[1].props.items[0].text, "纸本外借12.123456万册次。");
 });
 
 test("U4 does not overwrite the main aspect and is unavailable when upstream is off", (t) => {

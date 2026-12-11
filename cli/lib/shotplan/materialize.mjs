@@ -1,18 +1,10 @@
 import { UserError } from "../core/project.mjs";
 import { upstreamAssetPath } from "../core/upstream-state.mjs";
-import { parseCandidate } from "./index.mjs";
+import { parseCandidate, statCardValue } from "./index.mjs";
 
 function statCard(fact, cue) {
-  const raw = String(fact.value);
-  const decimals = raw.split(".")[1]?.length ?? 0;
-  const value = Number(raw);
-  if (!/^-?(?:0|[1-9]\d*)(?:\.\d{1,4})?$/.test(raw) ||
-      !Number.isSafeInteger(Math.round(value * 10 ** decimals)) ||
-      !fact.unit?.trim() || value.toFixed(decimals) !== raw) {
-    throw new UserError(`fact "${fact.id}" cannot be displayed as an exact stat card; use a reviewed statement`);
-  }
-  return { value, from: value, label: fact.claim, note: fact.scope, cue,
-    format: { compact: "none", decimals, suffix: fact.unit } };
+  const { value, format } = statCardValue(fact);
+  return { value, from: value, label: fact.claim, note: fact.scope, cue, format };
 }
 
 export function materializeStoryboard({ script, research, shots, shotPlanSha256, assets }, bytes, media) {
