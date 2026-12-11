@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { validateNamed } from "../cli/lib/core/schema.mjs";
 import { sha256, upstreamSelectionIssue } from "../cli/lib/core/upstream-state.mjs";
 import { loadProject } from "../cli/lib/core/project.mjs";
+import { rankTopics } from "../cli/lib/topic/rank.mjs";
 import { ROOT } from "./helpers.mjs";
 
 const BRIEF = "brief.json";
@@ -71,6 +72,13 @@ process.stdout.write(JSON.stringify({ choices: [{ message: { content: fs.readFil
   }).sort();
   return { root, put, get, exists, ov, invoke, snapshot, config };
 }
+
+test("topic deduplication preserves punctuation that changes the question's meaning", () => {
+  const questions = ["为什么是 1.5%？", "为什么是 15%？"];
+  const candidates = rankTopics(questions.map((question) => ({ ...candidate, question })), brief);
+  assert.ok(candidates.every(({ status }) => status === "eligible"));
+  assert.notEqual(candidates[0].id, candidates[1].id);
+});
 
 test("topic plan validates a brief without files, network, or a budget", (t) => {
   const { invoke, snapshot, put, ov, config } = workspace(t, { cost: null });

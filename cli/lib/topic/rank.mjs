@@ -1,6 +1,9 @@
 import { canonicalJson, sha256 } from "../core/upstream-state.mjs";
 
-const keyOf = (question) => question.normalize("NFKC").toLowerCase().replace(/[\s\p{P}]+/gu, "").trim() || question.trim();
+const keyOf = (question) => {
+  const normalized = question.normalize("NFKC").toLowerCase().trim().replace(/\s+/gu, " ");
+  return normalized.replace(/\?+$/, "").trimEnd() || normalized;
+};
 const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 const priority = { eligible: 0, deferred: 1, rejected: 2 };
 
