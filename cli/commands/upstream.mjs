@@ -194,11 +194,24 @@ const requiredInput = (read, path) => {
   if (bytes === null) throw new UserError(`missing ${path}`);
   return bytes;
 };
-const u2Versions = (stage) => ({
+// Pre-U3 used the digest of the entire command module in the U2 rules revision.
+const LEGACY_U2_COMMAND = "6f758712b476ce88e87cf2a0cee408fe51a5575dfb585f85ecfa24ea917c12aa";
+const u2Versions = (stage, legacy = false) => ({
   schema: revision("schemas/research.schema.json", "schemas/source-evidence.schema.json",
     stage === "research" ? "schemas/research-sources.schema.json" : "schemas/intent.schema.json"),
-  rules: revision("cli/commands/upstream.mjs", "cli/lib/research/index.mjs",
-    ...(stage === "research" ? ["cli/lib/research/sources.mjs", "cli/lib/research/verify.mjs"] : ["cli/lib/research/proposal.mjs"])),
+  rules: {
+    version: legacy ? "1" : "2",
+    sha256: sha256(canonicalJson([
+      legacy ? LEGACY_U2_COMMAND : sha256(canonicalJson([
+        { stage, products: PRODUCTS[stage], sources: DEFAULT_SOURCES },
+        ...[u2RequestSha, generateU2, replayU2, u2Files, validateU2Projection,
+          ...(stage === "research" ? [researchTopic] : [proposalProjection, researchInputs, readProposalDraft])]
+          .map((rule) => rule.toString()),
+      ])),
+      ...["index", ...(stage === "research" ? ["sources", "verify"] : ["proposal"])]
+        .map((name) => sha256(readFileSync(join(ONEVIDEO_ROOT, "cli/lib/research", name + ".mjs")))),
+    ])),
+  },
   prompt: revision(`cli/lib/prompts/${stage}.mjs`),
 });
 const u2RequestSha = (stage, sourcePath, inputs, runId) => sha256(canonicalJson({
@@ -351,7 +364,7 @@ function replayU2(project, stage, read, runId) {
   const result = replayUpstreamRun({
     run,
     expected: {
-      projectId: project.config.upstream.projectId, stage, runId, versions: u2Versions(stage),
+      projectId: project.config.upstream.projectId, stage, runId, versions: u2Versions(stage, run.versions.rules.version === "1"),
       requestSha256: response ? u2RequestSha(stage, inputPath, manifest.inputs, runId) : run.requestSha256,
     },
     readFrozen: (path) => path === paths.inputs ? manifestBytes : path === paths.response ? response : read(paths.frozen(path)),
