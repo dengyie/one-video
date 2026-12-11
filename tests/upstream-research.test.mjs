@@ -304,6 +304,23 @@ test("source byte changes prevent application; unauthorized snapshots are not fr
   assert.equal(noExcerpt.projection.evidence.facts[0].checks[0].quote, undefined);
 });
 
+test("a long key claim remains the proposal conclusion and supplies a compact factual thesis", (t) => {
+  const { up, command } = workspace(t, "normal", ({ facts }) => {
+    facts.pop();
+    facts[0].scope.entity = "青鹭港市立图书馆".repeat(27);
+  });
+  const run = up(0, "research");
+  const first = run.projection.research.facts[0];
+  assert.ok(first.claim.length > 240);
+  up(0, "research", "--apply", run.runId);
+  command(0, "approve", "research");
+  const { proposal, intent } = up(0, "proposal").projection;
+  assert.match(intent.thesis, /loans-2023：12万册次/);
+  assert.deepEqual(validateNamed("intent", intent), []);
+  assert.ok(proposal.split("\n").find((line) => line.startsWith("- **结论与适用边界**")).includes(first.claim));
+  assert.ok(proposal.split("\n").find((line) => line.startsWith("- 收束")).includes(first.claim));
+});
+
 test("proposal import reuses reviewed claim gate and does not overwrite edits or approve revisions", (t) => {
   const { root, up, put, get, exists, command } = workspace(t);
   const run = up(0, "research");
