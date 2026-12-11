@@ -65,10 +65,10 @@ export function requireApiKey(envName, baseUrl) {
 
 const quote = (s) => `"${String(s).replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 
-function runCurl(config, timeoutSec = 180, { metered, followRedirects }) {
+function runCurl(config, timeoutSec = 180, { metered, followRedirects, maxResponseBytes = 1 << 30 }) {
   return new Promise((resolve, reject) => {
     const options = followRedirects ? [] : ["--no-location", "--no-location-trusted"];
-    const child = execFile("curl", [...(metered ? ["-q"] : []), "-sS", "-K", "-", "-w", "\n%{http_code}", "-m", String(timeoutSec), ...options], { encoding: "buffer", maxBuffer: 1 << 30 }, (err, stdout, stderr) => {
+    const child = execFile("curl", [...(metered ? ["-q"] : []), "-sS", "-K", "-", "-w", "\n%{http_code}", "-m", String(timeoutSec), ...options], { encoding: "buffer", maxBuffer: maxResponseBytes }, (err, stdout, stderr) => {
       // Without --fail an HTTP error status still exits 0, so any error is a transport failure (a
       // timeout or dropped connection mid-body): partial output must not pass for a full response.
       if (err) return reject(Object.assign(new Error(`curl failed: ${stderr?.toString().trim() || err.message}`), {
@@ -82,7 +82,7 @@ function runCurl(config, timeoutSec = 180, { metered, followRedirects }) {
 }
 
 // JSON payloads travel in the config as a quoted data-binary value.
-export async function request(url, { method = "GET", headers = {}, json, key, timeoutSec, retries = 3, accept, followRedirects = true, metered = false, httpsOnly = false } = {}) {
+export async function request(url, { method = "GET", headers = {}, json, key, timeoutSec, retries = 3, accept, followRedirects = true, metered = false, httpsOnly = false, maxResponseBytes } = {}) {
   url = viaApiBase(url);
   const lines = [`url = ${quote(url)}`, `request = ${quote(method)}`, `user-agent = ${quote(UA)}`];
   if (httpsOnly) lines.push('proto = "=https"', 'proto-redir = "=https"');
@@ -104,7 +104,7 @@ export async function request(url, { method = "GET", headers = {}, json, key, ti
   }
   const config = lines.join("\n") + "\n";
   try {
-    return await send(url, config, timeoutSec, metered ? 0 : retries, { metered, followRedirects: !metered && followRedirects });
+    return await send(url, config, timeoutSec, metered ? 0 : retries, { metered, followRedirects: !metered && followRedirects, maxResponseBytes });
   } finally {
     if (bodyDir) rmSync(bodyDir, { recursive: true, force: true });
   }
