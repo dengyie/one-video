@@ -77,9 +77,28 @@ U0 合同、离线夹具与架构守卫
 
 **依赖/归属：** U0；拟新增 `cli/lib/topic/{index,rank}.mjs`、`cli/lib/prompts/topic.mjs`、`schemas/topic.schema.json` 和 `tests/upstream-topic.test.mjs`；在 `upstream.mjs` 暴露 `upstream topic --brief <file>` 与 `upstream topic --apply <run-id> --select <topic-id>`。不增 pipeline stage，不改 proposal/intent schema。
 
-- [ ] 定义人输入的范围、受众、时间窗、计划长度、排除项和种子线索；按可回答性、观众价值、可得证据、时效、可视化条件打分并给出逐项理由、证据缺口和淘汰原因。搜索热度和未取证 URL 仅为线索，不可输出为已确认事实。
-- [ ] 候选保留稳定 ID、问题、角度、预计难点、最低来源需求与冲突风险；刻意保留拒绝与暂缓选项。在 `plan/upstream/topic.json` 记录人工选择/理由及输入清单；模型不能自行选胜者或写入正式 proposal。
-- [ ] **机械验收：** 固定输入/响应重放排序和 ID；验证无来源、重复、过期、偏题、空结果、模型坏 JSON、预算停止；`--plan` 不写不联网，选择只影响上游 sidecar。新增架构行 `topic → core,llm,prompts` 并检查不得读 assets/generate。
+项目须按[上游边界](architecture.md#上游边界u0u1)启用 `upstream`。把 JSON brief 保存为项目内可跟踪文件，例如 `brief.json`：
+
+```json
+{
+  "version": 1,
+  "scope": "历法和闰年",
+  "audience": "中学生",
+  "timeWindow": { "start": "2000-01-01", "end": "2024-12-31" },
+  "durationMinutes": 3,
+  "exclusions": ["天气预报"],
+  "seedLeads": ["历法管理机构的解释"]
+}
+```
+
+- `onevideo upstream topic --brief brief.json --plan --json` 先检查 brief 并打印请求指纹和所需成本能力，不联网、不写文件。
+- 去掉 `--plan` 生成候选。仅使用配置的首个 LLM 模型，必须配置 `cost.budgetUsd` 和 `cost.ratesUsd["llm/<model>"]` 并满足账本的审批门槛；不重试、不回退、不抓取线索链接。brief 将发送给模型，不要包含机密或无权向该提供方分享的材料。
+- 查阅 `plan/upstream/candidates/<run-id>/candidates.json`，或用 `--replay <run-id> --json` 从冻结 brief 和响应重新计算，均不触及正式选题。重放不联网、不写盘；响应无法冻结或缺失时说明原因。评分及线索均未取证。
+- 用 `--apply <run-id> --select <topic-id> [--reason <text>]` 选择合格候选；不默认选最高分。选择及理由写入 `plan/upstream/topic.json`，core 同时写入哈希索引 `topic.inputs.json`。brief 或正式产物相对候选基线改变时拒绝应用，不覆盖手改选题，也不签核或改写 proposal/intent。各操作均可加 `--json`；生成被阻断或拒绝时非零退出，并返回 run ID 供诊断。
+
+- [x] 定义人输入的范围、受众、时间窗、计划长度、排除项和种子线索；按可回答性、观众价值、可得证据、时效、可视化条件打分并给出逐项理由、证据缺口和淘汰原因。搜索热度和未取证 URL 仅为线索，不可输出为已确认事实。
+- [x] 候选保留稳定 ID、问题、角度、预计难点、最低来源需求与冲突风险；刻意保留拒绝与暂缓选项。在 `plan/upstream/topic.json` 记录人工选择/理由及输入清单；模型不能自行选胜者或写入正式 proposal。
+- [x] **机械验收：** 固定输入/响应重放排序和 ID；验证无来源、重复、过期、偏题、空结果、模型坏 JSON、预算停止；`--plan` 不写不联网，选择只影响上游 sidecar。新增架构行 `topic → core,llm,prompts` 并检查不得读 assets/generate。
 - [ ] **人工验收：** 对候选逐项核对「观众问题能否在给定长度答完」「有无非单一转述的一手线索」「取材与版权可行」；明确选择、暂缓或否决，不把最高分变成审批。
 
 ## U2 · 来源采集、事实核查与正式提案

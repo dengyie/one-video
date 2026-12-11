@@ -15,6 +15,7 @@ import * as render from "./commands/render.mjs";
 import * as library from "./commands/library.mjs";
 import * as director from "./commands/director.mjs";
 import * as archive from "./commands/archive.mjs";
+import { upstream } from "./commands/upstream.mjs";
 import { dispatch } from "./lib/core/worker.mjs";
 import { workerMusicEnv } from "./lib/library/music.mjs";
 
@@ -53,6 +54,7 @@ const COMMANDS = {
   restore: [archive.restore, "restore [paths…] [--force] | restore <project> [--into dir]   bring archived files back from MangoDrive"],
   handoff: [director.handoff, "handoff [--lock …] [--next …]   where the project stands → plan/handoff.md (read it when taking over)"],
   doctor: [render.doctor, "doctor                       environment check"],
+  upstream: [upstream, "upstream topic --brief <file> [--plan] | --replay <run-id> | --apply <run-id> --select <topic-id> [--reason <text>]  [--json]"],
 };
 
 function help() {

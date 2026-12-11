@@ -260,6 +260,9 @@ for (const config of [
     assert.match(approved.stdout, new RegExp(hash));
     assert.deepEqual(Object.keys(readJson(project.paths.state)), ["stages"]);
     assert.equal(readJson(project.paths.state).stages[id].hash, hash);
-    assert.doesNotMatch(ov(project, "--help").stdout, /^\s+upstream /m);
+    assert.match(ov(project, "--help").stdout, /^\s+upstream topic /m);
+    const upstream = ov(project, "upstream", "topic", "--brief", "brief.json", "--plan");
+    assert.equal(upstream.status, 1);
+    assert.match(upstream.stderr, /upstream is not enabled/);
   });
 }

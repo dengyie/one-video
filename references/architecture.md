@@ -45,6 +45,7 @@ engine/Video                               只做合成，由 Root 引用
 | `library/` | 本地素材库（音效 / Lottie / 配方）、图标、国家地图 | `catalog` `icons` `geo` |
 | `llm/` | 模型客户端：`ask`（文本 + 图片，JSON 回复解析、模型回退） | `client.mjs` |
 | `prompts/` | 所有发给模型的提示词，一个提示词一个纯函数（数据进、字符串出） | `index.mjs` |
+| `topic/` | v1 选题 brief、假设性候选、稳定排序与淘汰理由；不检索来源或素材，不选赢家 | `index.mjs` |
 | `generate/` | 生图（多 take + 视觉挑选）、生视频（提交 / 轮询 / 质检截取）、共用配置与模型回退 | `index.mjs` |
 | `assets/` | 素材来源（NASA / Wikimedia / Openverse / Pexels 搜索与排序）、按场景推荐候选（`suggest.mjs`：检索词 → 检索 → 排序 → 清单条目）、取素材（`fetchAsset`）、媒体文件（剪片、帧序列、深度 / 亮度图路径） | `index.mjs` |
 | `vision/` | 画面分析：深度主体与对比度、屏幕检测、UI 截图（自起 Chrome）、联系表、成片 QC | `subject` `screen` `capture` `sheet` `qc` |
@@ -70,6 +71,7 @@ shared                       （纯几何 / 节奏，无依赖；模板与任意
 prompts                      （纯字符串，无依赖）
 core                         （无领域依赖）
 llm · audio · vision         → core
+topic                        → core, llm, prompts
 library                      → audio, core
 captions                     → vision, core
 voice                        → captions, audio, core
@@ -90,11 +92,11 @@ commands                     → 以上任意
 - 加一个检索站点：在 `assets/sources.mjs` 的 `PROVIDERS` 登记。
 - 时间线新工序：在 `timeline/` 加文件，导出纯函数，由 `compile.mjs` 调用，并加进 `timeline/index.mjs`。
 
-### 上游边界（U0）
+### 上游边界（U0–U1）
 
-U0 只提供合同与 core 检查，不注册新命令或建立空领域。以后 `topic/`、`research/`、`script/`、`shotplan/` 只依赖 `core/llm/prompts` 和纯 `shared/`，不得互引、导入审批状态或直接操作文件。唯一命令入口仍是 `onevideo.mjs`；未来的 `commands/upstream.mjs` 负责编排、调用现有 review 门禁校验正式投影，而非让生成领域调用门禁。下游只消费既有 plan 产物与 `core/state.mjs` 通用新鲜度门，不能引用上游生成实现、专用状态实现或原始缓存。渲染器不读取这些 sidecar。
+U0 提供合同与 core 检查，U1 启用 `topic/`。它与后续 `research/`、`script/`、`shotplan/` 只依赖 `core/llm/prompts` 和纯 `shared/`，不得互引、读取 `assets/` 或 `generate/`、导入审批状态或直接操作项目文件。唯一命令入口仍是 `onevideo.mjs`；`commands/upstream.mjs` 负责编排、用 core 原子应用选择（不签核），后续在命令边界调用现有 review 门禁校验正式投影。下游只消费既有 plan 产物与 `core/state.mjs` 通用新鲜度门，不能引用上游生成实现、专用状态实现或原始缓存。渲染器不读取这些 sidecar。
 
-启用须在支持的非虚构 `documentary` / `data-explainer` 项目开启 `directorIntent` 并声明 `upstream: { "version": 1, "projectId": "<稳定的唯一标识>" }`。复制到另一项目不重用该标识；移动同一项目保留它。不声明该对象则沿用旧配置、状态、审批产品和哈希。U0 暂无面向用户的启用或恢复命令。
+启用须在支持的非虚构 `documentary` / `data-explainer` 项目开启 `directorIntent` 并声明 `upstream: { "version": 1, "projectId": "<稳定的唯一标识>" }`。复制到另一项目不重用该标识；移动同一项目保留它。不声明该对象则沿用旧配置、状态、审批产品和哈希。
 
 | 数据 | 位置 / 访问与权限 |
 |---|---|
@@ -104,7 +106,7 @@ U0 只提供合同与 core 检查，不注册新命令或建立空领域。以�
 
 运行记录区分待选择、阻断、拒绝。apply 前须核对项目、版本、输入、产物与基线，不能覆盖手改内容；可以用相同字节重新导入后重审。选择链为 topic → research → proposal/intent → script → shots → storyboard，正式 storyboard 另绑定 assets；无当前审批的前置阶段是停点。未选候选不参与审批。改素材锁不会使研究或脚本审批失效。
 
-原始文件按字节哈希；语义投影按 UTF-8 JSON（对象键用 JS 字符串顺序排列，数组顺序保留）计算 SHA-256。重放只读合法冻结数据，核对身份、版本、请求指纹、冻结输入、响应和投影哈希，不重新调用提供方。缓存命中还需当前输入与原基线相同，且结论为待选择；同路径换字节、缺件、错版本或重放不完整均为 miss。新外呼不是重放。外呼适配器和预算执行在后续阶段；来源文本一律当作不可信数据。
+原始文件按字节哈希；语义投影按 UTF-8 JSON（对象键用 JS 字符串顺序排列，数组顺序保留）计算 SHA-256。重放只读合法冻结数据，核对身份、版本、请求指纹、冻结输入、响应和投影哈希，不重新调用提供方。缓存命中还需当前输入与原基线相同，且结论为待选择；同路径换字节、缺件、错版本或重放不完整均为 miss。新外呼不是重放。U1 只支持通过成本账本授权的一次 LLM 请求；来源文本一律当作不可信数据。
 
 项目级写锁 `.onevideo/upstream/write.lock` 串行化应用和审批。先在锁内验证依赖与基线，再落 `plan/upstream/pending.json`，逐个原子替换产品，最后发布选中索引并清除 pending，再释放锁。拒绝不改正式文件；若写到一半失败，pending 保留，状态与签核可诊断地阻断，旧签核记录不被重写。不能按时间强拆锁或跳过 pending；确认无写进程后，先按日志的基线从可信副本核对并恢复整套旧文件和索引，再移除遗留的 pending、临时文件与锁。不能恢复时保留阻断等待人工复查。U5 才接通各下游执行/派发入口的完整防旁路。
 
