@@ -261,6 +261,20 @@ test("unit verification accepts adjacent Chinese prose but not a prefix of a per
   }
 });
 
+test("a spaced slash between prices separates measurements rather than extending their units", (t) => {
+  const { up } = workspace(t, "normal", ({ facts }, { put }) => {
+    facts.pop();
+    const observation = facts[0].observations[0];
+    const body = `${observation.locator.label}：日场/夜场：12元 / 15元。`;
+    put(rawPath(observation.source), body);
+    observation.basis.unit = "元";
+    observation.locator.end = body.length;
+  });
+  const { facts } = up(0, "research").projection.research;
+  assert.equal(facts[0].value, 12);
+  assert.equal(facts[0].unit, "元");
+});
+
 test("fake locators and incompatible measurement bases are unresolved; reprints don't add independent support", (t) => {
   const { up, put, worksheet } = workspace(t, "normal", ({ sources, facts }) => {
     sources.push({ ...sources[0], id: "wire-copy", url: "https://copy.example.org/reprint", kind: "reprint", origin: sources[0].id });

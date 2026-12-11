@@ -17,7 +17,7 @@ function quotedNumber(excerpt, raw, unit) {
     const suffix = excerpt.slice(match.index + token.length).trimStart();
     if (!suffix.startsWith(unit)) continue;
     const afterUnit = suffix.slice(unit.length);
-    if (/^\s*[\/／⁄∕]/u.test(afterUnit)) continue;
+    if (/^\s*[\/／⁄∕]/u.test(afterUnit) && !/^\s+[\/／⁄∕]\s+[+−－-]?\d/u.test(afterUnit)) continue;
     if (!afterUnit || /^(?:\p{Script=Han}|[^\p{L}\p{N}])/u.test(afterUnit)) return true;
   }
   return false;
