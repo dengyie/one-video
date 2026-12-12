@@ -65,6 +65,25 @@ test("dip phases do not bleed across the scene boundary at even or odd durations
   }
 });
 
+test("wipe masks share exactly one edge for both sides in every direction", () => {
+  const inset = (side, p, dx, dy) => wipeMask(side, p, dx, dy).match(/[\d.]+/g).map(Number);
+  for (const [dx, dy, start, end] of [[1, 0, 3, 1], [-1, 0, 1, 3], [0, 1, 0, 2], [0, -1, 2, 0]]) {
+    for (const p of [0, 0.125, 0.5, 0.875, 1]) {
+      const incoming = [0, 0, 0, 0], outgoing = [0, 0, 0, 0];
+      incoming[start] = (1 - p) * 100;
+      outgoing[end] = p * 100;
+      assert.deepEqual(inset("in", p, dx, dy), incoming);
+      assert.deepEqual(inset("out", p, dx, dy), outgoing);
+    }
+    const incoming = [0, 0, 0, 0], outgoing = [0, 0, 0, 0];
+    incoming[start] = 11;
+    outgoing[end] = 2;
+    const pixels = (side) => wipeMask(side, 1 / 7, dx, dy, 13).match(/[\d.]+/g).map(Number);
+    assert.deepEqual(pixels("in"), incoming);
+    assert.deepEqual(pixels("out"), outgoing);
+  }
+});
+
 test("whip blur and zoom scale stay within gentle bounds", () => {
   assert.equal(whipBlur(0, 1920), 0);
   assert.ok(whipBlur(0.5, 1920) < 18);

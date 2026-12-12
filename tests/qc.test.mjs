@@ -154,7 +154,7 @@ test("dense black recheck separates missing overlay evidence from actual picture
     { name: "a measured bright frame splits the possible run", dark: [28, 48], text: [36, 40],
       boxesAt: (f) => f === 38 ? [] : sparse(f), expected: clear },
     { name: "a possible run at the threshold is not reported", dark: [29, 47], text: [36, 40], expected: clear },
-    { name: "an uncertain dip is exempt only when the entire interval fits", dark: [30, 50], text: [30, 50],
+    { name: "an uncertain dip is attributed only when the entire interval fits", dark: [30, 50], text: [30, 50],
       boxesAt: (f) => f === 30 || f === 45 ? [caption] : sparse(f), transitions: dip(30, 50),
       expected: [{ ...unresolved(30, 50), expected: "dip" }] },
     { name: "a partly covered uncertain dip remains a finding", dark: [30, 50], text: [30, 50],
@@ -346,7 +346,31 @@ test("dense blackout verification uses the decoded frame count for variable-rate
   assert.deepEqual(report.visual.blackAudit, [{ from: 34, to: 42, confirmed: true }]);
 });
 
-test("black segments warn only when no overlay probes were recorded", async () => {
+test("a sub-threshold dip passes the black-frames gate", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ov-qc-short-dip-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const fps = 8, video = join(dir, "cut.mp4");
+  for (const [name, luma] of [["black", 0], ["light", 120]]) {
+    writeFileSync(join(dir, `${name}.png`), grayPng(64, 36, frame(luma, 64 * 36)));
+  }
+  const list = join(dir, "frames.ffconcat");
+  writeFileSync(list, Array.from({ length: 32 }, (_, i) =>
+    `file ${i >= 14 && i < 18 ? "black" : "light"}.png\noption framerate ${fps}\n`).join(""));
+  await ffmpeg(["-f", "concat", "-safe", "0", "-i", list, "-c:v", "libx264", "-pix_fmt", "yuv420p", video]);
+  const decoded = await sampleGrayFrames(video, 1);
+  assert.deepEqual(runs(decoded.map((pixels) => pixels.every((v) => v < 10)), 1), [[14, 18]]);
+  const timeline = { width: 64, height: 36, fps, duration: 4, totalFrames: 32, scenes: [
+    { id: "a", type: "title", from: 0, start: 0, duration: 2, durationInFrames: 16 },
+    { id: "b", type: "title", from: 16, start: 2, duration: 2, durationInFrames: 16,
+      transitionIn: { type: "dip", frames: 6, lead: 3 } },
+  ] };
+  const bounds = { step: 1, samples: decoded.map(() => []) };
+  const report = await runQc({ video, timeline, bounds, outDir: join(dir, "qc"), thresholds: { sampleFps: fps } });
+  assert.deepEqual(report.checks.find(({ id }) => id === "black-frames"), { id: "black-frames", status: "pass", detail: "none" });
+  assert.deepEqual(report.visual.blackAudit, []);
+});
+
+test("attributed dip blackouts warn without overlay probes and fail with them", async () => {
   const dir = mkdtempSync(join(tmpdir(), "ov-qc-black-policy-"));
   try {
     const video = join(dir, "cut.mp4");
@@ -357,7 +381,11 @@ test("black segments warn only when no overlay probes were recorded", async () =
     const samples = Int16Array.from({ length: 4 * sampleRate }, (_, i) => 6500 * Math.sin(2 * Math.PI * 1000 * i / sampleRate));
     writeWav(audio, { channels: 1, sampleRate, samples });
     await ffmpeg(["-framerate", "8", "-i", join(dir, "in%02d.png"), "-i", audio, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", video]);
-    const timeline = { width: 64, height: 36, fps: 8, duration: 4, scenes: [] };
+    const timeline = { width: 64, height: 36, fps: 8, duration: 4, scenes: [
+      { id: "a", type: "title", from: 0, start: 0, duration: 1.5, durationInFrames: 12 },
+      { id: "b", type: "title", from: 12, start: 1.5, duration: 2.5, durationInFrames: 20,
+        transitionIn: { type: "dip", frames: 10, lead: 5 } },
+    ] };
     const cases = [
       { name: "no sidecar", status: "warn" },
       { name: "missing samples", status: "warn", bounds: { step: 4, samples: [null, null] } },
@@ -373,6 +401,8 @@ test("black segments warn only when no overlay probes were recorded", async () =
       const [finding] = report.visual.findings;
       assert.equal(finding.status, status, name);
       assert.equal(finding.reason, reason, name);
+      assert.equal(finding.expected, "dip", name);
+      assert.deepEqual([finding.from, finding.to, (finding.to - finding.from) / timeline.fps], [8, 16, 1], name);
       assert.deepEqual(finding.files.map(({ frame }) => frame), [8, 11, 15], name);
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }
@@ -437,7 +467,7 @@ test("main QC verifies a copied POSIX cut with a literal backslash in its name",
   });
 });
 
-test("a recompiled main cut cannot borrow a dip exemption from the new timeline", async () => {
+test("a linked dip still hits the black gate; a recompiled main cut cannot borrow its attribution", async () => {
   const timeline = { width: 64, height: 36, fps: 10, duration: 4, totalFrames: 40, scenes: [
     { id: "a", type: "test", from: 0, start: 0, duration: 2, durationInFrames: 20 },
     { id: "b", type: "test", from: 20, start: 2, duration: 2, durationInFrames: 20, transitionIn: { type: "dip", frames: 12, lead: 6 } },
@@ -446,7 +476,11 @@ test("a recompiled main cut cannot borrow a dip exemption from the new timeline"
     await withLoggedQcRender({ fps: 10, frames: 40, timeline, blackout: [15, 25], copied }, (qc, substituteAlias) => {
       const linked = qc(timeline);
       assert.equal(linked.evidence.timelineMatches, true, copied ? "copied alias" : "hard-linked alias");
-      assert.equal(linked.checks.find((c) => c.id === "black-frames").status, "pass");
+      assert.deepEqual(linked.checks.find((c) => c.id === "black-frames"), {
+        id: "black-frames", status: "warn", detail: "1.5–2.5s (no overlay probes)",
+      });
+      assert.deepEqual(linked.evidence.sampling.blackAudit, [{ from: 15, to: 25, confirmed: true, expected: "dip" }]);
+      assert.equal(linked.evidence.findings[0].measurement.duration, 1);
       const recompiled = structuredClone(timeline);
       recompiled.scenes[1].transitionIn.frames++;
       const stale = qc(recompiled);

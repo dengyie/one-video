@@ -699,6 +699,57 @@ test("editorial intents apply above continuity and defaults but below both expli
   assert.equal(join({ ...prev, type: "device" }, { ...next, type: "device", transitionIntent: "same-space" }).frames, 0);
 });
 
+test("boundary precedence drops each winner's metadata as the next fallback takes over", () => {
+  const prev = { type: "canvas", durationInFrames: 120, exit: { type: "whip", direction: "up", easing: "ease-out", sfx: "exit" } };
+  const next = { type: "canvas", durationInFrames: 120, props: { inherit: true }, transitionIntent: "time-jump",
+    enter: { type: "through", duration: 0.3, direction: "right", easing: "linear", focus: [0.2, 0.7], sfx: "enter" } };
+  const theme = { chapterTransition: { type: "wipe", direction: "down", easing: "linear" }, transition: "zoom" };
+  const choose = (chapterTurn = true) => boundaryTransition(prev, next, theme, 30, { chapterTurn });
+  assert.deepEqual(choose(), { type: "through", frames: 9, lead: 4, direction: "right", sfx: "enter", easing: "linear", focus: [0.2, 0.7] });
+  delete next.enter;
+  assert.deepEqual(choose(), { type: "whip", frames: 10, lead: 5, direction: "up", sfx: "exit", easing: "ease-out" });
+  delete prev.exit;
+  assert.deepEqual(choose(), { type: "dip", frames: 21, lead: 10, direction: "left", sfx: undefined, intent: "time-jump" });
+  delete next.transitionIntent;
+  assert.deepEqual(choose(), { type: "fade", frames: 15, lead: 7, direction: "left", sfx: undefined });
+  prev.type = next.type = "device";
+  assert.deepEqual(choose(), { type: "cut", frames: 0, lead: 0, direction: "left", sfx: undefined });
+  next.props.device = "phone";
+  assert.deepEqual(choose(), { type: "wipe", frames: 15, lead: 7, direction: "down", sfx: undefined, easing: "linear" });
+  assert.deepEqual(choose(false), { type: "zoom", frames: 14, lead: 7, direction: "left", sfx: undefined });
+  delete theme.transition;
+  assert.deepEqual(choose(false), { type: "fade", frames: 15, lead: 7, direction: "left", sfx: undefined });
+});
+
+test("40% caps each side of a short join and both tracks share one odd frame window", () => {
+  for (const [left, right, expected] of [[18, 60, 7], [60, 18, 7], [18, 15, 6]]) {
+    const scenes = [left, right].map((frames, i) => ({
+      id: `s${i}`, type: "title", duration: frames / 30, props: { title: `Title ${i}` },
+    }));
+    const compile = () => compileTimeline({
+      config: { fps: 30 }, script: { scenes: scenes.map(({ id }) => ({ id })) }, storyboard: { scenes },
+    });
+    const plain = compile();
+    scenes[1].enter = { type: "wipe", duration: 2 };
+    const { timeline, errors } = compile();
+    assert.deepEqual(errors, []);
+    const [a, b] = timeline.scenes;
+    assert.equal(timeline.version, 1);
+    assert.equal("effects" in timeline, false);
+    assert.deepEqual(timeline.scenes.map(({ from, durationInFrames }) => [from, durationInFrames]), [[0, left], [left, right]]);
+    assert.equal(timeline.totalFrames, plain.timeline.totalFrames);
+    assert.deepEqual(a.transitionIn, { type: "fade", frames: 14, lead: 0, direction: "left" });
+    assert.deepEqual(b.transitionOut, { type: "fade", frames: 18, tail: 0, direction: "left", nextOpaque: false });
+    const lead = Math.floor(expected / 2), tail = Math.ceil(expected / 2);
+    assert.deepEqual([a.transitionOut.frames, a.transitionOut.tail, b.transitionIn.frames, b.transitionIn.lead], [expected, tail, expected, lead]);
+    assert.equal(a.from + a.durationInFrames + tail - expected, b.from - lead);
+    scenes[1].exit = "cut";
+    const { timeline: cut } = compile();
+    assert.equal(cut.totalFrames, timeline.totalFrames);
+    assert.deepEqual(cut.scenes[1].transitionOut, { type: "cut", frames: 0, tail: 0, direction: "left", nextOpaque: false });
+  }
+});
+
 test("intent compiles paired visual metadata without changing default SFX or the rest of the cut", () => {
   const ex = example();
   const storyboard = { scenes: structuredClone(ex.storyboard.scenes.slice(0, 3)) };

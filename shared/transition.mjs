@@ -36,13 +36,16 @@ export function throughScale(side, p, strength = 1) {
   return strength === 1 ? scale : 1 + (scale - 1) * strength;
 }
 
-/** @param {"in" | "out"} side @param {number} p @param {number} dx @param {number} dy */
-export function wipeMask(side, p, dx, dy) {
-  const e = p * 100;
+/** @param {"in" | "out"} side @param {number} p @param {number} dx @param {number} dy @param {number} [length] */
+export function wipeMask(side, p, dx, dy, length) {
+  const unit = length === undefined ? "%" : "px";
+  const edge = length === undefined ? p * 100 : Math.round(p * length);
+  const covered = `${edge}${unit}`;
+  const remaining = `${(length ?? 100) - edge}${unit}`;
   if (side === "in") {
-    return dy === 0 ? (dx > 0 ? `inset(0 0 0 ${100 - e}%)` : `inset(0 ${100 - e}% 0 0)`) : dy > 0 ? `inset(${100 - e}% 0 0 0)` : `inset(0 0 ${100 - e}% 0)`;
+    return dy === 0 ? (dx > 0 ? `inset(0 0 0 ${remaining})` : `inset(0 ${remaining} 0 0)`) : dy > 0 ? `inset(${remaining} 0 0 0)` : `inset(0 0 ${remaining} 0)`;
   }
-  return dy === 0 ? (dx > 0 ? `inset(0 ${e}% 0 0)` : `inset(0 0 0 ${e}%)`) : dy > 0 ? `inset(0 0 ${e}% 0)` : `inset(${e}% 0 0 0)`;
+  return dy === 0 ? (dx > 0 ? `inset(0 ${covered} 0 0)` : `inset(0 0 0 ${covered})`) : dy > 0 ? `inset(0 0 ${covered} 0)` : `inset(${covered} 0 0 0)`;
 }
 
 /** @param {number} p @param {number} length */

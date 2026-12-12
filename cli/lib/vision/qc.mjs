@@ -462,7 +462,7 @@ export async function runQc({ video, timeline, outDir, bounds, readVoice, thresh
   const transitions = linkedTimeline ? blackTransitionWindows(linkedTimeline, offsetFrame, frameCount) : [];
   const blackAudit = await verifyBlackRuns({ video, candidates: fa.black, fps, step, frameCount,
     luma: t.black.luma, maxRun: t.black.maxRun, boxesAt, transitions, timeline: linkedTimeline, offsetFrame });
-  const black = blackAudit.filter((r) => r.confirmed !== false && !r.expected);
+  const black = blackAudit.filter((r) => r.confirmed !== false);
   const blackReason = bounds?.samples?.some(Array.isArray) ? undefined : "no overlay probes";
   const blackStatus = blackReason ? "warn" : "fail";
   if (v) {
