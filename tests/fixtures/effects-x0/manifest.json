@@ -1,0 +1,481 @@
+{
+  "version": 1,
+  "timelineVersion": 1,
+  "handoffVersion": 1,
+  "fps": 30,
+  "convention": "Frames are global timeline indices. A transition window is [from - lead, from - lead + frames); before/after are the frames just outside it, mid is the nominal cut frame. Boxes are [x0,y0,x1,y1] frame fractions.",
+  "colors": {
+    "letterbox": [
+      20,
+      17,
+      13
+    ],
+    "ground": [
+      28,
+      40,
+      68
+    ],
+    "green": [
+      32,
+      220,
+      64
+    ],
+    "orange": [
+      250,
+      140,
+      20
+    ],
+    "magenta": [
+      220,
+      40,
+      200
+    ],
+    "cyan": [
+      20,
+      200,
+      230
+    ],
+    "gray": [
+      110,
+      110,
+      110
+    ]
+  },
+  "tolerance": 40,
+  "images": {
+    "subject-a": {
+      "size": [
+        90,
+        90
+      ],
+      "ground": "ground",
+      "boxes": [
+        [
+          [
+            30,
+            30,
+            60,
+            60
+          ],
+          "green"
+        ]
+      ]
+    },
+    "subject-b": {
+      "size": [
+        90,
+        90
+      ],
+      "ground": "ground",
+      "boxes": [
+        [
+          [
+            20,
+            50,
+            50,
+            80
+          ],
+          "orange"
+        ]
+      ]
+    },
+    "overview": {
+      "size": [
+        90,
+        90
+      ],
+      "ground": "ground",
+      "boxes": [
+        [
+          [
+            58,
+            14,
+            74,
+            30
+          ],
+          "green"
+        ]
+      ]
+    },
+    "detail": {
+      "size": [
+        90,
+        90
+      ],
+      "ground": "ground",
+      "boxes": [
+        [
+          [
+            10,
+            10,
+            80,
+            80
+          ],
+          "orange"
+        ]
+      ]
+    },
+    "backdrop-a": {
+      "size": [
+        160,
+        90
+      ],
+      "ground": "gray",
+      "boxes": [
+        [
+          [
+            0,
+            0,
+            160,
+            14
+          ],
+          "magenta"
+        ],
+        [
+          [
+            0,
+            76,
+            160,
+            90
+          ],
+          "magenta"
+        ]
+      ]
+    },
+    "overview-backdrop": {
+      "size": [
+        160,
+        90
+      ],
+      "ground": "gray",
+      "boxes": [
+        [
+          [
+            0,
+            0,
+            160,
+            14
+          ],
+          "magenta"
+        ],
+        [
+          [
+            0,
+            76,
+            160,
+            90
+          ],
+          "magenta"
+        ]
+      ]
+    },
+    "backdrop-b": {
+      "size": [
+        160,
+        90
+      ],
+      "ground": "gray",
+      "boxes": [
+        [
+          [
+            0,
+            0,
+            160,
+            14
+          ],
+          "cyan"
+        ],
+        [
+          [
+            0,
+            76,
+            160,
+            90
+          ],
+          "cyan"
+        ]
+      ]
+    }
+  },
+  "depth": {
+    "overview-backdrop": [
+      89,
+      24,
+      99,
+      35
+    ]
+  },
+  "safeZones": {
+    "frame": [
+      0.02,
+      0.02,
+      0.98,
+      0.98
+    ],
+    "caption": {
+      "16:9": [
+        0.2,
+        0.84,
+        0.8,
+        0.96
+      ],
+      "9:16": [
+        0.2,
+        0.74,
+        0.8,
+        0.86
+      ]
+    }
+  },
+  "boundaries": [
+    {
+      "group": "short-scene",
+      "from": "short-a",
+      "to": "short-b",
+      "expect": {
+        "type": "fade",
+        "frames": 6,
+        "lead": 3
+      },
+      "layers": {
+        "foreground": {
+          "out": "green",
+          "in": "orange"
+        },
+        "background": {
+          "out": "letterbox",
+          "in": "letterbox"
+        }
+      }
+    },
+    {
+      "group": "same-device",
+      "from": "device-a",
+      "to": "device-b",
+      "expect": {
+        "type": "cut",
+        "frames": 0,
+        "lead": 0
+      },
+      "layers": {
+        "foreground": {
+          "out": "green",
+          "in": "orange"
+        },
+        "background": {
+          "out": "magenta",
+          "in": "magenta"
+        }
+      }
+    },
+    {
+      "group": "inherited-world",
+      "from": "world-a",
+      "to": "world-b",
+      "expect": {
+        "type": "fade",
+        "frames": 15,
+        "lead": 7
+      },
+      "layers": {
+        "foreground": {
+          "out": "green",
+          "in": "green"
+        },
+        "background": {
+          "out": "magenta",
+          "in": "magenta"
+        }
+      }
+    },
+    {
+      "group": "evidence-drill",
+      "from": "overview",
+      "to": "detail",
+      "expect": {
+        "type": "through",
+        "frames": 24,
+        "lead": 12,
+        "intent": "evidence-drill",
+        "focus": true
+      },
+      "layers": {
+        "foreground": {
+          "out": "green",
+          "in": "orange"
+        },
+        "background": {
+          "out": "magenta",
+          "in": "magenta"
+        }
+      }
+    },
+    {
+      "group": "chapter-change",
+      "from": "lead-in",
+      "to": "chapter-two",
+      "expect": {
+        "type": "wipe",
+        "frames": 21,
+        "lead": 10
+      },
+      "layers": {
+        "foreground": {
+          "out": "green",
+          "in": null
+        },
+        "background": {
+          "out": "letterbox",
+          "in": "cyan"
+        }
+      }
+    }
+  ],
+  "p0": {
+    "project": "examples/p0-documentary",
+    "fps": 30,
+    "totalFrames": 1191,
+    "baselines": {
+      "file": "tests/fixtures/video-v0/baselines.json",
+      "sha256": "dfff48fd5b92c0b1a6696536157bdd61482a05a58b0b9712fa94e771858137d6"
+    },
+    "sourceFiles": [
+      {
+        "file": "examples/p0-documentary/onevideo.json",
+        "sha256": "5cc7a724b3bd54d7a24eca4c68564d9c681834d093ea0eed4d775ab2c2558f00"
+      },
+      {
+        "file": "examples/p0-documentary/plan/storyboard.json",
+        "sha256": "9828a70bb82b97ea7d2b0149bc0f06a6fd71b29dec09e0e6e9d392eb3b541881"
+      }
+    ],
+    "boundaries": [
+      {
+        "group": "hard-cut",
+        "from": "opening",
+        "to": "launch",
+        "cutFrame": 128,
+        "transition": {
+          "type": "cut",
+          "frames": 0,
+          "lead": 0
+        },
+        "frames": {
+          "before": 127,
+          "first": 128,
+          "mid": 128,
+          "last": 128,
+          "after": 129
+        }
+      },
+      {
+        "group": "fade",
+        "from": "launch",
+        "to": "bootprint",
+        "cutFrame": 409,
+        "transition": {
+          "type": "fade",
+          "frames": 14,
+          "lead": 7
+        },
+        "frames": {
+          "before": 401,
+          "first": 402,
+          "mid": 409,
+          "last": 415,
+          "after": 416
+        }
+      },
+      {
+        "group": "chapter-change",
+        "from": "bootprint",
+        "to": "chapter",
+        "cutFrame": 702,
+        "transition": {
+          "type": "wipe",
+          "frames": 21,
+          "lead": 10
+        },
+        "frames": {
+          "before": 691,
+          "first": 692,
+          "mid": 702,
+          "last": 712,
+          "after": 713
+        }
+      },
+      {
+        "group": "fade",
+        "from": "chapter",
+        "to": "dates",
+        "cutFrame": 788,
+        "transition": {
+          "type": "fade",
+          "frames": 14,
+          "lead": 7
+        },
+        "frames": {
+          "before": 780,
+          "first": 781,
+          "mid": 788,
+          "last": 794,
+          "after": 795
+        }
+      }
+    ]
+  },
+  "inputs": [
+    {
+      "file": "onevideo.json",
+      "sha256": "fc4a3c70e98112879619e4508c625ab16258f4e65ed6451bd81e62f6a404a12e"
+    },
+    {
+      "file": "plan/assets.json",
+      "sha256": "9d1a6cde687684c22b54c283ffdc48cf753d2129d27bf55496ccd3e805a15e6a"
+    },
+    {
+      "file": "plan/script.json",
+      "sha256": "9e6f404bf06fa873dc769232519ab2a0d343b0469ff0ae5db5951912b8e235c5"
+    },
+    {
+      "file": "plan/storyboard.json",
+      "sha256": "9fce95862106f98829f5b62bb784a681d0061d783dc6e962136ef93a639676ca"
+    },
+    {
+      "file": "plan/timings.json",
+      "sha256": "e0dc899350fbb769e95bb83239205ed7da5f590f8135df47d546e6d0e839213c"
+    },
+    {
+      "file": "public/backdrop-a.png",
+      "sha256": "e95ed9f986142e224e8b22021131553ade4f48e4c4fafb63510ec6877bd05c56"
+    },
+    {
+      "file": "public/backdrop-b.png",
+      "sha256": "b9b968a685c09b45c2db9e5ffd53620fd432b9ec488c735ef06bd90ce222a1ad"
+    },
+    {
+      "file": "public/detail.png",
+      "sha256": "23d397ba5cbe96eb8f62e53ca4bb97a48a6b8b0be45b3005ed2a75d9b8744823"
+    },
+    {
+      "file": "public/overview-backdrop.depth.png",
+      "sha256": "0caf2e77aa09b3891cb77b5b88855217ce4060064afcf4709eb9224210c6c1ff"
+    },
+    {
+      "file": "public/overview-backdrop.png",
+      "sha256": "e95ed9f986142e224e8b22021131553ade4f48e4c4fafb63510ec6877bd05c56"
+    },
+    {
+      "file": "public/overview.png",
+      "sha256": "ebb87513d1eac007a6fe47eb4d38273ccea168cb4790b17036d6c0fd7bacb9da"
+    },
+    {
+      "file": "public/subject-a.png",
+      "sha256": "9ddac6286b06731f6194f73e20d6188f5ae500224f8aa1e79f9f71c0ee21c4a9"
+    },
+    {
+      "file": "public/subject-b.png",
+      "sha256": "68488811afee55e29cbb37d955e2fc4ce0fcc3040e6fbce01f85f7ada6b6cae4"
+    }
+  ]
+}
