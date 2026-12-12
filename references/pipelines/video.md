@@ -51,7 +51,7 @@
 
 以 `out/video-handoff/v1-<manifest SHA-256>/manifest.json` 为[滤镜](grading.md#分阶段-todo)和[特效](effects.md#分阶段-todo)的唯一对照底片入口。比较实验固定同一 manifest 哈希，不各自从当前分镜重编底片。manifest 记录交接版本、Remotion 版本、旁白文件哈希，以及每幅实际送渲的 v1 timeline、镜头/来源清单和全尺寸 PNG 的相对路径、版本与 SHA-256；源媒体仍在原工程 `public/` 中，不随包复制。相同输入与渲染环境的相同字节落在同一个目录。
 
-镜头区间用全片帧号 `[from, end)`，每镜取中帧；另取场景首尾、硬切前后和揭示/文字等稳定采样帧。重合帧只存一份并保留原因；`coverage` 保留未找到稳定样帧的项目。manifest 的 `acceptance.stillsReplaceFullFilm` 恒为 `false`，D3/U6b 仍须全片人工验收，不写入任何审批。
+镜头区间用全片帧号 `[from, end)`，每镜取中帧；另取场景首尾、硬切前后（含 `match-cut` 实际换图）和揭示/文字等稳定采样帧。重合帧只存一份并保留原因；`coverage` 保留未找到稳定样帧的项目。manifest 的 `acceptance.stillsReplaceFullFilm` 恒为 `false`，D3/U6b 仍须全片人工验收，不写入任何审批。
 
 镜头/来源清单对使用 JPEG 帧序列的视频同时记录原文件哈希和 `frameSequence`（目录、帧数、聚合 SHA-256）。聚合值对每帧的小写十六进制 SHA-256 按帧号从 1 顺序拼接后再计算 SHA-256，包括未抽样的帧。
 

@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { promisify } from "node:util";
 import { writeWav } from "../cli/lib/audio/wav.mjs";
 import { writeJson } from "../cli/lib/core/project.mjs";
+import { portraitStillsSamples } from "../cli/lib/review/preview-samples.mjs";
 import { CLIP_HEIGHT, CLIP_WIDTH, createNumberedClip, encodeRgbPng, renderNumberedRgb } from "./fixtures/video-v0/numbered-clip.mjs";
 import { estimatedTimings, ROOT, skipMissingTemplate } from "./helpers.mjs";
 
@@ -22,9 +23,13 @@ test("V4 exports one reproducible pair of actual cuts, source lists and lossless
   const root = mkdtempSync(join(tmpdir(), "ov-v4-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const config = { name: "v4-test", title: "Handoff", pipeline: "data-explainer", aspect: "16:9", width: 320, height: 180, fps: 24, style: "midnight-data" };
-  const script = { title: "Handoff", scenes: [{ id: "first", narration: "Watch the test card.", question: "What is on the screen?" }, { id: "second" }] };
+  const script = {
+    title: "Handoff",
+    scenes: [{ id: "first", narration: "Watch the test card.", question: "What is on the screen?" }, { id: "second" }, { id: "swaps" }],
+  };
   const source = { title: "Numbered synthetic frame" };
   const asset = { id: "card", kind: "image", file: "card.png", source: source.title, license: "own" };
+  const alternate = { ...asset, id: "alternate", file: "alternate.png", source: "Alternate synthetic frame" };
   const clip = await createNumberedClip(join(root, "public"), { fps: 24, withSeq: true });
   const sequenceFile = (i) => join(root, "public", clip.seq, `${String(i).padStart(4, "0")}.jpg`);
   const sequenceDigest = () => sha256(Array.from({ length: clip.frames }, (_, i) => sha256(readFileSync(sequenceFile(i + 1)))).join(""));
@@ -33,6 +38,8 @@ test("V4 exports one reproducible pair of actual cuts, source lists and lossless
       { id: "first", type: "media", enter: "cut", exit: "cut", props: { asset: "card", portraitFit: "contain" },
         shots: [{ at: 0, zoom: 1 }, { at: 0.5, cut: true, zoom: 1.25, evidence: [{ claim: "card", shows: "Test pattern" }] }] },
       { id: "second", type: "footage", enter: "cut", exit: "cut", duration: 0.5, shots: "auto", props: { asset: clip.id } },
+      { id: "swaps", type: "match-cut", enter: "cut", exit: "cut", duration: 2,
+        props: { items: [{ asset: "card" }, { asset: "card", at: 0.625 }, { asset: "alternate", at: 0.25 }, { asset: "card" }] } },
     ],
   };
   const timings = await estimatedTimings(script, config);
@@ -41,9 +48,10 @@ test("V4 exports one reproducible pair of actual cuts, source lists and lossless
   writeWav(wav, { channels: 1, sampleRate: 24000, samples: new Int16Array(Math.round(timings.scenes.first.duration * 24000)) });
   const png = encodeRgbPng(renderNumberedRgb(1), CLIP_WIDTH, CLIP_HEIGHT);
   writeFileSync(join(root, "public/card.png"), png);
+  writeFileSync(join(root, "public/alternate.png"), encodeRgbPng(renderNumberedRgb(8), CLIP_WIDTH, CLIP_HEIGHT));
   for (const [file, value] of Object.entries({
     "onevideo.json": config, "plan/script.json": script, "plan/storyboard.json": storyboard,
-    "plan/timings.json": timings, "plan/assets.json": { items: [asset, { id: clip.id, kind: "video", file: clip.file, source: "Numbered clip", license: "own" }] },
+    "plan/timings.json": timings, "plan/assets.json": { items: [asset, alternate, { id: clip.id, kind: "video", file: clip.file, source: "Numbered clip", license: "own" }] },
     "plan/research.json": { topic: "Fixture", asOf: "2025-01-01", facts: [{ id: "card", claim: "Synthetic test card", source }] },
   })) writeJson(join(root, file), value);
 
@@ -80,9 +88,10 @@ test("V4 exports one reproducible pair of actual cuts, source lists and lossless
     assert.deepEqual(list.scenes[0].shots, timeline.scenes[0].shots);
     assert.deepEqual(list.scenes[0].evidence, [{ shot: 1, claim: "card", shows: "Test pattern", source }]);
     assert.deepEqual(list.scenes[0].assets, ["card"]);
-    assert.equal(list.sources[0].source, asset.source);
-    assert.equal(list.sources[0].license, asset.license);
-    assert.equal(list.sources[0].sha256, sha256(png));
+    const card = list.sources.find(({ id }) => id === asset.id);
+    assert.equal(card.source, asset.source);
+    assert.equal(card.license, asset.license);
+    assert.equal(card.sha256, sha256(png));
     assert.deepEqual(list.sources.find(({ id }) => id === clip.id).frameSequence, {
       directory: `public/${clip.seq}`, frames: clip.frames, sha256: sequenceDigest(),
     });
@@ -91,6 +100,16 @@ test("V4 exports one reproducible pair of actual cuts, source lists and lossless
     assert.equal(rendered.size, cut.frames.length);
     assert.ok(rendered.get(11).reasons.includes("before-cut"));
     assert.ok(rendered.get(12).reasons.includes("after-cut"));
+    const swaps = list.scenes.find(({ id }) => id === "swaps");
+    assert.deepEqual(swaps.ranges.map(({ from, end }) => [from - swaps.from, end - swaps.from]), [[0, 6], [6, 36], [36, 48]]);
+    for (const offset of [6, 36]) {
+      const before = rendered.get(swaps.from + offset - 1), after = rendered.get(swaps.from + offset);
+      assert.ok(before.reasons.includes("before-cut"));
+      assert.ok(after.reasons.includes("after-cut"));
+      assert.notEqual(before.sha256, after.sha256);
+    }
+    const preview = portraitStillsSamples(timeline, [], ["swaps"]);
+    assert.ok(preview.frames.every(({ reasons }) => !reasons.includes("before-cut") && !reasons.includes("after-cut")));
     for (const scene of list.scenes) {
       assert.ok(rendered.get(scene.from).reasons.includes("scene-start"));
       assert.ok(rendered.get(scene.end - 1).reasons.includes("scene-end"));

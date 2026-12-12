@@ -38,6 +38,23 @@ function frameSequence(project, seq, frames) {
   return { directory, frames, sha256: digest.digest("hex") };
 }
 
+function matchCutFrames(scene, fps) {
+  if (scene.type !== "match-cut") return [];
+  const { items } = scene.props;
+  const cuts = [];
+  let next = scene.durationInFrames;
+  // The last eligible item wins, including when two resolved times land on the same frame.
+  for (let i = items.length - 1; i > 0; i--) {
+    const t = items[i].t ?? i * 0.5;
+    const floor = Math.floor(t * fps);
+    const frame = floor / fps >= t ? floor : floor + 1;
+    if (frame >= next) continue;
+    next = frame;
+    if (frame > 0) cuts.push(scene.from + frame);
+  }
+  return cuts;
+}
+
 function shotSources(timeline, plan, project) {
   const storyboard = new Map(plan.storyboard.scenes.map((scene) => [scene.id, scene]));
   const assets = new Map((plan.assets?.items ?? []).map((asset) => [asset.id, asset]));
@@ -51,7 +68,8 @@ function shotSources(timeline, plan, project) {
   const scenes = timeline.scenes.map((scene) => {
     const { id, type, from, durationInFrames, props, backdrop, overlays, shots = [] } = scene;
     const end = from + durationInFrames;
-    const cuts = sceneHardCutFrames(scene, timeline.fps).filter((frame) => frame > from && frame < end);
+    const cuts = [...sceneHardCutFrames(scene, timeline.fps), ...matchCutFrames(scene, timeline.fps)]
+      .filter((frame) => frame > from && frame < end);
     const starts = [...new Set([from, ...cuts])].sort((a, b) => a - b);
     const ranges = starts.map((start, i) => {
       const stop = starts[i + 1] ?? end;
@@ -70,8 +88,14 @@ async function exportCut(project, dir, timeline, plan) {
   const timelinePath = `${prefix}/timeline.json`, sourcesPath = `${prefix}/shots-sources.json`;
   const describe = (file, version = VERSION) => ({ version, file, sha256: fileSha256(join(dir, file)) });
   const sources = shotSources(timeline, plan, project);
-  const base = sources.scenes.flatMap(({ id, ranges }) =>
-    ranges.map(({ midpoint }) => ({ scene: id, frame: midpoint, reason: "shot-midpoint" })));
+  const base = sources.scenes.flatMap(({ id, type, ranges }) =>
+    ranges.flatMap(({ from, midpoint }, i) => [
+      { scene: id, frame: midpoint, reason: "shot-midpoint" },
+      ...(i && type === "match-cut" ? [
+        { scene: id, frame: from - 1, reason: "before-cut" },
+        { scene: id, frame: from, reason: "after-cut" },
+      ] : []),
+    ]));
   const { frames, coverage } = portraitStillsSamples(timeline, base);
   const stills = frames.map(({ frame, scene }) => ({ frame, scene, file: join(dir, prefix, "frames", `${frame}.png`) }));
   writeJson(join(dir, timelinePath), timeline);
