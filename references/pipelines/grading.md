@@ -26,7 +26,7 @@
 - [x] **F0 · 证据底片（机械）。** [固定夹具与复现命令](../../tests/fixtures/grading-f0/README.md)复用 V4 双幅 PNG 交付包，覆盖灰阶/饱和色卡、中性 LUT、陡峭 LUT、近肤色、NASA 档案照与深度遮罩；冻结输入声明、版本及 SHA-256，记录关态帧号、取色 ROI 与参考值。人工观看留待 F3。
 - [x] **F1 · 三级滤镜收口（机械）。** `grade` / schema 单测锁定混合、覆写和越界；`timeline` 验证 v1 序列化不丢失任何一级的显式关闭。Chromium 的 [F1 回归](../../tests/fixtures/grading-f1.mjs)（`ONEVIDEO_RENDER_REGRESSION=1 node --test tests/render-regression.test.mjs`）验证缺省/恒等/关闭像素、静态图、非零偏移 MP4 与 JPEG 帧序列、景深前/后与未着色遮罩，以及底图 dim/blur 四种组合。用 F0 色卡与预先调色的底图分别对照色彩顺序和图表、卡片、Header、Credit、Overlay、字幕、水印的逐字节一致性；未加全画面滤镜。混剪人工观看留待 F3。
 - [x] **F2 · 输出后端与对比度（机械）。** [实帧证据与复现](../phase-f2-evidence.md)：缺省 CPU 与显式软件 WebGL2 双幅最大通道差 0，回退有诊断且保留转换与 LUT，坏表拒绝，不替换。记录重复帧哈希、耗时与内存。复核 [U6a](../upstream-dev-plan.md#u6a--mediafill-底部渐变与自动-word-scrim-的采样差异)：默认/显式 dim、旧 luma 与 LUT 的底图字框实测，并用对照帧定位和修复静态估算漏计媒体运动；未降低对比度阈值。真实硬件 GPU 与人工观看均未验收。
-- [ ] **F3 · 混剪验收。** 在同版视频和音轨上做 C2/E3 的关/开对照，提交分素材色卡、相邻镜头、像素差分和双幅实片；无实测收益不改 CPU 默认，也不默认给旧项目加调色。
+- [ ] **F3 · 混剪验收。** [双幅关/开复现与证据](../phase-f3-evidence.md)。隔离 UI 的严格逐字节门仍未通过（水印徽章在同一输入的重复渲染中出现少量像素差），人工观看与真实硬件 GPU 仍未验收。保留 CPU 默认和旧项目无调色默认。
 
 ## 验收门
 
