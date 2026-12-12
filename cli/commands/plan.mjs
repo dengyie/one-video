@@ -89,8 +89,11 @@ export async function status() {
 export async function validate(args) {
   const project = withAspect(loadProject(), args.aspect);
   const plan = loadPlan(project);
+  const hadVariantTimings = Boolean(project.aspect && plan.timings);
   if (project.aspect) plan.timings = await ensureVariantTimings(project, { measuredOnly: true });
-  const { issues, errors, warnings, evidence } = checkProject(project, { needTimings: Boolean(args.needTimings), evidence: args.json, plan });
+  const { issues, errors, warnings, evidence } = checkProject(project, {
+    needTimings: Boolean(args.needTimings), staleVariantTimings: hadVariantTimings && !plan.timings, evidence: args.json, plan,
+  });
   if (args.json) console.log(JSON.stringify({ issues, errors, warnings, evidence }, null, 2));
   else {
     printIssues(issues);

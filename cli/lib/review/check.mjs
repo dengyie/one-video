@@ -24,7 +24,7 @@ export function loadPlan(project) {
 }
 
 // `plan` checks plan files held in memory instead of the ones on disk (onevideo fix tries its changes first).
-export function checkProject(project, { needTimings = false, evidence = false, plan = loadPlan(project) } = {}) {
+export function checkProject(project, { needTimings = false, staleVariantTimings = false, evidence = false, plan = loadPlan(project) } = {}) {
   const { config } = project;
   const issues = [...schemaGate("project", config)];
   if (config.directorIntent === true) {
@@ -82,6 +82,8 @@ export function checkProject(project, { needTimings = false, evidence = false, p
         issues.push(...revealGate(res.timeline).filter((i) => !covered.has(i.at.scene)), ...rhythm, ...openingGate(res.timeline, config), ...echoGate(res.timeline, config), ...deviceGate(res.timeline, config), ...layoutGate(res.timeline, config), ...framingGate(res.timeline, config), ...groundingGate(res.timeline, config, plan.storyboard), ...densityGate(res.timeline, plan.assets, config));
       }
       timeline = res.timeline;
+    } else if (staleVariantTimings) {
+      issues.push({ level: "error", gate: "timings", msg: `${project.aspect} timings are stale; layout checks require fresh timings. Run: onevideo tts` });
     } else if (needTimings) issues.push({ level: "error", gate: "files", msg: "missing plan/timings.json; run: onevideo tts" });
   }
   return { plan, issues, timeline, ...summarize(issues), ...(evidence && {
