@@ -1,0 +1,57 @@
+{
+  "scenes": [
+    {
+      "id": "launch",
+      "type": "footage",
+      "intent": "档案实拍：从发射塔底部看土星五号带着尾焰升起。",
+      "enter": "cut",
+      "camera": "static",
+      "props": { "asset": "launch", "portraitBackdropBlur": 34, "dim": 0, "ramp": [{ "at": 0, "speed": 2 }, { "at": 4.3, "speed": 3, "snap": false }] },
+      "cues": { "liftoff": "托着阿波罗十一号升空" },
+      "overlays": [
+        { "type": "lower-third", "text": "NASA 档案实拍", "subtitle": "土星五号 · 发射台 E-8", "x": 0.045, "y": 0.68, "at": 0 }
+      ],
+      "shots": [
+        { "cue": "liftoff", "snap": false, "zoom": 1, "evidence": [{ "claim": "launch", "shows": "NASA E-8 摄影机拍到土星五号升空与尾焰。" }] }
+      ],
+      "hold": 0.25
+    },
+    {
+      "id": "bootprint",
+      "type": "media",
+      "captionY": { "9:16": 0.36 },
+      "intent": "档案照片：先看完整靴印与来源，念到鞋纹时再看纹路。",
+      "enter": { "type": "fade", "duration": 0.6 },
+      "camera": "static",
+      "props": { "asset": "bootprint", "fit": "contain", "portraitFit": "cover", "motion": "none", "dim": 0 },
+      "cues": { "print": "一枚靴印", "tread": "浅浅的鞋纹" },
+      "overlays": [
+        { "type": "lower-third", "text": "NASA 月面档案照片", "subtitle": "档案编号 AS11-40-5877", "x": 0.13, "y": 0.68, "at": 0 }
+      ],
+      "shots": [
+        { "at": 0, "x": 0.5, "y": 0.5, "zoom": 1 },
+        { "cue": "print", "snap": false, "zoom": 1, "evidence": [{ "claim": "bootprint", "shows": "NASA 原始照片 AS11-40-5877 中可辨认的真实月尘靴印。" }] },
+        { "cue": "tread", "snap": false, "x": 0.51, "y": 0.54, "zoom": 1.16, "ease": 1.3 }
+      ],
+      "hold": 0.3
+    },
+    {
+      "id": "horizon",
+      "type": "media",
+      "captionY": { "9:16": 0.36 },
+      "intent": "从画中的脚印抬向地平线，承接档案照的观看方向；示意不作为无风论断的证据。",
+      "enter": { "type": "fade", "duration": 0.7 },
+      "camera": "static",
+      "props": { "asset": "horizon-drift", "fit": "contain", "portraitFit": "cover", "motion": "none", "dim": 0 },
+      "cues": { "horizon": "抬向远方" },
+      "overlays": [
+        { "type": "lower-third", "text": "AI 生成示意", "subtitle": "想象中的月面 · 非历史影像", "x": 0.13, "y": 0.68, "at": 0 }
+      ],
+      "shots": [
+        { "at": 0, "x": 0.5, "y": 0.57, "zoom": 1.17 },
+        { "cue": "horizon", "snap": false, "x": 0.5, "y": 0.5, "zoom": 1, "ease": 1.65 }
+      ],
+      "hold": 0.65
+    }
+  ]
+}

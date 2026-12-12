@@ -1,0 +1,99 @@
+{
+  "scenes": [
+    {
+      "id": "opening",
+      "type": "footage",
+      "chapter": "档案中的两个瞬间",
+      "intent": "用 E-8 实拍冷开场：先看到从地球出发的一瞬，再问怎么回来。",
+      "enter": "cut",
+      "camera": "static",
+      "props": { "asset": "launch-film", "dim": 0 },
+      "overlays": [
+        { "type": "lower-third", "text": "阿波罗十一号", "subtitle": "NASA 档案实拍 · 发射台 E-8", "x": 0.045, "y": 0.66, "at": 0.25 }
+      ],
+      "hold": 0.35
+    },
+    {
+      "id": "launch",
+      "type": "footage",
+      "intent": "同一机位从冷开场接到发射日期，再看火箭底部的火焰。",
+      "enter": "cut",
+      "camera": "static",
+      "props": { "asset": "launch-film", "dim": 0, "startFrom": 4.267, "ramp": [{ "at": 0, "speed": 1.4 }] },
+      "captionY": { "16:9": 0.85 },
+      "cues": { "launchDate": "1969年7月16日", "cameraDetail": "发射台旁的摄影机" },
+      "overlays": [
+        { "type": "lower-third", "text": "NASA 档案实拍", "subtitle": "发射台 E-8 摄影机 · 1969-07-16", "x": 0.115, "y": 0.66, "at": "1969年7月16日" }
+      ],
+      "shots": [
+        { "cue": "launchDate", "snap": false, "zoom": 1, "evidence": [{ "claim": "launch-date", "shows": "E-8 发射实拍与 NASA 任务记录的发射日期同屏。" }] },
+        { "cue": "cameraDetail", "snap": false, "zoom": 1.08, "ease": 1.1 }
+      ],
+      "hold": 0.5
+    },
+    {
+      "id": "bootprint",
+      "type": "media",
+      "intent": "先检视带编号的整张档案照，再在说到纹路时推近靴印。",
+      "enter": { "type": "fade", "duration": 0.45 },
+      "camera": "static",
+      "props": { "asset": "bootprint-photo", "fit": "contain", "motion": "none", "dim": 0 },
+      "captionY": { "16:9": 0.85 },
+      "cues": { "archivePhoto": "任务档案照片", "tread": "靴底的纹路" },
+      "overlays": [
+        { "type": "lower-third", "text": "NASA 月面档案照片", "subtitle": "档案编号 AS11-40-5877", "x": 0.13, "y": 0.68, "at": 0.5 }
+      ],
+      "shots": [
+        { "at": 0, "zoom": 1 },
+        { "cue": "archivePhoto", "snap": false, "zoom": 1, "evidence": [{ "claim": "bootprint-photo", "shows": "完整靴印与 NASA 原始照片编号 AS11-40-5877 同屏，不指认为第一步。" }] },
+        { "cue": "tread", "snap": false, "zoom": 1.16, "x": 0.5, "y": 0.52, "ease": 1.3 }
+      ],
+      "hold": 0.5
+    },
+    {
+      "id": "chapter",
+      "type": "timeline",
+      "chapter": "从登月到返航",
+      "intent": "用任务顺序接起两段档案与日期图；不抢先揭示下一场的天数。",
+      "camera": "static",
+      "header": { "title": "任务日历", "subtitle": "NASA · Apollo 11 任务记录" },
+      "props": {
+        "events": [
+          { "date": "起点", "title": "发射" },
+          { "date": "中途", "title": "登月", "highlight": true },
+          { "date": "终点", "title": "溅落" }
+        ]
+      },
+      "hold": 0.65
+    },
+    {
+      "id": "dates",
+      "type": "bar-compare",
+      "intent": "同一零点依次量出两段日期差，结束前明确不是精确航时。",
+      "enter": { "type": "fade", "duration": 0.45 },
+      "camera": "static",
+      "header": { "title": "距发射日的日期差", "subtitle": "以 7 月 16 日为起点 · 单位：天" },
+      "captionY": { "16:9": 0.85 },
+      "cues": { "landing": "日期相差4天", "return": "日期相差8天" },
+      "props": {
+        "sort": "none",
+        "max": 8,
+        "format": { "suffix": " 天" },
+        "items": [
+          { "label": "7 月 20 日 · 登月", "value": 4, "cue": "landing" },
+          { "label": "7 月 24 日 · 溅落", "value": 8, "cue": "return", "highlight": true }
+        ]
+      },
+      "overlays": [
+        { "type": "lower-third", "text": "数据来源：NASA", "subtitle": "Apollo 11 任务记录", "x": 0.045, "y": 0.72, "at": 0 },
+        { "type": "lower-third", "text": "日期差 ≠ 精确航时", "x": 0.64, "y": 0.72, "at": "不是精确飞行时长" }
+      ],
+      "shots": [
+        { "at": 0, "zoom": 1 },
+        { "cue": "landing", "snap": false, "zoom": 1, "evidence": [{ "claim": "landing-offset", "shows": "7 月 20 日登月，与 7 月 16 日同一日历零点相差 4 天。" }] },
+        { "cue": "return", "snap": false, "zoom": 1, "evidence": [{ "claim": "return-offset", "shows": "7 月 24 日溅落，与同一日历零点相差 8 天；随后注明不是精确航时。" }] }
+      ],
+      "hold": 1.3
+    }
+  ]
+}
