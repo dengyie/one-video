@@ -8,8 +8,9 @@ import { readJson, writeJson } from "../cli/lib/core/project.mjs";
 import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
 
 const root = resolve(process.argv[2]);
-const artifacts = join(root, "evidence");
+const artifacts = resolve(process.argv[3] ?? join(root, "evidence"));
 mkdirSync(artifacts, { recursive: true });
+const captureEnv = { DISABLE_FROM_SURFACE: "1" };
 const handoff = (project) => {
   const parent = join(project, "out/video-handoff");
   const dirs = readdirSync(parent).filter((d) => /^v1-[a-f0-9]{64}$/.test(d));
@@ -30,7 +31,7 @@ async function stills(dir, tag, timeline, publicDir, frames, imageFormat = "png"
     entry: "src/index.ts", props, publicDir, imageFormat, scale: 1,
     frames: frames.map((frame) => ({ frame, file: join(dir, `${tag}-${frame}.${imageFormat}`) })),
   });
-  await run(process.execPath, [join(TEMPLATE_DIR, "stills.mjs"), job], { stdio: "inherit", cwd: TEMPLATE_DIR });
+  await run("env", ["DISABLE_FROM_SURFACE=1", process.execPath, join(TEMPLATE_DIR, "stills.mjs"), job], { stdio: "inherit", cwd: TEMPLATE_DIR });
 }
 function withoutGrade(timeline) {
   const { grade, assets, ...rest } = timeline;
@@ -47,7 +48,8 @@ const source = readJson(join(f0Root, "grading-f0-inputs.json"));
 const alphaDir = join(artifacts, "alpha-public");
 mkdirSync(alphaDir, { recursive: true });
 writeFileSync(join(alphaDir, "transparent.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');
-const index = { p0Handoff: p0.sha256, f0Handoff: f0.sha256, cuts: {} };
+const repeats = ["repeat-1", "repeat-2"];
+const index = { p0Handoff: p0.sha256, f0Handoff: f0.sha256, captureEnv, repeats, cuts: {} };
 for (const v4 of p0.cuts) {
   const tag = v4.aspect.replace(":", "x");
   const dir = join(artifacts, tag);
@@ -95,7 +97,12 @@ for (const v4 of p0.cuts) {
     const assets = Object.fromEntries(Object.entries(timeline.assets).map(([id, { credit, grade }]) =>
       [id, { src: "transparent.svg", kind: "image", credit, ...(grade && { grade }) }]));
     const scenes = timeline.scenes.map(({ audio, ...scene }) => scene);
-    await stills(dir, `${mode}-ui`, { ...timeline, assets, scenes, music: null, sfx: [] }, alphaDir, [...media, ...cards]);
+    const ui = { ...timeline, assets, scenes, music: null, sfx: [] };
+    await stills(dir, `${mode}-ui`, ui, alphaDir, [...media, ...cards]);
+    for (const repeat of repeats) {
+      await stills(dir, `${repeat}-${mode}`, timeline, publicDir, cards);
+      await stills(dir, `${repeat}-${mode}-ui`, ui, alphaDir, [...media, ...cards]);
+    }
   }
   const chart = f0.cuts.find(({ aspect }) => aspect === v4.aspect);
   const chartBase = readJson(verify(f0.dir, chart.timeline));

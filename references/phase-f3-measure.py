@@ -1,3 +1,4 @@
+import argparse
 import hashlib
 import json
 import subprocess
@@ -9,9 +10,14 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 
-root = Path(sys.argv[1]).resolve()
-evidence = root / "evidence"
-include_renders = "--stills-only" not in sys.argv[2:]
+parser = argparse.ArgumentParser()
+parser.add_argument("root", type=Path)
+parser.add_argument("--evidence", type=Path)
+parser.add_argument("--stills-only", action="store_true")
+args = parser.parse_args()
+root = args.root.resolve()
+evidence = (args.evidence or root / "evidence").resolve()
+include_renders = not args.stills_only
 
 
 def read(path):
@@ -86,6 +92,7 @@ def audio_hash(video):
 
 
 index = read(evidence / "frames.json")
+assert len(set(index["repeats"])) >= 2, "two independent repeat batches are required"
 manifest = read(Path(__file__).resolve().parent.parent / "tests/fixtures/grading-f0/manifest.json")
 results = {**index, "measurements": {}}
 for tag, setup in index["cuts"].items():
@@ -157,11 +164,21 @@ for tag, setup in index["cuts"].items():
     report["pixelDiff"] = {}
     rows = []
     for frame in [*media, *cards]:
-        actual = diff(*(rgb(folder / f"{m}-{frame}.png") for m in ("off", "on")))
-        isolated = diff(*(rgb(folder / f"{m}-ui-{frame}.png") for m in ("off", "on")))
+        def capture(mode, layer="", repeat=""):
+            return rgb(folder / f"{repeat}{mode}{layer}-{frame}.png")
+
+        actual = diff(capture("off"), capture("on"))
+        isolated = diff(capture("off", "-ui"), capture("on", "-ui"))
         if frame in media:
-            assert diff(rgb(folder / f"off-ui-{frame}.png"), rgb(folder / f"off-{frame}.png")).any()
-        report["pixelDiff"][frame] = dict(composited=metrics(actual), isolatedUi=metrics(isolated))
+            assert diff(capture("off", "-ui"), capture("off")).any()
+        repeats = {}
+        for label in index["repeats"]:
+            captures = {}
+            for layer in ("", "-ui") if frame in cards else ("-ui",):
+                for mode in ("off", "on"):
+                    captures[f"{mode}{layer}"] = metrics(diff(capture(mode, layer), capture(mode, layer, f"{label}-")))
+            repeats[label] = captures
+        report["pixelDiff"][frame] = dict(composited=metrics(actual), isolatedUi=metrics(isolated), repeats=repeats)
         actual_file, ui_file = (folder / f"{t}-diff-{frame}.png" for t in ("composite", "ui"))
         for path, values in ((actual_file, actual), (ui_file, isolated)):
             Image.fromarray(np.minimum(values * 4, 255).astype(np.uint8)).save(path)
@@ -175,6 +192,7 @@ output = evidence / ("results.json" if include_renders else "stills-results.json
 output.write_text(json.dumps(results, ensure_ascii=False, indent=2) + "\n")
 print(output)
 if any(metrics["isolatedUi"]["changedBytes"] or
-       (int(frame) in index["cuts"][tag]["cards"] and metrics["composited"]["changedBytes"])
+       (int(frame) in index["cuts"][tag]["cards"] and metrics["composited"]["changedBytes"]) or
+       any(comparison["changedBytes"] for repeat in metrics["repeats"].values() for comparison in repeat.values())
        for tag, cut in results["measurements"].items() for frame, metrics in cut["pixelDiff"].items()):
     sys.exit("Non-media UI was not byte-identical in all samples; see pixel-diff sheets.")
