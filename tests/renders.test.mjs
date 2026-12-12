@@ -39,6 +39,13 @@ test("portrait stills capture a detectable focus mark before the next close cue"
   assert.ok(first.frame >= 55 && first.frame <= 57, `mark sampled on frame ${first.frame}`);
 });
 
+test("portrait stills capture both neighbours of an interior canvas camera cut", () => {
+  const scene = { id: "canvas", type: "canvas", start: 0, from: 0, duration: 3, durationInFrames: 90,
+    props: { path: [{ t: 0.4, cut: true }, { t: 1.01, cut: true }, { t: 2 }] } };
+  const { frames } = portraitStillsSamples({ fps: 30, scenes: [scene] }, []);
+  assert.deepEqual(frames.filter(({ reasons }) => reasons.some((r) => r.endsWith("-cut"))).map((f) => f.frame), [30, 31]);
+});
+
 const TL = { fps: 30, duration: 10, scenes: [{ id: "a", from: 0, durationInFrames: 90 }, { id: "b", from: 90, durationInFrames: 120 }, { id: "c", from: 210, durationInFrames: 90 }] };
 
 test("frameRange: scenes, seconds, or nothing", () => {

@@ -13,7 +13,11 @@ export function portraitStillsSamples(timeline, base, only) {
     };
     add(sc.from, "scene-start");
     add(sc.from + sc.durationInFrames - 1, "scene-end");
-    const cuts = [...(sc.shots ?? []), ...(sc.type === "tableau" ? sc.props.camera ?? [] : [])];
+    const cuts = [
+      ...(sc.shots ?? []),
+      ...(sc.type === "tableau" ? sc.props.camera ?? [] : []),
+      ...(sc.type === "canvas" ? sc.props.path?.slice(1) ?? [] : []),
+    ];
     for (const shot of cuts) {
       if (!shot.cut || !(shot.t > 0)) continue;
       const f = sc.from + Math.ceil(shot.t * fps - 1e-6);
