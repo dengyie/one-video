@@ -8,6 +8,7 @@ import { psnr, regionRgb } from "../cli/lib/review/psnr.mjs";
 import { frameRgb } from "../cli/lib/vision/screen.mjs";
 import { ffmpeg } from "../cli/lib/core/ffmpeg.mjs";
 import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
+import { verifyGradingF1 } from "./fixtures/grading-f1.mjs";
 import { ROOT, skipMissingTemplate } from "./helpers.mjs";
 
 const template = join(ROOT, "template");
@@ -121,6 +122,11 @@ test("Postman keyframes match the checked-in PNG baselines", {
   assert.match(report.network.blocked, /onevideo-qc\.invalid/);
   assert.equal(report.results.find((r) => r.scene === "portrait").localAssetVisible, true);
 });
+
+test("F1 renders the three grade tiers on media only, in decode → input space → LUT → grade → blur → dim order", {
+  skip: process.env.ONEVIDEO_RENDER_REGRESSION !== "1" && "requires Remotion and Chromium; set ONEVIDEO_RENDER_REGRESSION=1",
+  timeout: 240_000,
+}, verifyGradingF1);
 
 test("3D LUT renders only the opted-in media, preserving identity and matching still and video output", {
   skip: process.env.ONEVIDEO_RENDER_REGRESSION !== "1" && "requires Remotion and Chromium; set ONEVIDEO_RENDER_REGRESSION=1",
