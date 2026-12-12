@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, renameSync, rmSync } from "node:fs";
 import { join, relative } from "node:path";
 import { collectAssetRefs } from "../lib/assets/compile.mjs";
@@ -29,14 +30,23 @@ function cutClock(timeline) {
   return JSON.stringify([fps, totalFrames, scenes.map(({ id, from, durationInFrames, audio }) => [id, from, durationInFrames, audio])]);
 }
 
+function frameSequence(project, seq, frames) {
+  const directory = `public/${seq}`, digest = createHash("sha256");
+  for (let i = 1; i <= frames; i++) {
+    digest.update(fileSha256(project.p(directory, `${String(i).padStart(4, "0")}.jpg`)));
+  }
+  return { directory, frames, sha256: digest.digest("hex") };
+}
+
 function shotSources(timeline, plan, project) {
   const storyboard = new Map(plan.storyboard.scenes.map((scene) => [scene.id, scene]));
   const assets = new Map((plan.assets?.items ?? []).map((asset) => [asset.id, asset]));
   const facts = new Map((plan.research?.facts ?? []).map((fact) => [fact.id, fact.source]));
   const sources = Object.keys(timeline.assets).sort().map((id) => {
-    const { src, kind, credit, generated = false } = timeline.assets[id];
+    const { src, kind, credit, generated = false, seq, frames } = timeline.assets[id];
     const { source = null, license = null, fallback } = assets.get(id) ?? {};
-    return { id, file: `public/${src}`, kind, credit, generated, source, license, ...(fallback && { fallbackFrom: fallback.from }), sha256: fileSha256(project.p("public", src)) };
+    return { id, file: `public/${src}`, kind, credit, generated, source, license, ...(fallback && { fallbackFrom: fallback.from }),
+      sha256: fileSha256(project.p("public", src)), ...(seq && frames && { frameSequence: frameSequence(project, seq, frames) }) };
   });
   const scenes = timeline.scenes.map((scene) => {
     const { id, type, from, durationInFrames, props, backdrop, overlays, shots = [] } = scene;

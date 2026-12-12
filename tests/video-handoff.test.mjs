@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { promisify } from "node:util";
 import { writeWav } from "../cli/lib/audio/wav.mjs";
 import { writeJson } from "../cli/lib/core/project.mjs";
-import { CLIP_HEIGHT, CLIP_WIDTH, encodeRgbPng, renderNumberedRgb } from "./fixtures/video-v0/numbered-clip.mjs";
+import { CLIP_HEIGHT, CLIP_WIDTH, createNumberedClip, encodeRgbPng, renderNumberedRgb } from "./fixtures/video-v0/numbered-clip.mjs";
 import { estimatedTimings, ROOT, skipMissingTemplate } from "./helpers.mjs";
 
 const run = promisify(execFile);
@@ -25,11 +25,14 @@ test("V4 exports one reproducible pair of actual cuts, source lists and lossless
   const script = { title: "Handoff", scenes: [{ id: "first", narration: "Watch the test card.", question: "What is on the screen?" }, { id: "second" }] };
   const source = { title: "Numbered synthetic frame" };
   const asset = { id: "card", kind: "image", file: "card.png", source: source.title, license: "own" };
+  const clip = await createNumberedClip(join(root, "public"), { fps: 24, withSeq: true });
+  const sequenceFile = (i) => join(root, "public", clip.seq, `${String(i).padStart(4, "0")}.jpg`);
+  const sequenceDigest = () => sha256(Array.from({ length: clip.frames }, (_, i) => sha256(readFileSync(sequenceFile(i + 1)))).join(""));
   const storyboard = {
     scenes: [
       { id: "first", type: "media", enter: "cut", exit: "cut", props: { asset: "card", portraitFit: "contain" },
         shots: [{ at: 0, zoom: 1 }, { at: 0.5, cut: true, zoom: 1.25, evidence: [{ claim: "card", shows: "Test pattern" }] }] },
-      { id: "second", type: "media", enter: "cut", exit: "cut", duration: 0.5, shots: "auto", props: { asset: "card" } },
+      { id: "second", type: "footage", enter: "cut", exit: "cut", duration: 0.5, shots: "auto", props: { asset: clip.id } },
     ],
   };
   const timings = await estimatedTimings(script, config);
@@ -40,7 +43,7 @@ test("V4 exports one reproducible pair of actual cuts, source lists and lossless
   writeFileSync(join(root, "public/card.png"), png);
   for (const [file, value] of Object.entries({
     "onevideo.json": config, "plan/script.json": script, "plan/storyboard.json": storyboard,
-    "plan/timings.json": timings, "plan/assets.json": { items: [asset] },
+    "plan/timings.json": timings, "plan/assets.json": { items: [asset, { id: clip.id, kind: "video", file: clip.file, source: "Numbered clip", license: "own" }] },
     "plan/research.json": { topic: "Fixture", asOf: "2025-01-01", facts: [{ id: "card", claim: "Synthetic test card", source }] },
   })) writeJson(join(root, file), value);
 
@@ -80,6 +83,9 @@ test("V4 exports one reproducible pair of actual cuts, source lists and lossless
     assert.equal(list.sources[0].source, asset.source);
     assert.equal(list.sources[0].license, asset.license);
     assert.equal(list.sources[0].sha256, sha256(png));
+    assert.deepEqual(list.sources.find(({ id }) => id === clip.id).frameSequence, {
+      directory: `public/${clip.seq}`, frames: clip.frames, sha256: sequenceDigest(),
+    });
     assert.equal(list.scenes[0].ranges.length, 2);
     const rendered = new Map(cut.frames.map((frame) => [frame.frame, frame]));
     assert.equal(rendered.size, cut.frames.length);
@@ -103,11 +109,26 @@ test("V4 exports one reproducible pair of actual cuts, source lists and lossless
   assert.deepEqual(readdirSync(parent), [pack]);
   assert.deepEqual(read("manifest.json"), manifestBytes);
 
+  writeFileSync(sequenceFile(2), readFileSync(sequenceFile(3)));
+  await invoke();
+  const updatedPack = readdirSync(parent).find((entry) => entry !== pack);
+  assert.ok(updatedPack, "an unsampled JPEG changes the handoff identity");
+  const updated = JSON.parse(readFileSync(join(parent, updatedPack, "manifest.json")));
+  for (const [i, cut] of updated.cuts.entries()) {
+    assert.deepEqual(cut.timeline, manifest.cuts[i].timeline);
+    assert.deepEqual(cut.frames, manifest.cuts[i].frames, "the edited JPEG was not sampled");
+    const before = JSON.parse(read(manifest.cuts[i].shotSources.file)).sources.find(({ id }) => id === clip.id);
+    const after = JSON.parse(readFileSync(join(parent, updatedPack, cut.shotSources.file))).sources.find(({ id }) => id === clip.id);
+    assert.equal(after.sha256, before.sha256, "the original MP4 did not change");
+    assert.notEqual(after.frameSequence.sha256, before.frameSequence.sha256);
+    assert.equal(after.frameSequence.sha256, sequenceDigest());
+  }
+
   rmSync(join(root, "public/card.png"));
   await assert.rejects(run(process.execPath, [cli, "video-handoff"], { cwd: root }), (error) => {
     assert.match(error.stdout, /file missing: public\/card\.png/);
     assert.match(error.stderr, /16:9: fix 1 pre-compose error/);
     return true;
   });
-  assert.deepEqual(readdirSync(parent), [pack]);
+  assert.deepEqual(readdirSync(parent), [pack, updatedPack].sort());
 });
