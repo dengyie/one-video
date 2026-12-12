@@ -39,6 +39,14 @@ test("portrait stills capture a detectable focus mark before the next close cue"
   assert.ok(first.frame >= 55 && first.frame <= 57, `mark sampled on frame ${first.frame}`);
 });
 
+test("portrait stills wait for earlier regions before sampling an out-of-order focus cue", () => {
+  const scene = { id: "proof", type: "focus", start: 0, from: 0, duration: 4, durationInFrames: 120,
+    cues: { blocking: 2.4, early: 0.5 }, props: { regions: [{ cue: "blocking" }, { cue: "early" }] } };
+  const { coverage } = portraitStillsSamples({ fps: 30, scenes: [scene] }, [{ frame: 73, scene: "proof", reason: "base" }]);
+  const marks = coverage.filter((c) => c.kind === "focus-mark");
+  assert.deepEqual(marks.map((m) => m.frame), [73, undefined]);
+});
+
 test("portrait stills capture both neighbours of an interior canvas camera cut", () => {
   const scene = { id: "canvas", type: "canvas", start: 0, from: 0, duration: 3, durationInFrames: 90,
     props: { path: [{ t: 0.4, cut: true }, { t: 1.01, cut: true }, { t: 2 }] } };

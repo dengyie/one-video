@@ -29,13 +29,15 @@ export function portraitStillsSamples(timeline, base, only) {
       const starts = regions.map((r, i) => revealAt(sc, paceOf(timeline.theme?.motion?.pace), i, regions.length, r.cue));
       const origin = sc.from / fps;
       const sceneEnd = (sc.from + sc.durationInFrames) / fps;
+      let reachable = -Infinity;
       for (const [i, start] of starts.entries()) {
-        const t = Math.min(origin + start + FOCUS_MARK_DELAY, sceneEnd);
-        const next = starts[i + 1] ?? Infinity;
+        const activeAfter = reachable = Math.max(reachable, start);
+        const t = Math.min(origin + Math.max(activeAfter, start + FOCUS_MARK_DELAY), sceneEnd);
+        const next = Math.max(activeAfter, starts[i + 1] ?? Infinity);
         focusEvents.push({ what: "focus-mark", scene: sc.id, t, end: Math.max(t, origin + next + 1 / fps), delay: 0,
           matches: (f) => {
             const local = (f - sc.from) / fps;
-            return local <= next && focusMarkProgress(local - start) >= FOCUS_MARK_VISIBLE;
+            return local > activeAfter && local <= next && focusMarkProgress(local - start) >= FOCUS_MARK_VISIBLE;
           } });
       }
     }
