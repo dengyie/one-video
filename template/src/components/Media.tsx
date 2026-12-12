@@ -4,6 +4,7 @@ import { useLayout, useScene, useTheme, useTime, useTimeline } from "../engine/c
 import type { Asset, GradeSpec } from "../engine/types";
 import { combineMediaFilter, gradeToMediaStyle, resolveGrade } from "../../../shared/grade.mjs";
 import { mediaDimGradient } from "../../../shared/mediadim.mjs";
+import { mediaFillFraming } from "../../../shared/media-framing.mjs";
 import { mediaFrame } from "../../../shared/media-timing.mjs";
 import { resolveLabelFont, resolveSurface } from "../../../shared/theme.mjs";
 import { drawMediaColor, mediaColor, type MediaColor } from "./MediaColor";
@@ -107,14 +108,11 @@ export const MediaFill: React.FC<{ asset: string; motion?: Motion; fit?: "cover"
   const { u } = useLayout();
   const a = tl.assets[asset];
   if (!a) throw new Error(`asset "${asset}" not in timeline.assets`);
-  const p = Math.max(0, Math.min(1, t / Math.max(1, scene.duration)));
-  const z = 0.05; // 5% travel over the scene (references/motion-rules.md: 3–6%)
+  const { scale, xPercent, yPercent } = mediaFillFraming(motion, t, scene.duration);
   const tf =
-    motion === "in" ? `scale(${1 + z * p})` :
-    motion === "out" ? `scale(${1 + z * (1 - p)})` :
-    motion === "left" ? `scale(${1 + z}) translateX(${(0.5 - p) * z * 50}%)` :
-    motion === "right" ? `scale(${1 + z}) translateX(${(p - 0.5) * z * 50}%)` :
-    motion === "up" ? `scale(${1 + z}) translateY(${(0.5 - p) * z * 50}%)` : "none";
+    motion === "in" || motion === "out" ? `scale(${scale})` :
+    motion === "left" || motion === "right" ? `scale(${scale}) translateX(${xPercent}%)` :
+    motion === "up" ? `scale(${scale}) translateY(${yPercent}%)` : "none";
   // A blurred backdrop is scaled a little more so the soft edge never shows.
   const style = mediaStyle({ width: "100%", height: "100%", objectFit: fit, transform: blur > 0 ? `${tf === "none" ? "" : tf} scale(1.06)` : tf }, mediaGrade(tl.grade, a, grade), Math.max(0, blur) * u);
   return (
