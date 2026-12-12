@@ -244,7 +244,9 @@ export async function recordHandoff(root, file) {
     const caption = inputs.safeZones.caption[cut.aspect];
     const sample = async (frame, label, { layers }) => {
       const { rgb, h } = await frameRgb(join(evidenceDir, files[frame]), { width: cut.width });
-      const measure = (side) => Object.fromEntries(["out", "in"].filter((k) => side[k]).map((k) => [k, measureLayer(rgb, cut.width, h, side[k])]));
+      // A key both scenes use cannot be split by color, so it is reported once as the shared layer.
+      const measure = (side) => side.out === side.in ? { shared: measureLayer(rgb, cut.width, h, side.out) }
+        : Object.fromEntries(["out", "in"].filter((k) => side[k]).map((k) => [k, measureLayer(rgb, cut.width, h, side[k])]));
       const texts = new Map();
       for (const { scene, texts: lines = [] } of probes.find((p) => p.frame === frame).scenes) for (const { text, box, a } of lines) {
         const key = JSON.stringify([text, box]);

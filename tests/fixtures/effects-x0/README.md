@@ -11,6 +11,6 @@ node "$fixture" prepare "$project"
 node "$fixture" record "$project" "$project"/out/video-handoff/v1-*/manifest.json
 ```
 
-`record` 核验冻结输入与 V4 包哈希，从横竖两幅 v1 timeline 读出每组交界的 `transitionIn`，按窗口 `[from - lead, from - lead + frames)` 取五帧：`before`（窗口前一帧）、`first`、`mid`（名义切点）、`last`、`after`（窗口后一帧）；硬切的首/中/末都是切点帧。用同一 bundle 带探针渲染这些 PNG（`out/effects-x0/v1-<V4 manifest SHA-256>/`），写出 `effects-x0-<V4 manifest SHA-256>.json`：每帧的 SHA-256、前景/背景色键层的覆盖率、包围框与重心（画面比例坐标），以及探针量到的文字框是否在 2% 画框安全区内、是否避开该画幅的字幕带。
+`record` 核验冻结输入与 V4 包哈希，从横竖两幅 v1 timeline 读出每组交界的 `transitionIn`，按窗口 `[from - lead, from - lead + frames)` 取五帧：`before`（窗口前一帧）、`first`、`mid`（名义切点）、`last`、`after`（窗口后一帧）；硬切的首/中/末都是切点帧。用同一 bundle 带探针渲染这些 PNG（`out/effects-x0/v1-<V4 manifest SHA-256>/`），写出 `effects-x0-<V4 manifest SHA-256>.json`：每帧的 SHA-256、前景/背景色键层的覆盖率、包围框与重心（画面比例坐标；两场共用的色键记为 `shared`，不拆给出入两侧），以及探针量到的文字框是否在 2% 画框安全区内、是否避开该画幅的字幕带。
 
 提交的 [manifest.json](manifest.json) 固定合成素材（纯色键，`generated`）、色键及容差、各组期望转场、安全区，以及 P0 真切点对照：由 `tests/fixtures/video-v0/baselines.json` 的场景帧和 P0 storyboard/主题推得的硬切（127/128，与 V0 基线一致）、两处 fade 和换章 wipe 的五帧号。P0 素材不随仓库分发，对照只到帧号与转场参数，不含像素。这是后续 X1–X4 的关态基准，不替代连续播放的人工验收。

@@ -95,18 +95,22 @@ test("X0 records five measured boundary frames per group in both aspects from on
         }
       }
       const { before, after } = Object.fromEntries(boundary.samples.map((s) => [s.label, s]));
-      assert.ok(before.foreground.out.coverage > 0, `${cut.aspect} ${boundary.group} outgoing subject`);
-      if (after.foreground.in) assert.ok(after.foreground.in.coverage > 0, `${cut.aspect} ${boundary.group} incoming subject`);
-      assert.ok(after.background.in.coverage > 0, `${cut.aspect} ${boundary.group} incoming background`);
+      const { out = before.foreground.shared } = before.foreground;
+      assert.ok(out.coverage > 0, `${cut.aspect} ${boundary.group} outgoing subject`);
+      const incoming = after.foreground.in ?? after.foreground.shared;
+      if (incoming) assert.ok(incoming.coverage > 0, `${cut.aspect} ${boundary.group} incoming subject`);
+      assert.ok((after.background.in ?? after.background.shared).coverage > 0, `${cut.aspect} ${boundary.group} incoming background`);
     }
     // Same device: a cut with no residue of the outgoing screen.
     const device = at("same-device");
     assert.ok(device.first.foreground.out.coverage < 0.001 && device.first.foreground.in.coverage > 0);
-    // Inherited world: the carried item holds its place through the fade.
+    // Inherited world: the carried item is one shared layer that holds its place through the fade.
     const world = at("inherited-world");
+    const [x0, y0] = world.before.foreground.shared.center;
     for (const label of LABELS) {
-      const [x, y] = world[label].foreground.in.center;
-      assert.ok(Math.abs(x - world.before.foreground.out.center[0]) < 0.02 && Math.abs(y - world.before.foreground.out.center[1]) < 0.02, label);
+      assert.deepEqual(Object.keys(world[label].foreground), ["shared"], label);
+      const [x, y] = world[label].foreground.shared.center;
+      assert.ok(Math.abs(x - x0) < 0.02 && Math.abs(y - y0) < 0.02, label);
     }
     // Chapter: the incoming backdrop has replaced the letterboxed lead-in by the end of the wipe.
     const chapter = at("chapter-change");
