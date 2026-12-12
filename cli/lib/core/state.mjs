@@ -35,7 +35,7 @@ const downstreamOfStoryboard = (stageId) => upstreamRequiredApprovals(stageId).i
 export function upstreamCommandStage(command, args = {}) {
   const assetPreparation = ["capture", "depth", "screen"].includes(command) ||
     (command === "assets" && ["suggest", "fetch"].includes(args._?.[0]));
-  const cutPreparation = ["build", "music", "bgm", "sfx", "narration", "mix", "timeline", "stills",
+  const cutPreparation = ["build", "music", "bgm", "sfx", "narration", "mix", "timeline", "stills", "video-handoff",
     "preview", "render", "studio", "qc", "publish"].includes(command) ||
     (command === "tts" && (!args.dry || args.sample || args.audition));
   return assetPreparation ? "script" : cutPreparation ? "storyboard" : null;

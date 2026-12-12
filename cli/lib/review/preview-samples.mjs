@@ -3,6 +3,18 @@ import { FOCUS_MARK_DELAY, FOCUS_MARK_VISIBLE, focusMarkProgress } from "../../.
 import { paceOf, revealAt } from "../../../shared/reveal.mjs";
 import { screenEvents } from "../timeline/index.mjs";
 
+export function sceneHardCutFrames(scene, fps) {
+  const cuts = [...(scene.shots ?? []), ...(scene.type === "tableau" ? scene.props.camera ?? [] : [])];
+  if (scene.type === "canvas") {
+    let reachedAt = 0;
+    for (const stop of scene.props.path?.slice(1) ?? []) {
+      reachedAt = Math.max(reachedAt, stop.t ?? 0);
+      if (stop.cut) cuts.push({ cut: true, t: reachedAt });
+    }
+  }
+  return cuts.filter((shot) => shot.cut && shot.t > 0).map((shot) => scene.from + Math.ceil(shot.t * fps - 1e-6));
+}
+
 export function portraitStillsSamples(timeline, base, only) {
   const { scenes, fps } = timeline;
   const samples = [...base];
@@ -13,17 +25,7 @@ export function portraitStillsSamples(timeline, base, only) {
     };
     add(sc.from, "scene-start");
     add(sc.from + sc.durationInFrames - 1, "scene-end");
-    const cuts = [...(sc.shots ?? []), ...(sc.type === "tableau" ? sc.props.camera ?? [] : [])];
-    if (sc.type === "canvas") {
-      let reachedAt = 0;
-      for (const stop of sc.props.path?.slice(1) ?? []) {
-        reachedAt = Math.max(reachedAt, stop.t ?? 0);
-        if (stop.cut) cuts.push({ cut: true, t: reachedAt });
-      }
-    }
-    for (const shot of cuts) {
-      if (!shot.cut || !(shot.t > 0)) continue;
-      const f = sc.from + Math.ceil(shot.t * fps - 1e-6);
+    for (const f of sceneHardCutFrames(sc, fps)) {
       add(f - 1, "before-cut");
       add(f, "after-cut");
     }

@@ -16,6 +16,7 @@ import * as library from "./commands/library.mjs";
 import * as director from "./commands/director.mjs";
 import * as archive from "./commands/archive.mjs";
 import { upstream } from "./commands/upstream.mjs";
+import { videoHandoff } from "./commands/video-handoff.mjs";
 import { dispatch } from "./lib/core/worker.mjs";
 import { workerMusicEnv } from "./lib/library/music.mjs";
 
@@ -40,6 +41,7 @@ const COMMANDS = {
   render: [render.render, "render [--legacy-audio] [--draft] [--scenes a,b | --from s --to s | --frames 0-90] [--aspect 9:16] [--note …] [--concurrency N] [--force]   → out/versions/vN (--aspect: out/<name>.9x16.mp4)"],
   versions: [render.versions, "versions [--json]            render log (out/renders.json): v, kind, range, timeline hash, note"],
   stills: [render.stills, "stills [--scene id,id] [--at 0.7|0.3,0.9] [--aspect 9:16 [--key-frames]]   JPEG per scene (and fraction) → out/stills/"],
+  "video-handoff": [videoHandoff, "video-handoff                export hashed 16:9 + 9:16 timelines, shot sources and sampling PNGs → out/video-handoff/"],
   preview: [render.preview, "preview [--at 0.3,0.8] [--force]   stills of every scene → out/qc/preview-NN.jpg + plan/preview.json; the user approves it before the full render"],
   sheet: [director.sheet, "sheet [--fps 1] [--from s] [--to s] [--cols 6] [--video v3|prev|file] [--vs v2|prev]   contact sheets → out/qc/sheet-NN.jpg (compare-NN.jpg with --vs)"],
   look: [director.look, "look [--focus …] [--models a,b] [--passes 2] [--jobs 3] [--fps N] [--from s] [--to s] [--video v3|prev|file]   vision-model review of the render → out/qc/look.json"],
@@ -83,7 +85,7 @@ else if (!COMMANDS[cmd]) {
   try {
     // render / build / depth / stills / preview / publish --formats go to a worker when ONEVIDEO_WORKERS is set (--local: run here).
     const args = parseArgs(rest, { booleans: ["force", "dry", "sample", "draft", "strict", "json", "stems", "full", "dark", "local", "write", "noLlm", "prune", "noArchive", "noWeb", "webOnly", "all", "noGenerate", "legacyAudio", "plan", "acceptVariant", "verify", "allowNetwork", "keyFrames"] });
-    const needsIntent = ["timeline", "preview", "render", "stills"].includes(cmd)
+    const needsIntent = ["timeline", "preview", "render", "stills", "video-handoff"].includes(cmd)
       || (cmd === "build" && !args.plan)
       || (cmd === "tts" && (!args.dry || args.sample || args.audition))
       || (cmd === "assets" && ["suggest", "fetch"].includes(args._[0]));
