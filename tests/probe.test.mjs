@@ -19,6 +19,14 @@ const tl = () => ({
 const shot = (overlays, texts) => [{ frame: 0, file: "x.jpg", scenes: [{ scene: "s", t: 2, overlays, texts }] }];
 const title = { text: "募资", box: [0.2, 0.45, 0.8, 0.48] };
 
+test("portrait focus evidence hidden by an overlay is reported once with the rendered timestamp", () => {
+  const rec = { scene: "s", t: 2, overlays: [], texts: [], evidenceClashes: [{ i: 0, label: "右边缘证据" }] };
+  const [issue, ...rest] = probeIssues([{ scenes: [rec, { ...rec, t: 2.1 }] }], tl());
+  assert.deepEqual(rest, []);
+  assert.match(issue.msg, /overlay 0 covers focus evidence "右边缘证据" at 12.00s/);
+  assert.deepEqual(issue.at, { scene: "s", from: 12, to: 12, field: "overlays[0]" });
+});
+
 test("closing fade dims the default backdrop and hides clipped text from the stills probe", { skip: skipMissingTemplate(REMOTION_BIN, "needs template dependencies") }, async () => {
   const dir = mkdtempSync(join(tmpdir(), "ov-closing-probe-"));
   try {

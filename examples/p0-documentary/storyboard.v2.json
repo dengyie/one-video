@@ -7,7 +7,7 @@
       "intent": "用 E-8 实拍冷开场：先看到从地球出发的一瞬，再问怎么回来。",
       "enter": "cut",
       "camera": "static",
-      "props": { "asset": "launch-film", "dim": 0 },
+      "props": { "asset": "launch-film", "dim": 0, "portraitBackdropBlur": 34 },
       "overlays": [
         { "type": "lower-third", "text": "阿波罗十一号", "subtitle": "NASA 档案实拍 · 发射台 E-8", "x": 0.045, "y": 0.66, "at": 0.25 }
       ],
@@ -19,7 +19,7 @@
       "intent": "同一机位从冷开场接到发射日期，再看火箭底部的火焰。",
       "enter": "cut",
       "camera": "static",
-      "props": { "asset": "launch-film", "dim": 0, "startFrom": 4.267, "ramp": [{ "at": 0, "speed": 1.4 }] },
+      "props": { "asset": "launch-film", "dim": 0, "portraitBackdropBlur": 34, "startFrom": 4.267, "ramp": [{ "at": 0, "speed": 1.4 }] },
       "captionY": { "16:9": 0.85 },
       "cues": { "launchDate": "1969年7月16日", "cameraDetail": "发射台旁的摄影机" },
       "overlays": [

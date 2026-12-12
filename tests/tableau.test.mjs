@@ -209,6 +209,10 @@ test("portrait tableau reframes a hand-set key and keeps an aimed anchor; the fr
   const errors = [];
   resolveTableauRefs(props, { width: frame.W, height: frame.H, duration: 4 }, errors, "portrait fixture");
   assert.deepEqual(errors, []);
+  const portraitWarnings = [];
+  resolveTableauRefs(structuredClone(authored), { width: frame.W, height: frame.H, duration: 4, portraitWarnings }, [], "portrait fixture");
+  assert.equal(portraitWarnings.length, 1);
+  assert.match(portraitWarnings[0], /9:16 tableau coverage at 0s: lighthouse "tower" is off screen/);
   const { kx } = stageOf(frame.W, frame.H);
   const [tower, boat] = elements.map((el) => elementGeometry(elementAt(el, 0), frame));
   const share = (subject, camera) => insideShare(boxOnScreen(camera, subject.depth, subject.box, kx));

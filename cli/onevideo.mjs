@@ -22,7 +22,7 @@ import { workerMusicEnv } from "./lib/library/music.mjs";
 const COMMANDS = {
   init: [plan.init, "init <dir> [--pipeline data-explainer] [--mode draft|preview|release] [--runtime remotion] [--style midnight-data] [--aspect 16:9] [--title …] [--example spacex-motion|spacex-ipo|promo-demo]"],
   status: [plan.status, "status                       stage table + next director doc"],
-  validate: [plan.validate, "validate [--strict] [--json] schemas + pre-compose gates"],
+  validate: [plan.validate, "validate [--strict] [--json] [--aspect 9:16] schemas + pre-compose gates"],
   fix: [plan.fix, "fix [--apply]                the gates' own fixes (sticker positions, a late opening cue), re-checked; --apply writes plan/storyboard.json"],
   approve: [plan.approve, "approve <stage> [--aspect 9:16] [--note …] [--reviewer … (upstream)]   human sign-off (hash-locked)"],
   tts: [media.tts, "tts [--sample] [--audition \"描述1|描述2\"] [--dry] [--force] [--verify] [--only s1,s2]   sentence-level narration → plan/timings.json; --verify: check spoken pronunciation and align captions"],
@@ -39,7 +39,7 @@ const COMMANDS = {
   decide: [media.decide, "decide <category> <subject> --selected X [--options a,b] [--reason …]"],
   render: [render.render, "render [--legacy-audio] [--draft] [--scenes a,b | --from s --to s | --frames 0-90] [--aspect 9:16] [--note …] [--concurrency N] [--force]   → out/versions/vN (--aspect: out/<name>.9x16.mp4)"],
   versions: [render.versions, "versions [--json]            render log (out/renders.json): v, kind, range, timeline hash, note"],
-  stills: [render.stills, "stills [--scene id,id] [--at 0.7|0.3,0.9] [--aspect 9:16]   JPEG per scene (and fraction) → out/stills/"],
+  stills: [render.stills, "stills [--scene id,id] [--at 0.7|0.3,0.9] [--aspect 9:16 [--key-frames]]   JPEG per scene (and fraction) → out/stills/"],
   preview: [render.preview, "preview [--at 0.3,0.8] [--force]   stills of every scene → out/qc/preview-NN.jpg + plan/preview.json; the user approves it before the full render"],
   sheet: [director.sheet, "sheet [--fps 1] [--from s] [--to s] [--cols 6] [--video v3|prev|file] [--vs v2|prev]   contact sheets → out/qc/sheet-NN.jpg (compare-NN.jpg with --vs)"],
   look: [director.look, "look [--focus …] [--models a,b] [--passes 2] [--jobs 3] [--fps N] [--from s] [--to s] [--video v3|prev|file]   vision-model review of the render → out/qc/look.json"],
@@ -82,7 +82,7 @@ else if (!COMMANDS[cmd]) {
 } else {
   try {
     // render / build / depth / stills / preview / publish --formats go to a worker when ONEVIDEO_WORKERS is set (--local: run here).
-    const args = parseArgs(rest, { booleans: ["force", "dry", "sample", "draft", "strict", "json", "stems", "full", "dark", "local", "write", "noLlm", "prune", "noArchive", "noWeb", "webOnly", "all", "noGenerate", "legacyAudio", "plan", "acceptVariant", "verify", "allowNetwork"] });
+    const args = parseArgs(rest, { booleans: ["force", "dry", "sample", "draft", "strict", "json", "stems", "full", "dark", "local", "write", "noLlm", "prune", "noArchive", "noWeb", "webOnly", "all", "noGenerate", "legacyAudio", "plan", "acceptVariant", "verify", "allowNetwork", "keyFrames"] });
     const needsIntent = ["timeline", "preview", "render", "stills"].includes(cmd)
       || (cmd === "build" && !args.plan)
       || (cmd === "tts" && (!args.dry || args.sample || args.audition))

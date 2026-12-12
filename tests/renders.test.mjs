@@ -10,7 +10,56 @@ import { qcBoundsPath, readQcBounds, writeQcBounds } from "../cli/lib/core/qc-bo
 import { deliveryStemsPath } from "../cli/lib/core/render-stems.mjs";
 import { approveStage, reviewSubject, stageStatus } from "../cli/lib/core/state.mjs";
 import { loadProject, pipelineDef } from "../cli/lib/core/project.mjs";
+import { portraitStillsSamples } from "../cli/lib/review/preview-samples.mjs";
+
+test("portrait stills sample card endpoints, precise cut neighbours and evidence reveal windows", () => {
+  const timeline = { fps: 30, scenes: [
+    { id: "opening", type: "title", start: 0, from: 0, duration: 3, durationInFrames: 90, props: {} },
+    { id: "proof", type: "focus", start: 3, from: 90, duration: 3, durationInFrames: 90, shots: [{ t: 1.01, cut: true }],
+      cues: { evidence: 1.5, tooLate: 2.9 }, props: { regions: [{ cue: "evidence" }, { cue: "tooLate" }] } },
+    { id: "closing", type: "title", start: 6, from: 180, duration: 3, durationInFrames: 90, props: {} },
+  ] };
+  const { frames, coverage } = portraitStillsSamples(timeline, []);
+  assert.deepEqual(frames.filter(({ reasons }) => reasons.some((r) => r.startsWith("scene-"))).map((f) => f.frame), [0, 89, 90, 179, 180, 269]);
+  assert.deepEqual(frames.filter(({ reasons }) => reasons.includes("before-cut") || reasons.includes("after-cut")).map((f) => f.frame), [120, 121]);
+  assert.deepEqual(coverage.filter((c) => c.kind === "cue").map((c) => c.status), ["sampled", "no_stable_frame"]);
+  const [mark, late] = coverage.filter((c) => c.kind === "focus-mark");
+  assert.ok(mark.frame / 30 >= 3 + 1.5 + 0.7);
+  assert.equal(late.status, "no_stable_frame");
+  assert.ok(portraitStillsSamples(timeline, [], ["proof"]).frames.every((f) => f.scene === "proof"));
+});
 import { ROOT } from "./helpers.mjs";
+
+test("portrait stills capture a detectable focus mark before the next close cue", () => {
+  const scene = { id: "proof", type: "focus", start: 0, from: 0, duration: 3, durationInFrames: 90,
+    cues: { first: 1, next: 1.9 }, props: { regions: [{ cue: "first" }, { cue: "next" }] } };
+  const { coverage } = portraitStillsSamples({ fps: 30, scenes: [scene] }, []);
+  const first = coverage.find((c) => c.kind === "focus-mark");
+  assert.equal(first.status, "sampled");
+  assert.ok(first.frame >= 55 && first.frame <= 57, `mark sampled on frame ${first.frame}`);
+});
+
+test("portrait stills wait for earlier regions before sampling an out-of-order focus cue", () => {
+  const scene = { id: "proof", type: "focus", start: 0, from: 0, duration: 4, durationInFrames: 120,
+    cues: { blocking: 2.4, early: 0.5 }, props: { regions: [{ cue: "blocking" }, { cue: "early" }] } };
+  const { coverage } = portraitStillsSamples({ fps: 30, scenes: [scene] }, [{ frame: 73, scene: "proof", reason: "base" }]);
+  const marks = coverage.filter((c) => c.kind === "focus-mark");
+  assert.deepEqual(marks.map((m) => m.frame), [73, undefined]);
+});
+
+test("portrait stills capture both neighbours of an interior canvas camera cut", () => {
+  const scene = { id: "canvas", type: "canvas", start: 0, from: 0, duration: 3, durationInFrames: 90,
+    props: { path: [{ t: 0.4, cut: true }, { t: 1.01, cut: true }, { t: 2 }] } };
+  const { frames } = portraitStillsSamples({ fps: 30, scenes: [scene] }, []);
+  assert.deepEqual(frames.filter(({ reasons }) => reasons.some((r) => r.endsWith("-cut"))).map((f) => f.frame), [30, 31]);
+});
+
+test("portrait stills sample a canvas cut after an out-of-order snapped stop", () => {
+  const scene = { id: "canvas", type: "canvas", start: 0, from: 0, duration: 3, durationInFrames: 90,
+    props: { path: [{ t: 0 }, { t: 1.52 }, { t: 1.01, cut: true }, { t: 2 }] } };
+  const { frames } = portraitStillsSamples({ fps: 30, scenes: [scene] }, []);
+  assert.deepEqual(frames.filter(({ reasons }) => reasons.some((r) => r.endsWith("-cut"))).map((f) => f.frame), [45, 46]);
+});
 
 const TL = { fps: 30, duration: 10, scenes: [{ id: "a", from: 0, durationInFrames: 90 }, { id: "b", from: 90, durationInFrames: 120 }, { id: "c", from: 210, durationInFrames: 90 }] };
 

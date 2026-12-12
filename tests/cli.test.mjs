@@ -1213,6 +1213,25 @@ test("render --aspect keeps a variant's timeline, caption timings and voice file
   assert.throws(() => withAspect(project, "3:2"), /one of 16:9, 9:16, 1:1, 4:5/);
 });
 
+test("validate --aspect rejects saved portrait timings after narration changes", (t) => {
+  const { root, config, script, storyboard, research, fetchedAssets, timings } = example();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "plan"));
+  const save = (path, value) => writeFileSync(join(root, path), JSON.stringify(value));
+  save("onevideo.json", config);
+  script.scenes[0].narration += " 这个句子后来加入。";
+  save("plan/script.json", script);
+  save("plan/storyboard.json", storyboard);
+  save("plan/research.json", research);
+  save("plan/assets.json", fetchedAssets);
+  save("plan/timings.9x16.json", timings);
+  save("plan/timings.json", timings);
+  const result = ov(root, "validate", "--aspect", "9:16", "--json");
+  const report = JSON.parse(result.stdout);
+  assert.ok(report.errors.some((i) => i.gate === "timings" && /9:16.*stale/.test(i.msg)), JSON.stringify(report.errors));
+  assert.equal(result.status, 1);
+});
+
 // The baseline a fresh project starts from: the motion example compiles with recorded voice
 // timings, stand-in media and no rhythm warnings — no TTS, network or render needed.
 test("init --example spacex-motion compiles to a rhythm-clean timeline", () => {

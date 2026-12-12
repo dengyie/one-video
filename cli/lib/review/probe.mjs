@@ -72,6 +72,17 @@ export function probeIssues(probes, timeline, { variant = null } = {}) {
   for (const p of probes) for (const rec of p.scenes ?? []) {
     const sc = byId.get(rec.scene);
     if (!sc) continue;
+    for (const { i, label } of rec.evidenceClashes ?? []) {
+      const key = JSON.stringify([sc.id, "portrait-evidence", i, label]);
+      if (said.has(key)) continue;
+      said.add(key);
+      const t = sc.start + rec.t;
+      out.push({
+        level: "warn", gate: "portrait-coverage",
+        msg: `scene "${sc.id}" overlay ${i} covers focus evidence "${label}" at ${t.toFixed(2)}s — move it clear in 9:16 or show it at another moment`,
+        at: { scene: sc.id, from: t, to: t, field: `overlays[${i}]` },
+      });
+    }
     for (const text of rec.captionClashes ?? []) {
       const key = `${sc.id}#caption#${text}`;
       if (said.has(key)) continue;

@@ -28,7 +28,7 @@ import { prepareNarration } from "../lib/voice/narration.mjs";
 import { ensureVariantTimings } from "../lib/voice/variant.mjs";
 import { overlayProbeFrames, probeIssues, saveProbe } from "../lib/review/probe.mjs";
 import { contrastIssues, contrastReport } from "../lib/review/contrast.mjs";
-import { previewSamples } from "../lib/review/preview-samples.mjs";
+import { portraitStillsSamples, previewSamples } from "../lib/review/preview-samples.mjs";
 import { frameLocation, qcEvidence } from "../lib/review/evidence.mjs";
 import { frameRgb } from "../lib/vision/screen.mjs";
 import { assetFileExists, depthTools, ensureClipFrames, fetchProjectAssets, prepareDepth } from "../lib/assets/index.mjs";
@@ -215,7 +215,7 @@ export async function versions(args) {
 }
 
 // One JPEG per scene and fraction of it (--at 0.7 or a list 0.3,0.6,0.9; a list adds the fraction to the name).
-async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeOverlays = false, probeContrast = false }) {
+async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeOverlays = false, probeContrast = false, keyFrames = false }) {
   if (ats.some((a) => !Number.isFinite(a) || a < 0 || a > 1)) throw new UserError(`--at takes fractions 0–1, got "${ats.join(",")}"`);
   mkdirSync(dir, { recursive: true });
   const shots = [], extras = [];
@@ -233,10 +233,11 @@ async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeO
   const tmp = mkdtempSync(join(tmpdir(), "onevideo-stills-"));
   try {
     const job = join(tmp, "job.json"), out = join(tmp, "probe.json");
-    const samplePlan = probeContrast && previewSamples(tl, [
+    const base = [
       ...shots.map((sample) => ({ ...sample, reason: "scene-fraction" })),
       ...extras.map((sample) => ({ ...sample, reason: "sticker" })),
-    ]);
+    ];
+    const samplePlan = keyFrames ? portraitStillsSamples(tl, base, only) : probeContrast && previewSamples(tl, base);
     const frames = samplePlan
       ? samplePlan.frames.map(({ frame, scene, file }) => ({ frame, scene, file: file ?? join(dir, `sample-${frame}.jpg`) }))
       : [...shots.map(({ frame, file, scene }) => ({ frame, file, scene })), ...extras.map(({ frame, scene }) => ({ frame, scene, file: join(tmp, `overlay-${frame}.jpg`) }))];
@@ -244,7 +245,7 @@ async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeO
     await run(process.execPath, [join(TEMPLATE_DIR, "stills.mjs"), job], { cwd: TEMPLATE_DIR, stdio: "inherit" });
     const records = readJson(out);
     if (samplePlan) {
-      if (records.length !== frames.length || records.some((record, i) => record.frame !== frames[i].frame || !Array.isArray(record.regions))) {
+      if (records.length !== frames.length || records.some((record, i) => record.frame !== frames[i].frame || (probeContrast && !Array.isArray(record.regions)))) {
         throw new UserError("preview probe returned incomplete or mismatched frame records");
       }
       const files = new Map(frames.map(({ frame, file }) => [frame, file]));
@@ -253,7 +254,7 @@ async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeO
     const probe = probeIssues(records, tl, { variant: project.aspect ?? null });
     saveProbe(project, tl.aspect, probe);
     const contrast = probeContrast && await contrastReport(tl, records.map((r) => ({ ...r, file: relative(project.root, r.file) })), frameRgb, samplePlan);
-    return { shots, probe, contrast };
+    return { shots, probe, contrast, coverage: samplePlan?.coverage };
   } finally {
     rmSync(tmp, { recursive: true, force: true });
   }
@@ -267,7 +268,10 @@ export async function stills(args) {
   await ensureVariantTimings(project);
   const tl = freshTimeline(project, { force: Boolean(args.force) });
   const dir = join(project.paths.out, "stills", ...(project.aspect ? [aspectTag(project.aspect)] : []));
-  const { probe } = await renderStills(project, tl, { dir, only: typeof args.scene === "string" ? args.scene.split(",") : null, ats: args.at !== undefined ? String(args.at).split(",").map(Number) : [0.7], probeOverlays: args.at === undefined });
+  const { probe, coverage } = await renderStills(project, tl, { dir, only: typeof args.scene === "string" ? args.scene.split(",") : null, ats: args.at !== undefined ? String(args.at).split(",").map(Number) : [0.7], probeOverlays: args.at === undefined, keyFrames: tl.aspect === "9:16" && Boolean(args.keyFrames) });
+  for (const c of coverage ?? []) {
+    if (c.status !== "sampled") warn(`[portrait-coverage] scene "${c.scene}" ${c.kind} at ${c.start.toFixed(2)}–${c.end.toFixed(2)}s: no stable sample after reveal`);
+  }
   printIssues(probe);
 }
 

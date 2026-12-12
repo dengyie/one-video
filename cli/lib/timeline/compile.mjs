@@ -229,7 +229,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     for (const [i, el] of (props.elements ?? []).entries()) if (sb.type === "tableau" && !el.type) errors.push(`scene "${sb.id}" element ${el.id ?? i}: no type (only an inheriting scene may continue an element by id)`);
     resolvePropTimes(sb.type, props, ctx, errors, `scene "${sb.id}"`);
     if (sb.type === "tableau") {
-      resolveTableauRefs(props, { width, height, duration, inheritedCamera }, errors, `scene "${sb.id}"`);
+      resolveTableauRefs(props, { width, height, duration, inheritedCamera, portraitWarnings: config.aspect === "9:16" ? warnings : undefined }, errors, `scene "${sb.id}"`);
       const cameraEnd = cameraPoseAt(props.camera, duration);
       const cameraStart = cameraPoseAt(props.camera, 0);
       const cameraMoved = Object.keys(cameraEnd).some((key) => Math.abs(cameraEnd[key] - cameraStart[key]) > 1e-6);

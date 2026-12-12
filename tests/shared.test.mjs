@@ -4,14 +4,37 @@ import { captionAt, captionPageAt, captionSpokenCount, captionWindows } from "..
 import { closingFade } from "../shared/transition.mjs";
 import { musicVolumeProps } from "../shared/music-envelope.mjs";
 import { rightShotInset } from "../shared/camera.mjs";
-import { focusRegionInMedia, portraitBottomInset, portraitChartLayout, portraitChartNoteBounds, portraitChartNoteY, portraitChartText, portraitChartTicks, portraitChartTipLabel, portraitFocusImage, portraitFocusZoom, projectFocusRegion, stackPortraitChartNote } from "../shared/portrait.mjs";
+import { focusRegionInMedia, mediaFitForAspect, placePortraitChartLabels, portraitBottomInset, portraitChartLayout, portraitChartNoteBounds, portraitChartNoteY, portraitChartText, portraitChartTicks, portraitChartTipLabel, portraitFocusImage, portraitFocusZoom, projectFocusRegion, stackPortraitChartNote } from "../shared/portrait.mjs";
 import { captionAnchor, portraitFocusLabelBottom } from "../shared/safe-layout.mjs";
 import {
   area, cameraMoving, captionBand, clampView, clearOf, cueOr, easeOut, inFrame, labelWidth, LABEL_H, mapViewAt,
   meets, overlap, paceOf, placePinLabels, revealAt, seenBox, seenSpan, textEms, viewAt, visibleOnGlobe, WIDE,
 } from "../shared/index.mjs";
 
+test("portrait media defaults to contain and honours explicit authoring without changing landscape", () => {
+  assert.equal(mediaFitForAspect("16:9"), undefined);
+  assert.equal(mediaFitForAspect("9:16"), "contain");
+  assert.equal(mediaFitForAspect("9:16", "cover", "contain"), "contain");
+  assert.equal(mediaFitForAspect("9:16", "contain", "cover"), "cover");
+  assert.equal(mediaFitForAspect("16:9", "contain", "cover"), "contain");
+});
+
+test("portrait focus keeps the newly highlighted edge region inside during the handoff", () => {
+  const region = { x: 0.85, y: 0.2, w: 0.15, h: 0.25 };
+  const project = (r) => projectFocusRegion(portraitFocusImage(1080, 1300, 16 / 9, 0.58, 0.5, 2.5, r), region);
+  const old = project();
+  assert.ok(old.x + old.w > 1080);
+  const box = project(region);
+  assert.ok(box.x >= 0 && box.x + box.w <= 1080 + 1e-9);
+});
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${a} ≉ ${b}`);
+
+test("portrait line chart uses the wrapped legend instead of squeezing a long note below the label size", () => {
+  const layout = portraitChartLayout(952, 1300, 1, undefined, ["10"], true);
+  const place = (text) => placePortraitChartLabels([{ text, x: 770, y: 250, size: 24, note: true }], layout, 1, 4, 870, [], undefined);
+  assert.equal(place("证".repeat(40)), null);
+  assert.equal(place("证".repeat(30))[0].fontSize, 24);
+});
 
 test("portrait line charts reserve title and axis space, keep edge labels inside, and thin overlapping ticks", () => {
   const width = 952, height = 1350;

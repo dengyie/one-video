@@ -91,6 +91,13 @@ export function probeBoxes(layer: HTMLElement, list: Overlay[]) {
     lines.push({ el: n.parentElement!, plate: plateOf(n.parentElement!), r, shown });
   }
   const protectedViews = [...root.querySelectorAll("[data-caption-protected]")].filter((el) => seen(el) >= 0.5);
+  const evidence = [...(layer.parentElement?.querySelectorAll<HTMLElement>("[data-portrait-evidence]") ?? [])]
+    .filter((el) => seen(el) >= 0.5)
+    .map((el) => ({ label: el.dataset.portraitEvidence!, r: el.getBoundingClientRect() }));
+  const evidenceClashes: { i: number; label: string }[] = [];
+  const coversEvidence = (cover: DOMRect, target: DOMRect) =>
+    Math.max(0, Math.min(cover.right, target.right) - Math.max(cover.left, target.left))
+    * Math.max(0, Math.min(cover.bottom, target.bottom) - Math.max(cover.top, target.top)) > target.width * target.height * 0.02;
   const captionClashes: string[] = [];
   for (const el of root.querySelectorAll("[data-caption]")) {
     if (seen(el) < 0.5) continue;
@@ -104,7 +111,7 @@ export function probeBoxes(layer: HTMLElement, list: Overlay[]) {
       const b = v.getBoundingClientRect();
       return shown && Math.min(b.right, shown.right) - Math.max(b.left, shown.left) > 1
         && Math.min(b.bottom, shown.bottom) - Math.max(b.top, shown.top) > 1;
-    })) captionClashes.push(text);
+    }) || (shown && evidence.some((item) => coversEvidence(shown, item.r)))) captionClashes.push(text);
   }
   const N = 8;
   // Scene text under other scene text: down the hit-test stack at a grid over the line's inked middle,
@@ -138,10 +145,15 @@ export function probeBoxes(layer: HTMLElement, list: Overlay[]) {
   const overlays: { i: number; box: Frac; covers: { t: number; area: number }[] }[] = [];
   for (const el of layer.querySelectorAll<HTMLElement>("[data-ov]")) {
     const i = Number(el.dataset.ov);
-    if (!list[i] || !PROBED.has(list[i].type)) continue;
+    const type = list[i]?.type;
+    if (!type || (!PROBED.has(type) && !(evidence.length && type === "lower-third"))) continue;
     const r = union([...el.querySelectorAll("*")].map((c) => c.getBoundingClientRect()).filter((c) => c.width > 0 && c.height > 0));
     const box = r && frame(r);
     if (!box) continue;
+    if (r && Number(getComputedStyle(el.firstElementChild ?? el).opacity) >= 0.5) {
+      for (const item of evidence) if (coversEvidence(r, item.r)) evidenceClashes.push({ i, label: item.label });
+    }
+    if (!PROBED.has(type)) continue;
     const covers: { t: number; area: number }[] = [];
     texts.forEach((tx, k) => {
       const ink = (tx.box[3] - tx.box[1]) * 0.2;
@@ -160,5 +172,5 @@ export function probeBoxes(layer: HTMLElement, list: Overlay[]) {
     overlays.push({ i, box, covers });
   }
   // `hit`: text-over-text coverage was hit-tested (`over`), so its absence means none.
-  return { overlays, texts, hit: true, ...(captionClashes.length ? { captionClashes } : {}) };
+  return { overlays, texts, hit: true, ...(captionClashes.length ? { captionClashes } : {}), ...(evidenceClashes.length ? { evidenceClashes } : {}) };
 }

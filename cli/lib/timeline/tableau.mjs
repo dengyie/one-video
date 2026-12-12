@@ -11,7 +11,7 @@ import { r3 } from "./util.mjs";
 export const DEFAULT_FILL = 0.5;
 const MAX_AUTO_ZOOM = 3;
 
-export function resolveTableauRefs(props, { width, height, duration = 0, inheritedCamera = false }, errors, where) {
+export function resolveTableauRefs(props, { width, height, duration = 0, inheritedCamera = false, portraitWarnings }, errors, where) {
   const els = props.elements ?? [];
   const byId = new Map(els.filter((e) => e.id).map((e) => [e.id, e]));
   const names = () => els.filter((e) => BODIES.includes(e.type)).map((e) => e.id).join(", ") || "none";
@@ -90,7 +90,7 @@ export function resolveTableauRefs(props, { width, height, duration = 0, inherit
     for (const f of ["on", "anchor", "place", "fill"]) delete k[f];
     k.aimed = ids;
   }
-  if (kx > 1.01) reframe(props.camera ?? [], els, { W: width, H: height }, kx, duration, inheritedCamera);
+  if (kx > 1.01) reframe(props.camera ?? [], els, { W: width, H: height }, kx, duration, inheritedCamera, portraitWarnings, where);
   for (const k of props.camera ?? []) delete k.aimed;
 }
 
@@ -104,7 +104,7 @@ const EDGE = 0.05;
 // takes over, so a walking figure stays in too. A key aimed with `on`
 // keeps its target where it was put. Either way the slide avoids leaving another body half in the
 // frame (it goes wholly in or wholly out); y and zoom stay.
-function reframe(keys, els, frame, kx, duration, inheritedCamera) {
+function reframe(keys, els, frame, kx, duration, inheritedCamera, warnings, where) {
   const T = (k) => k.t ?? 0;
   const rest = keys.map((k, i) => (i + 1 < keys.length && !keys[i + 1].cut ? Math.min(T(keys[i + 1]), T(k) + (k.dur ?? 2)) : T(k) + (i === 0 || k.cut ? 0 : k.dur ?? 2)));
   // Bodies at t with the camera across at k's x (its y and zoom as the keys have them then — the next
@@ -120,7 +120,7 @@ function reframe(keys, els, frame, kx, duration, inheritedCamera) {
       const g = elementGeometry(s, { ...frame, horizon: horizonAt(els, t) });
       if (!g) continue;
       const kd = 0.25 + 0.75 * Math.min(1, Math.max(0, g.depth));
-      out.push({ id: el.id, g, aimedAt, wide: boxOnScreen(cam, g.depth, g.box), b: boxOnScreen(cam, g.depth, g.box, kx), f: kd * (1 + (cam.zoom - 1) * kd) * kx, rank: aimedAt ? -1 : SUBJECT.indexOf(el.type), solid: SOLID.includes(el.type) });
+      out.push({ id: el.id, type: el.type, crop: el.crop, g, aimedAt, wide: boxOnScreen(cam, g.depth, g.box), b: boxOnScreen(cam, g.depth, g.box, kx), f: kd * (1 + (cam.zoom - 1) * kd) * kx, rank: aimedAt ? -1 : SUBJECT.indexOf(el.type), solid: SOLID.includes(el.type) });
     }
     return out;
   };
@@ -173,5 +173,14 @@ function reframe(keys, els, frame, kx, duration, inheritedCamera) {
     const dx = tries.reduce((p, v) => (cuts(v) < cuts(p) || (cuts(v) === cuts(p) && Math.abs(v - want) < Math.abs(p - want)) ? v : p), tries[0]);
     // Applied at once: the next key's move starts from where this one now rests.
     if (Math.abs(dx) > 1e-3) k.x = r3(k.x + dx);
+    if (warnings) {
+      const landed = cameraAt(keys, t);
+      for (const o of keep) {
+        if (o.crop || (!o.aimedAt && insideShare(o.wide) < 0.99)) continue;
+        const share = insideShare(boxOnScreen(landed, o.g.depth, o.g.box, kx));
+        if (share >= 0.99) continue;
+        warnings.push(`${where}: 9:16 tableau coverage at ${r3(t)}s: ${o.type}${o.id ? ` "${o.id}"` : ""} is ${share === 0 ? "off screen" : `only ${Math.round(share * 100)}% inside`}; aim a separate key at it, pull back, or set crop: true for intentional bleed`);
+      }
+    }
   }
 }

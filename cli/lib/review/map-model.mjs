@@ -4,10 +4,11 @@
 // (shared/), so a warning here is a stack the render really draws. Only the projection is redone
 // without d3: mercator and orthographic by formula, country labels on a precomputed geoCentroid.
 import { countryCentroid } from "../library/geo.mjs";
-import { seenSpan } from "../../../shared/camera.mjs";
+import { seenBox, seenSpan } from "../../../shared/camera.mjs";
 import { easeOut } from "../../../shared/ease.mjs";
 import { clearOf, inFrame, labelWidth, LABEL_H, mapViewAt, placePinLabels, visibleOnGlobe } from "../../../shared/labels.mjs";
 import { cueOr, revealAt } from "../../../shared/reveal.mjs";
+import { issue } from "./issue.mjs";
 
 const RAD = Math.PI / 180;
 const PIN_R = 14; // pin dot plus its stroke, u
@@ -57,10 +58,10 @@ export function mapBoxes(sc, t, width, height, pace = 1) {
     if (!near([pn.lon, pn.lat])) return null;
     const s = at(i, pins.length, pn.cue);
     const [x, y] = proj([pn.lon, pn.lat]);
-    if (t > s) out.push({ what: "pin", box: [x - PIN_R * u, y - PIN_R * u, x + PIN_R * u, y + PIN_R * u] });
+    if (t > s) out.push({ what: "pin", key: `pins[${i}]`, box: [x - PIN_R * u, y - PIN_R * u, x + PIN_R * u, y + PIN_R * u] });
     return { i, x, y, text: pn.label, o: easeOut((t - s - 0.15) / 0.4) };
   });
-  for (const l of placePinLabels(pinAt.map((q) => (q && q.text ? q : null)), u, span, placed)) out.push({ what: `label "${l.text}"`, box: l.box });
+  for (const l of placePinLabels(pinAt.map((q) => (q && q.text ? q : null)), u, span, placed)) out.push({ what: `label "${l.text}"`, key: `pins[${l.i}].label`, box: l.box });
 
   // Country labels centre on the country (0.3s after it lights up); one that would hide a visible
   // pin drops below it; both step down clear of the labels already placed.
@@ -74,7 +75,7 @@ export function mapBoxes(sc, t, width, height, pace = 1) {
     const w = labelWidth(h.label) * u, lh = LABEL_H * u;
     const under = pinAt.find((q) => q && q.o > 0 && Math.abs(q.x - xy[0]) < w / 2 + PIN_R * u && Math.abs(q.y - xy[1]) < lh / 2 + PIN_R * u);
     const [x, y] = clearOf(placed, inFrame(under ? under.x : xy[0], w, span, u), under ? under.y + 22 * u + lh / 2 : xy[1], w, lh, 1, u, o);
-    if (o > 0) out.push({ what: `label "${h.label}"`, box: [x - w / 2, y - lh / 2, x + w / 2, y + lh / 2] });
+    if (o > 0) out.push({ what: `label "${h.label}"`, key: `highlight[${i}].label`, box: [x - w / 2, y - lh / 2, x + w / 2, y + lh / 2] });
   }
 
   // Route labels 40u above the great-circle midpoint once the line is mostly drawn, stepping up.
@@ -84,7 +85,40 @@ export function mapBoxes(sc, t, width, height, pace = 1) {
     const mid = proj(midpoint(rt.from, rt.to));
     const w = labelWidth(rt.label) * u, lh = LABEL_H * u;
     const [x, y] = clearOf(placed, inFrame(mid[0], w, span, u), mid[1] - 40 * u, w, lh, -1, u, o);
-    if (o > 0) out.push({ what: `label "${rt.label}"`, box: [x - w / 2, y - lh / 2, x + w / 2, y + lh / 2] });
+    if (o > 0) out.push({ what: `label "${rt.label}"`, key: `routes[${i}].label`, box: [x - w / 2, y - lh / 2, x + w / 2, y + lh / 2] });
   }
   return out.map((m) => ({ ...m, box: [m.box[0] / width, m.box[1] / height, m.box[2] / width, m.box[3] / height] }));
+}
+
+export function portraitMapGate(timeline, pace) {
+  if (timeline.aspect !== "9:16") return [];
+  const { width, height, fps } = timeline;
+  const out = [];
+  for (const sc of timeline.scenes) {
+    if (sc.type !== "map") continue;
+    const targets = new Map();
+    for (const group of ["pins", "highlight", "routes"]) {
+      const items = sc.props?.[group] ?? [];
+      for (const [i, item] of items.entries()) {
+        const at = revealAt(sc, pace, i, items.length, item.cue);
+        const key = `${group}[${i}]`;
+        if (group === "pins") targets.set(key, { at, name: item.label ? `pin "${item.label}"` : `pin ${i + 1}` });
+        if (!item.label) continue;
+        const lag = group === "pins" ? 0.15 : group === "highlight" ? 0.3 : (item.duration ?? 1.4) * 0.6;
+        targets.set(`${key}.label`, { at: at + lag, name: `label "${item.label}"` });
+      }
+    }
+    for (let f = 0; targets.size && f < sc.durationInFrames; f++) {
+      const t = f / fps, vis = seenBox(sc.shots, t, t + 0.5 / fps);
+      for (const { key, box } of mapBoxes(sc, t, width, height, pace)) {
+        if (box.every((edge, i) => i < 2 ? edge >= vis[i] : edge <= vis[i])) targets.delete(key);
+      }
+    }
+    for (const [key, { at, name }] of targets) {
+      const until = (sc.durationInFrames - 1) / fps;
+      const coverage = at >= until ? "has no frame after its reveal" : "never fits in a visible frame after its reveal";
+      out.push(issue("warn", "portrait-coverage", `scene "${sc.id}" map ${name} ${coverage}; check the cue and map views in 9:16`, { scene: sc.id, from: sc.start + Math.min(at, sc.duration), to: sc.start + sc.duration, field: `props.${key}` }));
+    }
+  }
+  return out;
 }

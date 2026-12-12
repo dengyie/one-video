@@ -9,6 +9,7 @@ import { Img, staticFile } from "remotion";
 import { useTimeline } from "../engine/context";
 import { Stage, Title } from "./Stage";
 import { resolveLabelFont, resolveSurface } from "../../../shared/theme.mjs";
+import { mediaFitForAspect } from "../../../shared/portrait.mjs";
 
 type Event = { date: string; title: string; note?: string; highlight?: boolean; cue?: string };
 
@@ -85,9 +86,10 @@ export const MediaScene: React.FC<{ asset: string; caption?: string; title?: str
   const { aspect } = useTimeline();
   const { u, pad, portrait, bottom } = useLayout();
   const o = easeOut((useTime() - 0.4) / 0.7);
+  const framedFit = mediaFitForAspect(aspect, fit, portraitFit);
   return (
     <>
-      <MediaFill asset={asset} motion={motion} fit={aspect === "9:16" ? (portraitFit ?? fit) : fit} dim={dim ?? (title ? 0.5 : 0.25)} startFrom={startFrom} muted={muted} grade={grade} />
+      <MediaFill asset={asset} motion={motion ?? (aspect === "9:16" && framedFit === "contain" ? "none" : undefined)} fit={framedFit} dim={dim ?? (title ? 0.5 : 0.25)} startFrom={startFrom} muted={muted} grade={grade} />
       <Credit asset={asset} />
       {(title || subtitle || caption) && (
         <div style={{ position: "absolute", left: pad, right: pad, bottom: bottom + 20 * u, opacity: o, transform: `translateY(${(1 - o) * 24 * u}px)` }}>

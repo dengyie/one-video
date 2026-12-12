@@ -7,7 +7,7 @@ import { clamp01, easeInOut, easeOut, easeOutBack, lerp } from "../engine/motion
 import type { Format, GradeSpec } from "../engine/types";
 import { MediaAsset, MediaFill, mediaGrade, mediaStyle, seqSrc, useMediaSize } from "../components/Media";
 import { highlightInk } from "../../../shared/contrast.mjs";
-import { focusRegionInMedia, portraitFocusImage, portraitFocusZoom, projectFocusRegion } from "../../../shared/portrait.mjs";
+import { FOCUS_MARK_VISIBLE, focusMarkProgress, focusRegionInMedia, portraitFocusImage, portraitFocusZoom, projectFocusRegion } from "../../../shared/portrait.mjs";
 import { portraitFocusLabelBottom } from "../../../shared/safe-layout.mjs";
 import { hardCaptionVisible, sourceCaptionVisible } from "../../../shared/caption-timing.mjs";
 
@@ -63,11 +63,12 @@ export const FocusScene: React.FC<{ asset: string; regions: Region[]; regionAspe
   }
   const tx = (0.5 - cx) * width * z, ty = (0.5 - cy) * height * z;
   const r = active >= 0 ? targets[active] : null;
-  const rp = r ? easeOut((t - starts[active] - 0.7) / 0.5) : 0;
+  const rp = r ? focusMarkProgress(t - starts[active]) : 0;
   // Region rect in screen space after the camera transform.
   const sx = (x: number) => (x - cx) * width * z + width / 2;
   const sy = (y: number) => (y - cy) * height * z + height / 2;
-  const projected = portrait ? portraitFocusImage(width, viewHeight, sourceAspect, cx, cy, z) : null;
+  const projected = portrait ? portraitFocusImage(width, viewHeight, sourceAspect, cx, cy,
+    r && rp > 0 ? portraitFocusZoom(width, viewHeight, sourceAspect, r, z) : z, rp > 0 ? r ?? undefined : undefined) : null;
   const box = r ? projected ? projectFocusRegion({ ...projected, y: projected.y + viewTop }, r)
     : { x: sx(r.x), y: sy(r.y), w: r.w * width * z, h: r.h * height * z } : null;
   const markSize = portrait && box ? { width: box.w, height: box.h } : { width: "100%", height: "100%" };
@@ -100,7 +101,8 @@ export const FocusScene: React.FC<{ asset: string; regions: Region[]; regionAspe
             </defs>
             <rect width={width} height={height} fill="#000" opacity={0.55 * rp} mask={`url(#fm-${scene.id})`} />
           </svg>
-          <div style={{ position: "absolute", left: box.x, top: box.y, width: box.w, height: box.h }}>
+          <div data-portrait-evidence={portrait && rp >= FOCUS_MARK_VISIBLE ? (r.label || `focus region ${active + 1}`) : undefined}
+            style={{ position: "absolute", left: box.x, top: box.y, width: box.w, height: box.h }}>
             {(r.shape ?? "box") === "circle"
               ? <Circle progress={rp} color={theme.colors.highlight} strokeWidth={5 * u} iterations={1} style={markSize}><div style={{ width: "100%", height: "100%" }} /></Circle>
               : <Box progress={rp} color={theme.colors.highlight} strokeWidth={5 * u} iterations={1} style={markSize}><div style={{ width: "100%", height: "100%" }} /></Box>}
