@@ -1,6 +1,13 @@
 // @ts-check
 import { textEms } from "./labels.mjs";
 
+/** @param {string | undefined} aspect @param {"contain" | "cover"} [fit]
+ * @param {"contain" | "cover"} [portraitFit] */
+export const mediaFitForAspect = (aspect, fit, portraitFit) =>
+  aspect === "9:16" ? (portraitFit ?? fit ?? "contain") : fit;
+
+export const FOCUS_MARK_DELAY = 0.7;
+
 /** @param {number} height @param {number} inset */
 export const portraitBottomInset = (height, inset) => Math.max(inset, height * 0.26);
 
@@ -79,7 +86,7 @@ export function placePortraitChartLabels(labels, layout, u, left, right, lines, 
   const placed = [];
   for (const label of labels) {
     const text = portraitChartText(label.text, label.x, label.size, left, right);
-    if (text.fontSize < (label.note ? 20 : 24) * u) return null;
+    if (text.fontSize < 24 * u) return null;
     const box = { ...text, fontSize: text.fontSize * 1.2 };
     const bounds = portraitChartNoteBounds(layout, box.fontSize, u, yLabelY);
     const y = label.note
@@ -137,16 +144,24 @@ export function portraitFocusZoom(width, height, aspect, region, zoom) {
   return Math.max(1, Math.min(zoom, 0.94 * width / (region.w * w), 0.94 * height / (region.h * h)));
 }
 
-/** @param {number} width @param {number} height @param {number} aspect @param {number} cx @param {number} cy @param {number} zoom
+/** @param {number} width @param {number} height @param {number} aspect @param {number} cx @param {number} cy @param {number} zoom @param {FocusRect} [region]
  * @returns {FocusRect} */
-export function portraitFocusImage(width, height, aspect, cx, cy, zoom) {
+export function portraitFocusImage(width, height, aspect, cx, cy, zoom, region) {
   const base = focusBase(width, height, aspect);
   const w = base.w * zoom, h = base.h * zoom;
   /** @param {number} span @param {number} image @param {number} center */
   const offset = (span, image, center) => image <= span
     ? (span - image) / 2
     : Math.min(0, Math.max(span - image, span / 2 - center * image));
-  return { x: offset(width, w, cx), y: offset(height, h, cy), w, h };
+  /** @param {number} span @param {number} image @param {number} center @param {number} [start] @param {number} [size] */
+  const keep = (span, image, center, start, size) => {
+    const x = offset(span, image, center);
+    if (start === undefined || size === undefined || image <= span) return x;
+    const lo = Math.max(span - image, -start * image);
+    const hi = Math.min(0, span - (start + size) * image);
+    return lo <= hi ? Math.max(lo, Math.min(hi, x)) : x;
+  };
+  return { x: keep(width, w, cx, region?.x, region?.w), y: keep(height, h, cy, region?.y, region?.h), w, h };
 }
 
 /** @param {FocusRect} image @param {FocusRect} region @returns {FocusRect} */

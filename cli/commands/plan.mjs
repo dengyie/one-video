@@ -12,6 +12,7 @@ import { storedProbes } from "../lib/review/probe.mjs";
 import { schemaGate } from "../lib/review/gates.mjs";
 import { claimSourceGate } from "../lib/review/gates-intent.mjs";
 import { DIMENSIONS, withAspect } from "../lib/timeline/index.mjs";
+import { ensureVariantTimings } from "../lib/voice/variant.mjs";
 import { buildMode, lockedRenderRuntime, renderRuntime } from "../lib/core/production.mjs";
 
 export async function init(args) {
@@ -86,8 +87,10 @@ export async function status() {
 }
 
 export async function validate(args) {
-  const project = loadProject();
-  const { issues, errors, warnings, evidence } = checkProject(project, { needTimings: Boolean(args.needTimings), evidence: args.json });
+  const project = withAspect(loadProject(), args.aspect);
+  const plan = loadPlan(project);
+  if (project.aspect) plan.timings = await ensureVariantTimings(project, { measuredOnly: true });
+  const { issues, errors, warnings, evidence } = checkProject(project, { needTimings: Boolean(args.needTimings), evidence: args.json, plan });
   if (args.json) console.log(JSON.stringify({ issues, errors, warnings, evidence }, null, 2));
   else {
     printIssues(issues);

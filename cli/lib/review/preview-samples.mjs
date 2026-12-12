@@ -1,13 +1,48 @@
 import { captionAt, captionWindows, hardCaptionVisible, translationCaptionVisible } from "../../../shared/caption-timing.mjs";
+import { FOCUS_MARK_DELAY } from "../../../shared/portrait.mjs";
+import { paceOf, revealAt } from "../../../shared/reveal.mjs";
 import { screenEvents } from "../timeline/index.mjs";
 
-export function previewSamples(timeline, base, { budget = 4 } = {}) {
+export function portraitStillsSamples(timeline, base, only) {
+  const { scenes, fps } = timeline;
+  const samples = [...base];
+  const focusEvents = [];
+  for (const sc of scenes) {
+    const add = (frame, reason) => {
+      if (frame >= sc.from && frame < sc.from + sc.durationInFrames) samples.push({ frame, scene: sc.id, reason });
+    };
+    add(sc.from, "scene-start");
+    add(sc.from + sc.durationInFrames - 1, "scene-end");
+    const cuts = [...(sc.shots ?? []), ...(sc.type === "tableau" ? sc.props.camera ?? [] : [])];
+    for (const shot of cuts) {
+      if (!shot.cut || !(shot.t > 0)) continue;
+      const f = sc.from + Math.ceil(shot.t * fps - 1e-6);
+      add(f - 1, "before-cut");
+      add(f, "after-cut");
+    }
+    if (sc.type === "focus") {
+      const regions = sc.props.regions ?? [];
+      const starts = regions.map((r, i) => sc.start + revealAt(sc, paceOf(timeline.theme?.motion?.pace), i, regions.length, r.cue));
+      for (const [i, start] of starts.entries()) {
+        const t = Math.min(start + FOCUS_MARK_DELAY, sc.start + sc.duration);
+        focusEvents.push({ what: "focus-mark", scene: sc.id, t, end: Math.max(t, starts[i + 1] ?? sc.start + sc.duration) });
+      }
+    }
+  }
+  const plan = previewSamples(timeline, samples, { budget: Infinity, extraEvents: focusEvents, eventKinds: ["cue", "prop", "shot"] });
+  return {
+    frames: plan.frames.filter((f) => !only || only.includes(f.scene)),
+    coverage: plan.coverage.filter((c) => !only || only.includes(c.scene)),
+  };
+}
+
+export function previewSamples(timeline, base, { budget = 4, extraEvents = [], eventKinds = ["cue", "prop"] } = {}) {
   const { fps, scenes, captions } = timeline;
   const visible = new Map(scenes.filter((s) => s.captions).map((s) =>
     [s.id, { start: s.from / fps, end: (s.from + s.durationInFrames) / fps }]));
   const windows = captions?.enabled && captions.style !== "none"
     ? captionWindows(captions.items.filter((c) => visible.has(c.scene)), visible) : [];
-  const events = screenEvents(timeline).filter((e) => !e.weak && ["cue", "prop"].includes(e.what));
+  const events = [...screenEvents(timeline).filter((e) => !e.weak && eventKinds.includes(e.what)), ...extraEvents];
   const frames = new Map();
   for (const sample of base) {
     if (!frames.has(sample.frame)) frames.set(sample.frame, { ...sample, reasons: [] });

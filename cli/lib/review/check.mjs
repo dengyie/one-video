@@ -6,6 +6,9 @@ import { compileTimeline } from "../timeline/index.mjs";
 import { slideshowRisk } from "./gates-slideshow.mjs";
 import { issueEvidence, qcEvidence } from "./evidence.mjs";
 import { claimEvidenceGate, claimSourceGate } from "./gates-intent.mjs";
+import { portraitMediaGate } from "./gates-layout.mjs";
+import { portraitMapGate } from "./map-model.mjs";
+import { paceOf } from "../../../shared/reveal.mjs";
 
 export function loadPlan(project) {
   const { paths } = project;
@@ -73,7 +76,7 @@ export function checkProject(project, { needTimings = false, evidence = false, p
         for (const m of last.values()) issues.push({ level: "info", gate: "layout", msg: `scene "${m.scene}" overlay ${m.i} moved to ${Object.entries(m.set).map(([k, v]) => `${k} ${v}`).join(", ")} for ${project.aspect}` });
       }
       if (res.timeline) {
-        issues.push(...footageUpscaleGate(res.timeline, plan.assets));
+        issues.push(...footageUpscaleGate(res.timeline, plan.assets), ...portraitMediaGate(res.timeline, plan.assets), ...portraitMapGate(res.timeline, paceOf(res.timeline.theme?.motion?.pace)));
         const rhythm = rhythmGate(res.timeline, config);
         const covered = new Set(rhythm.filter((i) => i.fix?.with && i.fix.path[0] === "cues").map((i) => i.fix.scene));
         issues.push(...revealGate(res.timeline).filter((i) => !covered.has(i.at.scene)), ...rhythm, ...openingGate(res.timeline, config), ...echoGate(res.timeline, config), ...deviceGate(res.timeline, config), ...layoutGate(res.timeline, config), ...framingGate(res.timeline, config), ...groundingGate(res.timeline, config, plan.storyboard), ...densityGate(res.timeline, plan.assets, config));

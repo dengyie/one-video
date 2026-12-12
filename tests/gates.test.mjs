@@ -7,8 +7,35 @@ import { checkNotes, checkTone, matchGates, meanLuma, mergePasses, median, noteK
 import { compileTimeline } from "../cli/lib/timeline/index.mjs";
 import { example } from "./helpers.mjs";
 import { slideshowRisk, slideshowRiskGate } from "../cli/lib/review/gates-slideshow.mjs";
+import { portraitMediaGate } from "../cli/lib/review/gates-layout.mjs";
+import { portraitMapGate } from "../cli/lib/review/map-model.mjs";
 
 const msgs = (issues, gate) => issues.filter((i) => !gate || i.gate === gate).map((i) => i.msg);
+
+test("portrait coverage identifies risky cover crops without changing landscape or contain coverage", () => {
+  const timeline = { aspect: "9:16", width: 1080, height: 1920, scenes: [
+    { id: "cover", type: "media", start: 2, duration: 3, props: { asset: "wide", portraitFit: "cover" } },
+    { id: "contain", type: "media", start: 5, duration: 3, props: { asset: "wide" } },
+    { id: "inset", type: "footage", start: 8, duration: 3, props: { asset: "wide", portraitBackdropBlur: 34 } },
+  ] };
+  const assets = { items: [{ id: "wide", width: 1600, height: 900 }] };
+  const [warning, ...rest] = portraitMediaGate(timeline, assets);
+  assert.deepEqual(rest, []);
+  assert.match(warning.msg, /asset "wide": cover shows only 32% of the source area/);
+  assert.deepEqual(warning.at, { scene: "cover", from: 2, to: 5, field: "props.asset" });
+  assert.deepEqual(portraitMediaGate({ ...timeline, aspect: "16:9" }, assets), []);
+});
+
+test("portrait map reports a fully hidden evidence pin and its label, but not a pin visible after a camera move", () => {
+  const scene = { id: "globe", type: "map", start: 2, duration: 3, durationInFrames: 90, cues: { evidence: 0.2 }, props: {
+    mode: "globe", pins: [{ lon: 0, lat: 0, label: "起点", cue: "evidence" }, { lon: 180, lat: 0, label: "终点", cue: "evidence" }],
+    views: [{ center: [0, 0], zoom: 1 }],
+  } };
+  const tl = { aspect: "9:16", width: 1080, height: 1920, fps: 30, scenes: [scene] };
+  assert.deepEqual(portraitMapGate(tl, 1).map((i) => i.at.field), ["props.pins[1]", "props.pins[1].label"]);
+  scene.props.views.push({ center: [180, 0], zoom: 1, at: 2 });
+  assert.deepEqual(portraitMapGate(tl, 1), []);
+});
 
 test("slideshow risk blocks at the inclusive mean of 4, not on an isolated risky dimension", () => {
   const scenes = Array.from({ length: 4 }, (_, i) => ({ id: `s${i}`, type: "bullets", props: { items: ["text only"] }, cues: { unused: 2 }, shots: [{ zoom: 1 }, { at: 2, zoom: 1 }] }));

@@ -23,7 +23,7 @@
       "intent": "档案照片：先看完整靴印与来源，念到鞋纹时再看纹路。",
       "enter": { "type": "fade", "duration": 0.6 },
       "camera": "static",
-      "props": { "asset": "bootprint", "fit": "contain", "portraitFit": "cover", "motion": "none", "dim": 0 },
+      "props": { "asset": "bootprint", "fit": "contain", "portraitFit": "contain", "motion": "none", "dim": 0 },
       "cues": { "print": "一枚靴印", "tread": "浅浅的鞋纹" },
       "overlays": [
         { "type": "lower-third", "text": "NASA 月面档案照片", "subtitle": "档案编号 AS11-40-5877", "x": 0.13, "y": 0.68, "at": 0 }
@@ -42,7 +42,7 @@
       "intent": "从画中的脚印抬向地平线，承接档案照的观看方向；示意不作为无风论断的证据。",
       "enter": { "type": "fade", "duration": 0.7 },
       "camera": "static",
-      "props": { "asset": "horizon-drift", "fit": "contain", "portraitFit": "cover", "motion": "none", "dim": 0 },
+      "props": { "asset": "horizon-drift", "fit": "contain", "portraitFit": "contain", "motion": "none", "dim": 0 },
       "cues": { "horizon": "抬向远方" },
       "overlays": [
         { "type": "lower-third", "text": "AI 生成示意", "subtitle": "想象中的月面 · 非历史影像", "x": 0.13, "y": 0.68, "at": 0 }

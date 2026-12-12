@@ -6,6 +6,7 @@ import { normalizeLicense } from "../core/license.mjs";
 import { captionBand, seenBox, viewAt } from "../../../shared/camera.mjs";
 import { meets } from "../../../shared/boxes.mjs";
 import { textEms } from "../../../shared/labels.mjs";
+import { mediaFitForAspect } from "../../../shared/portrait.mjs";
 import { paceOf } from "../../../shared/reveal.mjs";
 import { authoredCaptionBox, deviceCaptionSlot, hardCaptionBox, lowerThirdBox, presetCaptionBox } from "../../../shared/safe-layout.mjs";
 import { hardCaptionVisible, sourceCaptionVisible, translationCaptionVisible } from "../../../shared/caption-timing.mjs";
@@ -25,6 +26,26 @@ const BOXED = new Set(["image", "icon", "lottie", "stamp"]);
 const LEFT_TEXT = (sc, portrait) => (sc.type === "kinetic" && sc.props?.align === "left") || sc.type === "bullets" || (sc.type === "chapter" && !portrait);
 const TEXT_TYPES = new Set([...STATIC_TYPES, "kinetic"]);
 export const LAYOUT_DEFAULTS = { minSticker: 240, maxTextZoom: 1.25 };
+
+export function portraitMediaGate(timeline, assets) {
+  if (timeline.aspect !== "9:16") return [];
+  const byId = new Map((assets?.items ?? []).map((asset) => [asset.id, asset]));
+  const out = [];
+  for (const sc of timeline.scenes) {
+    const p = sc.props ?? {};
+    const cover = sc.type === "media" ? mediaFitForAspect(timeline.aspect, p.fit, p.portraitFit) === "cover"
+      : sc.type === "footage" && !p.portraitBackdropBlur;
+    if (!cover || !p.asset) continue;
+    const { width, height } = byId.get(p.asset) ?? {};
+    const ratio = (width * timeline.height) / (height * timeline.width);
+    const share = Math.min(ratio, 1 / ratio);
+    if (share >= 0.99) continue;
+    const coverage = Number.isFinite(share) ? `cover shows only ${Math.round(share * 100)}% of the source area` : "cover has no measured source dimensions";
+    const remedy = sc.type === "media" ? "use portraitFit: contain or a focus scene" : "use portraitBackdropBlur to preserve the source frame";
+    out.push(issue("warn", "portrait-coverage", `scene "${sc.id}" asset "${p.asset}": ${coverage}; verify the subject and evidence in 9:16 stills or ${remedy}`, { scene: sc.id, from: sc.start, to: sc.start + sc.duration, field: "props.asset" }));
+  }
+  return out;
+}
 
 function overlayBox(o, width, height) {
   // A lower-third (source strip, name plate) hangs from its top-left corner, sized from its text.
@@ -77,7 +98,14 @@ export function layoutGate(timeline, config) {
       // The band is checked through the whole overlap: a push-in partway through can carry the overlay into it.
       const inBand = (c, bx = box) => {
         const a = Math.max(o.t, c.start - sc.start), b = Math.min(o.end, c.end - sc.start);
-        for (let t = a; t < b; t += 0.25) if (meets(bx, captionBand(sc.shots, t, portrait, slot, c.box))) return true;
+        const fps = timeline.aspect === "9:16" ? timeline.fps : undefined;
+        if (fps) {
+          for (let f = Math.ceil(a * fps - 1e-6); f < Math.ceil(b * fps - 1e-6); f++) {
+            if (meets(bx, captionBand(sc.shots, f / fps, portrait, slot, c.box))) return true;
+          }
+        } else {
+          for (let t = a; t < b; t += 0.25) if (meets(bx, captionBand(sc.shots, t, portrait, slot, c.box))) return true;
+        }
         return false;
       };
       const bandHit = (bx) => sc.captions !== false && captions.find((c) => inBand(c, bx));
