@@ -346,7 +346,7 @@ test("automatic backdrop word scrims sample bright rows before averaging contras
       assets: { items: [{ ...asset, ...(useLut && { lut: { file, license: "CC0", source: "test" } }) }] },
       script: { scenes: [{ id: "plate" }] },
       storyboard: { scenes: [{
-        id: "plate", type: "title", props: { title: "Plate" }, backdrop: { asset: asset.id, dim: 0 },
+        id: "plate", type: "title", props: { title: "Plate" }, backdrop: { asset: asset.id, dim: 0, motion: "none" },
         overlays: [{ type: "word", text: "AB", color: "#ffffff", at: 1, y: 0.75, size: 216 }],
       }] },
     });

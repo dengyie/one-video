@@ -9,6 +9,7 @@ import { frameRgb } from "../cli/lib/vision/screen.mjs";
 import { ffmpeg } from "../cli/lib/core/ffmpeg.mjs";
 import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
 import { verifyGradingF1 } from "./fixtures/grading-f1.mjs";
+import { verifyBackdropScrims, verifyGradingF2 } from "./fixtures/grading-f2.mjs";
 import { ROOT, skipMissingTemplate } from "./helpers.mjs";
 
 const template = join(ROOT, "template");
@@ -127,6 +128,16 @@ test("F1 renders the three grade tiers on media only, in decode → input space 
   skip: process.env.ONEVIDEO_RENDER_REGRESSION !== "1" && "requires Remotion and Chromium; set ONEVIDEO_RENDER_REGRESSION=1",
   timeout: 240_000,
 }, verifyGradingF1);
+
+test("F2 checks F0 CPU, WebGL2, no-WebGL2 fallback and malformed tables in both cuts", {
+  skip: process.env.ONEVIDEO_RENDER_REGRESSION !== "1" && "requires Remotion and Chromium; set ONEVIDEO_RENDER_REGRESSION=1",
+  timeout: 240_000,
+}, verifyGradingF2);
+
+test("F2 measures U6a word box luminance on actual MediaFill backdrop frames", {
+  skip: process.env.ONEVIDEO_RENDER_REGRESSION !== "1" && "requires Remotion and Chromium; set ONEVIDEO_RENDER_REGRESSION=1",
+  timeout: 240_000,
+}, verifyBackdropScrims);
 
 test("3D LUT renders only the opted-in media, preserving identity and matching still and video output", {
   skip: process.env.ONEVIDEO_RENDER_REGRESSION !== "1" && "requires Remotion and Chromium; set ONEVIDEO_RENDER_REGRESSION=1",

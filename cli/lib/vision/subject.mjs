@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { decodeGrayPng } from "./qc.mjs";
 import { gradeLuma, gradeRgbLuminance, resolveGrade } from "../../../shared/grade.mjs";
 import { mediaColorTransform } from "../../../shared/media-color.mjs";
+import { mediaFillFraming } from "../../../shared/media-framing.mjs";
 import { mediaDimTransmission } from "../../../shared/mediadim.mjs";
 import { footageTime, mediaFrame } from "../../../shared/media-timing.mjs";
 
@@ -154,15 +155,19 @@ export function wordBackgroundLuminance(root, scene, assets, fps, t, projectGrad
       : lin(boxMean(px, w, h, box, fw, fh));
   }
   const { ox, oy, sx, sy } = coverAxes(fw, fh, w, h);
+  const { scale, xPercent, yPercent } = mediaFillFraming(scene.backdrop.motion, t, scene.duration);
+  const cropScale = scene.backdrop.blur > 0 ? scale * 1.06 : scale;
+  const frameX = (x) => 0.5 + cropScale * ((x / w - ox) / sx - 0.5) + scale * xPercent / 100;
+  const frameY = (y) => 0.5 + cropScale * ((y / h - oy) / sy - 0.5) + scale * yPercent / 100;
   const [left, top, right, bottom] = box.map((v) => Math.max(0, Math.min(1, v)));
   if (right <= left || bottom <= top) return null;
   let sum = 0;
   for (let y = 0; y < h; y++) {
-    const lo = Math.max(top, (y / h - oy) / sy), hi = Math.min(bottom, ((y + 1) / h - oy) / sy);
+    const lo = Math.max(top, frameY(y)), hi = Math.min(bottom, frameY(y + 1));
     if (hi <= lo) continue;
     const transmission = mediaDimTransmission(scene.backdrop.dim, lo, hi);
     for (let x = 0; x < w; x++) {
-      const overlap = Math.min(right, ((x + 1) / w - ox) / sx) - Math.max(left, (x / w - ox) / sx);
+      const overlap = Math.min(right, frameX(x + 1)) - Math.max(left, frameX(x));
       if (overlap <= 0) continue;
       const j = y * w + x;
       const luminance = rgbLuminance ? rgbLuminance(j, transmission) : lin(px[j] * transmission);
