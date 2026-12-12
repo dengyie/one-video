@@ -2,7 +2,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ffmpeg, ffprobe } from "../core/ffmpeg.mjs";
+import { ffmpeg, ffprobe, ffprobeSync } from "../core/ffmpeg.mjs";
 import { pickClipPrompt } from "../prompts/index.mjs";
 
 export const CLIP_MAX = 20;
@@ -73,12 +73,65 @@ export const framesDir = (file) => file.replace(/\.mp4$/i, ".frames");
 export const depthPath = (a) => (a.kind === "video" ? a.file.replace(/\.mp4$/i, ".depth") : a.file.replace(/\.[a-z0-9]+$/i, ".depth.png"));
 // Coarse luma grid written alongside it, for text legibility (see cli/py/luma.py).
 export const lumaPath = (a) => a.file.replace(/\.[a-z0-9]+$/i, ".luma.json");
-export const countFrames = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => /^\d{4}\.jpg$/.test(f)).length : 0);
+export const countFrames = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => /^\d{4,}\.jpg$/.test(f)).length : 0);
+
+const parseRate = (rate) => {
+  const [n, d] = String(rate).split("/").map(Number);
+  const fps = n / d;
+  return Number.isFinite(fps) && fps > 0 ? fps : undefined;
+};
+
+// A fine timestamp grid is not a playback cadence. Like FFmpeg's rate guess, prefer the
+// average when the nominal rate is unusually high and the average is a normal video rate.
+const sequenceRate = (v) => {
+  const nominal = parseRate(v.r_frame_rate);
+  const average = parseRate(v.avg_frame_rate);
+  if (nominal && nominal <= 210) return v.r_frame_rate;
+  return average && average <= 210 ? v.avg_frame_rate : "30/1";
+};
+
+// Match FFmpeg's automatic video selection for MP4 tracks (ties keep the first stream).
+const sequenceStream = (streams) => {
+  let selected;
+  let best = -1;
+  for (const stream of streams) {
+    if (stream.codec_type !== "video") continue;
+    const score = stream.disposition?.attached_pic ? 0
+      : stream.width * stream.height + (stream.disposition?.default ? 5_000_000 : 0);
+    if (score > best) {
+      selected = stream;
+      best = score;
+    }
+  }
+  return selected;
+};
+
+export function clipClock(file, { sequence = false, sequenceFrames = 0 } = {}) {
+  const { streams } = ffprobeSync(file);
+  const v = sequence ? sequenceStream(streams) : streams.find((s) => s.codec_type === "video");
+  if (!v) return {};
+  let fps = parseRate(sequence ? sequenceRate(v) : v.avg_frame_rate);
+  if (sequence && sequenceFrames && fps) {
+    const nominal = parseRate(v.r_frame_rate);
+    const duration = Number(v.duration);
+    // Existing sequences can predate the extraction rate cap. Choose the cadence that
+    // accounts for their JPEG count, allowing a frame of rounding at the clip boundary.
+    if (nominal > 210 && Number.isFinite(duration) && duration > 0) {
+      const error = Math.abs(sequenceFrames - fps * duration);
+      if (error > 1 && Math.abs(sequenceFrames - nominal * duration) < error) fps = nominal;
+    }
+  }
+  const frames = Number(v.nb_frames);
+  return fps ? { fps, ...(frames > 0 && { frames }) } : {};
+}
 
 export async function clipFrames(mp4, dir) {
+  const v = sequenceStream((await ffprobe(mp4)).streams);
+  if (!v) throw new Error(`no video stream in ${mp4}`);
+  const rate = sequenceRate(v);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  await ffmpeg(["-y", "-i", mp4, "-an", "-q:v", "4", "-start_number", "1", join(dir, "%04d.jpg")]);
+  await ffmpeg(["-y", "-i", mp4, "-map", `0:${v.index}`, "-an", "-r", rate, "-q:v", "4", "-start_number", "1", join(dir, "%04d.jpg")]);
   const n = countFrames(dir);
   if (!n) throw new Error(`no frames extracted from ${mp4}`);
   return n;

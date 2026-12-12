@@ -1,14 +1,15 @@
 import React, { useCallback, useLayoutEffect, useRef, useState } from "react";
-import { AbsoluteFill, Img, OffthreadVideo, cancelRender, continueRender, delayRender, staticFile, useCurrentFrame } from "remotion";
+import { AbsoluteFill, Freeze, Img, OffthreadVideo, cancelRender, continueRender, delayRender, staticFile, useCurrentFrame } from "remotion";
 import { useLayout, useScene, useTheme, useTime, useTimeline } from "../engine/context";
 import type { Asset, GradeSpec } from "../engine/types";
 import { combineMediaFilter, gradeToMediaStyle, resolveGrade } from "../../../shared/grade.mjs";
 import { mediaDimGradient } from "../../../shared/mediadim.mjs";
+import { mediaFrame } from "../../../shared/media-timing.mjs";
 import { resolveLabelFont, resolveSurface } from "../../../shared/theme.mjs";
 import { drawMediaColor, mediaColor, type MediaColor } from "./MediaColor";
 
 // 1-based index into a clip's frame sequence at source time `s` seconds (held at the last frame).
-export const seqIndex = (a: Asset, s: number) => Math.min(a.frames ?? 1, Math.max(1, Math.floor(s * (a.fps ?? 30)) + 1));
+export const seqIndex = (a: Asset, s: number) => mediaFrame(s, a.fps ?? 30, a.frames ?? 1);
 export const seqSrc = (a: Asset, s: number) => staticFile(`${a.seq}/${String(seqIndex(a, s)).padStart(4, "0")}.jpg`);
 
 export function useMediaSize(src: string | null, video: boolean) {
@@ -38,27 +39,6 @@ export function useMediaSize(src: string | null, video: boolean) {
   return size?.src === src ? size : undefined;
 }
 
-// Speed ramp: source seconds played by scene time t, integrating speed keyframes ({ t, speed },
-// eased over `blend` s between values) frame by frame so it is identical on every render.
-export type Ramp = { t?: number; speed: number }[];
-export function rampTime(t: number, ramp: Ramp | undefined, fps: number, blend = 0.3): number {
-  if (!ramp?.length) return t;
-  const speedAt = (x: number) => {
-    let v = 1;
-    for (const k of ramp) {
-      const at = k.t ?? 0;
-      if (x < at) break;
-      const p = Math.min(1, (x - at) / blend);
-      v = v + (k.speed - v) * (p * p * (3 - 2 * p));
-    }
-    return v;
-  };
-  const n = Math.round(t * fps);
-  let s = 0;
-  for (let i = 0; i < Math.abs(n); i++) s += speedAt((i + 0.5) / fps) / fps;
-  return n < 0 ? -s : s;
-}
-
 // A video clip: its JPEG sequence frame by frame when extracted (light, deterministic), otherwise
 // <OffthreadVideo>. Holds the last frame once the clip runs out. `startFrom` is in seconds;
 // `time` (seconds into the clip) overrides the frame clock, e.g. for a speed ramp.
@@ -69,6 +49,13 @@ export const ClipVideo: React.FC<MediaProps & { onFrame?: FrameCallback }> = ({ 
   const frame = useCurrentFrame();
   const tl = useTimeline();
   if (a.seq && a.frames) return <Img src={seqSrc(a, time ?? startFrom + frame / tl.fps)} style={style} onImageFrame={onFrame} />;
+  if (time !== undefined) {
+    // Seek inside the chosen source frame, not on the timestamp boundary between frames.
+    const s = a.fps ? (mediaFrame(time, a.fps, a.frames) - 0.5) / a.fps : time;
+    return <Freeze frame={0}>
+      <OffthreadVideo src={staticFile(a.src)} style={style} trimBefore={s * tl.fps} muted onVideoFrame={onFrame} />
+    </Freeze>;
+  }
   return <OffthreadVideo src={staticFile(a.src)} style={style} muted={muted} startFrom={Math.round(startFrom * tl.fps)} onVideoFrame={onFrame} />;
 };
 

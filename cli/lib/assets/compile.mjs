@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { isWorkingSpace } from "../../../shared/colorspace.mjs";
 import { readJson } from "../core/project.mjs";
 import { readAssetLut } from "./lut.mjs";
-import { countFrames, depthPath, framesDir, lumaPath } from "./media.mjs";
+import { clipClock, countFrames, depthPath, framesDir, lumaPath } from "./media.mjs";
 
 const OPAQUE_TYPES = new Set(["media", "focus", "split", "footage", "parallax", "match-cut"]);
 
@@ -33,9 +33,11 @@ export function compileSceneVisuals(scene, props, overlays, { assetById, usedAss
     const a = assetById.get(id);
     if (!a) { errors.push(`scene "${scene.id}" references unknown asset "${id}"`); continue; }
     if (!a.file) { errors.push(`asset "${id}" not fetched yet; run: onevideo assets fetch`); continue; }
-    if (root && !existsSync(join(root, "public", a.file))) errors.push(`asset "${id}" file missing: public/${a.file}; run: onevideo assets fetch`);
-    let lut = usedAssets[id]?.lut;
-    if (a.lut && !Object.hasOwn(usedAssets, id)) {
+    if (Object.hasOwn(usedAssets, id)) continue;
+    const file = root && join(root, "public", a.file);
+    if (file && !existsSync(file)) errors.push(`asset "${id}" file missing: public/${a.file}; run: onevideo assets fetch`);
+    let lut;
+    if (a.lut) {
       try { lut = readAssetLut(root, a.lut); }
       catch (e) { errors.push(`asset "${id}": ${e.message}`); }
     }
@@ -50,8 +52,13 @@ export function compileSceneVisuals(scene, props, overlays, { assetById, usedAss
     }
     if (root && existsSync(join(root, "public", lumaPath(a)))) usedAssets[id].luma = lumaPath(a);
     if (a.kind === "video" && root) {
-      const frames = countFrames(join(root, "public", framesDir(a.file)));
-      if (frames) Object.assign(usedAssets[id], { seq: framesDir(a.file), frames, fps: 30 });
+      const seq = framesDir(a.file);
+      const frames = countFrames(join(root, "public", seq));
+      if (existsSync(file)) {
+        try { Object.assign(usedAssets[id], clipClock(file, { sequence: Boolean(frames), sequenceFrames: frames })); }
+        catch { /* Older projects can still use an extracted sequence without a probe. */ }
+      }
+      if (frames) Object.assign(usedAssets[id], { seq, frames, fps: usedAssets[id].fps ?? 30 });
       else warnings.push(`asset "${id}": no frame sequence, falls back to <OffthreadVideo> (needs memory); run: onevideo render (extracts it)`);
     }
   }

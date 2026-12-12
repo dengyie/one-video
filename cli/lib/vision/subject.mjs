@@ -6,24 +6,7 @@ import { decodeGrayPng } from "./qc.mjs";
 import { gradeLuma, gradeRgbLuminance, resolveGrade } from "../../../shared/grade.mjs";
 import { mediaColorTransform } from "../../../shared/media-color.mjs";
 import { mediaDimTransmission } from "../../../shared/mediadim.mjs";
-
-// Source seconds played by scene time t under a speed ramp; mirrors rampTime() in Media.tsx.
-export function rampTime(t, ramp, fps, blend = 0.3) {
-  if (!ramp?.length) return t;
-  const speedAt = (x) => {
-    let v = 1;
-    for (const k of ramp) {
-      const at = k.t ?? 0;
-      if (x < at) break;
-      const p = Math.min(1, (x - at) / blend);
-      v = v + (k.speed - v) * (p * p * (3 - 2 * p));
-    }
-    return v;
-  };
-  let s = 0;
-  for (let i = 0, n = Math.round(t * fps); i < n; i++) s += speedAt((i + 0.5) / fps) / fps;
-  return s;
-}
+import { footageTime, mediaFrame } from "../../../shared/media-timing.mjs";
 
 // Depth relative to its row median: a floor or water plane (near at the bottom, even across the
 // row) drops out and what stands up from it remains.
@@ -71,8 +54,8 @@ function subjectLayer(scene, assets) {
 
 // Source frame (1-based, of a video asset) shown at scene time t.
 function sourceFrame(scene, layer, fps, t) {
-  const s = layer.start + (scene.type === "footage" ? rampTime(t, scene.props.ramp, fps) : t);
-  return Math.min(layer.a.frames ?? Infinity, Math.max(1, Math.floor(s * (layer.a.fps ?? 30)) + 1));
+  const s = scene.type === "footage" ? footageTime(t, layer.start, scene.props.ramp, fps) : layer.start + t;
+  return mediaFrame(s, layer.a.fps ?? 30, layer.a.frames);
 }
 
 // Depth map of a compiled scene's subject layer at scene time t: { width, height, pixels, fill } or null.

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "phase": "V0",
+  "phase": "V1",
   "spec": {
     "width": 160,
     "height": 90,
@@ -11,8 +11,8 @@
     "subjectSampleBox": [60, 58, 100, 78]
   },
   "notes": {
-    "fps15SeqDivergence": "V0 baseline: compile.mjs records fps=30 for .frames directories regardless of source fps, so 15 fps JPEG sequences advance at 2x compared to <OffthreadVideo>.",
-    "startFromNativeDivergence": "V0 baseline: FootageScene passes time={startFrom + rampTime(...)} rather than startFrom to <MediaAsset>, so <OffthreadVideo> ignores FootageScene startFrom while JPEG sequences seek to startFrom."
+    "fps15SeqDivergence": "Fixed in V1: both backends sample the 15 fps source at 15 fps instead of the sequence advancing at 2x.",
+    "startFromNativeDivergence": "Fixed in V1: native footage and JPEG sequences start at the same non-zero clip offset."
   },
   "cases": {
     "fps30-native": {
@@ -68,16 +68,16 @@
       "asset": "c15-seq",
       "sourceFps": 15,
       "mode": "seq",
-      "compiledSeqFps": 30,
+      "compiledSeqFps": 15,
       "sceneDuration": 0.8,
       "shots": [{ "scene": "s", "shotIndex": 0, "startSec": 0, "endSec": 0.8, "midFrame": 12 }],
       "hardCuts": [],
       "frames": [
         { "frame": 0, "decoded": 1 },
-        { "frame": 1, "decoded": 2 },
-        { "frame": 2, "decoded": 3 },
-        { "frame": 5, "decoded": 6 },
-        { "frame": 11, "decoded": 12 },
+        { "frame": 1, "decoded": 1 },
+        { "frame": 2, "decoded": 2 },
+        { "frame": 5, "decoded": 3 },
+        { "frame": 11, "decoded": 6 },
         { "frame": 22, "decoded": 12 },
         { "frame": 23, "decoded": 12 }
       ]
@@ -91,9 +91,9 @@
       "shots": [{ "scene": "s", "shotIndex": 0, "startSec": 0, "endSec": 0.2, "midFrame": 3 }],
       "hardCuts": [],
       "frames": [
-        { "frame": 0, "decoded": 1 },
-        { "frame": 3, "decoded": 4 },
-        { "frame": 5, "decoded": 6 }
+        { "frame": 0, "decoded": 7 },
+        { "frame": 3, "decoded": 10 },
+        { "frame": 5, "decoded": 12 }
       ]
     },
     "startFrom-seq": {
@@ -131,6 +131,36 @@
       "frame": 6,
       "decoded": 7,
       "subjectDominant": "green"
+    },
+    "ramp-and-cuts": {
+      "projectFps": 24,
+      "startFrom": 0.1,
+      "ramp": [{ "t": 0.1, "speed": 0.5 }, { "t": 0.4, "speed": 1.5 }],
+      "shots": [
+        { "scene": "s1", "shotIndex": 0, "startSec": 0, "endSec": 0.34, "midFrame": 4 },
+        { "scene": "s1", "shotIndex": 1, "startSec": 0.34, "endSec": 1, "midFrame": 16 },
+        { "scene": "s2", "shotIndex": 0, "startSec": 0, "endSec": 0.5, "midFrame": 30 }
+      ],
+      "hardCuts": [
+        { "kind": "shot", "fromScene": "s1", "scene": "s1", "shotIndex": 1, "cutFrame": 9, "leftFrame": 8, "rightFrame": 9 },
+        { "kind": "scene", "fromScene": "s1", "scene": "s2", "cutFrame": 24, "leftFrame": 23, "rightFrame": 24 }
+      ],
+      "frames": [
+        { "frame": 0, "decoded": 2 },
+        { "frame": 2, "decoded": 3 },
+        { "frame": 3, "decoded": 4 },
+        { "frame": 4, "decoded": 4 },
+        { "frame": 8, "decoded": 6 },
+        { "frame": 9, "decoded": 7 },
+        { "frame": 10, "decoded": 7 },
+        { "frame": 14, "decoded": 9 },
+        { "frame": 16, "decoded": 11 },
+        { "frame": 17, "decoded": 12 },
+        { "frame": 18, "decoded": 12 },
+        { "frame": 23, "decoded": 12 },
+        { "frame": 24, "decoded": 4 },
+        { "frame": 30, "decoded": 7 }
+      ]
     },
     "cuts-seq": {
       "asset": "c30-seq",

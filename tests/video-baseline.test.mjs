@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { writeWav } from "../cli/lib/audio/wav.mjs";
+import { clipClock, clipFrames, framesDir } from "../cli/lib/assets/media.mjs";
+import { ffmpeg, ffprobe } from "../cli/lib/core/ffmpeg.mjs";
 import { loadProject } from "../cli/lib/core/project.mjs";
 import { checkProject } from "../cli/lib/review/check.mjs";
 import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
@@ -16,7 +18,9 @@ import {
   CLIP_WIDTH,
   createNumberedClip,
   decodeBarcodeFrame,
+  encodeRgbPng,
   extractBaselineFrames,
+  renderNumberedRgb,
   sampleBoxMeanRgb,
   sha256File,
 } from "./fixtures/video-v0/numbered-clip.mjs";
@@ -26,6 +30,100 @@ const BASELINES = JSON.parse(readFileSync(join(FIXTURE_DIR, "baselines.json"), "
 const NUMBERED_BASELINE = JSON.parse(readFileSync(join(FIXTURE_DIR, "numbered-clip-baseline.json"), "utf8"));
 const TEMPLATE_ENTRY = join(process.cwd(), "template/src/index.ts");
 const HAS_REMOTION = existsSync(join(process.cwd(), "template/node_modules/@remotion/renderer"));
+
+function compileClip(root, file) {
+  const { timeline, errors } = compileTimeline({
+    config: {}, root, assets: { items: [{ id: "clip", kind: "video", file }] },
+    script: { scenes: [{ id: "s" }] },
+    storyboard: { scenes: [{ id: "s", type: "footage", props: { asset: "clip" } }] },
+  });
+  assert.deepEqual(errors, []);
+  return timeline.assets.clip;
+}
+
+async function verifyVfrSequence(t, framerate, durations, expectedRate) {
+  const root = mkdtempSync(join(tmpdir(), "ov-v1-vfr-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const publicDir = join(root, "public");
+  mkdirSync(publicDir);
+  writeFileSync(join(root, "frame.png"), encodeRgbPng(renderNumberedRgb(1), CLIP_WIDTH, CLIP_HEIGHT));
+  const list = join(root, "frames.ffconcat");
+  writeFileSync(list, durations.map((duration) => `file frame.png\noption framerate ${framerate}\nduration ${duration}\n`).join(""));
+  const file = "clip.mp4";
+  const src = join(publicDir, file);
+  await ffmpeg(["-f", "concat", "-safe", "0", "-i", list, "-fps_mode", "vfr", "-c:v", "libx264", "-pix_fmt", "yuv420p", src]);
+  const [stream] = (await ffprobe(src)).streams;
+  assert.notEqual(stream.avg_frame_rate, stream.r_frame_rate);
+  const sequence = join(publicDir, framesDir(file));
+  const compile = () => compileClip(root, file);
+  mkdirSync(sequence);
+  await ffmpeg(["-i", src, "-an", "-q:v", "4", "-start_number", "1", join(sequence, "%04d.jpg")]);
+  const { fps, frames } = expectedRate(stream);
+  assert.deepEqual([compile().fps, compile().frames], [fps, frames]);
+  assert.equal(await clipFrames(src, sequence), frames);
+  assert.deepEqual([compile().fps, compile().frames], [fps, frames]);
+}
+
+it("compiles existing and freshly extracted VFR JPEG sequences at the extraction rate", async (t) => {
+  await verifyVfrSequence(t, 10, Array.from({ length: 12 }, (_, i) => i === 4 ? 0.4 : 0.1), (stream) => {
+    assert.equal(stream.r_frame_rate, "10/1");
+    return { fps: 10, frames: 15 };
+  });
+});
+
+it("does not extract thousands of JPEGs per second from a fine VFR timestamp grid", async (t) => {
+  const durations = [23, 48, 119, 181, 256, 91, 105, 29, 39, 333, 87, 173, 55, 128, 177, 41, 123, 149, 200, 209, 39, 222, 173];
+  await verifyVfrSequence(t, 1000, durations.map((ms) => ms / 1000), (stream) => {
+    assert.equal(stream.r_frame_rate, "2000/1");
+    assert.equal(stream.avg_frame_rate, "11500/1319");
+    return { fps: 11500 / 1319, frames: 26 };
+  });
+});
+
+it("uses the cadence of existing high-FPS JPEGs without changing the fresh extraction clock", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ov-v1-high-fps-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const image = join(root, "frame.png");
+  writeFileSync(image, encodeRgbPng(renderNumberedRgb(1), CLIP_WIDTH, CLIP_HEIGHT));
+  const file = "clip.mp4";
+  const src = join(root, "public", file);
+  mkdirSync(join(root, "public"));
+  await ffmpeg(["-loop", "1", "-framerate", "240", "-i", image, "-t", "0.5", "-c:v", "libx264", src]);
+  const [stream] = (await ffprobe(src)).streams;
+  assert.equal(stream.r_frame_rate, "240/1");
+  assert.equal(stream.avg_frame_rate, "240/1");
+  const sequence = join(root, "public", framesDir(file));
+  mkdirSync(sequence);
+  await ffmpeg(["-i", src, "-an", "-q:v", "4", "-start_number", "1", join(sequence, "%04d.jpg")]);
+  const clock = () => {
+    const { fps, frames } = compileClip(root, file);
+    return [fps, frames];
+  };
+  assert.deepEqual(clock(), [240, 120]);
+  const freshFrames = await clipFrames(src, sequence);
+  assert.ok(freshFrames > 0 && freshFrames < 120);
+  assert.deepEqual(clock(), [30, freshFrames]);
+});
+
+it("probes and extracts the MP4 main track instead of a preceding alternate track", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ov-v1-main-track-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const image = join(root, "frame.png");
+  writeFileSync(image, encodeRgbPng(renderNumberedRgb(1), CLIP_WIDTH, CLIP_HEIGHT));
+  const src = join(root, "clip.mp4");
+  await ffmpeg(["-loop", "1", "-framerate", "10", "-i", image, "-loop", "1", "-framerate", "15", "-i", image,
+    "-map", "0:v", "-map", "1:v", "-filter:v:0", "scale=80:44", "-disposition:v:0", "0",
+    "-disposition:v:1", "default", "-t", "1", "-c:v", "libx264", src]);
+  const legacy = join(root, "legacy.jpg");
+  await ffmpeg(["-i", src, "-an", "-q:v", "4", "-frames:v", "1", "-update", "1", legacy]);
+  assert.deepEqual(clipClock(src, { sequence: true }), { fps: 15, frames: 15 });
+  const seq = join(root, framesDir("clip.mp4"));
+  assert.equal(await clipFrames(src, seq), 15);
+  const [jpeg] = (await ffprobe(join(seq, "0001.jpg"))).streams;
+  const [expected] = (await ffprobe(legacy)).streams;
+  assert.deepEqual([jpeg.width, jpeg.height], [CLIP_WIDTH, CLIP_HEIGHT]);
+  assert.deepEqual([jpeg.width, jpeg.height], [expected.width, expected.height]);
+});
 
 describe("video pipeline V0 frozen baselines (P0, Postman, C1)", () => {
   it("matches P0 documentary source files, licenses, WAV hashes, cut points, mid-frames, and hard cuts", async () => {
@@ -165,8 +263,8 @@ describe("video pipeline V0 frozen baselines (P0, Postman, C1)", () => {
   });
 });
 
-describe("video pipeline V0 numbered-frame short video baseline", { skip: !HAS_REMOTION && "template/node_modules not installed" }, () => {
-  it("verifies native vs JPEG seq fps, non-zero startFrom, last valid frame hold, depth on/off, and mid/hard-cut frames", async () => {
+describe("video pipeline V1 numbered-frame baseline", { skip: !HAS_REMOTION && "template/node_modules not installed" }, () => {
+  it("verifies native vs JPEG source frames, ramps, offsets, tails, depth, cuts and draft scale", async () => {
     const [{ bundle }, { renderStill, selectComposition }] = await Promise.all([
       import("../template/node_modules/@remotion/bundler/dist/index.js"),
       import("../template/node_modules/@remotion/renderer/dist/index.js"),
@@ -196,9 +294,9 @@ describe("video pipeline V0 numbered-frame short video baseline", { skip: !HAS_R
         })),
       };
 
-      const compile = (scenes) => {
+      const compile = (scenes, fps) => {
         const { timeline, errors } = compileTimeline({
-          config: { width: CLIP_WIDTH, height: CLIP_HEIGHT, fps: 30 },
+          config: { width: CLIP_WIDTH, height: CLIP_HEIGHT, fps },
           root: dir,
           assets,
           script: { scenes: scenes.map((s) => ({ id: s.id })) },
@@ -212,19 +310,22 @@ describe("video pipeline V0 numbered-frame short video baseline", { skip: !HAS_R
       const { cases, spec } = NUMBERED_BASELINE;
 
       await withRegressionBrowser(dir, async ({ executable, check }) => {
-        const renderAndDecode = async (name, scenes, sampleFrames) => {
-          const timeline = compile(scenes);
+        const renderAndDecode = async (name, scenes, sampleFrames, { fps = spec.projectFps, draft = false } = {}) => {
+          const timeline = compile(scenes, fps);
           const opts = { serveUrl, inputProps: timeline, browserExecutable: executable };
           const composition = await selectComposition({ ...opts, id: "OneVideo" });
+          assert.equal(composition.fps, fps);
+          assert.equal(composition.durationInFrames, timeline.totalFrames);
           const results = [];
           for (const frame of sampleFrames) {
-            const png = join(dir, `${name}-${frame}.png`);
-            await renderStill({ ...opts, composition, frame, output: png, imageFormat: "png", overwrite: true });
-            const { rgb } = await frameRgb(png, { width: CLIP_WIDTH });
+            const output = join(dir, `${name}-${frame}.${draft ? "jpg" : "png"}`);
+            await renderStill({ ...opts, composition, frame, output, ...(draft ? { scale: 0.5, imageFormat: "jpeg", jpegQuality: 70 } : { imageFormat: "png" }), overwrite: true });
+            const { rgb } = await frameRgb(output, { width: CLIP_WIDTH });
             results.push({
               frame,
               decoded: decodeBarcodeFrame(rgb, CLIP_WIDTH, CLIP_HEIGHT),
               subjectRgb: sampleBoxMeanRgb(rgb, CLIP_WIDTH, spec.subjectSampleBox),
+              cutGreen: sampleBoxMeanRgb(rgb, CLIP_WIDTH, [48, 59, 49, 63])[1],
             });
           }
           return { timeline, results, extracted: extractBaselineFrames(timeline) };
@@ -290,6 +391,31 @@ describe("video pipeline V0 numbered-frame short video baseline", { skip: !HAS_R
           cutsRes.results.map(({ frame, decoded }) => ({ frame, decoded })),
           cutsCase.frames,
         );
+
+        const rampCase = cases["ramp-and-cuts"];
+        const cutNeighbors = new Set(rampCase.hardCuts.flatMap(({ leftFrame, rightFrame }) => [leftFrame, rightFrame]));
+        for (const asset of [c15Native.id, c15Seq.id]) {
+          const scenes = [
+            { id: "s1", type: "footage", enter: "cut", exit: "cut", camera: "static", duration: 1,
+              props: { asset, dim: 0, startFrom: rampCase.startFrom, ramp: rampCase.ramp.map(({ t, speed }) => ({ at: t, speed })) },
+              shots: [{ at: 0, zoom: 1 }, { at: 0.34, zoom: 1.1, cut: true }] },
+            { id: "s2", type: "footage", enter: "cut", exit: "cut", camera: "static", duration: 0.5,
+              props: { asset, dim: 0, startFrom: 0.2 } },
+          ];
+          for (const draft of [false, true]) {
+            const probes = draft ? rampCase.frames.filter(({ frame }) => cutNeighbors.has(frame)) : rampCase.frames;
+            const name = `${asset}-ramp-${draft ? "draft" : "release"}`;
+            const { extracted, results, timeline } = await renderAndDecode(name, scenes, probes.map(({ frame }) => frame), { fps: rampCase.projectFps, draft });
+            assert.equal(timeline.version, 1);
+            assert.deepEqual(timeline.scenes[0].props.ramp.map(({ t, speed }) => ({ t, speed })), rampCase.ramp);
+            assert.deepEqual(extracted.shots, rampCase.shots);
+            assert.deepEqual(extracted.hardCuts, rampCase.hardCuts);
+            assert.deepEqual(results.map(({ frame, decoded }) => ({ frame, decoded })), probes, name);
+            const [{ leftFrame, rightFrame }] = rampCase.hardCuts;
+            assert.ok(results.find(({ frame }) => frame === leftFrame).cutGreen < 80, `${name}: wide frame before hard cut`);
+            assert.ok(results.find(({ frame }) => frame === rightFrame).cutGreen > 125, `${name}: zoomed frame on hard cut`);
+          }
+        }
         check();
       });
     } finally {
