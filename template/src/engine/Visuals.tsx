@@ -54,7 +54,7 @@ function presentation(type: Transition, side: "in" | "out", p: number, dir: Dire
     case "punch": return { style: inS ? { opacity: Math.min(1, p * 1.6), transform: `scale(${0.85 + 0.15 * p})` } : { opacity: 1 - p, transform: `scale(${1 + 0.3 * p})` } };
     case "iris": return { style: inS ? { clipPath: `circle(${p * 72}% at 50% 50%)` } : { opacity: fadeOut } };
     case "clock": return { style: inS ? { clipPath: p >= 1 ? undefined : clockPolygon(p) } : { opacity: fadeOut } };
-    case "wipe": return { style: { clipPath: wipeMask(side, p, dx, dy) } };
+    case "wipe": return { style: { clipPath: wipeMask(side, p, dx, dy, dy === 0 ? w : h) } };
     // Through: the camera dives into the outgoing frame's centre (where the shot track has put
     // the subject) until it blurs into the next scene, which settles back from an overshoot. The
     // next scene only shows from p 0.3, so the dive has read (≈1.5×) before it is covered.
@@ -116,23 +116,25 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
   let look: Look = { style: {} };
   let active: Transition | null = null;
   let progress = 0;
-  let dip: number | undefined;
+  let dipHidden = false;
   let out = false;
-  if (tin && tin.frames > 0 && frame < tin.frames) {
-    active = tin.type;
-    if (tin.type === "dip") dip = dipOpacity("in", frame, tin.frames, tin.lead, tin.easing);
-    else {
-      progress = transitionProgress(frame, tin.frames, tin.easing);
-      look = presentation(tin.type, "in", progress, tin.direction, width, height, false);
-    }
-  } else if (tout && tout.frames > 0 && frame >= length - tout.frames) {
+  const incoming = tin && tin.frames > 0 && frame < tin.frames ? tin : null;
+  const opening = incoming?.type === "fade" && scene === tl.scenes[0] ? incoming : null;
+  if ((!incoming || opening) && tout && tout.frames > 0 && frame >= length - tout.frames) {
     active = tout.type;
     out = true;
     const local = frame - (length - tout.frames);
-    if (tout.type === "dip") dip = dipOpacity("out", local, tout.frames, tout.frames - tout.tail, tout.easing);
+    if (tout.type === "dip") dipHidden = local >= tout.frames - tout.tail;
     else if (tout.type !== "fade" || scene !== tl.scenes.at(-1)) {
       progress = transitionProgress(local, tout.frames, tout.easing);
       look = presentation(tout.type, "out", progress, tout.direction, width, height, tout.nextOpaque);
+    }
+  } else if (incoming) {
+    active = incoming.type;
+    if (incoming.type === "dip") dipHidden = frame <= incoming.lead;
+    else {
+      progress = transitionProgress(frame, incoming.frames, incoming.easing);
+      look = presentation(incoming.type, "in", progress, incoming.direction, width, height, false);
     }
   }
   const solid = !scene.opaque && active !== null && SOLID.includes(active);
@@ -161,6 +163,10 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
     backdropMotion = { transform: `scale(${throughScale(out ? "out" : "in", progress, 0.35)})`, transformOrigin };
   }
   if (look.whip) style.filter = `url(#${filterId})`;
+  if (out && opening) {
+    style.opacity = Number(style.opacity ?? 1) * transitionProgress(frame, opening.frames, opening.easing);
+  }
+  if (dipHidden) style.opacity = 0;
   // Text over a photo gets a soft shadow (inherited by every label in the scene).
   const shadow: React.CSSProperties = scene.backdrop ? { textShadow: "0 2px 14px rgba(0,0,0,0.6)" } : {};
   const [dx, dy] = DIR[(out ? tout : tin)?.direction ?? "left"] ?? DIR.left;
@@ -174,23 +180,20 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
     </MotionBlur>
   );
   return (
-    <>
-      {dip !== undefined && out && <AbsoluteFill style={{ backgroundColor: "#000" }} />}
-      <AbsoluteFill style={{ ...style, ...(dip !== undefined ? { opacity: dip } : {}), ...shadow }}>
-        {look.whip ? (
-          <svg width={0} height={0} style={{ position: "absolute" }}>
-            <filter id={filterId} x="-10%" y="-10%" width="120%" height="120%">
-              <feGaussianBlur stdDeviation={`${whipBlur(look.whip, width) * Math.abs(dx)} ${whipBlur(look.whip, height) * Math.abs(dy)}`} />
-            </filter>
-          </svg>
-        ) : null}
-        {solid && base}
-        {backdropMotion ? <AbsoluteFill style={backdropMotion}>{backdrop}</AbsoluteFill> : backdrop}
-        {foregroundMotion ? <AbsoluteFill style={foregroundMotion}>{foreground}</AbsoluteFill> : foreground}
-        {/* The header is frame chrome: it rides the transition but not the camera, so a push-in cannot crop it. */}
-        {header}
-      </AbsoluteFill>
-    </>
+    <AbsoluteFill style={{ ...style, ...shadow }}>
+      {look.whip ? (
+        <svg width={0} height={0} style={{ position: "absolute" }}>
+          <filter id={filterId} x="-10%" y="-10%" width="120%" height="120%">
+            <feGaussianBlur stdDeviation={`${whipBlur(look.whip, width) * Math.abs(dx)} ${whipBlur(look.whip, height) * Math.abs(dy)}`} />
+          </filter>
+        </svg>
+      ) : null}
+      {solid && base}
+      {backdropMotion ? <AbsoluteFill style={backdropMotion}>{backdrop}</AbsoluteFill> : backdrop}
+      {foregroundMotion ? <AbsoluteFill style={foregroundMotion}>{foreground}</AbsoluteFill> : foreground}
+      {/* The header is frame chrome: it rides the transition but not the camera, so a push-in cannot crop it. */}
+      {header}
+    </AbsoluteFill>
   );
 };
 
@@ -218,13 +221,26 @@ const SceneVisual: React.FC<{ scene: Scene; theme: Theme }> = ({ scene, theme })
   );
 };
 
+function dipTrackOpacity(scenes: Scene[], frame: number): number | undefined {
+  for (const scene of scenes) {
+    const tr = scene.transitionIn;
+    if (tr?.type !== "dip" || !tr.frames) continue;
+    const local = frame - scene.from + tr.lead;
+    if (local < 0 || local >= tr.frames) continue;
+    return dipOpacity(frame < scene.from ? "out" : "in", local, tr.frames, tr.lead, tr.easing);
+  }
+}
+
 export const VisualTrack: React.FC = () => {
   const { scenes, theme, totalFrames } = useTimeline();
   const frame = useCurrentFrame();
   const last = scenes.at(-1);
   const frames = last?.transitionOut?.type === "fade" ? Math.min(last.transitionOut.frames, last.durationInFrames) : 0;
   const local = frame - (totalFrames - frames);
-  const opacity = frames > 0 && local >= 0 ? 1 - closingFade(local, frames) : undefined;
+  const closing = frames > 0 && local >= 0 ? 1 - closingFade(local, frames) : undefined;
+  // Fade the complete side of a dip, including any theme backdrop exposed by that scene.
+  const dip = dipTrackOpacity(scenes, frame);
+  const opacity = closing === undefined && dip === undefined ? undefined : (closing ?? 1) * (dip ?? 1);
   return (
     <>
       {opacity !== undefined && <AbsoluteFill style={{ backgroundColor: "#000" }} />}
