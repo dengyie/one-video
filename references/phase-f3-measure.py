@@ -113,6 +113,8 @@ for tag, setup in index["cuts"].items():
         assert previews[mode]["passed"], (tag, mode, "missing or failing contrast report")
         video = project / f"out/p0-documentary{suffix}.mp4"
         qc = read(project / f"plan/review{suffix}.json")
+        if qc.get("verdict") != "pass":
+            sys.exit(f"QC failed for {tag} {mode}: expected PASS, got {qc.get('verdict')!r}")
         assert qc["evidence"]["timelineMatches"]
         assert qc["subject"]["sha256"] == sha(video)
         renders[mode] = dict(file=str(video.relative_to(root)), sha256=qc["subject"]["sha256"], audioPacketSha256=audio_hash(video),
