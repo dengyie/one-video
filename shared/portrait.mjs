@@ -1,5 +1,6 @@
 // @ts-check
 import { textEms } from "./labels.mjs";
+import { easeOut } from "./ease.mjs";
 
 /** @param {string | undefined} aspect @param {"contain" | "cover"} [fit]
  * @param {"contain" | "cover"} [portraitFit] */
@@ -7,6 +8,10 @@ export const mediaFitForAspect = (aspect, fit, portraitFit) =>
   aspect === "9:16" ? (portraitFit ?? fit ?? "contain") : fit;
 
 export const FOCUS_MARK_DELAY = 0.7;
+export const FOCUS_MARK_VISIBLE = 0.5;
+
+/** @param {number} elapsed */
+export const focusMarkProgress = (elapsed) => easeOut((elapsed - FOCUS_MARK_DELAY) / 0.5);
 
 /** @param {number} height @param {number} inset */
 export const portraitBottomInset = (height, inset) => Math.max(inset, height * 0.26);

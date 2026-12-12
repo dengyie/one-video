@@ -1,5 +1,5 @@
 import { captionAt, captionWindows, hardCaptionVisible, translationCaptionVisible } from "../../../shared/caption-timing.mjs";
-import { FOCUS_MARK_DELAY } from "../../../shared/portrait.mjs";
+import { FOCUS_MARK_DELAY, FOCUS_MARK_VISIBLE, focusMarkProgress } from "../../../shared/portrait.mjs";
 import { paceOf, revealAt } from "../../../shared/reveal.mjs";
 import { screenEvents } from "../timeline/index.mjs";
 
@@ -22,10 +22,17 @@ export function portraitStillsSamples(timeline, base, only) {
     }
     if (sc.type === "focus") {
       const regions = sc.props.regions ?? [];
-      const starts = regions.map((r, i) => sc.start + revealAt(sc, paceOf(timeline.theme?.motion?.pace), i, regions.length, r.cue));
+      const starts = regions.map((r, i) => revealAt(sc, paceOf(timeline.theme?.motion?.pace), i, regions.length, r.cue));
+      const origin = sc.from / fps;
+      const sceneEnd = (sc.from + sc.durationInFrames) / fps;
       for (const [i, start] of starts.entries()) {
-        const t = Math.min(start + FOCUS_MARK_DELAY, sc.start + sc.duration);
-        focusEvents.push({ what: "focus-mark", scene: sc.id, t, end: Math.max(t, starts[i + 1] ?? sc.start + sc.duration) });
+        const t = Math.min(origin + start + FOCUS_MARK_DELAY, sceneEnd);
+        const next = starts[i + 1] ?? Infinity;
+        focusEvents.push({ what: "focus-mark", scene: sc.id, t, end: Math.max(t, origin + next + 1 / fps), delay: 0,
+          matches: (f) => {
+            const local = (f - sc.from) / fps;
+            return local <= next && focusMarkProgress(local - start) >= FOCUS_MARK_VISIBLE;
+          } });
       }
     }
   }
@@ -81,7 +88,7 @@ export function previewSamples(timeline, base, { budget = 4, extraEvents = [], e
     ].sort((a, b) => a.t - b.t);
     for (const event of sceneEvents) {
       const stop = Math.min(event.t + 0.8, event.end ?? Infinity, end / fps);
-      add(event.what, Math.min(event.t + 0.25, stop), stop);
+      add(event.what, Math.min(event.t + (event.delay ?? 0.25), stop), stop, event.matches);
     }
     const kinds = new Set(candidates.filter((c) => c.frame !== undefined).map((c) => c.key));
     let added = 0;

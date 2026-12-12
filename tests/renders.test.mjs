@@ -30,6 +30,15 @@ test("portrait stills sample card endpoints, precise cut neighbours and evidence
 });
 import { ROOT } from "./helpers.mjs";
 
+test("portrait stills capture a detectable focus mark before the next close cue", () => {
+  const scene = { id: "proof", type: "focus", start: 0, from: 0, duration: 3, durationInFrames: 90,
+    cues: { first: 1, next: 1.9 }, props: { regions: [{ cue: "first" }, { cue: "next" }] } };
+  const { coverage } = portraitStillsSamples({ fps: 30, scenes: [scene] }, []);
+  const first = coverage.find((c) => c.kind === "focus-mark");
+  assert.equal(first.status, "sampled");
+  assert.ok(first.frame >= 55 && first.frame <= 57, `mark sampled on frame ${first.frame}`);
+});
+
 const TL = { fps: 30, duration: 10, scenes: [{ id: "a", from: 0, durationInFrames: 90 }, { id: "b", from: 90, durationInFrames: 120 }, { id: "c", from: 210, durationInFrames: 90 }] };
 
 test("frameRange: scenes, seconds, or nothing", () => {
