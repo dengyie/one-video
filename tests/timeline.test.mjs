@@ -155,6 +155,32 @@ test("grades pass through the timeline without changing timing, captions or audi
   assert.deepEqual(graded, baseline);
 });
 
+test("grade clears survive v1 timeline serialization at every tier", () => {
+  const scene = { id: "shot", type: "media", duration: 1 };
+  const media = { asset: "still" };
+  const compile = (project, asset, props, backdrop) => {
+    const grade = (value) => value === undefined ? {} : { grade: value };
+    const { timeline, errors } = compileTimeline({
+      config: grade(project),
+      assets: { items: [{ id: "still", kind: "image", file: "still.png", ...grade(asset) }] },
+      script: { scenes: [{ id: scene.id }] },
+      storyboard: { scenes: [{ ...scene, props: { ...media, ...grade(props) }, backdrop: { ...media, ...grade(backdrop) } }] },
+    });
+    assert.deepEqual(errors, []);
+    const json = JSON.parse(JSON.stringify(timeline));
+    assert.equal(json.version, 1);
+    return [json, json.assets.still, json.scenes[0].props, json.scenes[0].backdrop];
+  };
+  for (const tier of compile()) assert.equal(Object.hasOwn(tier, "grade"), false);
+  for (const clear of [false, { preset: "none" }]) {
+    for (const i of [0, 1, 2, 3]) {
+      const grades = Array.from({ length: 4 }, () => ({ exposure: 0.2 }));
+      grades[i] = clear;
+      assert.deepEqual(compile(...grades).map((tier) => tier.grade), grades);
+    }
+  }
+});
+
 test("word scrims follow the effective grade on footage and backdrops", () => {
   const { root, fetchedAssets } = example();
   const asset = fetchedAssets.items[0];

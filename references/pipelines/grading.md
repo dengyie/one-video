@@ -24,7 +24,7 @@
 ## 分阶段 TODO
 
 - [x] **F0 · 证据底片（机械）。** [固定夹具与复现命令](../../tests/fixtures/grading-f0/README.md)复用 V4 双幅 PNG 交付包，覆盖灰阶/饱和色卡、中性 LUT、陡峭 LUT、近肤色、NASA 档案照与深度遮罩；冻结输入声明、版本及 SHA-256，记录关态帧号、取色 ROI 与参考值。人工观看留待 F3。
-- [ ] **F1 · 三级滤镜收口。** 对照缺省、`false`、`none`、混合参数和越界；逐条走静态图、非零偏移实拍、帧序列、景深前/后、底图 dim/blur 组合；先验证已有覆盖，不泛化为改变整个场景滤镜。
+- [x] **F1 · 三级滤镜收口（机械）。** `grade` / schema 单测锁定混合、覆写和越界；`timeline` 验证 v1 序列化不丢失任何一级的显式关闭。Chromium 的 [F1 回归](../../tests/fixtures/grading-f1.mjs)（`ONEVIDEO_RENDER_REGRESSION=1 node --test tests/render-regression.test.mjs`）验证缺省/恒等/关闭像素、静态图、非零偏移 MP4 与 JPEG 帧序列、景深前/后与未着色遮罩，以及底图 dim/blur 四种组合。用 F0 色卡与预先调色的底图分别对照色彩顺序和图表、卡片、Header、Credit、Overlay、字幕、水印的逐字节一致性；未加全画面滤镜。混剪人工观看留待 F3。
 - [ ] **F2 · 输出后端与对比度。** 跑 CPU、WebGL2、无 WebGL2 和坏表；记录确定性、耗时/内存及 fallback。复核 [U6a](../upstream-dev-plan.md#u6a--mediafill-底部渐变与自动-word-scrim-的采样差异) 已修采样路径：匹配真实 backdrop word 采样位置、默认/显式 dim、旧 luma 与 LUT，不推定其他场景同样可达。若估算有偏差先给对照帧，不靠加深全部 scrim 或降门限修复。
 - [ ] **F3 · 混剪验收。** 在同版视频和音轨上做 C2/E3 的关/开对照，提交分素材色卡、相邻镜头、像素差分和双幅实片；无实测收益不改 CPU 默认，也不默认给旧项目加调色。
 
