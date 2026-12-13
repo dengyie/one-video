@@ -383,9 +383,9 @@ export const FilmLook: React.FC = () => {
   const look = useTimeline().look;
   const frame = useCurrentFrame();
   const { width, height, fps } = useVideoConfig();
-  if (!look) return null;
+  const grain = look?.grain ?? 0, vig = look?.vignette ?? 0, leak = look?.leak ?? 0;
+  if (!(grain > 0 || vig > 0 || leak > 0)) return null;
   const t = frame / fps;
-  const grain = look.grain ?? 0, vig = look.vignette ?? 0, leak = look.leak ?? 0;
   // Grain re-seeds every other frame (~15 fps): film-like, and cheaper than every frame.
   const seed = Math.floor(frame / 2) % 24;
   return (
