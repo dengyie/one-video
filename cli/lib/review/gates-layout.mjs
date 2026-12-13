@@ -128,7 +128,8 @@ export function layoutGate(timeline, config) {
         }
         const fit = size === undefined ? box : overlayBox({ ...o, size }, width, height);
         const dx = fit[0] < vis[0] + 0.02 ? vis[0] + 0.02 - fit[0] : fit[2] > vis[2] - 0.02 ? vis[2] - 0.02 - fit[2] : 0;
-        const y0 = o.y ?? 0.5;
+        const x0 = o.x ?? (o.type === "lower-third" ? 0.06 : 0.5);
+        const y0 = o.y ?? (o.type === "lower-third" ? 0.72 : 0.5);
         const lo = Math.ceil((y0 + vis[1] + 0.02 - fit[1]) * 100 - 1e-6);
         const hi = Math.floor((y0 + vis[3] - 0.02 - fit[3]) * 100 + 1e-6);
         const start = Math.min(hi, Math.max(lo, y0 * 100));
@@ -137,7 +138,7 @@ export function layoutGate(timeline, config) {
             const y = row / 100, dy = y - y0;
             const bx = [fit[0] + dx, fit[1] + dy, fit[2] + dx, fit[3] + dy];
             if (bandHit(bx) || others.some((b) => meets(b, bx)) || mapped.some((m) => meets(m.box, bx))) continue;
-            const set = { ...(dx && { x: r2((o.x ?? 0.5) + dx) }), y, ...(size !== undefined && { size }) };
+            const set = { ...(dx && { x: r2(x0 + dx) }), y, ...(size !== undefined && { size }) };
             const move = dx ? `move it to x ${set.x}, y ${set.y}` : `move it ${dy < 0 ? "up " : dy > 0 ? "down " : ""}to y ${set.y}`;
             const text = size === undefined ? move : `reduce its size to ${size}${dx || dy ? ` and ${move}` : ""}`;
             return { text, fix: { scene: sc.id, path: ["overlays", i], set } };
@@ -147,7 +148,7 @@ export function layoutGate(timeline, config) {
       };
       const moved = spot();
       const cropped = box[0] < vis[0] - 0.01 || box[1] < vis[1] - 0.01 || box[2] > vis[2] + 0.01 || box[3] > vis[3] + 0.01;
-      if (cropped) out.push(issue("warn", "layout", `${name} runs off the frame at x ${o.x ?? 0.5}, y ${o.y ?? 0.5}${box[0] < -0.01 || box[1] < -0.01 || box[2] > 1.01 || box[3] > 1.01 ? "" : " once the shot pushes in"} — ${moved?.text ?? "move it inward"}`, at, moved?.fix));
+      if (cropped) out.push(issue("warn", "layout", `${name} runs off the frame at x ${o.x ?? (o.type === "lower-third" ? 0.06 : 0.5)}, y ${o.y ?? (o.type === "lower-third" ? 0.72 : 0.5)}${box[0] < -0.01 || box[1] < -0.01 || box[2] > 1.01 || box[3] > 1.01 ? "" : " once the shot pushes in"} — ${moved?.text ?? "move it inward"}`, at, moved?.fix));
       if (o.type === "image" && (o.size ?? 160) < g.minSticker) out.push(issue("warn", "layout", `${name}: size ${o.size ?? 160} reads as a thumbnail — use ${g.minSticker}+ or make it a backdrop / photo-stack (gates.minSticker)`, at));
       const hit = bandHit(box);
       if (hit) out.push(issue("error", "layout", `${name} sits in the caption band while "${hit.text}" is spoken — ${moved?.text ?? (hit.box ? "move it clear vertically" : `move it above y ${portrait ? 0.7 : 0.8}`)} or to a side`, at, moved?.fix));

@@ -78,7 +78,7 @@ export const Overlays: React.FC = () => {
   const shown = (o: Overlay) => {
     if (!o.on) return 1;
     const b = boxes[o.on];
-    if (!b) return o.x !== undefined || o.y !== undefined || o.rect ? 1 : 0;
+    if (!b) return o.x !== undefined || o.y !== undefined || o.rect || (o.type === "arrow" && o.to) ? 1 : 0;
     const iw = Math.min(b.x + b.w, width) - Math.max(b.x, 0), ih = Math.min(b.y + b.h, height) - Math.max(b.y, 0);
     return iw <= 0 || ih <= 0 ? 0 : clamp01(((iw * ih) / Math.max(1, b.w * b.h)) * 2);
   };
