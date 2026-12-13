@@ -115,7 +115,7 @@ export function buildFixture(root) {
     lineTables: { ...lineTables, differences },
     keyframes,
   };
-  return { manifest, compile(aspect, variant = "default", style = "word-cards") {
+  return { manifest, inputs: { root, script, storyboard, timings }, compile(aspect, variant = "default", style = "word-cards") {
     const config = configs[aspect];
     const { preset, gradient } = plates[variant];
     return compileTimeline({ root, script, storyboard, timings, config: {
