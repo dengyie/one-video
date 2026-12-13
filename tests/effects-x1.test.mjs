@@ -71,21 +71,24 @@ test("X1 renders the transition contracts with real Remotion frames", {
   const puppeteerInstance = await openBrowser("chrome");
   try {
     let n = 0;
-    const load = async (timeline) => {
-      const opts = { serveUrl, puppeteerInstance, inputProps: { ...timeline, probe: true } };
+    const load = async (timeline, measureContrast = false) => {
+      const opts = { serveUrl, puppeteerInstance, inputProps: { ...timeline, probe: true, ...(measureContrast && { contrastProbe: "measure" }) } };
       const composition = await selectComposition({ ...opts, id: "OneVideo" });
       return {
         opts: { ...opts, composition },
         async still(frame) {
           const file = join(dir, `frame-${n++}.png`);
           const probes = new Map();
+          let regions = [];
           await renderStill({ ...opts, composition, frame, output: file, imageFormat: "png", onBrowserLog: ({ text }) => {
             const prefix = "ONEVIDEO_PROBE ";
+            const contrast = "ONEVIDEO_CONTRAST ";
+            if (text.startsWith(contrast)) regions = JSON.parse(text.slice(contrast.length)).regions;
             if (!text.startsWith(prefix)) return;
             const probe = JSON.parse(text.slice(prefix.length));
             probes.set(probe.scene, probe);
           } });
-          return { ...await frameRgb(file, { width }), probes };
+          return { ...await frameRgb(file, { width }), probes, regions };
         },
       };
     };
@@ -123,13 +126,14 @@ test("X1 renders the transition contracts with real Remotion frames", {
 
     await t.test("a drill separates foreground and backdrop without moving the header; explicit through does not", async () => {
       const scene = (id) => canvas(id, "marker", { backdrop: backdrop("marked-bg"), header: { title: id }, enter: "cut" });
+      const archive = { type: "lower-third", text: "NASA", subtitle: "AS11", at: 0.1, x: 0.08, y: 0.65 };
       const timeline = compile([
-        scene("split layers"),
+        { ...scene("split layers"), overlays: [archive] },
         { ...scene("target one"), enter: undefined, transitionIntent: "evidence-drill" },
-        scene("legacy layers"),
+        { ...scene("legacy layers"), overlays: [archive] },
         { ...scene("target two"), enter: { type: "through", focus: [0.5, 0] }, exit: "cut" },
       ]);
-      const { still } = await load(timeline);
+      const { still } = await load(timeline, true);
       for (const [outgoing, incoming, split] of [["split layers", "target one", true], ["legacy layers", "target two", false]]) {
         const { start } = between(timeline, incoming);
         const { transitionIn } = timeline.scenes.find(({ id }) => id === incoming);
@@ -141,12 +145,18 @@ test("X1 renders the transition contracts with real Remotion frames", {
         const [front, back] = [[255, 0, 255], [0, 255, 255]].map((key) => mask(during.rgb, key) / mask(pre.rgb, key));
         assert.ok(front > 1.1 && back > 1, `measured layer growth: ${front}, ${back}`);
         const header = (sample) => sample.probes.get(outgoing).texts.find(({ text }) => text === outgoing).box;
+        const label = (sample) => sample.regions.find(({ text }) => text === archive.subtitle);
+        assert.ok(label(pre));
         if (split) {
           assert.ok(front > back + 0.08, `foreground ${front} should outpace the background ${back}`);
           assert.deepEqual(header(during), header(pre));
+          assert.deepEqual(label(during), label(pre), "the archive label stays in screen space during the drill");
+          const center = await still(between(timeline, incoming).cut);
+          assert.deepEqual(label(center), label(pre), "the archive label remains present during the dissolve");
         } else {
           assert.ok(Math.abs(front - back) < 0.13, `legacy layers move together: ${front}, ${back}`);
           assert.notDeepEqual(header(during), header(pre));
+          assert.notDeepEqual(label(during), label(pre), "explicit through still moves the label with the shot");
         }
       }
       assert.deepEqual(pixel((await still(timeline.totalFrames - 1)).rgb, 0), [64, 64, 64], "explicit closing cut retains picture");

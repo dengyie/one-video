@@ -16,7 +16,7 @@ export const logProbe = (rec: object) => console.log(`${PROBE_TAG}${JSON.stringi
 const PROBED = new Set(["image", "icon", "lottie", "stamp", "word"]);
 type Frac = [number, number, number, number];
 // Boxes are taken relative to the composition's root, which the renderer may place and scale off-page.
-export function probeBoxes(layer: HTMLElement, list: Overlay[]) {
+export function probeBoxes(layer: HTMLElement, list: Overlay[], heldLabels?: HTMLElement | null) {
   const doc = layer.ownerDocument;
   const root = layer.closest("[data-probe=frame]") ?? doc.body;
   const F = root.getBoundingClientRect();
@@ -143,7 +143,7 @@ export function probeBoxes(layer: HTMLElement, list: Overlay[]) {
     if (hits.size) texts[k].over = [...hits].map(([t, h]) => ({ t, area: Math.round(h * cell * 1e6) / 1e6 }));
   });
   const overlays: { i: number; box: Frac; covers: { t: number; area: number }[] }[] = [];
-  for (const el of layer.querySelectorAll<HTMLElement>("[data-ov]")) {
+  for (const el of [...layer.querySelectorAll<HTMLElement>("[data-ov]"), ...(heldLabels?.querySelectorAll<HTMLElement>("[data-ov]") ?? [])]) {
     const i = Number(el.dataset.ov);
     const type = list[i]?.type;
     if (!type || (!PROBED.has(type) && !(evidence.length && type === "lower-third"))) continue;
