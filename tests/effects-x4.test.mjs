@@ -8,13 +8,13 @@ import { verifyTimeline, x4Storyboard } from "../examples/effects-boundary/accep
 import { estimatedTimings, ROOT } from "./helpers.mjs";
 
 const example = (name, file) => readJson(join(ROOT, "examples", name, file));
-const assets = example("p0-documentary", "plan/assets.json");
 
 for (const [cut, project] of [["p0", "p0-documentary"], ["evidence", "effects-boundary"]]) {
   test(`X4 ${cut} changes just the authored boundary in both aspects`, async () => {
     const config = example(project, "onevideo.json");
     const script = example(project, "plan/script.json");
     const storyboard = example(project, "plan/storyboard.json");
+    const assets = example(project, "plan/assets.json");
     const timings = await estimatedTimings(script, config);
     for (const aspect of ["16:9", "9:16"]) {
       const [off, on] = [false, true].map((enabled) => {

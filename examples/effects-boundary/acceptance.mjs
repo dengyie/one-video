@@ -65,7 +65,7 @@ function prepare(frozen, output) {
     for (const name of ["assets", "music", "audio", ...(evidence ? [] : ["sfx"])]) {
       cpSync(join(frozen, "public", name), join(root, "public", name), { recursive: true });
     }
-    cpSync(join(frozen, "plan/assets.json"), join(root, "plan/assets.json"));
+    cpSync(join(evidence ? source : frozen, "plan/assets.json"), join(root, "plan/assets.json"));
     const research = readJson(join(frozen, "plan/research.json"));
     const timings = readJson(join(frozen, "plan/timings.json"));
     if (evidence) {
