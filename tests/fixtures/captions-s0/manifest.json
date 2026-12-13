@@ -1,0 +1,269 @@
+{
+  "version": 1,
+  "timelineVersion": 1,
+  "fps": 30,
+  "convention": "Frames are zero-based global indices. Word boundaries sample the first frame at or after the fixture time; word ends are exclusive.",
+  "inputs": [
+    {
+      "file": "public/audio/b2.wav",
+      "sha256": "5a321fb82f8ad0b09996145f3c894fefb939991d07f9367954b118b9c9edb282",
+      "sampleRate": 8000,
+      "channels": 1,
+      "durationMs": 4000,
+      "source": "synthetic PCM pulses (not speech or ASR)"
+    }
+  ],
+  "scenes": [
+    {
+      "id": "narrated",
+      "hold": 0,
+      "lines": [
+        {
+          "startMs": 0,
+          "endMs": 3000,
+          "pause": "clause",
+          "words": [
+            [
+              "“Apollo 11”，",
+              200,
+              580
+            ],
+            [
+              "NASA 记录：",
+              580,
+              820
+            ],
+            [
+              "1969年7月20日，",
+              1120,
+              1550
+            ],
+            [
+              "月球距离 ",
+              1550,
+              1820
+            ],
+            [
+              "384,400 km.\n",
+              1820,
+              2080
+            ],
+            [
+              "历时 8天，",
+              2320,
+              2650
+            ],
+            [
+              "误差 4.5%。",
+              2650,
+              3000
+            ]
+          ]
+        },
+        {
+          "startMs": 3200,
+          "endMs": 4000,
+          "pause": "sentence",
+          "words": [
+            [
+              "阿波罗十一号！",
+              3200,
+              4000
+            ]
+          ]
+        }
+      ],
+      "silenceMs": [
+        [
+          0,
+          200
+        ],
+        [
+          820,
+          1120
+        ],
+        [
+          2080,
+          2320
+        ],
+        [
+          3000,
+          3200
+        ]
+      ]
+    },
+    {
+      "id": "silent",
+      "hold": 0,
+      "duration": 1,
+      "enter": "cut",
+      "lines": [],
+      "silenceMs": []
+    }
+  ],
+  "lineTables": {
+    "16:9": [
+      {
+        "scene": "narrated",
+        "line": 0,
+        "text": "“Apollo 11”，NASA 记录：1969年7月20日，月球距离 384,400 km.\n历时 8天，误差 4.5%。",
+        "pause": "clause"
+      },
+      {
+        "scene": "narrated",
+        "line": 1,
+        "text": "阿波罗十一号！",
+        "pause": "sentence"
+      }
+    ],
+    "9:16": [
+      {
+        "scene": "narrated",
+        "line": 0,
+        "text": "“Apollo 11”，NASA 记录：1969年7月20日，月球距离 384,400 km.\n历时 8天，误差 4.5%。",
+        "pause": "clause"
+      },
+      {
+        "scene": "narrated",
+        "line": 1,
+        "text": "阿波罗十一号！",
+        "pause": "sentence"
+      }
+    ],
+    "differences": []
+  },
+  "keyframes": [
+    {
+      "kind": "word-start",
+      "frame": 6,
+      "scene": "narrated",
+      "cue": 0,
+      "word": "“Apollo 11”，",
+      "boundaryMs": 200,
+      "timeMs": 200,
+      "style": "word-cards",
+      "preset": "default",
+      "background": "legacy",
+      "gradient": false
+    },
+    {
+      "kind": "word-end",
+      "frame": 25,
+      "scene": "narrated",
+      "cue": 0,
+      "word": null,
+      "boundaryMs": 820,
+      "ended": "NASA 记录：",
+      "timeMs": 833.3333333333334,
+      "style": "word-cards",
+      "preset": "default",
+      "background": "legacy",
+      "gradient": false
+    },
+    {
+      "kind": "pre-cut",
+      "frame": 119,
+      "scene": "narrated",
+      "cue": 1,
+      "timeMs": 3966.6666666666665,
+      "style": "word-cards",
+      "preset": "default",
+      "background": "legacy",
+      "gradient": false
+    },
+    {
+      "kind": "post-cut",
+      "frame": 120,
+      "scene": "silent",
+      "cue": null,
+      "timeMs": 4000
+    },
+    {
+      "kind": "explicit-break",
+      "frame": 62,
+      "scene": "narrated",
+      "cue": 0,
+      "word": "384,400 km.\n",
+      "side": "before",
+      "timeMs": 2066.6666666666665,
+      "style": "word-cards",
+      "preset": "default",
+      "background": "legacy",
+      "gradient": false
+    },
+    {
+      "kind": "explicit-break",
+      "frame": 70,
+      "scene": "narrated",
+      "cue": 0,
+      "word": "历时 8天，",
+      "boundaryMs": 2320,
+      "side": "after",
+      "timeMs": 2333.3333333333335,
+      "style": "word-cards",
+      "preset": "default",
+      "background": "legacy",
+      "gradient": false
+    },
+    {
+      "kind": "caption-plate",
+      "frame": 108,
+      "scene": "narrated",
+      "cue": 1,
+      "variant": "default",
+      "timeMs": 3600,
+      "style": "word-cards",
+      "preset": "default",
+      "background": "legacy",
+      "gradient": false
+    },
+    {
+      "kind": "caption-plate",
+      "frame": 108,
+      "scene": "narrated",
+      "cue": 1,
+      "variant": "documentary-bar",
+      "timeMs": 3600,
+      "style": "word-cards",
+      "preset": "documentary-bar",
+      "background": "rgba(0,0,0,0.91)",
+      "gradient": false
+    },
+    {
+      "kind": "caption-plate",
+      "frame": 108,
+      "scene": "narrated",
+      "cue": 1,
+      "variant": "clean-lower",
+      "timeMs": 3600,
+      "style": "word-cards",
+      "preset": "clean-lower",
+      "background": "rgba(0,0,0,0.84)",
+      "gradient": false
+    },
+    {
+      "kind": "caption-plate",
+      "frame": 108,
+      "scene": "narrated",
+      "cue": 1,
+      "variant": "archive-strip",
+      "timeMs": 3600,
+      "style": "word-cards",
+      "preset": "archive-strip",
+      "background": "rgba(0,0,0,0.94)",
+      "gradient": false
+    },
+    {
+      "kind": "caption-plate",
+      "frame": 108,
+      "scene": "narrated",
+      "cue": 1,
+      "variant": "gradient",
+      "timeMs": 3600,
+      "style": "word-cards",
+      "preset": "archive-strip",
+      "gradient": true,
+      "background": "gradient"
+    }
+  ]
+}
