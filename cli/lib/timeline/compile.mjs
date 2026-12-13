@@ -331,9 +331,9 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       if (b) a.end = r3(Math.max(a.t + 0.4, b.t));
     }
     // A slammed word is the one thing to read: stickers still up from earlier lines (no duration of
-    // their own) leave as it lands. Accents and anything arriving with it stay.
+    // their own) leave as it lands. Accents, source strips and anything arriving with it stay.
     for (const w of words.filter(slamWord)) for (const o of sc.overlays) {
-      if (o.type === "word" || OVERLAY_EFFECTS.has(o.type) || o.t > w.t - 0.3 || o.end < sc.duration + 0.5 || o.end <= w.t) continue;
+      if (o.type === "word" || o.type === "lower-third" || OVERLAY_EFFECTS.has(o.type) || o.t > w.t - 0.3 || o.end < sc.duration + 0.5 || o.end <= w.t) continue;
       o.end = r3(Math.max(o.t + 0.4, w.t));
     }
     // A footage title still up when a word lands on it fades out as the word arrives.
