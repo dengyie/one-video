@@ -14,6 +14,7 @@ import { LOWER_THIRD as LT } from "../../../shared/safe-layout.mjs";
 // Overlay layer: motion graphics placed on top of any scene at a cue (compiled to `t`, seconds
 // scene-relative, and `end`). Positions are fractions of the frame; sizes are layout units.
 // They ride with the scene through transitions and its shot track, but ignore its slow camera drift.
+// Unanchored lower thirds can also be held in screen space during an evidence drill.
 // An overlay with `on` is pinned to a scene element instead (its `data-anchor` name), measured
 // every frame, so it stays on the card or number it marks in any aspect, drift included, and
 // fades out when that element leaves the frame.
@@ -27,7 +28,10 @@ const sameBoxes = (a: Record<string, Box>, b: Record<string, Box>) => {
   return ka.length === kb.length && ka.every((k) => b[k] && a[k].x === b[k].x && a[k].y === b[k].y && a[k].w === b[k].w && a[k].h === b[k].h);
 };
 
-export const Overlays: React.FC = () => {
+export const isFrameLowerThird = (o: Overlay) => o.type === "lower-third" && !o.on;
+
+type LayerRef = React.RefObject<HTMLDivElement | null>;
+export const Overlays: React.FC<{ heldLabels?: LayerRef; frameLabels?: LayerRef }> = ({ heldLabels, frameLabels }) => {
   const scene = useScene();
   const t = useTime();
   const { width, height } = useLayout();
@@ -38,7 +42,7 @@ export const Overlays: React.FC = () => {
   // parent); the state update lands before paint, so the frame renders with this frame's boxes.
   useLayoutEffect(() => {
     const me = ref.current, root = me?.parentElement;
-    if (!me || !root || !names.length) return;
+    if (frameLabels || !me || !root || !names.length) return;
     const c = me.getBoundingClientRect();
     const k = c.width / width || 1;
     const r = (v: number) => Math.round(v * 10) / 10;
@@ -55,7 +59,7 @@ export const Overlays: React.FC = () => {
   // Measured once the page has laid the frame out (the renderer sizes it late); the capture waits for it.
   useLayoutEffect(() => {
     const me = ref.current;
-    if (!probe || !me) return;
+    if (frameLabels || !probe || !me) return;
     const handle = delayRender("probe");
     let id = 0, tries = 0;
     const done = () => { cancelAnimationFrame(id); continueRender(handle); };
@@ -64,7 +68,7 @@ export const Overlays: React.FC = () => {
       if (root && !root.getBoundingClientRect().width && ++tries < 60) { id = requestAnimationFrame(measure); return; }
       // A camera between framings (a shot move, a canvas or map flight) carries text across the frame edge.
       const moving = cameraMoving(scene.shots, t) || Boolean(me.parentElement?.querySelector("[data-moving]"));
-      logProbe({ scene: scene.id, t: Math.round(t * 100) / 100, ...(moving ? { moving } : {}), ...probeBoxes(me, scene.overlays ?? []) });
+      logProbe({ scene: scene.id, t: Math.round(t * 100) / 100, ...(moving ? { moving } : {}), ...probeBoxes(me, scene.overlays ?? [], heldLabels?.current) });
       done();
     };
     id = requestAnimationFrame(measure);
@@ -83,9 +87,10 @@ export const Overlays: React.FC = () => {
     return iw <= 0 || ih <= 0 ? 0 : clamp01(((iw * ih) / Math.max(1, b.w * b.h)) * 2);
   };
   return (
-    <AbsoluteFill ref={ref} style={{ pointerEvents: "none" }}>
+    <AbsoluteFill ref={frameLabels ?? ref} style={{ pointerEvents: "none" }}>
       <Anchors.Provider value={boxes}>
         {scene.overlays.map((o, i) => {
+          if ((frameLabels && !isFrameLowerThird(o)) || (heldLabels && isFrameLowerThird(o))) return null;
           if (t < o.t - 0.05 || t > o.end) return null;
           const vis = shown(o);
           if (vis <= 0) return null;

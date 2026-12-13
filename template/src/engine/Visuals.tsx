@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useRef } from "react";
 import { AbsoluteFill, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
 import { noise2D } from "@remotion/noise";
 import type { Camera, Direction, Focus, Scene, Shot, Theme, Transition } from "./types";
@@ -9,7 +9,7 @@ import { MotionBlur } from "../components/MotionBlur";
 import { Backdrop } from "../components/Backdrop";
 import { Credit, MediaFill } from "../components/Media";
 import { Header } from "../components/Header";
-import { Overlays } from "../components/Overlay";
+import { isFrameLowerThird, Overlays } from "../components/Overlay";
 import { SCENES } from "../scenes";
 import { canvasBackdrop } from "../scenes/Canvas";
 import { closingFade, dipOpacity, throughScale, transitionProgress, whipBlur, wipeMask, zoomScale } from "../../../shared/transition.mjs";
@@ -111,6 +111,7 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
   const { fps, width, height } = useVideoConfig();
   const { u } = useLayout();
   const tl = useTimeline();
+  const frameLabelsRoot = useRef<HTMLDivElement>(null);
   const tin = scene.transitionIn;
   const tout = scene.transitionOut;
   let look: Look = { style: {} };
@@ -156,7 +157,9 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
   let style: React.CSSProperties = { ...look.style };
   let foregroundMotion: React.CSSProperties | undefined;
   let backdropMotion: React.CSSProperties | undefined;
-  if (active === "through" && (out ? tout : tin)?.intent === "evidence-drill") {
+  const drill = active === "through" && (out ? tout : tin)?.intent === "evidence-drill";
+  const holdLabels = out && drill && scene.overlays?.some(isFrameLowerThird);
+  if (drill) {
     const { transform, transformOrigin, filter, ...composite } = style;
     style = composite;
     foregroundMotion = { transform, transformOrigin, filter };
@@ -176,24 +179,31 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
   const foreground = (
     <MotionBlur id={scene.id} vx={vel.vx} vy={vel.vy} radial={vel.radial} style={{ transform: viewTransform(view, width, height) }}>
       <AbsoluteFill style={{ transform: cam || undefined }}>{content}</AbsoluteFill>
-      <Overlays />
+      <Overlays heldLabels={holdLabels ? frameLabelsRoot : undefined} />
     </MotionBlur>
   );
   return (
-    <AbsoluteFill style={{ ...style, ...shadow }}>
-      {look.whip ? (
-        <svg width={0} height={0} style={{ position: "absolute" }}>
-          <filter id={filterId} x="-10%" y="-10%" width="120%" height="120%">
-            <feGaussianBlur stdDeviation={`${whipBlur(look.whip, width) * Math.abs(dx)} ${whipBlur(look.whip, height) * Math.abs(dy)}`} />
-          </filter>
-        </svg>
-      ) : null}
-      {solid && base}
-      {backdropMotion ? <AbsoluteFill style={backdropMotion}>{backdrop}</AbsoluteFill> : backdrop}
-      {foregroundMotion ? <AbsoluteFill style={foregroundMotion}>{foreground}</AbsoluteFill> : foreground}
-      {/* The header is frame chrome: it rides the transition but not the camera, so a push-in cannot crop it. */}
-      {header}
-    </AbsoluteFill>
+    <>
+      <AbsoluteFill style={{ ...style, ...shadow }}>
+        {look.whip ? (
+          <svg width={0} height={0} style={{ position: "absolute" }}>
+            <filter id={filterId} x="-10%" y="-10%" width="120%" height="120%">
+              <feGaussianBlur stdDeviation={`${whipBlur(look.whip, width) * Math.abs(dx)} ${whipBlur(look.whip, height) * Math.abs(dy)}`} />
+            </filter>
+          </svg>
+        ) : null}
+        {solid && base}
+        {backdropMotion ? <AbsoluteFill style={backdropMotion}>{backdrop}</AbsoluteFill> : backdrop}
+        {foregroundMotion ? <AbsoluteFill style={foregroundMotion}>{foreground}</AbsoluteFill> : foreground}
+        {/* The header is frame chrome: it rides the transition but not the camera, so a push-in cannot crop it. */}
+        {header}
+      </AbsoluteFill>
+      {holdLabels && (
+        <AbsoluteFill style={{ ...shadow, zIndex: 1, pointerEvents: "none" }}>
+          <Overlays frameLabels={frameLabelsRoot} />
+        </AbsoluteFill>
+      )}
+    </>
   );
 };
 
@@ -244,7 +254,7 @@ export const VisualTrack: React.FC = () => {
   return (
     <>
       {opacity !== undefined && <AbsoluteFill style={{ backgroundColor: "#000" }} />}
-      <AbsoluteFill style={{ opacity }}>
+      <AbsoluteFill style={{ opacity, isolation: "isolate" }}>
         <Backdrop variant={theme.background} />
         {scenes.map((scene) => <SceneVisual key={scene.id} scene={scene} theme={theme} />)}
       </AbsoluteFill>
