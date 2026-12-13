@@ -1,0 +1,6 @@
+{
+  "scene": "dates",
+  "previous": "chapter",
+  "off": { "type": "fade", "duration": 0.45 },
+  "on": { "type": "wipe", "duration": 0.45, "direction": "left", "easing": "ease-out", "sfx": null }
+}
