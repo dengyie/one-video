@@ -1,9 +1,23 @@
 // Publishing kit: SRT/VTT captions, platform chapters, credits and a description draft.
+import { createHash } from "node:crypto";
 import { researchSources } from "../timeline/credits.mjs";
 import { optionalCaptionTrack, toSrt, toVtt } from "../captions/subtitles.mjs";
 import { optionalAssTracks } from "../captions/ass.mjs";
 
 const pad = (n, w = 2) => String(n).padStart(w, "0");
+
+export function captionFileHashes(files, { srt, vtt, ass, captionTracks }) {
+  const hash = (file) => createHash("sha256").update(files[file]).digest("hex");
+  const translation = captionTracks?.translation;
+  return {
+    srt: hash(srt), vtt: hash(vtt),
+    ...(ass && { ass: hash(ass.source.file) }),
+    ...(translation && { translation: {
+      srt: hash(translation.srt), vtt: hash(translation.vtt),
+      ...(ass?.translation && { ass: hash(ass.translation.file) }),
+    } }),
+  };
+}
 
 export function chapterTime(sec) {
   const s = Math.floor(sec);

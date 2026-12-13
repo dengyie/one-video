@@ -18,7 +18,7 @@ import { readWav } from "../lib/audio/wav.mjs";
 import { aspectTag, DIMENSIONS, withAspect } from "../lib/timeline/index.mjs";
 import { recordAudioManifest } from "../lib/timeline/audio-manifest.mjs";
 import { prepareSfx } from "../lib/timeline/sfx.mjs";
-import { buildPublishKit, posterTime, stemGroups } from "../lib/publish/kit.mjs";
+import { buildPublishKit, captionFileHashes, posterTime, stemGroups } from "../lib/publish/kit.mjs";
 import { webRenditions } from "../lib/publish/web.mjs";
 import { obsoleteOptionalCaptionFiles, optionalAssTracks, optionalCaptionTrack, toSrt, toVtt } from "../lib/captions/index.mjs";
 import { resolveApiKey, trustedKeyHost } from "../lib/core/http.mjs";
@@ -500,6 +500,10 @@ export async function publish(args = {}) {
   // the player site reads both from the drive.
   kit.publish.video = review.subject.version;
   kit.publish.videoSha256 = review.subject.sha256;
+  kit.publish.timelineSha256 = review.subject.timeline;
+  kit.publish.captionsSha256 = captionFileHashes(kit.files, {
+    ...kit.publish, srt: "captions.srt", vtt: "captions.vtt",
+  });
   const cut = project.p(kit.publish.video);
   kit.publish.rendered = readRenders(project).find((r) => r.file === kit.publish.video)?.at ?? statSync(cut).mtime.toISOString();
   try {
@@ -600,13 +604,11 @@ function publishFormats(project, dir, formats) {
   const out = [];
   for (const { aspect, file, tag, status } of formats) {
     const tl = readJson(withAspect(project, aspect).paths.timeline);
-    const srtPath = join(dir, `captions.${tag}.srt`);
-    const vttPath = join(dir, `captions.${tag}.vtt`);
-    writeFileSync(srtPath, toSrt(tl.captions.items));
-    writeFileSync(vttPath, toVtt(tl.captions.items));
+    const srt = `captions.${tag}.srt`, vtt = `captions.${tag}.vtt`;
     const { files, captionTracks } = optionalCaptionTrack(tl.captions, tag);
     const { files: assFiles, ass } = optionalAssTracks(tl, project.config.publish?.exportAss, tag);
-    for (const [name, content] of Object.entries({ ...files, ...assFiles })) writeFileSync(join(dir, name), content);
+    const tracks = { [srt]: toSrt(tl.captions.items), [vtt]: toVtt(tl.captions.items), ...files, ...assFiles };
+    for (const [name, content] of Object.entries(tracks)) writeFileSync(join(dir, name), content);
     requirePublishedBytes(file, status.subject.sha256);
     log(`${aspect} → ${relative(project.root, file)} (captions.${tag}.srt)`);
     out.push({
@@ -617,9 +619,9 @@ function publishFormats(project, dir, formats) {
       height: tl.height,
       timelineSha256: status.subject.timeline,
       review: status.report,
-      captions: `captions.${tag}.srt`,
-      captionsVtt: `captions.${tag}.vtt`,
-      captionsSha256: { srt: fileSha256(srtPath), vtt: fileSha256(vttPath) },
+      captions: srt,
+      captionsVtt: vtt,
+      captionsSha256: captionFileHashes(tracks, { srt, vtt, ass, captionTracks }),
       ...(captionTracks && { captionTracks }),
       ...(ass && { ass }),
     });
