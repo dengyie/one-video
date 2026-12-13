@@ -1,0 +1,38 @@
+{
+  "scenes": [
+    {
+      "id": "launch",
+      "type": "footage",
+      "enter": "cut",
+      "camera": "static",
+      "hold": 0.5,
+      "props": { "asset": "launch-film", "dim": 0, "ramp": [{ "at": 0, "speed": 1.4 }] },
+      "overlays": [
+        { "type": "lower-third", "text": "NASA 档案实拍", "subtitle": "发射台 E-8 摄影机 · 1969-07-16", "x": 0.14, "y": 0.64, "at": 0.5 }
+      ]
+    },
+    {
+      "id": "bootprint",
+      "type": "media",
+      "enter": "cut",
+      "camera": "static",
+      "hold": 0.5,
+      "props": { "asset": "bootprint-photo", "fit": "contain", "motion": "none", "dim": 0 },
+      "overlays": [
+        { "type": "lower-third", "text": "NASA 月面照片", "subtitle": "档案编号 AS11-40-5877", "x": 0.13, "y": 0.64, "at": 0.5 }
+      ]
+    },
+    {
+      "id": "tread",
+      "type": "media",
+      "transitionIntent": "evidence-drill",
+      "camera": "static",
+      "duration": 3,
+      "props": { "asset": "bootprint-photo", "fit": "contain", "motion": "none", "dim": 0 },
+      "shots": [{ "at": 0, "zoom": 1.65, "x": 0.5, "y": 0.52 }],
+      "overlays": [
+        { "type": "lower-third", "text": "同一张照片 · 靴底纹路", "subtitle": "NASA · AS11-40-5877", "x": 0.24, "y": 0.64, "at": 0.65 }
+      ]
+    }
+  ]
+}

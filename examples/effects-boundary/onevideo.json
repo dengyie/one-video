@@ -1,0 +1,26 @@
+{
+  "name": "effects-boundary",
+  "title": "月面档案：从照片到靴底纹路",
+  "pipeline": "documentary",
+  "aspect": "16:9",
+  "fps": 30,
+  "style": "paper-documentary",
+  "theme": {
+    "fonts": {
+      "body": "\"Noto Sans CJK SC\", sans-serif",
+      "display": "\"Noto Serif CJK SC\", serif"
+    },
+    "transition": "cut"
+  },
+  "captions": { "style": "line", "maxChars": 22 },
+  "tts": {
+    "provider": "mango",
+    "protocol": "speech",
+    "baseUrl": "https://api.mangoqwq.com/v1",
+    "keyEnv": "MANGO_API_KEY",
+    "model": "s3-pro",
+    "voice": "048222d36be842f199ec8ac71993dce4",
+    "unit": "scene"
+  },
+  "music": { "preset": "documentary", "volume": 0.18, "duckTo": 0.06 }
+}

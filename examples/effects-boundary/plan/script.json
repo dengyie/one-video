@@ -1,0 +1,28 @@
+{
+  "title": "月面档案：从照片到靴底纹路",
+  "scenes": [
+    {
+      "id": "launch",
+      "question": "旅程从哪一刻开始？",
+      "lines": [
+        { "text": "1969年7月16日，", "speak": "一九六九年七月十六日，", "pause": "clause" },
+        "阿波罗十一号发射升空。",
+        { "text": "发射台旁的摄影机，", "pause": "clause" },
+        "记录了火箭底部的火焰。"
+      ],
+      "claims": ["launch-date"]
+    },
+    {
+      "id": "bootprint",
+      "question": "月面照片记录了什么？",
+      "lines": [
+        { "text": "镜头转到月面，", "pause": "clause" },
+        "这是一张任务档案照片。",
+        { "text": "靴底的纹路留在月尘里，", "pause": "clause" },
+        "和发射画面是两个不同的瞬间。"
+      ],
+      "claims": ["bootprint-photo"]
+    },
+    { "id": "tread" }
+  ]
+}
