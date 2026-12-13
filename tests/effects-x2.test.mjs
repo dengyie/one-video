@@ -154,9 +154,9 @@ test("X2 anchor binding: valid on/place/offset, unknown authored anchor rejectio
   assert.match(bad.errors[0], /on "nonexistent" is not an element of this bar-compare scene/);
   assert.match(bad.errors[1], /title scenes have no anchors/);
 
-  // Renderer contracts: ShareScene binds totalRow.cue and Overlay.tsx falls back on x/y/rect/arrow.to.
+  // Renderer contracts: ShareScene binds totalRow.cue (yielding to any segment sharing that cue) and Overlay.tsx falls back on x/y/rect/arrow.to.
   const dataTsx = readFileSync(join(ROOT, "template/src/scenes/Data.tsx"), "utf8");
-  assert.match(dataTsx, /data-anchor=\{\["total", totalRow\.cue\]\.filter\(Boolean\)\.join\(" "\)\}/);
+  assert.match(dataTsx, /data-anchor=\{\["total", totalRow\.cue && !segments\.some\(\(s\) => s\.cue === totalRow\.cue\) \? totalRow\.cue : ""\]\.filter\(Boolean\)\.join\(" "\)\}/);
   const overlayTsx = readFileSync(join(ROOT, "template/src/components/Overlay.tsx"), "utf8");
   assert.match(overlayTsx, /o\.x !== undefined \|\| o\.y !== undefined \|\| o\.rect \|\| \(o\.type === "arrow" && o\.to\)/);
 });

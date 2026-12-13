@@ -546,7 +546,7 @@ export const ShareScene: React.FC<{ title?: string; unit?: string; format?: Form
         </svg>
         <div style={{ display: "flex", flexDirection: "column", gap: 20 * u * k, minWidth: 420 * u }}>
           {totalRow && (
-            <div data-anchor={["total", totalRow.cue].filter(Boolean).join(" ")} style={{ display: "flex", alignItems: "baseline", gap: 18 * u, paddingBottom: 14 * u * k, borderBottom: `${2 * u}px solid ${theme.colors.muted}`, opacity: totalP, transform: `translateY(${(1 - totalP) * 12 * u}px)` }}>
+            <div data-anchor={["total", totalRow.cue && !segments.some((s) => s.cue === totalRow.cue) ? totalRow.cue : ""].filter(Boolean).join(" ")} style={{ display: "flex", alignItems: "baseline", gap: 18 * u, paddingBottom: 14 * u * k, borderBottom: `${2 * u}px solid ${theme.colors.muted}`, opacity: totalP, transform: `translateY(${(1 - totalP) * 12 * u}px)` }}>
               <div style={{ flex: 1, fontFamily: resolveLabelFont(theme.fonts), fontSize: 34 * u * k, color: theme.colors.muted }}>{totalRow.label ?? "合计"}</div>
               <div style={{ fontFamily: theme.fonts.number, fontSize: 64 * u * k, fontWeight: 800 }}>{fmt(total, format)}{unit ? ` ${unit}` : ""}</div>
             </div>
