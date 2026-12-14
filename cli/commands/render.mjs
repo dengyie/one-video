@@ -1,6 +1,6 @@
 // render / stills / studio / qc / publish / build / doctor
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { basename, join, relative, resolve } from "node:path";
+import { basename, extname, join, relative, resolve } from "node:path";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -82,7 +82,7 @@ function commonFlags(project) {
 
 export const h264OutputPath = (file) => basename(file).includes(".") ? file : `${file}.mp4`;
 
-async function renderWithBounds(project, flags, tl, file, range, manifest, { legacy, audioIssue }) {
+async function renderWithBounds(project, flags, tl, file, range, manifest, { legacy, audioIssue, cleanMaster }) {
   const id = `qc-${randomUUID()}`;
   const start = range?.[0] ?? 0;
   const end = range?.[1] ?? tl.totalFrames - 1;
@@ -92,7 +92,7 @@ async function renderWithBounds(project, flags, tl, file, range, manifest, { leg
   const props = join(dir, "props.json");
   const video = resolve(TEMPLATE_DIR, file);
   try {
-    writeFileSync(props, JSON.stringify({ ...tl, qcBounds: { id, start, step } }));
+    writeFileSync(props, JSON.stringify({ ...tl, cleanMaster, qcBounds: { id, start, step } }));
     rmSync(qcBoundsPath(video), { force: true });
     await run(REMOTION_BIN, [...flags, `--props=${props}`, `--public-dir=${project.p("public")}`], { cwd: TEMPLATE_DIR, stdio: "inherit" });
     const cutId = project.aspect ? `main-${aspectTag(project.aspect)}` : "main";
@@ -111,6 +111,7 @@ async function renderWithBounds(project, flags, tl, file, range, manifest, { leg
     const mainTimelinePath = project.p("plan/timeline.json");
     const mainTimeline = project.aspect && existsSync(mainTimelinePath) ? fileSha256(mainTimelinePath) : undefined;
     writeQcBounds(video, { step, samples, timeline: timelineHash(tl), mainTimeline, voice: tl.voice, voiceFallback: tl.voiceFallback,
+      aspectCut: project.aspect && { aspect: project.aspect, fps: tl.fps, frames: [start, end], part: start > 0 || end < tl.totalFrames - 1 },
       usage: project.config.usage,
       sfxRepeats: repeatedSfx(tl, start / tl.fps, (end - start + 1) / tl.fps),
       audioDelivery: stems ? "external" : "remotion",
@@ -162,7 +163,6 @@ async function renderCut(project, tl, args, audioIssue) {
   }
   const { v, file } = args.out || variant ? { v: null, file: h264OutputPath(args.out ?? variant) } : versionFile(project, { draft, part });
   const flags = [
-    "render", ENTRY, COMPOSITION, file,
     "--codec=h264", "--audio-codec=aac", `--audio-bitrate=${DELIVERY_AUDIO_BITRATE}`,
     `--concurrency=${args.concurrency ?? project.config.render?.concurrency ?? autoConcurrency()}`,
     `--crf=${draft ? 30 : project.config.render?.crf ?? 18}`,
@@ -180,26 +180,52 @@ async function renderCut(project, tl, args, audioIssue) {
   log(`rendering ${span}${tl.duration.toFixed(1)}s ${tl.width}x${tl.height}${draft ? " (draft, half scale)" : ""}${v ? ` as v${v}` : ""} → ${file}`);
   const t0 = Date.now();
   const manifest = await recordAudioManifest(project, tl, { snapshot: true });
-  await renderWithBounds(project, flags, tl, file, range, manifest, { legacy: Boolean(args.legacyAudio), audioIssue });
+  const renderTo = (target, cleanMaster) => renderWithBounds(project,
+    ["render", ENTRY, COMPOSITION, target, ...flags], tl, target, range, manifest,
+    { legacy: Boolean(args.legacyAudio), audioIssue, cleanMaster });
+  const removeOutput = (target) => {
+    const path = resolve(TEMPLATE_DIR, target);
+    removeDeliveryStems(path);
+    rmSync(qcBoundsPath(path), { force: true });
+    rmSync(path, { force: true });
+  };
+  await renderTo(file, true);
+  let overlays, overlayError;
+  const ext = extname(file);
+  const target = `${ext ? file.slice(0, -ext.length) : file}.with-overlays.mp4`;
+  if (args.withOverlays === true || project.config.render?.withOverlays === true) {
+    log(`rendering optional caption/watermark composite → ${target}`);
+    try {
+      await renderTo(target, false);
+      overlays = target;
+    } catch (error) {
+      removeOutput(target);
+      overlayError = error;
+    }
+  } else if (variant) removeOutput(target);
   if (needsApproval && (previewHash !== previewProducts() || previewGate(project))) {
-    removeDeliveryStems(file);
-    rmSync(qcBoundsPath(file), { force: true });
-    rmSync(file, { force: true });
+    removeOutput(file);
+    if (overlays) removeOutput(overlays);
     throw new UserError("the approved preview or its inputs changed during render; run: onevideo preview");
   }
   const secs = Math.round((Date.now() - t0) / 1000);
-  if (!v) { log(`rendered in ${secs}s → ${file}`); return file; }
+  if (!v) {
+    log(`rendered clean master in ${secs}s → ${file}`);
+    if (overlayError) throw overlayError;
+    return file;
+  }
   const prev = readRenders(project).at(-1);
   const hash = timelineHash(tl);
   const rec = recordRender(project, {
-    v, file, at: new Date().toISOString(), draft, part, offset: range ? +(range[0] / tl.fps).toFixed(3) : 0,
+    v, file, ...(overlays && { overlays }), at: new Date().toISOString(), draft, part, offset: range ? +(range[0] / tl.fps).toFixed(3) : 0,
     frames: range ?? [0, Math.round(tl.duration * tl.fps) - 1], ...(args.scenes ? { scenes: String(args.scenes).split(",") } : {}),
     ...(project.config.usage === "personal" && { usage: project.config.usage }),
     timeline: hash, ...(!draft && !part && { sha256: fileSha256(file) }), seconds: secs, ...(tl.voice && { voice: tl.voice }), ...(typeof args.note === "string" ? { note: args.note } : {}),
     ...(manifest && { audio: { ...manifest, frames: range ?? [0, tl.totalFrames - 1] } }),
   }, { alias });
-  log(`rendered v${v} in ${secs}s → ${rec.file} (${rec.alias})${prev && prev.timeline === hash ? `; timeline unchanged since v${prev.v}` : ""}`);
+  log(`rendered clean master v${v} in ${secs}s → ${rec.file} (${rec.alias})${prev && prev.timeline === hash ? `; timeline unchanged since v${prev.v}` : ""}`);
   if (prev) log(`compare: onevideo sheet --vs v${prev.v}`);
+  if (overlayError) throw overlayError;
   return alias;
 }
 
@@ -437,8 +463,9 @@ async function reviewRender(project, requestedVideo) {
   // another version's report goes beside its own frames, so it can never be approved for publishing.
   const isMain = video === main || sameFile(video, main);
   const subject = isMain ? reviewSubject(project) : null;
-  const tl = readJson(project.paths.timeline);
-  const outDir = isMain ? join(project.paths.out, "qc") : join(project.paths.out, "qc", entry ? `v${entry.v}` : basename(video, ".mp4"));
+  const timelinePath = entry?.aspect ? aspectTimelinePath(entry.aspect) : "plan/timeline.json";
+  const tl = readJson(project.p(timelinePath));
+  const outDir = isMain ? join(project.paths.out, "qc") : join(project.paths.out, "qc", entry?.v && !entry.overlay ? `v${entry.v}` : basename(video, ".mp4"));
   const version = isMain && !entry?.part && !entry?.draft && /^out\/versions\/v\d+\.mp4$/.test(entry?.file) && project.p(entry.file);
   const verifiedVersion = version && subject?.sha256 && subject.sha256 === entry.sha256 && existsSync(version) &&
     (sameFile(main, version) || fileSha256(version) === subject.sha256);
@@ -459,7 +486,7 @@ async function reviewRender(project, requestedVideo) {
     ...(timelineMatches ? frameLocation(tl, offsetFrame + from, offsetFrame + to, offsetFrame) : { fileFrame: from }),
     evidence: files.map(({ frame, file }) => ({ fileFrame: frame, file: relative(project.root, file) })),
     hint: id === "black-frames" ? "Inspect both sides of the dark interval for missing picture." : "Check whether the subject intentionally holds still.",
-  })), { aspect: tl.aspect, fps, timeline: productsHash(project.root, ["plan/timeline.json"]),
+  })), { aspect: tl.aspect, fps, timeline: productsHash(project.root, [timelinePath]),
     timelineMatches, ...(!timelineMatches && { limitation: "Render is not linked to this timeline; finding frames are file-local." }), sampling });
   const reportPath = isMain ? project.paths.review : join(outDir, "review.json");
   if (isMain && (JSON.stringify(reviewSubject(project)) !== JSON.stringify(subject) ||
@@ -775,7 +802,7 @@ export async function build(args) {
     else log(`reusing current preview: ${previewGate(project) ?? "already approved"}`);
     return;
   }
-  await renderCut(project, tl, { draft: output === "draft", concurrency: args.concurrency, legacyAudio: args.legacyAudio });
+  await renderCut(project, tl, { draft: output === "draft", concurrency: args.concurrency, legacyAudio: args.legacyAudio, withOverlays: args.withOverlays });
   if (output === "draft") return;
   const review = await reviewRender(loadProject());
   if (review.verdict !== "fail") log(review.usage === "personal"

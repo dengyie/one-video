@@ -659,6 +659,11 @@
     "render": {
       "type": "object",
       "properties": {
+        "withOverlays": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also render a .with-overlays.mp4 with configured captions and watermark. The primary MP4 is always clean."
+        },
         "concurrency": {
           "type": "integer"
         },
