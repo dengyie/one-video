@@ -322,7 +322,9 @@ test("legacy alternate stems are archived and restored only when bound to the ma
   assert.deepEqual((await archiveProject(p, { drive, stems: true, warn })).uploaded, []);
   assert.match(warnings.pop(), /stems\.9x16: stems do not match the local MP4 or cannot be verified/);
   p.w(manifest, JSON.stringify({ videoSha256: sha("tall"), tracks: [{ role: "voice", file: "voice.wav" }] }));
-  assert.deepEqual((await archiveProject(p, { drive, stems: true })).uploaded, [stem, manifest]);
+  const composite = "out/demo.9x16.with-overlays.mp4";
+  p.w(composite, "portrait with overlays");
+  assert.deepEqual((await archiveProject(p, { drive, stems: true })).uploaded, [composite, stem, manifest]);
   rmSync(join(p.root, stem));
   assert.deepEqual((await restoreProject({ root: p.root, name: p.config.name, only: [stem], drive })).restored, [stem]);
   assert.equal(readFileSync(join(p.root, stem), "utf8"), "legacy portrait voice");

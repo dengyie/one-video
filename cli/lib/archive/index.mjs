@@ -140,7 +140,7 @@ export function archiveFiles(root, { name, stems = false, library = process.env.
     const bundle = deliveryStemsPath(join("out", f));
     if (stems && existsSync(join(root, bundle, "stems.json"))) walk(bundle);
     const legacy = legacyAspectStemsPath("out", aspect);
-    if (stems && existsSync(join(root, legacy))) walk(legacy);
+    if (stems && !f.endsWith(".with-overlays.mp4") && existsSync(join(root, legacy))) walk(legacy);
   }
   return out.sort();
 }
