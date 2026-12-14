@@ -195,6 +195,41 @@ test("the layer stack renders screen effects over world actors and leaves screen
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("layered backgrounds control the default theme backdrop", {
+  skip: process.env.ONEVIDEO_RENDER_REGRESSION !== "1" && "requires Remotion and Chromium; set ONEVIDEO_RENDER_REGRESSION=1",
+}, async () => {
+  const { withRegressionBrowser } = await import("../template/regression-browser.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "ov-layer-backdrop-"));
+  try {
+    const publicDir = join(dir, "public");
+    mkdirSync(publicDir);
+    const { timeline, errors } = compileTimeline({
+      config: { width: 320, height: 180, theme: { background: "grid", colors: { bg: "#112233", bgAlt: "#aabbcc" } } },
+      script: { scenes: ["show", "hide"].map((id) => ({ id })) },
+      storyboard: { scenes: ["show", "hide"].map((id) => ({
+        id, type: "canvas", duration: 2, enter: "cut", props: { items: [], floor: false },
+        layers: { background: { depth: 0, opacity: id === "show" ? 1 : 0 } },
+      })) },
+    });
+    assert.deepEqual(errors, []);
+    const props = join(dir, "timeline.json");
+    writeFileSync(props, JSON.stringify(timeline));
+    const frames = timeline.scenes.map((scene) => ({ frame: scene.from + 15, file: join(dir, `${scene.id}.png`) }));
+    await withRegressionBrowser(dir, async (browser) => {
+      const job = join(dir, "job.json");
+      writeFileSync(job, JSON.stringify({ entry: "src/index.ts", props, publicDir, frames, scale: 1, imageFormat: "png", browserExecutable: browser.executable }));
+      execFileSync(process.execPath, [join(template, "stills.mjs"), job], { timeout: 120_000 });
+      browser.check();
+    });
+    const [shown, hidden] = await Promise.all(frames.map(async ({ file }) => {
+      const { rgb } = await frameRgb(file, { width: 320 });
+      return [...rgb.subarray((36 * 320 + 224) * 3, (36 * 320 + 224) * 3 + 3)];
+    }));
+    assert.ok(shown[0] > hidden[0] + 50, `theme backdrop should only appear in the visible plane: ${shown} vs ${hidden}`);
+    assert.deepEqual(hidden, [17, 34, 51]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("Postman keyframes match the checked-in PNG baselines", {
   skip: process.env.ONEVIDEO_RENDER_REGRESSION !== "1" && "requires Remotion, Chromium and Noto CJK; set ONEVIDEO_RENDER_REGRESSION=1",
 }, async () => {

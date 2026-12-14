@@ -257,7 +257,8 @@ const SceneVisual: React.FC<{ scene: Scene; theme: Theme }> = ({ scene, theme })
           {scene.backdrop
             ? <><MediaFill asset={scene.backdrop.asset} motion={scene.backdrop.motion} dim={scene.backdrop.dim} blur={scene.backdrop.blur} startFrom={scene.backdrop.startFrom} grade={scene.backdrop.grade} /><Credit asset={scene.backdrop.asset} corner="bottom-right" /></>
             : collage ? <CollageBackdrop />
-              : scene.background && scene.background !== "default" && scene.background !== theme.background && <Backdrop variant={scene.background} />}
+              : scene.layers ? <Backdrop variant={scene.background ?? "default"} />
+                : scene.background && scene.background !== "default" && scene.background !== theme.background && <Backdrop variant={scene.background} />}
         </SceneFrame>
       </SceneContext.Provider>
     </Sequence>
@@ -284,11 +285,14 @@ export const VisualTrack: React.FC = () => {
   // Fade the complete side of a dip, including any theme backdrop exposed by that scene.
   const dip = dipTrackOpacity(scenes, frame);
   const opacity = closing === undefined && dip === undefined ? undefined : (closing ?? 1) * (dip ?? 1);
+  const layered = scenes.some((scene) => scene.layers
+    && frame >= scene.from - (scene.transitionIn?.lead ?? 0)
+    && frame < scene.from + scene.durationInFrames + (scene.transitionOut?.tail ?? 0));
   return (
     <>
       {opacity !== undefined && <AbsoluteFill style={{ backgroundColor: "#000" }} />}
       <AbsoluteFill style={{ opacity, isolation: "isolate" }}>
-        <Backdrop variant={theme.background} />
+        {layered ? <AbsoluteFill style={{ backgroundColor: theme.colors.bg }} /> : <Backdrop variant={theme.background} />}
         {scenes.map((scene) => <SceneVisual key={scene.id} scene={scene} theme={theme} />)}
       </AbsoluteFill>
     </>
