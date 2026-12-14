@@ -185,6 +185,18 @@ test("rules-v2 research and proposal candidates recorded before the replay fix r
   }
 });
 
+test("a proposal recorded before material collection still replays its frozen projection", (t) => {
+  const { up, get, put, command } = workspace(t);
+  const research = up(0, "research");
+  up(0, "research", "--apply", research.runId);
+  command(0, "approve", "research");
+  const proposal = up(0, "proposal");
+  const record = get(proposal.runPath);
+  record.versions.rules = { version: "2", sha256: "7e945ea14cf56d493c9447509848fa7adb6b85cc84bd6adf9d25d9d157630396" };
+  put(proposal.runPath, record);
+  assert.deepEqual(up(0, "proposal", "--replay", proposal.runId).projection, proposal.projection);
+});
+
 test("conflicting U0 fixture evidence stays out of research facts and cannot be applied", (t) => {
   const { up, exists } = workspace(t, "conflict");
   const run = up(1, "research");

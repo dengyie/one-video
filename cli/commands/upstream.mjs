@@ -208,12 +208,13 @@ const requiredInput = (read, path) => {
 };
 // Pre-U3 used the digest of the entire command module in the U2 rules revision.
 const LEGACY_U2_COMMAND = "6f758712b476ce88e87cf2a0cee408fe51a5575dfb585f85ecfa24ea917c12aa";
-// Pre-U5 and initial U5 command revisions have the same frozen projection rules.
+// Compatible command revisions with unchanged frozen projection rules.
 const U2_COMPATIBLE_V2_COMMANDS = {
   research: ["fa746df48f37b28fd7ca03fd08a31281bc51639933b86db6f8ffc3297c84e561",
     "2727a5d474125e454ad8816be75ec7085a163e5df5e1ba2f57a0abc3971ac5d4"],
   proposal: ["69be6ecb421af6b880abd690d58df07aa4d30935b58202c6fcfecdb08cfad9db",
-    "70d6470d3c07613189e3770c5aff0119c97f9daa005a836dbf3bd06c3f70e5eb"],
+    "70d6470d3c07613189e3770c5aff0119c97f9daa005a836dbf3bd06c3f70e5eb",
+    "8f4e2fa13861c4ed1cc9a9a6e960f176978bca3581d4041d4d89f56cdcbe0e7a"],
 };
 const u2Versions = (stage, legacy = false, commandFingerprint) => ({
   schema: revision("schemas/research.schema.json", "schemas/source-evidence.schema.json",
