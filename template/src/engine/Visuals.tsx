@@ -8,6 +8,7 @@ import { cutBetween, farther, viewAt, viewTransform, viewVelocity } from "./came
 import { MotionBlur } from "../components/MotionBlur";
 import { Backdrop } from "../components/Backdrop";
 import { CollageBackdrop } from "../components/Collage";
+import { Actors } from "../components/Actors";
 import { Credit, MediaFill } from "../components/Media";
 import { Header } from "../components/Header";
 import { isFrameLowerThird, Overlays } from "../components/Overlay";
@@ -179,7 +180,10 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
     : children;
   const foreground = (
     <MotionBlur id={scene.id} vx={vel.vx} vy={vel.vy} radial={vel.radial} style={{ transform: viewTransform(view, width, height) }}>
-      <AbsoluteFill style={{ transform: cam || undefined }}>{content}</AbsoluteFill>
+      <AbsoluteFill style={{ transform: cam || undefined }}>
+        {content}
+        {scene.actors && <Actors space="world" />}
+      </AbsoluteFill>
       <Overlays heldLabels={holdLabels ? frameLabelsRoot : undefined} />
     </MotionBlur>
   );
@@ -196,6 +200,7 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
         {solid && base}
         {backdropMotion ? <AbsoluteFill style={backdropMotion}>{backdrop}</AbsoluteFill> : backdrop}
         {foregroundMotion ? <AbsoluteFill style={foregroundMotion}>{foreground}</AbsoluteFill> : foreground}
+        {scene.actors && <Actors space="screen" />}
         {/* The header is frame chrome: it rides the transition but not the camera, so a push-in cannot crop it. */}
         {header}
       </AbsoluteFill>

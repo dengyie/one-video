@@ -23,6 +23,7 @@ import { compileShots, hardCuts, laidOut, rampShots, stillShots } from "./shots.
 import { MAX_STILL, OVERLAY_EFFECTS, screenEvents } from "./events.mjs";
 import { anchorNames } from "./anchors.mjs";
 import { resolveDeviceRects, resolvePropTimes, settled, settledElement } from "./props.mjs";
+import { compileActors } from "./actors.mjs";
 import { resolveTableauRefs } from "./tableau.mjs";
 import { libraryCredit, sourceList } from "./credits.mjs";
 import { clampT, r3 } from "./util.mjs";
@@ -221,6 +222,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       props.regionAspect = w / h;
     }
     const ctx = { cues, lines, duration, start, beats, downbeats, snap: snap && sb.snap !== false, align };
+    const actors = compileActors(sb.actors ?? [], ctx, errors, `scene "${sb.id}"`);
     let inheritedCamera = false;
     // A canvas scene with `inherit` continues the previous canvas: same world, camera picks up
     // where it left off (cut into it for a seamless join).
@@ -314,6 +316,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       lines: lines.map((l) => ({ text: l.text, start: l.start, end: l.end,
         ...(l.lineTimingSource === "imported-line" && { lineTimingSource: l.lineTimingSource }) })),
       props,
+      ...(actors.length ? { actors } : {}),
       ...(overlays.length ? { overlays } : {}),
       ...(shots ? { shots } : {}),
     });

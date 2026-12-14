@@ -1,5 +1,6 @@
 import type { TransitionEasing, TransitionIntent } from "../../../shared/transition.mjs";
 import type { SurfaceColors } from "../../../shared/theme.mjs";
+import type { Actor } from "../../../shared/actors.mjs";
 
 export type Format = { prefix?: string; suffix?: string; decimals?: number; compact?: "none" | "zh" | "en" };
 
@@ -84,6 +85,7 @@ export type Scene = {
   cues: Record<string, number>;
   lines: Line[];
   props: Record<string, any>;
+  actors?: Actor[];
   overlays?: Overlay[];
   shots?: Shot[];
 };
