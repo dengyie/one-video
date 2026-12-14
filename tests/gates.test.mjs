@@ -9,7 +9,7 @@ import { example } from "./helpers.mjs";
 import { slideshowRisk, slideshowRiskGate } from "../cli/lib/review/gates-slideshow.mjs";
 import { portraitMediaGate } from "../cli/lib/review/gates-layout.mjs";
 import { portraitMapGate } from "../cli/lib/review/map-model.mjs";
-import { zhFactText } from "../cli/lib/core/text.mjs";
+import { speakable, zhFactText } from "../cli/lib/core/text.mjs";
 
 const msgs = (issues, gate) => issues.filter((i) => !gate || i.gate === gate).map((i) => i.msg);
 
@@ -27,8 +27,12 @@ test("numbersGate recognizes exact localized dates and copy counts from upstream
 test("copy-count ranges localize both bounds before validating narration", () => {
   const claim = "累计销售为20–30 million pcs.。";
   const narration = zhFactText(claim);
-  assert.equal(narration, "累计销售为2000万–3000万份。");
-  assert.equal(zhFactText("20.5 - 30.25 million pcs."), "2050万 - 3025万份");
+  assert.equal(narration, "累计销售为2000万到3000万份。");
+  for (const separator of ["–", "—", "~", " - "]) {
+    assert.equal(speakable(zhFactText(`20${separator}30 million pcs.`)), "2000万到3000万份");
+  }
+  assert.equal(zhFactText("20.5 - 30.25 million pcs."), "2050万到3025万份");
+  assert.equal(zhFactText("1,050–1,100.25 million pcs."), "105000万到110025万份");
   assert.equal(zhFactText("20.123–30 million pcs."), "20.123–30 million pcs.");
   const research = { facts: [{ id: "copies", source: { title: "软件销售年报" }, claim }] };
   const scene = { id: "sales", narration, claims: ["copies"] };
