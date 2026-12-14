@@ -9,7 +9,7 @@ import { resolveCountry } from "../library/geo.mjs";
 import { entryPath, isMonoDark, loadCatalog, resolveEntry, tintLottie } from "../library/catalog.mjs";
 import { preparedCatalogMusic, selectedMusicEntry } from "../library/music.mjs";
 import { resolveNarration } from "../audio/narration.mjs";
-import { collectAssetRefs, compileSceneVisuals } from "../assets/compile.mjs";
+import { collectAssetRefs, compileSceneVisuals, opaqueSceneContent } from "../assets/compile.mjs";
 import { effectiveMusicConfig, resolveMusic } from "../audio/music.mjs";
 import { compileSoundDirection } from "../audio/direction.mjs";
 import { depthAt, dodgeX, hexLuminance, scrimForLuminance, subjectFocus, wordBackgroundLuminance, wordBox } from "../vision/subject.mjs";
@@ -296,7 +296,12 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     if (sb.type === "unit-grid" && !icons[props.icon ?? "user-round"]) { const icon = resolveIcon(props.icon ?? "user-round"); if (icon) icons[props.icon ?? "user-round"] = icon; }
     const visual = compileSceneVisuals(sb, props, overlays, { assetById, usedAssets, root, errors, warnings, shots, playful });
     if (playful && theme.background === "plain" && (!sb.background || sb.background === "default")) visual.opaque = true;
-    if ((layers?.background?.opacity ?? 1) < 1 || (layers?.content?.opacity ?? 1) < 1) visual.opaque = false;
+    if (layers) {
+      visual.opaque = (layers.background?.opacity ?? 1) === 1
+        || ((layers.content?.opacity ?? 1) === 1
+          && opaqueSceneContent(sb.type, shots ?? [])
+          && (layers.content?.depth === 0 || !shots?.some((shot) => shot.zoom < 1 || shot.rotate !== 0)));
+    }
 
     for (const l of lines) {
       narration.push([r3(start + l.start), r3(start + l.end)]);

@@ -10,6 +10,9 @@ const OPAQUE_TYPES = new Set(["media", "focus", "split", "footage", "parallax", 
 const canExposeTableauEdge = (shot) => shot.zoom < 1 || shot.rotate !== 0
   || (shot.zoom === 1 && (shot.x !== 0.5 || shot.y !== 0.5));
 
+export const opaqueSceneContent = (type, shots) => OPAQUE_TYPES.has(type)
+  || (type === "tableau" && !shots.some(canExposeTableauEdge));
+
 export function collectAssetRefs(v, out = new Set()) {
   if (Array.isArray(v)) v.forEach((x) => collectAssetRefs(x, out));
   else if (v && typeof v === "object") {
@@ -64,7 +67,7 @@ export function compileSceneVisuals(scene, props, overlays, { assetById, usedAss
     }
   }
   return {
-    opaque: Boolean(scene.backdrop) || OPAQUE_TYPES.has(scene.type) || (scene.type === "tableau" && !shots.some(canExposeTableauEdge)),
+    opaque: Boolean(scene.backdrop) || opaqueSceneContent(scene.type, shots),
     header: scene.header ?? null,
     background: scene.background ?? null,
     backdrop: scene.backdrop ? { dim: 0.62, blur: 0, motion: "in", startFrom: 0, ...scene.backdrop } : null,

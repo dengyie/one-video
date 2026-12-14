@@ -214,10 +214,10 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
         ) : null}
         {solid && base}
         {scene.layers ? <LayerStack layers={scene.layers}
-          background={(depth) => warp(backdropMotion, depth === 0 ? children : shots
+          background={(depth) => <><AbsoluteFill style={{ backgroundColor: tl.theme.colors.bg }} />{warp(backdropMotion, depth === 0 ? children : shots
             ? <AbsoluteFill style={{ transform: viewTransform(viewOf(depth), width, height) }}>{children}</AbsoluteFill>
             : scene.type === "canvas" && scene.backdrop && scene.layers?.background?.depth === undefined ? backdrop
-              : picturePlane(depth, "background", children))}
+              : picturePlane(depth, "background", children))}</>}
           content={(depth) => warp(foregroundMotion, picturePlane(depth, "content", content, true))}
           animation={(depth) => <>{scene.actors && <>{warp(foregroundMotion, picturePlane(depth, "animation", <Actors space="world" />))}<Actors space="screen" /></>}</>}
           fx={(depth) => depth === 0 ? <SceneEffects /> : warp(foregroundMotion, picturePlane(depth, "fx", <SceneEffects />))} />

@@ -25,24 +25,24 @@ test("scene layer options compile and beat-timed effects do not generate sound",
   assert.ok(compile({ fx: { effects: [{ ...effect, cue: "missing" }] } }).errors.some((x) => x.includes("unknown cue")));
 });
 
-test("transition coverage does not assume a scene with a translucent background or content plane is opaque", () => {
-  for (const [plane, type, props] of [
-    ["background", "canvas", { items: [] }],
-    ["content", "split", {}],
+test("transition coverage follows the opaque background or full-frame content plane", () => {
+  for (const [type, background, content, opaque] of [
+    ["canvas", 1, 0.5, true],
+    ["canvas", 0.5, 1, false],
+    ["split", 0.5, 1, true],
+    ["split", 0.5, 0.5, false],
   ]) {
     const scenes = [
       { id: "out", type: "canvas", duration: 4 },
-      { id: "in", type, props, duration: 4, enter: "fade", layers: { [plane]: { opacity: 0.5 } } },
+      { id: "in", type, duration: 4, enter: "fade", layers: { background: { opacity: background }, content: { opacity: content } } },
     ];
     const run = () => compileTimeline({
-      config: { style: plane === "background" ? "playful-collage" : "midnight-data" },
+      config: { style: "playful-collage" },
       script: { scenes: scenes.map(({ id }) => ({ id })) }, storyboard: { scenes },
     }).timeline.scenes;
     const [out, incoming] = run();
-    assert.equal(incoming.opaque, false, plane);
-    assert.equal(out.transitionOut.nextOpaque, false, plane);
-    scenes[1].layers[plane].opacity = 1;
-    assert.equal(run()[0].transitionOut.nextOpaque, true, plane);
+    assert.equal(incoming.opaque, opaque, `${type} ${background} ${content}`);
+    assert.equal(out.transitionOut.nextOpaque, opaque);
   }
 });
 
