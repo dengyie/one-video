@@ -91,7 +91,7 @@ export const MediaScene: React.FC<{ asset: string; caption?: string; title?: str
   return (
     <>
       {collage
-        ? <CollageMedia asset={asset} motion={motion} fit={framedFit ?? "cover"} dim={dim ?? 0} startFrom={startFrom} muted={muted} grade={grade} />
+        ? <CollageMedia><MediaFill asset={asset} motion={motion ?? (framedFit === "contain" ? "none" : "in")} fit={framedFit ?? "cover"} dim={dim ?? 0} startFrom={startFrom} muted={muted} grade={grade} /></CollageMedia>
         : <MediaFill asset={asset} motion={motion ?? (aspect === "9:16" && framedFit === "contain" ? "none" : undefined)} fit={framedFit} dim={dim ?? (title ? 0.5 : 0.25)} startFrom={startFrom} muted={muted} grade={grade} />}
       <Credit asset={asset} />
       {(title || subtitle || caption) && (

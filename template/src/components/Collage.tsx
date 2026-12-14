@@ -2,8 +2,6 @@ import React from "react";
 import { AbsoluteFill } from "remotion";
 import { useLayout, useScene, useTheme, useTime, useTimeline } from "../engine/context";
 import { clamp01 } from "../engine/motion";
-import type { GradeSpec } from "../engine/types";
-import { MediaFill, type Motion } from "./Media";
 
 const patterns = [
   ["#FFE698", "radial-gradient(#AD64274D 1.5px, transparent 2px)", "23px 23px"],
@@ -27,9 +25,7 @@ const stickers = [
   [86, 75, -13, 18, "#CCBEFF", -5],
 ];
 
-export function CollageMedia({ asset, fit, dim, motion, startFrom, muted, grade }: {
-  asset: string; fit: "cover" | "contain"; dim: number; motion?: Motion; startFrom?: number; muted?: boolean; grade?: GradeSpec | false;
-}) {
+export function CollageMedia({ children }: React.PropsWithChildren) {
   const theme = useTheme();
   const scene = useScene();
   const { portrait, u, top, height } = useLayout();
@@ -63,7 +59,7 @@ export function CollageMedia({ asset, fit, dim, motion, startFrom, muted, grade 
         boxShadow: `${9 * u}px ${11 * u}px 0 #241830`,
         transform: `translateX(${punch}px) scale(${0.97 + 0.03 * intro})`,
       }}>
-        <MediaFill asset={asset} fit={fit} dim={dim} motion={motion ?? (fit === "contain" ? "none" : "in")} startFrom={startFrom} muted={muted} grade={grade} />
+        {children}
       </div>
     </AbsoluteFill>
   );
