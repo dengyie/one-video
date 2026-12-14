@@ -20,9 +20,12 @@ function identity(video) {
 const isRect = (box) => Array.isArray(box) && box.length === 4 && box.every((v) => Number.isFinite(v) && v >= 0 && v <= 1)
   && box[0] < box[2] && box[1] < box[3];
 
+const isFrameRange = (frames) => Array.isArray(frames) && frames.length === 2
+  && frames.every((f) => Number.isSafeInteger(f) && f >= 0) && frames[0] <= frames[1];
 const isAudioRef = (a) => a && a.profile === "legacy-shadow" && /^[a-f0-9]{64}$/.test(a.sha256)
-  && a.path === `plan/audio/snapshots/${a.sha256}.json` && Array.isArray(a.frames) && a.frames.length === 2
-  && a.frames.every((f) => Number.isSafeInteger(f) && f >= 0) && a.frames[0] <= a.frames[1];
+  && a.path === `plan/audio/snapshots/${a.sha256}.json` && isFrameRange(a.frames);
+const isAspectCut = (cut) => cut && typeof cut.aspect === "string" && /^\d+:\d+$/.test(cut.aspect) && Number.isFinite(cut.fps) && cut.fps > 0
+  && typeof cut.part === "boolean" && isFrameRange(cut.frames);
 
 export function readQcBounds(video) {
   try {
@@ -33,6 +36,7 @@ export function readQcBounds(video) {
     return { step: data.step, samples: data.samples.map((boxes) => Array.isArray(boxes) && boxes.every(isRect) ? boxes : null),
       ...(typeof data.timeline === "string" && /^[a-f0-9]{12,64}$/.test(data.timeline) && { timeline: data.timeline }),
       ...(typeof data.mainTimeline === "string" && /^[a-f0-9]{12,64}$/.test(data.mainTimeline) && { mainTimeline: data.mainTimeline }),
+      ...(isAspectCut(data.aspectCut) && { aspectCut: data.aspectCut }),
       ...(data.usage === "personal" && { usage: data.usage }),
       ...(data.voice && { voice: data.voice }), ...(data.voiceFallback && { voiceFallback: data.voiceFallback }),
       ...(Array.isArray(data.sfxRepeats) && data.sfxRepeats.every((v) => typeof v === "string") && { sfxRepeats: data.sfxRepeats }),
@@ -41,7 +45,7 @@ export function readQcBounds(video) {
   } catch { return null; }
 }
 
-export function writeQcBounds(video, { step, samples, timeline, mainTimeline, usage, voice, voiceFallback, audio, audioDelivery, sfxRepeats }) {
+export function writeQcBounds(video, { step, samples, timeline, mainTimeline, aspectCut, usage, voice, voiceFallback, audio, audioDelivery, sfxRepeats }) {
   writeJson(qcBoundsPath(video), { version: 1, ...identity(video), step, samples, ...(timeline && { timeline }), ...(mainTimeline && { mainTimeline }),
-    ...(usage === "personal" && { usage }), voice, voiceFallback, audioDelivery, sfxRepeats, audio: audio ?? undefined });
+    aspectCut, ...(usage === "personal" && { usage }), voice, voiceFallback, audioDelivery, sfxRepeats, audio: audio ?? undefined });
 }

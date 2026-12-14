@@ -12,12 +12,15 @@ import { clampT, r3 } from "./util.mjs";
 // config.sfx.transition: one sound for every boundary, or a map by transition type ("*" = rest).
 // sfx.transition: "auto" maps each transition type to a library category that fits its motion.
 export const AUTO_TRANSITION_SFX = { "*": "whoosh-soft", fade: null, dip: null, slide: "whoosh-soft", push: "whoosh-fast", wipe: "swish", whip: "whip", zoom: "whoosh-cinematic", punch: "impact", iris: "swish", clock: "swish", through: "whoosh-cinematic" };
+export const directedSfxConfig = ({ sfx, soundDirection }) =>
+  sfx ?? (soundDirection === true ? { transition: "auto", overlays: "auto", motion: "auto" } : undefined);
 
 // Sound name → public/ path: "synth:tick" (force the procedural sound) becomes sfx/synth-tick.wav.
 export const sfxFile = (name) => `sfx/${name.replace(/[^a-z0-9-]/gi, "-")}.wav`;
 
-export function resolveSfxSettings({ style, sfx }) {
-  return style === "playful-collage"
+export function resolveSfxSettings(config) {
+  const sfx = directedSfxConfig(config);
+  return config.style === "playful-collage"
     ? { sfx: { motion: "auto", ...sfx }, automaticLimit: 4 }
     : { sfx, automaticLimit: Infinity };
 }
@@ -143,12 +146,28 @@ export function createSfxCuePlan(config, fps, { automaticLimit = Infinity } = {}
         ownership.set(cues.at(-1), { sceneId, authored: b.sfx !== undefined, boundary: true });
       }
     },
-    resolve(scenes, { root, errors, catalog, soundDirection }) {
+    boundaryAccent(b) {
+      const sound = b.sfx !== undefined ? b.sfx : cfg.transition === null && config?.transition === null
+        ? null : transitionSfx(cfg.transition, b.type) ?? undefined;
+      return { ...(sound !== undefined && { sound }), volume: r3(cfg.volume * 0.7) };
+    },
+    resolve(scenes, { root, errors, catalog, soundDirection, accents = [] }) {
       const direction = soundDirection && directedSfx(soundDirection, fps);
-      const scheduled = cues.filter((c) => !direction || ownership.get(c).authored && direction.apply(c, ownership.get(c)));
+      const accentFrames = new Set(accents.map(({ frame }) => frame));
+      const separate = (c) => ownership.get(c).authored || !accentFrames.has(Math.round(c.at * fps));
+      const scheduled = cues.filter((c) => separate(c) && (!direction || ownership.get(c).authored && direction.apply(c, ownership.get(c))));
+      const occupied = new Set(scheduled.map(({ at }) => Math.round(at * fps)));
+      for (const { frame, kind, sceneId, sound = kind === "cut" ? "whoosh-soft" : kind === "reveal" ? "impact" : "swish",
+        volume = r3(cfg.volume * 0.65) } of accents) {
+        if (!sound || !volume || occupied.has(frame)) continue;
+        const cue = { at: r3(frame / fps), volume, sound, src: sfxFile(sound) };
+        if (direction && !direction.apply(cue, { sceneId, authored: true })) continue;
+        occupied.add(frame);
+        scheduled.push(cue);
+      }
       if (direction) for (const cue of cues) {
         const owner = ownership.get(cue);
-        if (!owner.authored && !scheduled.some((s) => Math.abs(s.at - cue.at) < 0.2) && direction.apply(cue, owner)) scheduled.push(cue);
+        if (separate(cue) && !owner.authored && !scheduled.some((s) => Math.abs(s.at - cue.at) < 0.2) && direction.apply(cue, owner)) scheduled.push(cue);
       }
       const lock = root && (scheduled.length || cfg.motion === "auto") ? readSfxLock(root) : null;
       if (cfg.motion === "auto") {

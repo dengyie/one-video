@@ -1,6 +1,6 @@
 // render / stills / studio / qc / publish / build / doctor
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { basename, join, relative, resolve } from "node:path";
+import { basename, extname, join, relative, resolve } from "node:path";
 import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
@@ -34,7 +34,7 @@ import { frameRgb } from "../lib/vision/screen.mjs";
 import { assetFileExists, depthTools, ensureClipFrames, fetchProjectAssets, prepareDepth } from "../lib/assets/index.mjs";
 import { IMAGE_DEFAULTS, VIDEO_DEFAULTS } from "../lib/generate/index.mjs";
 import { llmConfig } from "../lib/llm/client.mjs";
-import { prepareCutMusic } from "../lib/audio/music.mjs";
+import { effectiveMusicConfig, prepareCutMusic } from "../lib/audio/music.mjs";
 import { prepareRenderBeats, prepareSoundtrack } from "../lib/soundtrack/index.mjs";
 import { writeImageSheets } from "../lib/vision/sheet.mjs";
 import { workerHosts } from "../lib/core/worker.mjs";
@@ -56,19 +56,19 @@ export const autoConcurrency = (cpus = availableParallelism(), mem = totalmem())
   Math.max(1, Math.min(4, cpus, Math.floor(mem / 1.5e9)));
 
 // Compile + gate the timeline; renders never start from a stale or failing plan.
-function freshTimeline(project, { force = false, onCheck, prepareSounds = false } = {}) {
-  let res = checkProject(project, { needTimings: true });
+function freshTimeline(project, { force = false, onCheck, prepareSounds = false, visualOnly = false } = {}) {
+  let res = checkProject(project, { needTimings: true, visualOnly });
   if (prepareSounds && res.timeline?.sfx.length) {
     prepareSfx(project, { allowLocal: true }, res);
     res = checkProject(project, { needTimings: true, plan: res.plan });
   }
-  if ((!res.errors.length || force) && prepareCutMusic(project.root, project.config.music, res.timeline, res.plan.script)) {
+  if (!visualOnly && (!res.errors.length || force) && prepareCutMusic(project.root, effectiveMusicConfig(project.root, project.config), res.timeline, res.plan.script)) {
     res = checkProject(project, { needTimings: true, plan: res.plan });
   }
   printIssues(res.issues);
   if (res.errors.length && !force) throw new UserError(`${res.errors.length} pre-compose error(s); fix them before rendering (or --force)`);
   onCheck?.(res);
-  writeJson(project.paths.timeline, res.timeline);
+  if (!visualOnly) writeJson(project.paths.timeline, res.timeline);
   return res.timeline;
 }
 
@@ -82,7 +82,7 @@ function commonFlags(project) {
 
 export const h264OutputPath = (file) => basename(file).includes(".") ? file : `${file}.mp4`;
 
-async function renderWithBounds(project, flags, tl, file, range, manifest, { legacy, audioIssue }) {
+async function renderWithBounds(project, flags, tl, file, range, manifest, { legacy, audioIssue, cleanMaster }) {
   const id = `qc-${randomUUID()}`;
   const start = range?.[0] ?? 0;
   const end = range?.[1] ?? tl.totalFrames - 1;
@@ -92,7 +92,7 @@ async function renderWithBounds(project, flags, tl, file, range, manifest, { leg
   const props = join(dir, "props.json");
   const video = resolve(TEMPLATE_DIR, file);
   try {
-    writeFileSync(props, JSON.stringify({ ...tl, qcBounds: { id, start, step } }));
+    writeFileSync(props, JSON.stringify({ ...tl, cleanMaster, qcBounds: { id, start, step } }));
     rmSync(qcBoundsPath(video), { force: true });
     await run(REMOTION_BIN, [...flags, `--props=${props}`, `--public-dir=${project.p("public")}`], { cwd: TEMPLATE_DIR, stdio: "inherit" });
     const cutId = project.aspect ? `main-${aspectTag(project.aspect)}` : "main";
@@ -111,6 +111,7 @@ async function renderWithBounds(project, flags, tl, file, range, manifest, { leg
     const mainTimelinePath = project.p("plan/timeline.json");
     const mainTimeline = project.aspect && existsSync(mainTimelinePath) ? fileSha256(mainTimelinePath) : undefined;
     writeQcBounds(video, { step, samples, timeline: timelineHash(tl), mainTimeline, voice: tl.voice, voiceFallback: tl.voiceFallback,
+      aspectCut: project.aspect && { aspect: project.aspect, fps: tl.fps, frames: [start, end], part: start > 0 || end < tl.totalFrames - 1 },
       usage: project.config.usage,
       sfxRepeats: repeatedSfx(tl, start / tl.fps, (end - start + 1) / tl.fps),
       audioDelivery: stems ? "external" : "remotion",
@@ -162,7 +163,6 @@ async function renderCut(project, tl, args, audioIssue) {
   }
   const { v, file } = args.out || variant ? { v: null, file: h264OutputPath(args.out ?? variant) } : versionFile(project, { draft, part });
   const flags = [
-    "render", ENTRY, COMPOSITION, file,
     "--codec=h264", "--audio-codec=aac", `--audio-bitrate=${DELIVERY_AUDIO_BITRATE}`,
     `--concurrency=${args.concurrency ?? project.config.render?.concurrency ?? autoConcurrency()}`,
     `--crf=${draft ? 30 : project.config.render?.crf ?? 18}`,
@@ -180,26 +180,52 @@ async function renderCut(project, tl, args, audioIssue) {
   log(`rendering ${span}${tl.duration.toFixed(1)}s ${tl.width}x${tl.height}${draft ? " (draft, half scale)" : ""}${v ? ` as v${v}` : ""} → ${file}`);
   const t0 = Date.now();
   const manifest = await recordAudioManifest(project, tl, { snapshot: true });
-  await renderWithBounds(project, flags, tl, file, range, manifest, { legacy: Boolean(args.legacyAudio), audioIssue });
+  const renderTo = (target, cleanMaster) => renderWithBounds(project,
+    ["render", ENTRY, COMPOSITION, target, ...flags], tl, target, range, manifest,
+    { legacy: Boolean(args.legacyAudio), audioIssue, cleanMaster });
+  const removeOutput = (target) => {
+    const path = resolve(TEMPLATE_DIR, target);
+    removeDeliveryStems(path);
+    rmSync(qcBoundsPath(path), { force: true });
+    rmSync(path, { force: true });
+  };
+  await renderTo(file, true);
+  let overlays, overlayError;
+  const ext = extname(file);
+  const target = `${ext ? file.slice(0, -ext.length) : file}.with-overlays.mp4`;
+  if (args.withOverlays === true || project.config.render?.withOverlays === true) {
+    log(`rendering optional caption/watermark composite → ${target}`);
+    try {
+      await renderTo(target, false);
+      overlays = target;
+    } catch (error) {
+      removeOutput(target);
+      overlayError = error;
+    }
+  } else if (variant) removeOutput(target);
   if (needsApproval && (previewHash !== previewProducts() || previewGate(project))) {
-    removeDeliveryStems(file);
-    rmSync(qcBoundsPath(file), { force: true });
-    rmSync(file, { force: true });
+    removeOutput(file);
+    if (overlays) removeOutput(overlays);
     throw new UserError("the approved preview or its inputs changed during render; run: onevideo preview");
   }
   const secs = Math.round((Date.now() - t0) / 1000);
-  if (!v) { log(`rendered in ${secs}s → ${file}`); return file; }
+  if (!v) {
+    log(`rendered clean master in ${secs}s → ${file}`);
+    if (overlayError) throw overlayError;
+    return file;
+  }
   const prev = readRenders(project).at(-1);
   const hash = timelineHash(tl);
   const rec = recordRender(project, {
-    v, file, at: new Date().toISOString(), draft, part, offset: range ? +(range[0] / tl.fps).toFixed(3) : 0,
+    v, file, ...(overlays && { overlays }), at: new Date().toISOString(), draft, part, offset: range ? +(range[0] / tl.fps).toFixed(3) : 0,
     frames: range ?? [0, Math.round(tl.duration * tl.fps) - 1], ...(args.scenes ? { scenes: String(args.scenes).split(",") } : {}),
     ...(project.config.usage === "personal" && { usage: project.config.usage }),
     timeline: hash, ...(!draft && !part && { sha256: fileSha256(file) }), seconds: secs, ...(tl.voice && { voice: tl.voice }), ...(typeof args.note === "string" ? { note: args.note } : {}),
     ...(manifest && { audio: { ...manifest, frames: range ?? [0, tl.totalFrames - 1] } }),
   }, { alias });
-  log(`rendered v${v} in ${secs}s → ${rec.file} (${rec.alias})${prev && prev.timeline === hash ? `; timeline unchanged since v${prev.v}` : ""}`);
+  log(`rendered clean master v${v} in ${secs}s → ${rec.file} (${rec.alias})${prev && prev.timeline === hash ? `; timeline unchanged since v${prev.v}` : ""}`);
   if (prev) log(`compare: onevideo sheet --vs v${prev.v}`);
+  if (overlayError) throw overlayError;
   return alias;
 }
 
@@ -217,7 +243,7 @@ export async function versions(args) {
 }
 
 // One JPEG per scene and fraction of it (--at 0.7 or a list 0.3,0.6,0.9; a list adds the fraction to the name).
-async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeOverlays = false, probeContrast = false, keyFrames = false }) {
+async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeOverlays = false, probeContrast = false, keyFrames = false, visualOnly = false }) {
   if (ats.some((a) => !Number.isFinite(a) || a < 0 || a > 1)) throw new UserError(`--at takes fractions 0–1, got "${ats.join(",")}"`);
   mkdirSync(dir, { recursive: true });
   const shots = [], extras = [];
@@ -243,7 +269,9 @@ async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeO
     const frames = samplePlan
       ? samplePlan.frames.map(({ frame, scene, file }) => ({ frame, scene, file: file ?? join(dir, `sample-${frame}.jpg`) }))
       : [...shots.map(({ frame, file, scene }) => ({ frame, file, scene })), ...extras.map(({ frame, scene }) => ({ frame, scene, file: join(tmp, `overlay-${frame}.jpg`) }))];
-    writeFileSync(job, JSON.stringify({ entry: ENTRY, composition: COMPOSITION, props: project.paths.timeline, publicDir: project.p("public"), scale: 0.5, probe: true, ...(probeContrast && { contrastDir: tmp }), frames, out }));
+    const props = visualOnly ? join(tmp, "props.json") : project.paths.timeline;
+    if (visualOnly) writeJson(props, { ...tl, music: null, sfx: [], scenes: tl.scenes.map((scene) => ({ ...scene, audio: null })) });
+    writeFileSync(job, JSON.stringify({ entry: ENTRY, composition: COMPOSITION, props, publicDir: project.p("public"), scale: 0.5, probe: true, ...(probeContrast && { contrastDir: tmp }), frames, out }));
     await run(process.execPath, [join(TEMPLATE_DIR, "stills.mjs"), job], { cwd: TEMPLATE_DIR, stdio: "inherit" });
     const records = readJson(out);
     if (samplePlan) {
@@ -266,11 +294,10 @@ export async function stills(args) {
   const project = withAspect(loadProject(), args.aspect);
   requireProjectRenderer(project);
   await ensureClipFrames(project, { log });
-  await prepareRenderBeats(project, { log });
-  await ensureVariantTimings(project);
-  const tl = freshTimeline(project, { force: Boolean(args.force) });
+  await ensureVariantTimings(project, { reuseOnly: true });
+  const tl = freshTimeline(project, { force: Boolean(args.force), visualOnly: true });
   const dir = join(project.paths.out, "stills", ...(project.aspect ? [aspectTag(project.aspect)] : []));
-  const { probe, coverage } = await renderStills(project, tl, { dir, only: typeof args.scene === "string" ? args.scene.split(",") : null, ats: args.at !== undefined ? String(args.at).split(",").map(Number) : [0.7], probeOverlays: args.at === undefined, keyFrames: tl.aspect === "9:16" && Boolean(args.keyFrames) });
+  const { probe, coverage } = await renderStills(project, tl, { dir, only: typeof args.scene === "string" ? args.scene.split(",") : null, ats: args.at !== undefined ? String(args.at).split(",").map(Number) : [0.7], probeOverlays: args.at === undefined, keyFrames: tl.aspect === "9:16" && Boolean(args.keyFrames), visualOnly: true });
   for (const c of coverage ?? []) {
     if (c.status !== "sampled") warn(`[portrait-coverage] scene "${c.scene}" ${c.kind} at ${c.start.toFixed(2)}–${c.end.toFixed(2)}s: no stable sample after reveal`);
   }
@@ -436,8 +463,9 @@ async function reviewRender(project, requestedVideo) {
   // another version's report goes beside its own frames, so it can never be approved for publishing.
   const isMain = video === main || sameFile(video, main);
   const subject = isMain ? reviewSubject(project) : null;
-  const tl = readJson(project.paths.timeline);
-  const outDir = isMain ? join(project.paths.out, "qc") : join(project.paths.out, "qc", entry ? `v${entry.v}` : basename(video, ".mp4"));
+  const timelinePath = entry?.aspect ? aspectTimelinePath(entry.aspect) : "plan/timeline.json";
+  const tl = readJson(project.p(timelinePath));
+  const outDir = isMain ? join(project.paths.out, "qc") : join(project.paths.out, "qc", entry?.v && !entry.overlay ? `v${entry.v}` : basename(video, ".mp4"));
   const version = isMain && !entry?.part && !entry?.draft && /^out\/versions\/v\d+\.mp4$/.test(entry?.file) && project.p(entry.file);
   const verifiedVersion = version && subject?.sha256 && subject.sha256 === entry.sha256 && existsSync(version) &&
     (sameFile(main, version) || fileSha256(version) === subject.sha256);
@@ -458,7 +486,7 @@ async function reviewRender(project, requestedVideo) {
     ...(timelineMatches ? frameLocation(tl, offsetFrame + from, offsetFrame + to, offsetFrame) : { fileFrame: from }),
     evidence: files.map(({ frame, file }) => ({ fileFrame: frame, file: relative(project.root, file) })),
     hint: id === "black-frames" ? "Inspect both sides of the dark interval for missing picture." : "Check whether the subject intentionally holds still.",
-  })), { aspect: tl.aspect, fps, timeline: productsHash(project.root, ["plan/timeline.json"]),
+  })), { aspect: tl.aspect, fps, timeline: productsHash(project.root, [timelinePath]),
     timelineMatches, ...(!timelineMatches && { limitation: "Render is not linked to this timeline; finding frames are file-local." }), sampling });
   const reportPath = isMain ? project.paths.review : join(outDir, "review.json");
   if (isMain && (JSON.stringify(reviewSubject(project)) !== JSON.stringify(subject) ||
@@ -774,7 +802,7 @@ export async function build(args) {
     else log(`reusing current preview: ${previewGate(project) ?? "already approved"}`);
     return;
   }
-  await renderCut(project, tl, { draft: output === "draft", concurrency: args.concurrency, legacyAudio: args.legacyAudio });
+  await renderCut(project, tl, { draft: output === "draft", concurrency: args.concurrency, legacyAudio: args.legacyAudio, withOverlays: args.withOverlays });
   if (output === "draft") return;
   const review = await reviewRender(loadProject());
   if (review.verdict !== "fail") log(review.usage === "personal"

@@ -11,7 +11,7 @@ import { previewOutdated, productsHash } from "../cli/lib/core/state.mjs";
 import { previewEvidence, previewInputs } from "../cli/lib/core/preview-inputs.mjs";
 import { prepareCutTimeline } from "../cli/commands/render.mjs";
 import { loadCatalog } from "../cli/lib/library/catalog.mjs";
-import { createSfxCuePlan } from "../cli/lib/timeline/sfx.mjs";
+import { createSfxCuePlan, resolveSfxSettings } from "../cli/lib/timeline/sfx.mjs";
 import { compileTimeline } from "../cli/lib/timeline/index.mjs";
 import { estimatedTimings, example, ROOT } from "./helpers.mjs";
 
@@ -25,6 +25,24 @@ test("automatic repetition limits leave authored cues alone", () => {
   const result = plan.resolve(scenes, { errors, catalog: { entries: [] } });
   assert.deepEqual(errors, []);
   assert.deepEqual(result.map(({ sound, at }) => [sound, at]), [0, 0.6, 2, 4, 6].map((at) => ["whoosh-soft", at]));
+});
+
+test("collage preserves the directed palette and beat accents while limiting motion variants", () => {
+  const { sfx, automaticLimit } = resolveSfxSettings({ style: "playful-collage", soundDirection: true });
+  assert.deepEqual(sfx, { transition: "auto", overlays: "auto", motion: "auto" });
+  const scenes = Array.from({ length: 8 }, (_, i) => ({
+    id: `photo-${i}`, start: i * 2, type: "media", props: { collage: true },
+  }));
+  const accents = scenes.map(({ id, start }) => ({ sceneId: id, frame: (start + 1) * 30, kind: "cut" }));
+  const errors = [];
+  const plan = createSfxCuePlan(sfx, 30, { automaticLimit });
+  plan.scene({ id: "photo-0", sfx: [{ sound: "whoosh-soft", at: 0.6 }] }, [], 2, 0, errors);
+  const cues = plan.resolve(scenes, { errors, accents, catalog: { entries: [] } });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(cues.filter(({ motion }) => motion).map(({ at, sound }) => [at, sound]),
+    [0, 2, 4, 6].map((at) => [at, "whoosh-soft"]));
+  assert.deepEqual(cues.filter(({ motion }) => !motion).map(({ at, sound }) => [at, sound]),
+    [0.6, ...accents.map(({ frame }) => frame / 30)].map((at) => [at, "whoosh-soft"]));
 });
 
 function projectWithTimings(t) {
