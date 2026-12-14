@@ -32,10 +32,7 @@ export function compileActors(actors, ctx, errors, where) {
       let t = clampT(result.t, ctx.duration);
       const authored = at !== undefined || cue !== undefined;
       const explicitBeat = typeof at === "object" && at.beat !== undefined;
-      if (authored && ctx.snap && ctx.align && snap !== false && !explicitBeat) {
-        const reveal = ["pop", "draw", "count"].includes(action.type);
-        t = ctx.align(t, reveal ? "reveal" : "motion");
-      }
+      if (authored && ctx.snap && ctx.snapTime && snap !== false && !explicitBeat) t = ctx.snapTime(t);
       return { ...action, t: r3(t) };
     }).sort((a, b) => a.t - b.t);
     return { ...a, actions };

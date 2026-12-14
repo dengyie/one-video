@@ -32,7 +32,8 @@ test("actor schema and compiler preserve ordered, beat-aligned scene-local actio
     ["walk", 0], ["hop", 0.425], ["look", 0.533], ["react", 1], ["point", 1.07],
   ]);
   assert.ok(screenEvents(timeline).some(({ what, t }) => what === "prop" && t === 1.07));
-  assert.ok(timeline.accents.some(({ frame, kind }) => frame === 30 && kind === "motion"));
+  assert.deepEqual(timeline.accents, undefined);
+  assert.deepEqual(timeline.sfx, []);
   assert.equal(compile(actors, { snap: false }).timeline.scenes[0].actors[0].actions.find((a) => a.type === "react").t, 1.07);
 });
 

@@ -145,8 +145,9 @@ export function compileTimeline({ config, authoredConfig = config, script, story
 
   for (const { sb, sc, tm, lines, duration, durationInFrames, from } of cut) {
     const start = from / fps;
+    const snapFrame = (t, preferBar) => beatFrame(start + t, { ...grid, preferBar, min: from + 1, max: from + durationInFrames - 1 });
     const align = rhythmic && sb.snap !== false ? (t, kind, sound, volume, preferBar = kind === "cut") => {
-      const frame = beatFrame(start + t, { ...grid, preferBar, min: from + 1, max: from + durationInFrames - 1 });
+      const frame = snapFrame(t, preferBar);
       if (frame === undefined) return t;
       accents.push({ sceneId: sb.id, frame, kind, ...(sound !== undefined && { sound }), ...(volume !== undefined && { volume }) });
       return (frame - from) / fps;
@@ -222,7 +223,11 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       props.regionAspect = w / h;
     }
     const ctx = { cues, lines, duration, start, beats, downbeats, snap: snap && sb.snap !== false, align };
-    const actors = compileActors(sb.actors ?? [], ctx, errors, `scene "${sb.id}"`);
+    const snapTime = align ? (t) => {
+      const frame = snapFrame(t, false);
+      return frame === undefined ? t : (frame - from) / fps;
+    } : null;
+    const actors = compileActors(sb.actors ?? [], { ...ctx, snapTime }, errors, `scene "${sb.id}"`);
     let inheritedCamera = false;
     // A canvas scene with `inherit` continues the previous canvas: same world, camera picks up
     // where it left off (cut into it for a seamless join).
