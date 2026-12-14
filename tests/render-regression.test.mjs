@@ -203,20 +203,24 @@ test("layered backgrounds control the default theme backdrop", {
   try {
     const publicDir = join(dir, "public");
     mkdirSync(publicDir);
+    const photo = join(publicDir, "photo.png");
+    await ffmpeg(["-y", "-f", "lavfi", "-i", "color=red:s=32x32", "-frames:v", "1", "-threads", "1", photo]);
     const { timeline, errors } = compileTimeline({
       config: { width: 320, height: 180, theme: { background: "grid", colors: { bg: "#112233", bgAlt: "#aabbcc" } } },
-      script: { scenes: ["show", "legacy", "hide"].map((id) => ({ id })) },
-      storyboard: { scenes: ["show", "legacy", "hide"].map((id) => ({
-        id, type: "canvas", duration: 2, enter: id === "hide" ? "fade" : "cut", props: { items: [], floor: false },
+      assets: { items: [{ id: "photo", kind: "image", file: "photo.png", license: "generated" }] },
+      script: { scenes: ["show", "legacy", "hide", "push"].map((id) => ({ id })) },
+      storyboard: { scenes: ["show", "legacy", "hide", "push"].map((id) => ({
+        id, type: "canvas", duration: 2, enter: id === "hide" ? "fade" : id === "push" ? "push" : "cut", props: { items: [], floor: false },
+        ...(id === "push" && { backdrop: { asset: "photo" } }),
         ...(id !== "legacy" && { layers: { background: { depth: 0, opacity: id === "show" ? 1 : 0 } } }),
       })) },
     });
     assert.deepEqual(errors, []);
     const props = join(dir, "timeline.json");
     writeFileSync(props, JSON.stringify(timeline));
-    const [show, , hide] = timeline.scenes;
+    const [show, , hide, push] = timeline.scenes;
     const overlap = hide.from - hide.transitionIn.lead;
-    const frames = [show.from + 15, hide.from + 15, overlap - 1, overlap, hide.from]
+    const frames = [show.from + 15, hide.from + 15, overlap - 1, overlap, hide.from, push.from, push.from + 15]
       .map((frame) => ({ frame, file: join(dir, `${frame}.png`) }));
     await withRegressionBrowser(dir, async (browser) => {
       const job = join(dir, "job.json");
@@ -224,7 +228,7 @@ test("layered backgrounds control the default theme backdrop", {
       execFileSync(process.execPath, [join(template, "stills.mjs"), job], { timeout: 120_000 });
       browser.check();
     });
-    const [shown, hidden, before, start, mid] = await Promise.all(frames.map(async ({ file }) => {
+    const [shown, hidden, before, start, mid, pushing, pushed] = await Promise.all(frames.map(async ({ file }) => {
       const { rgb } = await frameRgb(file, { width: 320 });
       return [...rgb.subarray((36 * 320 + 224) * 3, (36 * 320 + 224) * 3 + 3)];
     }));
@@ -232,6 +236,8 @@ test("layered backgrounds control the default theme backdrop", {
     assert.deepEqual(hidden, [17, 34, 51]);
     assert.ok(Math.abs(start[0] - before[0]) < 10, `legacy backdrop jumped at fade start: ${start} vs ${before}`);
     assert.ok(mid[0] < start[0] - 15 && mid[0] > hidden[0] + 15, `legacy backdrop should fade through the overlap: ${mid}`);
+    assert.deepEqual(pushing, hidden, "a hidden photo plane must not expose theme art during a push");
+    assert.deepEqual(pushed, hidden);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

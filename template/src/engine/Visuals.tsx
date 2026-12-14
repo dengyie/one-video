@@ -250,7 +250,7 @@ const SceneVisual: React.FC<{ scene: Scene; theme: Theme }> = ({ scene, theme })
         <SceneFrame
           scene={scene}
           length={length}
-          base={<AbsoluteFill style={{ backgroundColor: theme.colors.bg }}><Backdrop variant={theme.background} /></AbsoluteFill>}
+          base={<AbsoluteFill style={{ backgroundColor: theme.colors.bg }}>{!scene.layers && <Backdrop variant={theme.background} />}</AbsoluteFill>}
           content={<Comp {...scene.props} />}
           header={scene.header && <Header title={scene.header.title} subtitle={scene.header.subtitle} />}
         >
