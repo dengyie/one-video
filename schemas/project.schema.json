@@ -500,6 +500,11 @@
           ],
           "description": "story: scored to the cut — intro, rise, turn, climax and resolve follow the script beats (or music.arc), one motif throughout"
         },
+        "mood": {
+          "type": "string",
+          "minLength": 1,
+          "description": "preferred catalog mood for automatic sound direction"
+        },
         "seed": {
           "type": "integer"
         },
@@ -714,7 +719,22 @@
       "properties": {
         "snap": {
           "type": "boolean",
-          "description": "snap shot times to music beats within 0.12 s (default true)"
+          "description": "snap shots and eligible scene boundaries to music (default true)"
+        },
+        "scenes": {
+          "type": "boolean",
+          "description": "enable or disable scene and shared accent snapping (defaults on with sound direction or manual BPM)"
+        },
+        "bpm": {
+          "type": "number",
+          "minimum": 30,
+          "maximum": 300,
+          "description": "override analyzed music tempo"
+        },
+        "phase": {
+          "type": "number",
+          "minimum": 0,
+          "description": "first downbeat in cut-relative seconds for manual BPM"
         }
       }
     }

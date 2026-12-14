@@ -1,0 +1,77 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { effectiveMusicConfig, loadMusicGrid } from "../cli/lib/audio/music.mjs";
+import { writeWav } from "../cli/lib/audio/wav.mjs";
+import { loadProject, writeJson } from "../cli/lib/core/project.mjs";
+import { validateNamed } from "../cli/lib/core/schema.mjs";
+import { prepareRenderBeats } from "../cli/lib/soundtrack/index.mjs";
+import { compileTimeline, directedSfxConfig, prepareSfx } from "../cli/lib/timeline/index.mjs";
+import { collectAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
+
+const title = (id, extra) => ({ id, type: "title", enter: "cut", props: { title: id }, ...extra });
+
+test("manual phase snaps compatible cuts and their shared accents without shortening narration", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ov-rhythm-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const config = {
+    name: "rhythm", title: "Rhythm", pipeline: "data-explainer", style: "midnight-data", aspect: "16:9",
+    fps: 30, soundDirection: true, beats: { bpm: 120, phase: 0.2 },
+  };
+  writeJson(join(root, "onevideo.json"), config);
+  const project = loadProject(root);
+  const script = { scenes: [{ id: "intro", narration: "First phrase." }, { id: "detail", narration: "Second phrase." }, { id: "outro" }] };
+  const storyboard = { scenes: [
+    title("intro", { hold: 0.54 }),
+    title("detail", { hold: 0.5, overlays: [{ type: "flash", at: 0.57, snap: true }], shots: [{ at: 0 }, { at: 1.07, cut: true }] }),
+    title("outro", { duration: 2, snap: false }),
+  ] };
+  const timings = { scenes: {
+    intro: { file: "audio/intro.wav", duration: 1.76, lines: [{ text: "First phrase.", start: 0, end: 1.76 }] },
+    detail: { file: "audio/detail.wav", duration: 1.3, lines: [{ text: "Second phrase.", start: 0.2, end: 1.3 }] },
+  } };
+  for (const { file, duration } of Object.values(timings.scenes)) {
+    writeWav(project.p("public", file), { sampleRate: 24000, channels: 1, samples: new Int16Array(duration * 24000) });
+  }
+  writeWav(project.p("public", "music/bgm.wav"), { sampleRate: 24000, channels: 1, samples: new Int16Array(7 * 24000) });
+  const compile = (board = storyboard) => compileTimeline({ root, config, script, storyboard: board, timings });
+  const pre = compile();
+  prepareSfx(project, {}, { plan: { storyboard }, timeline: pre.timeline });
+  const { timeline, errors } = compile();
+  assert.deepEqual(errors, []);
+  assert.deepEqual(validateNamed("project", config), []);
+  assert.deepEqual(validateNamed("storyboard", storyboard), []);
+  assert.deepEqual(timeline.scenes.map(({ from }) => from), [0, 66, 123]);
+  assert.equal(timeline.totalFrames, 183);
+  assert.equal(timeline.scenes[1].overlays[0].t, 0.5);
+  assert.equal(timeline.scenes[1].shots[1].t, 1);
+  assert.deepEqual(timeline.accents.map(({ frame, kind }) => [frame, kind]), [[66, "cut"], [81, "reveal"], [96, "cut"]]);
+  assert.deepEqual(timeline.sfx.map(({ sound, at }) => [sound, at]), [["whoosh-soft", 2.2], ["impact", 2.7], ["whoosh-soft", 3.2]]);
+  const manifest = await collectAudioManifest(project, timeline);
+  assert.deepEqual(manifest.beatGrid.downbeatSamples, [9600, 105600, 201600]);
+  assert.deepEqual(manifest.tracks.find(({ role }) => role === "sfx").placements.map(({ startSample }) => startSample), [105600, 129600, 153600]);
+  const late = [storyboard.scenes[0], { ...storyboard.scenes[1], hold: 0.65 }];
+  assert.equal(compile({ scenes: [...late, storyboard.scenes[2]] }).timeline.scenes[2].from, 128);
+  assert.equal(compile({ scenes: [...late, { ...storyboard.scenes[2], snap: true }] }).timeline.scenes[2].from, 126);
+  assert.equal(compile({ scenes: [title("intro", { duration: 2.3 }), ...storyboard.scenes.slice(1)] }).timeline.scenes[1].from, 69);
+});
+
+test("sound direction prepares a mood-matched bundled track or a procedural bed and defaults to the SFX palette", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ov-auto-sound-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const config = { soundDirection: true, music: { mood: "uplifting" } };
+  writeJson(join(root, "onevideo.json"), config);
+  const project = loadProject(root);
+  await prepareRenderBeats(project, { log() {} });
+  const music = effectiveMusicConfig(root, config);
+  assert.equal(music.track, "incompetech-stoic-morning");
+  assert.ok(loadMusicGrid(root, music).beats.length);
+  assert.deepEqual(directedSfxConfig(config), { transition: "auto", overlays: "auto", motion: "auto" });
+  assert.deepEqual(directedSfxConfig({ ...config, sfx: { transition: null } }), { transition: null });
+  const missing = { ...project, config: { name: "rhythm", title: "Rhythm", pipeline: "data-explainer", ...config, music: { mood: "no-such-mood", preset: "bright" } } };
+  await prepareRenderBeats(missing, { log() {} });
+  assert.ok(existsSync(missing.p("public/music/bgm.wav")));
+  assert.equal(loadMusicGrid(root, effectiveMusicConfig(root, missing.config)).source, "synth:bright");
+});

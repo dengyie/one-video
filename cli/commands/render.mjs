@@ -34,7 +34,7 @@ import { frameRgb } from "../lib/vision/screen.mjs";
 import { assetFileExists, depthTools, ensureClipFrames, fetchProjectAssets, prepareDepth } from "../lib/assets/index.mjs";
 import { IMAGE_DEFAULTS, VIDEO_DEFAULTS } from "../lib/generate/index.mjs";
 import { llmConfig } from "../lib/llm/client.mjs";
-import { prepareCutMusic } from "../lib/audio/music.mjs";
+import { effectiveMusicConfig, prepareCutMusic } from "../lib/audio/music.mjs";
 import { prepareRenderBeats, prepareSoundtrack } from "../lib/soundtrack/index.mjs";
 import { writeImageSheets } from "../lib/vision/sheet.mjs";
 import { workerHosts } from "../lib/core/worker.mjs";
@@ -62,7 +62,7 @@ function freshTimeline(project, { force = false, onCheck, prepareSounds = false 
     prepareSfx(project, { allowLocal: true }, res);
     res = checkProject(project, { needTimings: true, plan: res.plan });
   }
-  if ((!res.errors.length || force) && prepareCutMusic(project.root, project.config.music, res.timeline, res.plan.script)) {
+  if ((!res.errors.length || force) && prepareCutMusic(project.root, effectiveMusicConfig(project.root, project.config), res.timeline, res.plan.script)) {
     res = checkProject(project, { needTimings: true, plan: res.plan });
   }
   printIssues(res.issues);

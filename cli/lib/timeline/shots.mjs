@@ -42,7 +42,11 @@ export function compileShots(spec, ctx) {
     const res = resolveWhen(sh, ctx);
     if (res.error) { errors.push(`shot ${k}: ${res.error}`); continue; }
     let t = clampT(res.t, duration);
-    if (snap && beats.length && sh.snap !== false) t = (sh.cut ? snapToBar(start + t, beats, ctx.downbeats) : snapToBeat(start + t, beats, 0.12)) - start;
+    if (snap && beats.length && sh.snap !== false) {
+      if (ctx.align) {
+        if (t > 0) t = ctx.align(t, sh.cut ? "cut" : "motion");
+      } else t = (sh.cut ? snapToBar(start + t, beats, ctx.downbeats) : snapToBeat(start + t, beats, 0.12)) - start;
+    }
     let { zoom = 1, x = 0.5, y = 0.5 } = sh;
     if (Array.isArray(sh.focus)) {
       const [fx, fy, fw, fh] = sh.focus;

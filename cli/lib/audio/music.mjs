@@ -10,6 +10,7 @@ import { MUSIC_INGEST_VERSION, catalogMusicSrc, musicHash, normalizeMusicFile } 
 import { readWav } from "./wav.mjs";
 
 const DEFAULT_MUSIC_SRC = "music/bgm.wav";
+export const MUSIC_SELECTION = "plan/music-selection.json";
 const r3 = (n) => Math.round(n * 1000) / 1000;
 const playbackStart = (offset, fps) => Math.round(offset * fps) / fps;
 
@@ -116,8 +117,13 @@ function sourcePath(config, root) {
   return musicProvider(config).src(config);
 }
 
-export function preparedMusicPath(project) {
-  const config = project.config.music;
+export function effectiveMusicConfig(root, config) {
+  if (!root || config.soundDirection !== true || config.music?.enabled === false) return config.music;
+  const selection = readJson(join(root, MUSIC_SELECTION), null);
+  return selection?.authored === JSON.stringify(config.music ?? {}) ? selection.music : config.music;
+}
+
+export function preparedMusicPath(project, config = effectiveMusicConfig(project.root, project.config)) {
   return config?.enabled === false ? null : project.p("public", sourcePath(config, project.root));
 }
 
@@ -235,7 +241,7 @@ function repeatGrid(list = [], start, end, duration) {
   return [...result].sort((a, b) => a - b);
 }
 
-export function resolveMusic(config, { root, cut, script, duration, fps = 30, dryHits, catalogMusic }) {
+export function resolveMusic(config, { root, cut, script, duration, fps = 30, dryHits, catalogMusic, manual }) {
   const grid = config?.track && !catalogMusic ? {} : loadMusicGrid(root, config);
   const sourceDuration = playbackDuration(root, config, grid, catalogMusic);
   const points = catalogMusic?.entry.loop_points;
@@ -246,7 +252,7 @@ export function resolveMusic(config, { root, cut, script, duration, fps = 30, dr
   const start = trimAfter === undefined ? 0 : loopStart;
   const effectiveEnd = trimAfter ?? sourceDuration;
   let offset = typeof config?.offset === "number" ? config.offset : 0;
-  if (config?.offset === "auto" && grid.downbeats?.length && !grid.scored) {
+  if (!manual?.bpm && config?.offset === "auto" && grid.downbeats?.length && !grid.scored) {
     const downbeats = grid.downbeats.filter((beat) => beat >= r3(start) && (effectiveEnd === undefined || beat < effectiveEnd));
     offset = start + bestOffset(dryHits(), downbeats, { start, end: effectiveEnd, duration, fps });
   }
@@ -258,8 +264,9 @@ export function resolveMusic(config, { root, cut, script, duration, fps = 30, dr
   const mapGrid = !score && effectiveEnd > effectiveStart
     ? (list) => repeatGrid(list, effectiveStart, effectiveEnd, duration)
     : shift;
-  const beats = mapGrid(beatGrid.beats);
-  const downbeats = mapGrid(beatGrid.downbeats);
+  const manualGrid = manual?.bpm > 0 ? gridBeats(manual.bpm, duration, manual.phase ?? 0) : null;
+  const beats = manualGrid ?? mapGrid(beatGrid.beats);
+  const downbeats = manualGrid ? everyFourth(manualGrid) : mapGrid(beatGrid.downbeats);
   return {
     beats, downbeats,
     compile: (scenes, warnings) => compileMusic(config, { root, offset, trimAfter, grid, scenes, score, warnings, catalogMusic }),
@@ -269,8 +276,8 @@ export function resolveMusic(config, { root, cut, script, duration, fps = 30, dr
       const sourceGrid = generated ? beatGrid : grid;
       musicMetadata.set(timeline, {
         sections: generated ? score.sections : grid.scored && Array.isArray(grid.sections) ? grid.sections : undefined,
-        beats: score ? shift(sourceGrid.beats) : beats,
-        downbeats: score ? shift(sourceGrid.downbeats) : downbeats,
+        beats: score && !manualGrid ? shift(sourceGrid.beats) : beats,
+        downbeats: score && !manualGrid ? shift(sourceGrid.downbeats) : downbeats,
         pendingScore: Boolean(score && !generated),
         catalogMusic,
       });

@@ -62,7 +62,9 @@ engine/Video                               只做合成，由 Root 引用
 
 开启 `directorIntent` 时，提案把导演意图和事实底稿纳入现有审批哈希。脚本的 fact ID 与分镜 shot evidence 由写稿阶段的 `review/gates-intent.mjs` 检查；原始证据文本不进入模板、音轨或字幕管线。
 
-开启 `soundDirection` 时，时间线编排以已有脚本 beat、证据字段是否存在、场景类型、cue 帧和实测旁白调用纯函数 `audio/direction.mjs`。SFX 放置先使用计划筛选、压低和截断候选，之后才解析库音；Remotion 声音层和外部混音分别从时间线、音轨快照读取同一计划，经 `shared/music-envelope.mjs` 应用 BGM 包络。字幕、配音和画面不读取声音计划。
+开启 `soundDirection` 时，`soundtrack/` 负责准备 BGM：优先使用已选音轨，否则从本地可用的音乐库按情绪选择，再回退到程序化音乐。选择记录在 `plan/music-selection.json`，供审片和混音复用。`timeline/rhythm.mjs` 在实测旁白和分镜时长约束内匹配节拍。编译画面事件时同步产出帧精度的 `accents`，SFX 从同一事件取时间，不另行吸附。字幕和配音只读取编译后的场景时间，不读取声音计划。
+
+声音方向还以脚本 beat、证据字段、场景类型、cue 帧和实测旁白调用 `audio/direction.mjs`。SFX 放置先使用计划筛选、压低和截断候选，之后才解析库音；Remotion 声音层和外部混音分别从时间线、音轨快照读取同一计划，经 `shared/music-envelope.mjs` 应用 BGM 包络。
 
 ## 依赖方向
 

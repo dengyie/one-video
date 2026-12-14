@@ -364,6 +364,10 @@
           "minimum": 0,
           "maximum": 5
         },
+        "snap": {
+          "type": "boolean",
+          "description": "false keeps this scene entrance and its authored visual events off the music grid"
+        },
         "background": {
           "enum": [
             "default",
@@ -583,6 +587,10 @@
         },
         "at": {
           "$ref": "#/$defs/at"
+        },
+        "snap": {
+          "type": "boolean",
+          "description": "align this visual reveal and its SFX to the same beat"
         },
         "duration": {
           "type": "number",
