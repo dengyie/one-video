@@ -2,6 +2,16 @@ import { existsSync, readFileSync, mkdtempSync, mkdirSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { productsHash } from "../cli/lib/core/state.mjs";
+
+export function fixtureMaterials(sources = [{ id: "fixture", url: "https://data.example.org/fixture", title: "Fixture" }]) {
+  return { version: 1, sources: sources.map(({ id, url, title, publisher }) => ({
+    id, type: "webpage", url, title, license: "Synthetic fixture", attribution: publisher ?? "Fixture",
+    notes: "Offline source fixture.",
+  })) };
+}
+
+export const scriptApprovalArgs = (root) => ["--reviewed", productsHash(root, ["plan/script.json", "plan/upstream/script.inputs.json"])];
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const EXAMPLE = join(ROOT, "examples", "spacex-ipo");

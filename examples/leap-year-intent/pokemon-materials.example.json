@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "id": "red-blue-official-art",
+      "type": "official-art",
+      "title": "Pokémon Red Version and Pokémon Blue Version: official game page",
+      "url": "https://www.pokemon.com/us/pokemon-video-games/pokemon-red-version-and-pokemon-blue-version",
+      "license": "Rights reserved; reference only pending permission",
+      "attribution": "The Pokémon Company International",
+      "notes": "Check the official page for box art and publisher descriptions; do not assume the artwork is reusable."
+    },
+    {
+      "id": "red-blue-game",
+      "type": "game-screenshot",
+      "title": "Red and Blue: first-generation game screenshot leads",
+      "url": "https://bulbapedia.bulbagarden.net/wiki/Pok%C3%A9mon_Red_and_Blue_Versions",
+      "license": "Check each screenshot separately; game imagery may be copyrighted",
+      "attribution": "Bulbapedia contributors; verify original game credit",
+      "notes": "Look for comparison shots of the starter selection and the battle interface."
+    },
+    {
+      "id": "52poke-kanto",
+      "type": "web-info",
+      "title": "关都地区：中文术语和背景线索",
+      "url": "https://wiki.52poke.com/wiki/%E5%85%B3%E9%83%BD%E5%9C%B0%E5%8C%BA",
+      "license": "Check the page and individual images before quoting or reuse",
+      "attribution": "52Poké Wiki contributors",
+      "notes": "核对中文地区名；关都的玩法描述与年代应另查原始出处。"
+    },
+    {
+      "id": "bulbagarden-forums",
+      "type": "forum",
+      "title": "Bulbagarden Forums: community discussion leads",
+      "url": "https://forums.bulbagarden.net/",
+      "license": "Link only; ask the author before reproducing a post",
+      "attribution": "Bulbagarden Forums; credit the individual poster for any approved quotation",
+      "notes": "Find relevant threads and record their permalinks; players' memories are leads, not verification."
+    }
+  ]
+}

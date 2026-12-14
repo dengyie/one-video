@@ -69,10 +69,17 @@ export function loadProject(start) {
   };
 }
 
-export function pipelineDef(name, { directorIntent } = {}) {
+export function pipelineDef(name, { directorIntent, upstream } = {}) {
   const path = join(ONEVIDEO_ROOT, "pipelines", `${name}.json`);
   if (!existsSync(path)) throw new UserError(`unknown pipeline "${name}" (see ${join(ONEVIDEO_ROOT, "pipelines")})`);
   const pipeline = readJson(path);
+  if (upstream?.version === 1) pipeline.stages.unshift({
+    id: "materials",
+    director: "references/pipelines/upstream.md",
+    purpose: "Collect topic images, webpages and forum sources before research.",
+    command: "onevideo upstream materials run --import <manifest.json>",
+    produces: ["plan/materials.json"],
+  });
   if (pipeline.name === "shorts" && directorIntent === true) {
     const script = pipeline.stages.findIndex((stage) => stage.id === "script");
     pipeline.stages.splice(script, 0, {

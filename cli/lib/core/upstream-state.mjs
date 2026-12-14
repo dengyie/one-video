@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileSha256 } from "./content-hash.mjs";
+import { MATERIALS, parseMaterials } from "./materials.mjs";
 import { UserError } from "./project.mjs";
 import { validateNamed } from "./schema.mjs";
 
@@ -11,10 +12,10 @@ const PENDING = PLAN + "pending.json";
 const LOCK = CACHE + "write.lock";
 const STAGES = {
   topic: { products: [PLAN + "topic.json"], dependencies: [] },
-  research: { products: ["plan/research.json"], dependencies: ["topic"] },
+  research: { products: ["plan/research.json"], dependencies: ["topic"], inputs: [MATERIALS] },
   proposal: { products: ["plan/proposal.md", "plan/intent.json"], dependencies: ["research"] },
   script: { products: ["plan/script.json"], dependencies: ["proposal"],
-    inputs: ["onevideo.json", "plan/research.json", PLAN + "research.inputs.json"] },
+    inputs: [MATERIALS, "onevideo.json", "plan/research.json", PLAN + "research.inputs.json"] },
   shots: { products: [PLAN + "shots.json"], dependencies: ["script"] },
   storyboard: { products: ["plan/storyboard.json"], dependencies: ["shots"], inputs: ["plan/assets.json"] },
 };
@@ -24,6 +25,7 @@ export const upstreamResearchEvidencePath = (runId) => PLAN + "evidence/" + runI
 export const upstreamStage = (stage) => Object.hasOwn(STAGES, stage);
 export const upstreamStages = Object.keys(STAGES);
 export const upstreamAppliedDependencies = (stage) => STAGES[stage].dependencies;
+export const upstreamDirectInputs = (stage) => STAGES[stage].inputs ?? [];
 const REQUIRED_APPROVALS = {
   proposal: ["research"], script: ["proposal"], shots: ["script"], storyboard: ["script", "assets"],
   voice: ["storyboard"], compose: ["storyboard"], preview: ["storyboard"],
@@ -32,7 +34,7 @@ const REQUIRED_APPROVALS = {
 export const upstreamRequiredApprovals = (stage) => Object.hasOwn(REQUIRED_APPROVALS, stage) ? REQUIRED_APPROVALS[stage] : [];
 
 const issue = (code, path) => ({ code, path });
-export const upstreamIssueText = ({ code, path }) => `upstream ${code}: ${path}`;
+export const upstreamIssueText = ({ code, path, detail }) => `upstream ${code}: ${path}${detail ? " — " + detail : ""}`;
 export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
 export function canonicalJson(value) {
@@ -62,7 +64,7 @@ export function upstreamConfigIssue(config) {
   return null;
 }
 
-function manifestIssue(manifest, { projectId, stage, runId }) {
+function manifestIssue(manifest, { projectId, stage, runId, replacing = false }) {
   if (manifest?.version !== 1) return issue("unsupported-version", "input manifest");
   if (validateNamed("upstream-inputs", manifest).length) return issue("invalid-manifest", "input manifest");
   if (manifest.projectId !== projectId) return issue("wrong-project", manifest.projectId);
@@ -80,7 +82,9 @@ function manifestIssue(manifest, { projectId, stage, runId }) {
       return issue("invalid-input-path", path);
     }
   }
-  for (const path of required) if (!Object.hasOwn(manifest.inputs, path)) return issue("missing-dependency", path);
+  for (const path of required) {
+    if (!Object.hasOwn(manifest.inputs, path) && !(replacing && path === MATERIALS)) return issue("missing-dependency", path);
+  }
   return null;
 }
 
@@ -233,6 +237,25 @@ export function upstreamMediaHash(root, path) {
   return stat?.isFile() && stat.size > 0 ? fileSha256(join(root, path)) : null;
 }
 
+export function validateMaterialFiles(root, manifest) {
+  for (const { localPath } of manifest.sources) {
+    if (!localPath) continue;
+    const stat = pathStat(root, localPath);
+    if (!stat?.isFile() || !stat.size) throw new UserError(`missing material file: ${localPath}`);
+  }
+}
+
+export function upstreamMaterialsIssue(project) {
+  try {
+    const bytes = upstreamFileReader(project.root)(MATERIALS);
+    if (!bytes) return issue("material-collection-required", MATERIALS);
+    validateMaterialFiles(project.root, parseMaterials(bytes));
+    return null;
+  } catch (error) {
+    return { ...issue("invalid-materials", MATERIALS), detail: error.message };
+  }
+}
+
 function mediaIssue(root, media) {
   for (const [path, hash] of Object.entries(media ?? {})) {
     let current;
@@ -332,7 +355,7 @@ export function applyUpstreamSelection(project, manifest, files, { write = repla
     must(baseIssue(read, manifest.base));
     const previous = read(sidecar);
     const old = previous === null ? null : fileIssueResult(read, sidecar).value;
-    if (previous !== null) must(manifestIssue(old, { projectId: config.upstream.projectId, stage }));
+    if (previous !== null) must(manifestIssue(old, { projectId: config.upstream.projectId, stage, replacing: true }));
     for (const [path, next] of Object.entries(manifest.products)) {
       const current = manifest.base[path];
       if (current !== null && current !== next && old?.products[path] !== current) must(issue("edited-product", path));

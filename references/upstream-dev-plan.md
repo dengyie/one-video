@@ -21,7 +21,7 @@
 
 **现行审批与下游停点**
 
-- [state.mjs](../cli/lib/core/state.mjs) 的 `productsHash` 用相对路径和原始字节计算截短 SHA-1；`state.json` 保存 hash、时间和可选 note，产物改动会 stale。开启 director intent 时 proposal 同时绑定 `proposal.md + intent.json + research.json`；`approve script/storyboard` 检查当期提案及相应 schema/事实/证据错误。普通阶段记录不自动覆盖其所有传递输入；`stageStatus` 标记前序阻塞，不等于 `approveStage` 普遍强制顺序。
+- [state.mjs](../cli/lib/core/state.mjs) 的 `productsHash` 用相对路径和原始字节计算截短 SHA-1；`state.json` 保存 hash、时间和可选 note，产物改动会 stale。开启 director intent 时 proposal 同时绑定 `proposal.md + intent.json + research.json`；`approve script/storyboard` 检查当期提案及相应 schema/事实/证据错误。启用 upstream 时先按 [制作手册](upstream-production.md#采集与许可) 采集，研究和文案绑定材料清单，文案的人工签核用审阅稿给出的 `--reviewed <hash>`。普通阶段记录不自动覆盖其所有传递输入；`stageStatus` 标记前序阻塞，不等于 `approveStage` 普遍强制顺序。
 - `validate` 可审草案；director intent 的当期提案门见 [proposal](../stages/proposal.md)，实跑的素材建议/获取、TTS、时间线、预览、静帧、渲染等会检查该门。`build --plan [--json]` 是下游只读计划，`build --mode draft|preview|release` 不代写提案/脚本/分镜或代签。按[制作编排](production-orchestration.md)和[模式设计](production-modes-design.md)区分内容流水线与制作模式，不能把历史设计中的旧行为当作现行命令。
 - 预览绑定编译时间线、实际媒体/衍生序列、音轨、审阅图等输入及证据哈希；正式主片渲染要当前预览签核。主片 QC/审批绑定成片；变体已有 `qc --aspect 9:16` / `approve review --aspect 9:16`，`publish` 对要求出包或已存在的变体检查独立审批、时间线与 MP4 哈希，不再只是告警过期变体。见 [F1 实证](phase-f-evidence.md#f1双画幅审阅与出包门禁)，总纲 F1 的「当前」文字是历史起点，不是要再实现一次门禁。
 
@@ -125,7 +125,7 @@ U0 合同、离线夹具与架构守卫
 
 **依赖/归属：** U3；正式分镜还依赖既有已审素材清单（按所选 pipeline 办理）。拟新增 `cli/lib/shotplan/{index,materialize}.mjs`、`cli/lib/prompts/shotplan.mjs`、`schemas/shot-plan.schema.json`、`tests/upstream-shotplan.test.mjs`；CLI 为 `upstream shots` → `upstream storyboard`。保留 assets/storyboard schema；新增待选镜头状态只进上游 sidecar。
 
-先人工 `onevideo approve script`。用 `onevideo upstream shots --plan --json` 查看输入和成本权限；默认生成只调用配置的首个受预算约束的 LLM，或用 `--import <requirements.json>` 离线导入同一需求合同。审过候选后显式 `--apply <run-id>` 写 `plan/upstream/shots.json`。
+先输出 `onevideo upstream script --review` 并交人审阅，再由人确认 `onevideo approve script --reviewed <hash>`。用 `onevideo upstream shots --plan --json` 查看输入和成本权限；默认生成只调用配置的首个受预算约束的 LLM，或用 `--import <requirements.json>` 离线导入同一需求合同。审过候选后显式 `--apply <run-id>` 写 `plan/upstream/shots.json`。
 
 再经现有素材流程准备素材并人工 `onevideo approve assets`（全为代码画面且项目不要求最低素材密度时可用空素材清单）。`onevideo upstream storyboard --plan --json` 给出 `shotPlanSha256`；将它和按场景顺序的人工选择写入 `storyboard-selection` v1 文件：
 

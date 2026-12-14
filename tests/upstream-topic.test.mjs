@@ -8,7 +8,7 @@ import { validateNamed } from "../cli/lib/core/schema.mjs";
 import { sha256, upstreamSelectionIssue } from "../cli/lib/core/upstream-state.mjs";
 import { loadProject } from "../cli/lib/core/project.mjs";
 import { rankTopics } from "../cli/lib/topic/rank.mjs";
-import { ROOT } from "./helpers.mjs";
+import { fixtureMaterials, ROOT } from "./helpers.mjs";
 
 const BRIEF = "brief.json";
 const TOPIC = "plan/upstream/topic.json";
@@ -46,7 +46,9 @@ function workspace(t, { cost = { budgetUsd: 1, ratesUsd: { "llm/topic-fixture": 
   const get = (path) => JSON.parse(readFileSync(join(root, path)));
   const exists = (path) => existsSync(join(root, path));
   mkdirSync(join(root, "bin"));
+  mkdirSync(join(root, "plan"));
   put("onevideo.json", JSON.stringify(config));
+  put("plan/materials.json", JSON.stringify(fixtureMaterials()));
   put(BRIEF, JSON.stringify(brief));
   put("response.txt", JSON.stringify(response));
   writeFileSync(join(root, "bin/curl"), `#!/usr/bin/env node

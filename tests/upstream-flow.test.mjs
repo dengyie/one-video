@@ -5,8 +5,9 @@ import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
 import { archiveFiles } from "../cli/lib/archive/index.mjs";
+import { searchMaterials } from "../cli/lib/core/materials.mjs";
 import { sha256 } from "../cli/lib/core/upstream-state.mjs";
-import { estimatedTimings, ROOT } from "./helpers.mjs";
+import { estimatedTimings, fixtureMaterials, ROOT } from "./helpers.mjs";
 
 const fixture = (path) => readFileSync(join(ROOT, "tests/fixtures/upstream", path));
 const sourcePath = "plan/upstream/evidence/sources.json";
@@ -49,7 +50,10 @@ function workspace(t, type = "normal") {
   const next = (exit, ...args) => up(exit, "next", ...args);
   const execute = (stage, ...args) => next(0, "--execute", stage, ...args);
   const apply = (stage, runId, ...args) => up(0, stage, "--apply", runId, ...args);
-  const review = (stage) => ov(0, "approve", stage, "--reviewer", "独立审阅员");
+  const review = (stage) => {
+    const hash = stage === "script" ? /--reviewed ([a-f0-9]{16})/.exec(ov(0, "upstream", "script", "--review").stdout)[1] : null;
+    return ov(0, "approve", stage, "--reviewer", "独立审阅员", ...(hash ? ["--reviewed", hash] : []));
+  };
   const config = {
     ...JSON.parse(readFileSync(join(ROOT, "examples/leap-year-intent/onevideo.json"))),
     targetSeconds: 44, upstream: { version: 1, projectId: "offline-flow" },
@@ -104,6 +108,7 @@ globalThis.fetch = () => {
     observations: entries,
   })) };
   put(sourcePath, worksheet);
+  put("plan/materials.json", fixtureMaterials(worksheet.sources));
   const draft = JSON.parse(fixture("normal/script-response.json"));
   draft.scenes = draft.scenes.filter(({ id }) => id !== "compare");
   put("script-draft.json", draft);
@@ -208,6 +213,49 @@ function checkCandidateFaults(w, stage, run, { consume, consumeWithChangedInput 
   w.remove(pendingPath);
   assert.deepEqual(w.snapshot(), base);
 }
+
+test("materials are the first stop and research can only use collected URLs", (t) => {
+  const w = workspace(t);
+  const path = "plan/materials.json";
+  const initial = w.json(path);
+  w.remove(path);
+  assert.equal(w.plan().stages[0].stage, "materials");
+  assert.equal(w.plan().next.action, "collect-materials");
+  assert.match(w.ov(1, "upstream", "topic", "--brief", "brief.json", "--plan").stderr, /material-collection-required/);
+  assert.match(w.ov(1, "tts", "--sample").stderr, /material-collection-required/);
+  assert.match(w.ov(1, "upstream", "materials", "run", "--query", "Pokémon").stderr, /--allow-network/);
+  w.put("materials.json", initial);
+  w.ov(0, "upstream", "materials", "run", "--import", "materials.json");
+  const source = { id: "art", type: "official-art", title: "Key art", url: "https://example.org/art",
+    localPath: "materials/art.png", license: "Permission pending", attribution: "Illustrator", notes: "Visual reference only." };
+  w.put("material.json", source);
+  assert.match(w.ov(1, "upstream", "materials", "add", "--import", "material.json").stderr, /missing material file/);
+  assert.deepEqual(w.json(path), initial);
+  w.put(source.localPath, "offline fixture bytes");
+  w.ov(0, "upstream", "materials", "add", "--import", "material.json");
+  assert.deepEqual(JSON.parse(w.ov(0, "upstream", "materials", "list").stdout).sources.at(-1), source);
+  assert.match(w.ov(1, "upstream", "materials", "add", "--import", "material.json").stderr, /IDs must be unique/);
+  w.selectTopic(w.topic());
+  const worksheet = structuredClone(w.worksheet);
+  worksheet.sources[0].url = "https://example.org/not-collected";
+  w.put(sourcePath, worksheet);
+  assert.match(w.next(1, "--execute", "research").reason, /not in plan\/materials\.json/);
+  assert.equal(w.snapshot()["network-called"], undefined);
+});
+
+test("image discovery adapts a licensing-aware provider without downloading candidates", async () => {
+  const { sources, errors } = await searchMaterials("Pokémon", async (query, options) => {
+    assert.equal(query, "Pokémon");
+    assert.deepEqual(options, { kind: "image", providers: ["wikimedia", "openverse"], limit: 8 });
+    return { results: [{ source: "https://example.org/image", url: "https://example.org/image.png",
+      title: "Illustration", author: "Artist", license: "CC BY 4.0" }], errors: [] };
+  });
+  assert.deepEqual(errors, []);
+  assert.equal(sources[0].mediaUrl, "https://example.org/image.png");
+  assert.equal(sources[0].license, "CC BY 4.0");
+  assert.equal(sources[0].attribution, "Artist");
+  assert.equal(sources[0].localPath, undefined);
+});
 
 test("U5 resumes at each human stop and hands the reviewed offline branch to existing commands", async (t) => {
   const w = workspace(t);
