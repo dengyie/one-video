@@ -151,6 +151,50 @@ test("world actors outside the layer can enter the frame through a wide shot", {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("the layer stack renders screen effects over world actors and leaves screen actors fixed", {
+  skip: process.env.ONEVIDEO_RENDER_REGRESSION !== "1" && "requires Remotion and Chromium; set ONEVIDEO_RENDER_REGRESSION=1",
+}, async () => {
+  const { withRegressionBrowser } = await import("../template/regression-browser.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "ov-layer-stack-"));
+  try {
+    const publicDir = join(dir, "public");
+    mkdirSync(publicDir);
+    const { timeline, errors } = compileTimeline({
+      config: { width: 320, height: 180, style: "playful-collage" },
+      script: { scenes: [{ id: "layers" }] },
+      storyboard: { scenes: [{
+        id: "layers", type: "canvas", duration: 2, camera: { move: "static" },
+        props: { items: [], floor: false }, shots: [{ at: 0, zoom: 0.75, cut: true }],
+        actors: [
+          { id: "world", kind: "prop", space: "world", x: 0.9, y: 0.34, size: 0.3, color: "#ff00ff" },
+          { id: "screen", kind: "prop", space: "screen", x: 0.9, y: 0.7, size: 0.25, color: "#00ff00" },
+        ],
+        layers: { animation: { depth: 2 }, fx: { effects: [
+          { id: "glow", kind: "glow", x: 0.7, y: 0.42, size: 0.34, color: "#ffff88", at: 0.5, duration: 0.6 },
+        ] } },
+      }] },
+    });
+    assert.deepEqual(errors, []);
+    const props = join(dir, "timeline.json");
+    writeFileSync(props, JSON.stringify(timeline));
+    const frames = [12, 18].map((frame) => ({ frame, file: join(dir, `${frame}.png`) }));
+    await withRegressionBrowser(dir, async (browser) => {
+      const job = join(dir, "job.json");
+      writeFileSync(job, JSON.stringify({ entry: "src/index.ts", props, publicDir, frames, scale: 1, imageFormat: "png", browserExecutable: browser.executable }));
+      execFileSync(process.execPath, [join(template, "stills.mjs"), job], { timeout: 120_000 });
+      browser.check();
+    });
+    const images = await Promise.all(frames.map(({ file }) => frameRgb(file, { width: 320 })));
+    const pixel = (i, x, y) => [...images[i].rgb.subarray((y * 320 + x) * 3, (y * 320 + x) * 3 + 3)];
+    const [, worldGreen] = pixel(0, 224, 70);
+    const [, litGreen] = pixel(1, 224, 70);
+    const [screenRed, screenGreen] = pixel(0, 288, 116);
+    assert.ok(worldGreen < 45, `world prop not visible in depth-2 plane: ${pixel(0, 224, 70)}`);
+    assert.ok(litGreen > worldGreen + 35, `FX should cover the prop: ${pixel(1, 224, 70)}`);
+    assert.ok(screenRed < 45 && screenGreen > 210, `screen prop did not stay fixed: ${pixel(0, 288, 116)}`);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("Postman keyframes match the checked-in PNG baselines", {
   skip: process.env.ONEVIDEO_RENDER_REGRESSION !== "1" && "requires Remotion, Chromium and Noto CJK; set ONEVIDEO_RENDER_REGRESSION=1",
 }, async () => {

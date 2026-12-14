@@ -30,7 +30,8 @@ export function actorPose(actor, t) {
     x: actor.x, y: actor.y - 0.013 * actor.size * breath, rotation: 0,
     sx: 1 - 0.018 * breath, sy: 1 + 0.026 * breath, opacity: 1,
     eyes: idle ? 1 - 0.91 * Math.max(0, 1 - Math.abs(blinkClock - 2.75) / 0.095) : 1,
-    gait: 0, look: 0, point: 0, react: 0, draw: 1, count: actor.value ?? 0,
+    gait: 0, stride: 0, follow: idle ? 0.12 * Math.sin(TAU * clock / 2.4 - 0.75) : 0,
+    landing: 0, look: 0, point: 0, react: 0, draw: 1, count: actor.value ?? 0,
   };
   const entrance = new Set();
   for (const a of actor.actions) {
@@ -44,6 +45,8 @@ export function actorPose(actor, t) {
         pose.x += dx * (1 - p);
         pose.y += dy * (1 - p) - Math.abs(Math.sin(TAU * 2 * p)) * wave * 0.028 * actor.size;
         pose.gait += Math.sin(TAU * 2 * p) * wave * dir;
+        pose.stride += Math.cos(TAU * 2 * p) * wave;
+        pose.follow += 0.46 * Math.sin(TAU * 2 * p - 0.65) * wave * dir;
         pose.look += active ? dir * 0.6 * Math.min(1, 8 * (1 - p)) : 0;
         break;
       case "hop":
@@ -54,6 +57,8 @@ export function actorPose(actor, t) {
           const impact = Math.sin(Math.PI * clamp01((p - 0.8) / 0.2)) * 0.16;
           pose.sx *= 1 + impact;
           pose.sy *= 1 - impact;
+          pose.landing += impact * 6;
+          pose.follow += Math.sin(2 * Math.PI * p - 0.32) * wave * 0.65 * dir;
         }
         break;
       case "look":
@@ -69,6 +74,7 @@ export function actorPose(actor, t) {
         pose.sy *= 1 + squash;
         pose.y -= 0.07 * wave;
         pose.react = Math.max(pose.react, wave);
+        pose.follow += Math.sin(TAU * p - 0.5) * wave * 0.8;
         break;
       }
       case "drop":

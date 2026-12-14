@@ -9,6 +9,8 @@ import { MotionBlur } from "../components/MotionBlur";
 import { Backdrop } from "../components/Backdrop";
 import { CollageBackdrop } from "../components/Collage";
 import { Actors } from "../components/Actors";
+import { SceneEffects } from "../components/SceneEffects";
+import { LayerStack } from "./LayerStack";
 import { Credit, MediaFill } from "../components/Media";
 import { Header } from "../components/Header";
 import { isFrameLowerThird, Overlays } from "../components/Overlay";
@@ -187,6 +189,19 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
       <Overlays heldLabels={holdLabels ? frameLabelsRoot : undefined} />
     </MotionBlur>
   );
+  const viewOf = (depth: number) => depth === 1 ? view : farther(view, depth);
+  const picturePlane = (depth: number, id: string, body: React.ReactNode, overlays = false) => {
+    const velocity = shots && !cutBetween(shots, t - 1 / fps, t)
+      ? viewVelocity(farther(viewAt(shots, t - 1 / fps), depth), viewOf(depth), width, height)
+      : { vx: 0, vy: 0, radial: 0 };
+    const motion = cameraTransform({ ...scene.camera, amount: (scene.camera.amount ?? 1) * depth }, clamp01(t / Math.max(0.1, scene.duration)), t, width, scene.id);
+    return <MotionBlur id={`${scene.id}-${id}`} {...velocity} style={{ transform: viewTransform(viewOf(depth), width, height) }}>
+      <AbsoluteFill style={{ transform: motion || undefined }}>{body}</AbsoluteFill>
+      {overlays && <Overlays heldLabels={holdLabels ? frameLabelsRoot : undefined} />}
+    </MotionBlur>;
+  };
+  const warp = (motion: React.CSSProperties | undefined, node: React.ReactNode) =>
+    motion ? <AbsoluteFill style={motion}>{node}</AbsoluteFill> : node;
   return (
     <>
       <AbsoluteFill style={{ ...style, ...shadow }}>
@@ -198,9 +213,19 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
           </svg>
         ) : null}
         {solid && base}
-        {backdropMotion ? <AbsoluteFill style={backdropMotion}>{backdrop}</AbsoluteFill> : backdrop}
-        {foregroundMotion ? <AbsoluteFill style={foregroundMotion}>{foreground}</AbsoluteFill> : foreground}
-        {scene.actors && <Actors space="screen" />}
+        {scene.layers ? <LayerStack layers={scene.layers}
+          background={(depth) => warp(backdropMotion, depth === 0 ? children : shots
+            ? <AbsoluteFill style={{ transform: viewTransform(viewOf(depth), width, height) }}>{children}</AbsoluteFill>
+            : scene.type === "canvas" && scene.backdrop && scene.layers?.background?.depth === undefined ? backdrop
+              : picturePlane(depth, "background", children))}
+          content={(depth) => warp(foregroundMotion, picturePlane(depth, "content", content, true))}
+          animation={(depth) => <>{scene.actors && <>{warp(foregroundMotion, picturePlane(depth, "animation", <Actors space="world" />))}<Actors space="screen" /></>}</>}
+          fx={(depth) => depth === 0 ? <SceneEffects /> : warp(foregroundMotion, picturePlane(depth, "fx", <SceneEffects />))} />
+          : <>
+            {warp(backdropMotion, backdrop)}
+            {warp(foregroundMotion, foreground)}
+            {scene.actors && <Actors space="screen" />}
+          </>}
         {/* The header is frame chrome: it rides the transition but not the camera, so a push-in cannot crop it. */}
         {header}
       </AbsoluteFill>

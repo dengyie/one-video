@@ -24,6 +24,7 @@ import { MAX_STILL, OVERLAY_EFFECTS, screenEvents } from "./events.mjs";
 import { anchorNames } from "./anchors.mjs";
 import { resolveDeviceRects, resolvePropTimes, settled, settledElement } from "./props.mjs";
 import { compileActors } from "./actors.mjs";
+import { compileLayers } from "./layers.mjs";
 import { resolveTableauRefs } from "./tableau.mjs";
 import { libraryCredit, sourceList } from "./credits.mjs";
 import { clampT, r3 } from "./util.mjs";
@@ -228,6 +229,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       return frame === undefined ? t : (frame - from) / fps;
     } : null;
     const actors = compileActors(sb.actors ?? [], { ...ctx, snapTime }, errors, `scene "${sb.id}"`);
+    const layers = compileLayers(sb.layers, { ...ctx, snapTime }, errors, `scene "${sb.id}"`);
     let inheritedCamera = false;
     // A canvas scene with `inherit` continues the previous canvas: same world, camera picks up
     // where it left off (cut into it for a seamless join).
@@ -322,6 +324,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
         ...(l.lineTimingSource === "imported-line" && { lineTimingSource: l.lineTimingSource }) })),
       props,
       ...(actors.length ? { actors } : {}),
+      ...(layers && { layers }),
       ...(overlays.length ? { overlays } : {}),
       ...(shots ? { shots } : {}),
     });

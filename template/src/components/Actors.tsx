@@ -42,8 +42,53 @@ function Character({ actor, pose, color }: { actor: Actor; pose: Pose; color: st
   );
 }
 
-function Sticker({ actor, pose, color }: { actor: Actor; pose: Pose; color: string }) {
-  if (actor.kind === "character") return <Character actor={actor} pose={pose} color={color} />;
+function RiggedCharacter({ actor, pose, color }: { actor: Actor; pose: Pose; color: string }) {
+  const spark = actor.shape === "spark";
+  const tilt = 9 * pose.follow + 4 * pose.look;
+  const leaf = spark ? "#ffb56b" : "#8fe2a3";
+  const cheek = spark ? "#f27286" : "#ffb29f";
+  const step = (side: number) => side * pose.gait;
+  const aim = (side: number) => Math.max(0, side * pose.point);
+  return (
+    <g stroke={INK} strokeWidth={3.1} strokeLinejoin="round" strokeLinecap="round">
+      <ellipse cx={0} cy={47} rx={29 + 6 * pose.landing} ry={5} fill={INK} stroke="none" opacity={0.17} />
+      {[-1, 1].map((side) => <g key={side} transform={`translate(${side * 13} 18) rotate(${32 * step(side)})`}>
+        <path d="M-5 1 Q-5 11 -4 16 L5 16 L8 1Z" fill={color} />
+        <g transform={`translate(0 15) rotate(${Math.max(0, side * pose.stride) * 38 + 17 * pose.landing})`}>
+          <path d={`M-4 -1 L5 -1 Q7 5 ${side * 9} 7 Q${side * 15} 8 ${side * 14} 13 L${-side * 7} 13 Q${-side * 9} 9 -4 -1Z`} fill={PAPER} />
+        </g>
+      </g>)}
+      {[-1, 1].map((side) => <g key={side} transform={`translate(${side * 25} 4) rotate(${side * (23 - 53 * aim(side)) - 29 * step(side)})`}>
+        <path d={`M0 -5 Q${side * 10} -4 ${side * 14} 4 L${side * 13} 9 L${side * 6} 7 0 4Z`} fill={color} />
+        <g transform={`translate(${side * 12} 6) rotate(${side * (23 - 60 * aim(side) + 19 * pose.follow)})`}>
+          <path d={`M0 -3 Q${side * 7} -4 ${side * 9} -2 Q${side * (aim(side) > 0.5 ? 20 : 13)} -7 ${side * (aim(side) > 0.5 ? 19 : 12)} 1 Q${side * 13} 8 ${side * 4} 6 L0 4Z`} fill={PAPER} />
+        </g>
+      </g>)}
+      <g transform={`rotate(${tilt} 0 13) translate(0 ${-3 * Math.abs(pose.gait)})`}>
+        {[-1, 1].map((side) => <g key={side} transform={`translate(${side * (spark ? 19 : 7)} -24) rotate(${side * (spark ? 18 : 36) + 22 * pose.follow})`}>
+          <path d={spark ? "M-6 3 Q-17 -20 -7 -34 Q9 -32 10 -5 L5 4Z" : "M-4 3 Q-13 -15 2 -30 Q17 -18 7 1Z"} fill={leaf} />
+          <path d={spark ? "M-4 -6 Q-9 -21 -5 -26 Q3 -26 4 -9Z" : "M0 -2 Q3 -14 3 -23"} stroke={spark ? "#f77990" : "#3b7862"} fill={spark ? "#f77990" : "none"} strokeWidth={1.5} />
+        </g>)}
+        <path d="M-34 4 Q-33 -27 0 -30 Q34 -27 34 4 Q32 32 0 33 Q-33 31 -34 4Z" fill={color} />
+        <path d="M-31 11 Q-15 30 8 25 Q25 21 32 7 Q29 31 0 32 Q-26 31 -31 11Z" fill={INK} opacity={0.12} stroke="none" />
+        <path d="M-24 -11 Q-19 -19 -10 -22" stroke={PAPER} fill="none" opacity={0.92} />
+        <g transform={`translate(${Math.max(-1, Math.min(1, pose.look)) * 7} ${-2 * pose.react})`}>
+          {[-1, 1].map((side) => <g key={side} transform={`translate(${side * 12} -1)`}>
+            <ellipse rx={5.5} ry={7.2 * pose.eyes} fill={INK} stroke="none" />
+            <ellipse cx={1.25} cy={-2 * pose.eyes} rx={1.7} ry={1.7 * pose.eyes} fill={PAPER} stroke="none" />
+            <path d="M-5 -10 Q0 -13 4 -11" transform={`translate(0 ${-3 * pose.react})`} fill="none" strokeWidth={1.8} />
+            <ellipse cx={side * 8} cy={9} rx={5.6} ry={3} fill={cheek} stroke="none" />
+          </g>)}
+          {pose.react > 0.21 ? <ellipse cy={12} rx={4 + pose.react} ry={2 + 5 * pose.react} fill={INK} />
+            : <path d="M-6 10 Q0 18 6 9 Q0 13 -6 10Z" fill={INK} strokeWidth={1.6} />}
+        </g>
+      </g>
+    </g>
+  );
+}
+
+function Sticker({ actor, pose, color, rigged }: { actor: Actor; pose: Pose; color: string; rigged: boolean }) {
+  if (actor.kind === "character") return rigged ? <RiggedCharacter actor={actor} pose={pose} color={color} /> : <Character actor={actor} pose={pose} color={color} />;
   if (actor.kind === "word" || actor.kind === "badge") {
     const word = actor.kind === "word";
     const text = word ? actor.text ?? "" : `${pose.count}`;
@@ -78,7 +123,7 @@ function Sticker({ actor, pose, color }: { actor: Actor; pose: Pose; color: stri
 }
 
 export const Actors: React.FC<{ space: "world" | "screen" }> = ({ space }) => {
-  const { actors } = useScene();
+  const { actors, layers } = useScene();
   const theme = useTheme();
   const t = useTime();
   const { width, height } = useLayout();
@@ -89,7 +134,7 @@ export const Actors: React.FC<{ space: "world" | "screen" }> = ({ space }) => {
     <svg width={width} height={height} aria-hidden style={{ position: "absolute", inset: 0, pointerEvents: "none", overflow: space === "world" ? "visible" : undefined }}>
       {states.map(({ actor, pose, matrix, opacity }, i) => (
         <g key={actor.id} transform={`matrix(${matrix.join(" ")}) scale(${actor.size * Math.min(width, height) / 100})`} opacity={opacity}>
-          <Sticker actor={actor} pose={pose} color={actor.color ?? colors[i % colors.length] ?? STICKERS[0]} />
+          <Sticker actor={actor} pose={pose} color={actor.color ?? colors[i % colors.length] ?? STICKERS[0]} rigged={layers !== undefined} />
         </g>
       ))}
     </svg>
