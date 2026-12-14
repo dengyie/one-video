@@ -4,6 +4,7 @@ import { validateNamed } from "../cli/lib/core/schema.mjs";
 import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
 import { effectAt } from "../shared/effects.mjs";
 import { actorPose } from "../shared/actors.mjs";
+import { farther, viewAt, WIDE } from "../shared/camera.mjs";
 
 const effect = { id: "burst", kind: "burst", x: 0.3, y: 0.45, size: 0.3, color: "#ffda7a", duration: 0.5 };
 const compile = (layers) => {
@@ -43,6 +44,14 @@ test("transition coverage does not assume a scene with a translucent background 
     scenes[1].layers[plane].opacity = 1;
     assert.equal(run()[0].transitionOut.nextOpaque, true, plane);
   }
+});
+
+test("the widest supported shot stays positively scaled at maximum depth", () => {
+  const view = viewAt([{ t: 0, zoom: 0.5 }], 0);
+  assert.deepEqual(farther(view, 0), WIDE);
+  assert.deepEqual(farther(view, 1), view);
+  assert.equal(farther(view, 2).zoom, 0.25);
+  assert.equal(farther({ ...view, zoom: 0.75 }, 2).zoom, 0.5);
 });
 
 test("FX hand back bounded, deterministic, independently sampled particles", () => {
