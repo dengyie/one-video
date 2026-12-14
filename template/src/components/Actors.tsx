@@ -72,7 +72,7 @@ function Sticker({ actor, pose, color }: { actor: Actor; pose: Pose; color: stri
   const path = key in PATHS ? PATHS[key as keyof typeof PATHS] : PATHS.bolt;
   return (
     <path d={path} pathLength={1} fill={key === "check" ? "none" : color} fillOpacity={Math.max(0, (pose.draw - 0.82) / 0.18)}
-      opacity={pose.draw === 0 ? 0 : 1} stroke={INK} strokeWidth={key === "check" ? 7 : 3.6} strokeLinecap="round" strokeLinejoin="round"
+      stroke={INK} strokeWidth={key === "check" ? 7 : 3.6} strokeLinecap="round" strokeLinejoin="round"
       strokeDasharray={pose.draw < 1 ? `${pose.draw} 1` : undefined} />
   );
 }

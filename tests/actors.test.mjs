@@ -78,3 +78,13 @@ test("walk, hop, drop, reaction, icon draw and count sample stable frame states"
   assert.equal(a("count", 0.5, { kind: "badge", value: 100 }).count, 88);
   assert.equal(a("count", 1, { kind: "badge", value: 100 }).count, 100);
 });
+
+test("a drawing icon and its descendants stay hidden until the first stroke", () => {
+  const icon = actor({ id: "icon", kind: "icon", actions: [{ type: "draw", t: 1, duration: 1 }] });
+  const tag = actor({ id: "tag", kind: "word", parent: icon.id });
+  const nested = actor({ id: "nested", kind: "badge", parent: tag.id });
+  const opacities = (t) => actorsAt([nested, tag, icon], t, 1200, 800).map(({ opacity }) => opacity);
+  assert.deepEqual(opacities(0.9), [0, 0, 0]);
+  assert.deepEqual(opacities(1), [0, 0, 0]);
+  assert.deepEqual(opacities(1.1), [1, 1, 1]);
+});

@@ -111,6 +111,7 @@ export function actorPose(actor, t) {
         break;
     }
   }
+  if (actor.kind === "icon" && pose.draw === 0) pose.opacity = 0;
   return pose;
 }
 
