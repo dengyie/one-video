@@ -243,6 +243,24 @@ test("materials are the first stop and research can only use collected URLs", (t
   assert.equal(w.snapshot()["network-called"], undefined);
 });
 
+test("material import rejects a manifest that would exceed the on-disk limit", (t) => {
+  const w = workspace(t);
+  const manifest = { version: 1, sources: Array.from({ length: 100 }, (_, i) => ({
+    id: `source-${i}`, url: `https://example.org/${i}`, type: "webpage", title: "图".repeat(820),
+    attribution: "人".repeat(820), notes: "字".repeat(1750), license: "Reference only",
+  })) };
+  const limit = 1024 * 1024;
+  const fill = Math.floor((limit - 1 - Buffer.byteLength(JSON.stringify(manifest))) / manifest.sources.length);
+  for (const source of manifest.sources) source.notes += "x".repeat(fill);
+  const compact = JSON.stringify(manifest);
+  assert.ok(Buffer.byteLength(compact) < limit);
+  assert.ok(Buffer.byteLength(JSON.stringify(manifest, null, 2) + "\n") > limit);
+  w.put("oversized-materials.json", compact);
+  const original = w.get("plan/materials.json");
+  assert.match(w.ov(1, "upstream", "materials", "run", "--import", "oversized-materials.json").stderr, /exceeds 1 MiB/);
+  assert.deepEqual(w.get("plan/materials.json"), original);
+});
+
 test("image discovery adapts a licensing-aware provider without downloading candidates", async () => {
   const { sources, errors } = await searchMaterials("Pokémon", async (query, options) => {
     assert.equal(query, "Pokémon");

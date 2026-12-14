@@ -4,7 +4,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { search } from "../lib/assets/sources.mjs";
 import { costPermission, projectCosts } from "../lib/core/costs.mjs";
 import { MATERIALS, materialSources, materialUrl, parseMaterials, searchMaterials } from "../lib/core/materials.mjs";
-import { loadProject, ONEVIDEO_ROOT, pipelineDef, UserError, writeJson } from "../lib/core/project.mjs";
+import { loadProject, ONEVIDEO_ROOT, pipelineDef, UserError } from "../lib/core/project.mjs";
 import { loadSchema, validate, validateNamed } from "../lib/core/schema.mjs";
 import { applyUpstreamStage, approvedUpstreamMedia, loadState, upstreamPrerequisiteIssue, upstreamStageApproval, upstreamStoryboardMediaIssue } from "../lib/core/state.mjs";
 import {
@@ -1167,10 +1167,15 @@ async function materialsCommand(args) {
       sources.push(candidate);
       urls.add(url);
     }
-    const manifest = parseMaterials(Buffer.from(JSON.stringify({ version: 1, sources })));
+    const bytes = Buffer.from(JSON.stringify({ version: 1, sources }, null, 2) + "\n");
+    const manifest = parseMaterials(bytes);
     validateMaterialFiles(project.root, manifest, { allowMissing: true });
     if (imported) validateMaterialFiles(project.root, imported);
-    writeJson(join(project.root, MATERIALS), manifest);
+    const dest = join(project.root, MATERIALS);
+    const tmp = `${dest}.tmp-${process.pid}`;
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(tmp, bytes);
+    renameSync(tmp, dest);
     console.log(`${MATERIALS}: ${sources.length} collected source(s)`);
   });
 }
