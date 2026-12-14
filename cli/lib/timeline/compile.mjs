@@ -296,6 +296,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     if (sb.type === "unit-grid" && !icons[props.icon ?? "user-round"]) { const icon = resolveIcon(props.icon ?? "user-round"); if (icon) icons[props.icon ?? "user-round"] = icon; }
     const visual = compileSceneVisuals(sb, props, overlays, { assetById, usedAssets, root, errors, warnings, shots, playful });
     if (playful && theme.background === "plain" && (!sb.background || sb.background === "default")) visual.opaque = true;
+    if ((layers?.background?.opacity ?? 1) < 1 || (layers?.content?.opacity ?? 1) < 1) visual.opaque = false;
 
     for (const l of lines) {
       narration.push([r3(start + l.start), r3(start + l.end)]);

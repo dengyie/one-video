@@ -24,6 +24,27 @@ test("scene layer options compile and beat-timed effects do not generate sound",
   assert.ok(compile({ fx: { effects: [{ ...effect, cue: "missing" }] } }).errors.some((x) => x.includes("unknown cue")));
 });
 
+test("transition coverage does not assume a scene with a translucent background or content plane is opaque", () => {
+  for (const [plane, type, props] of [
+    ["background", "canvas", { items: [] }],
+    ["content", "split", {}],
+  ]) {
+    const scenes = [
+      { id: "out", type: "canvas", duration: 4 },
+      { id: "in", type, props, duration: 4, enter: "fade", layers: { [plane]: { opacity: 0.5 } } },
+    ];
+    const run = () => compileTimeline({
+      config: { style: plane === "background" ? "playful-collage" : "midnight-data" },
+      script: { scenes: scenes.map(({ id }) => ({ id })) }, storyboard: { scenes },
+    }).timeline.scenes;
+    const [out, incoming] = run();
+    assert.equal(incoming.opaque, false, plane);
+    assert.equal(out.transitionOut.nextOpaque, false, plane);
+    scenes[1].layers[plane].opacity = 1;
+    assert.equal(run()[0].transitionOut.nextOpaque, true, plane);
+  }
+});
+
 test("FX hand back bounded, deterministic, independently sampled particles", () => {
   const fx = { ...effect, t: 2 };
   assert.equal(effectAt(fx, 1.9), null);
