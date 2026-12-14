@@ -61,6 +61,12 @@ test("manual phase snaps compatible cuts and their shared accents without shorte
 test("sound direction prepares a mood-matched bundled track or a procedural bed and defaults to the SFX palette", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "ov-auto-sound-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
+  const cache = process.env.ONEVIDEO_MUSIC_CACHE;
+  process.env.ONEVIDEO_MUSIC_CACHE = join(root, "music-cache");
+  t.after(() => {
+    if (cache === undefined) delete process.env.ONEVIDEO_MUSIC_CACHE;
+    else process.env.ONEVIDEO_MUSIC_CACHE = cache;
+  });
   const config = { soundDirection: true, music: { mood: "uplifting" } };
   writeJson(join(root, "onevideo.json"), config);
   const project = loadProject(root);
