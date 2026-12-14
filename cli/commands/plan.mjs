@@ -81,7 +81,8 @@ export async function status() {
   log(`next stage: ${next.id}`);
   log(`  director: ${join(ONEVIDEO_ROOT, next.director)}`);
   if (next.command) log(`  command:  ${next.command}`);
-  if (next.status === "awaiting-approval") log(`  review the products, then: onevideo approve ${next.id}`);
+  if (next.status === "awaiting-approval" && next.id === "script" && project.config.upstream) log("  onevideo upstream script --review");
+  else if (next.status === "awaiting-approval") log(`  review the products, then: onevideo approve ${next.id}`);
   if (next.reason?.startsWith("upstream ")) log(`  ${next.reason}`);
   else if (next.status === "stale") log(`  ${next.reason ?? "products changed since approval; review again"}, then: onevideo approve ${next.id}`);
 }
@@ -137,6 +138,10 @@ export async function approve(args) {
   const id = args._[0];
   if (!id) throw new UserError("usage: onevideo approve <stage> [--aspect 9:16] [--note text]");
   const project = loadProject();
+  if ("reviewed" in args && (id !== "script" || !Object.hasOwn(project.config, "upstream") ||
+      typeof args.reviewed !== "string" || !/^[a-f0-9]{16}$/.test(args.reviewed))) {
+    throw new UserError("--reviewed requires the review hash from onevideo upstream script --review");
+  }
   const recordsReviewer = Object.hasOwn(project.config, "upstream") && Object.hasOwn(args, "reviewer");
   if (recordsReviewer && (typeof args.reviewer !== "string" || !args.reviewer.trim() || "aspect" in args)) {
     throw new UserError("--reviewer requires a name and is supported for main upstream project approvals");
@@ -156,6 +161,7 @@ export async function approve(args) {
   }
   const pipeline = pipelineDef(project.config.pipeline, project.config);
   const rec = approveStage(project, pipeline, id, args.note, {
+    reviewed: args.reviewed,
     reviewer: recordsReviewer ? args.reviewer.trim() : undefined,
     validate: (context) => validateApproval(project, pipeline, id, context),
   });

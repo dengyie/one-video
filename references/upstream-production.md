@@ -8,15 +8,24 @@
 
 | 停点 | 人工操作 |
 |---|---|
+| 素材搜集 | 先运行 `onevideo upstream materials run --import <manifest.json>`。按 [素材 schema](../schemas/materials.schema.json) 记录游戏截图、官方图、素材图、网页、论坛和网络信息，附原始 URL、署名、许可和要点。有合法本地副本才填 `localPath`。 |
 | 选题 | 写 `brief.json`；确认费用政策后运行 `onevideo upstream next --execute topic --brief brief.json --allow-network`。阅读候选，显式 `onevideo upstream topic --apply <run-id> --select <topic-id> --reason "选择理由"`。 |
 | 事实 | 按 [research-sources schema](../schemas/research-sources.schema.json) 写来源工作表（默认 `plan/upstream/evidence/sources.json`），优先用已获许可的本地快照。运行 `onevideo upstream next --execute research`（或加 `--sources <file>`），核对证据、口径、截止日和未决项。只有明确允许的公开免费抓取才可显式加 `--allow-network`。人工应用候选并签 `approve research`。 |
 | 提案 | `onevideo upstream next --execute proposal`。核对提案及导演意图的事实 ID；人工应用，再签 `approve proposal`。可用 `--import <file>` 导入人工提案。 |
-| 稿件 | `onevideo upstream next --execute script --import <script-draft.json>`。核对旁白数值、范围、问答、字幕与读音；人工应用，再签 `approve script`。显式 `--allow-network` 可走授权模型，非默认。 |
+| 稿件 | `onevideo upstream next --execute script --import <script-draft.json>`。人工应用后执行 `onevideo upstream script --review > script-review.md`，把文案、每场事实的来源及素材清单交给人。核对叙事起伏、事实、字幕与读音；只有明确同意后才执行审阅稿末尾的 `onevideo approve script --reviewed <hash>`。显式 `--allow-network` 可走授权模型，非默认。 |
 | 镜头 | `onevideo upstream next --execute shots --import <shot-plan.json>`。检查横幅与竖幅意图、数据呈现、素材需求和非事实示意，人工应用镜头方案；无单独的 `approve shots`。 |
 | 素材 | 已审稿即可使用既有 `assets suggest` / `assets fetch`，不必等分镜。人工核对许可与锁定的文件，签 `approve assets`。 |
 | 分镜 | 写 [selection.json](../schemas/storyboard-selection.schema.json)，绑定 `plan/upstream/shots.json` 的原字节 SHA-256，显式选择每场的素材或代码视觉。运行 `onevideo upstream next --execute storyboard --import selection.json`，人工应用并签 `approve storyboard`。 |
 
 `next --execute` 只生成报告所指的一个阶段的候选，不应用、不签核。已有可复用的当期候选时，先审它而不是再发一次请求。拒绝则不应用、不签核；可保留记录并用该阶段的独立命令制作一个新候选，例：`onevideo upstream script --import revised-draft.json`。使用 `onevideo approve <stage> --reviewer "审核人" --note "审核范围/限制"` 记录签核人；旧记录未留姓名时不得推断签核人。
+
+### 采集与许可
+
+- 从 [宝可梦采集示例](../examples/leap-year-intent/pokemon-materials.example.json) 复制一份项目内的导入文件作为格式参考，按实际主题替换。截图、官方图和论坛可登记为线索；未确认许可的素材不要下载、转载或放进 `plan/assets.json`。采集不替代成片素材审批，也不把社区讨论当事实。
+- `onevideo upstream materials add --import <source.json>` 增补一条，`onevideo upstream materials list` 查看；带 `--import` 的 `run` 替换整份清单。可用 `run --query "Pokémon Red and Blue" --allow-network` 从 Wikimedia Commons / Openverse 追加图片线索（只记录来源，不下载）。网页和论坛由人主动搜集和登记；不会自动爬取。需要本地路径时使用项目内的 `materials/`，不接受符号链接。
+- 事实工作表中每个来源的 URL 必须已在清单中。HTML、论坛等如要取证，优先使用有许可的本地纯文本摘录，遵循 [许可规则](licensing.md)。脚本用通过核查的事实，不直接把素材笔记当作旁白。
+- 归档保存清单，不上传 `materials/` 下的参考副本；这些副本缺失不会阻止恢复后的工程。实际选入分镜的媒体仍由既有素材审批锁定，并按其正常路径归档。
+- 修改素材清单后，因研究和文案绑定其原字节，要从研究重新生成、应用及审阅，无需重选已有选题。已有启用 upstream 的工程升级也先搜集，再从研究重做；旧研究或文案候选没有这份材料依赖，不能直接用于新流程。稿件或已选输入改变后，旧稿的审阅码不能签新稿。未签稿不能进入镜头方案、分镜、实际配音或渲染。
 
 ## 恢复与过期
 

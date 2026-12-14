@@ -8,7 +8,7 @@ import { DIRECTOR_INTENT, UserError, pipelineDef, readJson, writeJson } from "./
 import { fileSha256 } from "./content-hash.mjs";
 import {
   applyUpstreamSelection, upstreamAppliedDependencies, upstreamAssetPath, upstreamBusyIssue, upstreamConfigIssue, upstreamIssueText,
-  upstreamFileReader, upstreamManifestPath, upstreamMediaHash, upstreamRequiresLocalInputs, upstreamRequiredApprovals, upstreamSelectionIssue, upstreamStage, withUpstreamWriteLock,
+  upstreamFileReader, upstreamManifestPath, upstreamMaterialsIssue, upstreamMediaHash, upstreamRequiresLocalInputs, upstreamRequiredApprovals, upstreamSelectionIssue, upstreamStage, withUpstreamWriteLock,
 } from "./upstream-state.mjs";
 
 // Paths enter the hash relative to the project root, so a moved or copied project keeps its approvals.
@@ -77,7 +77,7 @@ function upstreamApprovalProblem(project, pipeline, stageId, state, writing) {
 
 function upstreamProblem(project, pipeline, stageId, state, writing = false) {
   if (!usesUpstream(project)) return null;
-  const problem = upstreamConfigIssue(project.config) ?? (upstreamStage(stageId)
+  const problem = upstreamConfigIssue(project.config) ?? upstreamMaterialsIssue(project) ?? (upstreamStage(stageId)
     ? upstreamSelectionIssue(project, stageId, { writing })
     : writing ? null : upstreamBusyIssue(project.root));
   if (problem) return problem;
@@ -97,7 +97,8 @@ export function applyUpstreamStage(project, manifest, files, { write } = {}) {
     write,
     checkApproval: (stageId, media) => {
       const state = loadState(project);
-      return upstreamApprovalProblem(project, pipelineDef(project.config.pipeline, project.config), stageId, state, true) ??
+      return upstreamMaterialsIssue(project) ??
+        upstreamApprovalProblem(project, pipelineDef(project.config.pipeline, project.config), stageId, state, true) ??
         upstreamStoryboardMediaIssue(project, state, media);
     },
   });
@@ -122,6 +123,8 @@ export function approvedUpstreamMedia(project) {
 }
 
 export function upstreamPrerequisiteIssue(project, stageId) {
+  const materials = upstreamMaterialsIssue(project);
+  if (materials) return materials;
   for (const dependency of upstreamAppliedDependencies(stageId)) {
     const problem = upstreamSelectionIssue(project, dependency);
     if (problem) return problem;
@@ -331,15 +334,15 @@ export function stageStatus(project, pipeline, state = loadState(project)) {
   return out;
 }
 
-export function approveStage(project, pipeline, stageId, note, { validate, reviewer } = {}) {
+export function approveStage(project, pipeline, stageId, note, { validate, reviewer, reviewed } = {}) {
   const approve = (writing) => {
     validate?.({ writing });
-    return approveStageLocked(project, pipeline, stageId, note, reviewer);
+    return approveStageLocked(project, pipeline, stageId, note, reviewer, reviewed);
   };
   return usesUpstream(project) ? withUpstreamWriteLock(project.root, () => approve(true)) : approve(false);
 }
 
-function approveStageLocked(project, pipeline, stageId, note, reviewer) {
+function approveStageLocked(project, pipeline, stageId, note, reviewer, reviewed) {
   const stage = pipeline.stages.find((s) => s.id === stageId);
   if (!stage) throw new UserError(`pipeline "${pipeline.name}" has no stage "${stageId}" (${pipeline.stages.map((s) => s.id).join(", ")})`);
   const currentState = usesUpstream(project) ? loadState(project) : null;
@@ -350,6 +353,9 @@ function approveStageLocked(project, pipeline, stageId, note, reviewer) {
   if (hash === null) throw new UserError(`stage "${stageId}" has no products yet (${products.join(", ")})`);
   const outdated = outdatedFor(project, products);
   if (outdated) throw new UserError(`cannot approve "${stageId}": ${outdated}`);
+  if (currentState && stageId === "script" && reviewed !== hash) {
+    throw new UserError("review the current draft with onevideo upstream script --review, then confirm with onevideo approve script --reviewed <review-hash>");
+  }
   const state = currentState ?? loadState(project);
   const media = usesUpstream(project) && stageId === "assets" ? Object.fromEntries(
     (readJson(project.paths.assets).items ?? []).map(({ file, id }) => {

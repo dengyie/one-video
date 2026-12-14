@@ -9,7 +9,7 @@ import { validateNamed } from "../cli/lib/core/schema.mjs";
 import { applyUpstreamStage } from "../cli/lib/core/state.mjs";
 import { sha256 } from "../cli/lib/core/upstream-state.mjs";
 import { scriptFacts } from "../cli/lib/script/index.mjs";
-import { ROOT } from "./helpers.mjs";
+import { fixtureMaterials, ROOT, scriptApprovalArgs } from "./helpers.mjs";
 
 const SCRIPT = "plan/script.json", TOPIC = "plan/upstream/topic.json", CONFIG = "onevideo.json";
 const INTENT = "plan/intent.json", RESEARCH = "plan/research.json", STATE = "state.json";
@@ -73,10 +73,6 @@ process.stdout.write(JSON.stringify({ choices: [{ message: { content: fs.readFil
         .map((criterion) => [criterion, { score: 4, reason: "模拟选题" }])),
     } }, reason: "fixture", inputs: { "brief.json": "a".repeat(64) },
   });
-  applyUpstreamStage(loadProject(root), {
-    version: 1, stage: "topic", runId: "topic-fixture", projectId: config.upstream.projectId, inputs: {},
-    products: { [TOPIC]: sha256(selection) }, base: { [TOPIC]: null, "plan/upstream/topic.inputs.json": null },
-  }, { [TOPIC]: selection });
   const observations = new Map(), sources = [];
   const basis = { unit: sample.unit, denominator: "全馆纸本外借", basePeriod: "不适用" };
   for (const row of sample.sources) {
@@ -104,6 +100,11 @@ process.stdout.write(JSON.stringify({ choices: [{ message: { content: fs.readFil
     formula: { operation: "percent-change", inputs: ["loans-2023", "loans-2024"], basis: { ...basis, unit: "%", basePeriod: "2023" } },
   });
   put("plan/upstream/evidence/sources.json", { version: 1, asOf: sample.asOf, sources, facts });
+  put("plan/materials.json", fixtureMaterials(sources));
+  applyUpstreamStage(loadProject(root), {
+    version: 1, stage: "topic", runId: "topic-fixture", projectId: config.upstream.projectId, inputs: {},
+    products: { [TOPIC]: sha256(selection) }, base: { [TOPIC]: null, "plan/upstream/topic.inputs.json": null },
+  }, { [TOPIC]: selection });
   function research(status = 0) {
     return up(status, "research");
   }
@@ -119,7 +120,7 @@ process.stdout.write(JSON.stringify({ choices: [{ message: { content: fs.readFil
     ov(0, "approve", "proposal");
     return found;
   }
-  return { path, put, get, exists, snapshot, ov, issue, research, setup, config };
+  return { root, path, put, get, exists, snapshot, ov, issue, research, setup, config };
 }
 
 test("U3 plans, generates, replays and applies an offline LLM fixture without touching downstream products", (t) => {
@@ -156,7 +157,18 @@ test("U3 plans, generates, replays and applies an offline LLM fixture without to
   const applied = snapshot();
   assert.deepEqual(applied.filter(([file, hash]) => !beforeReplay.some(([old, oldHash]) => old === file && oldHash === hash))
     .map(([file]) => file).sort(), [SCRIPT, "plan/upstream/script.inputs.json"]);
-  ov(0, "approve", "script");
+  assert.match(ov(1, "approve", "script").stderr, /upstream script --review/);
+  assert.match(ov(1, "approve", "script", "--reviewed", "0".repeat(16)).stderr, /current draft/);
+  assert.equal(get(STATE).stages.script, undefined);
+  const { stdout: review } = ov(0, "upstream", "script", "--review");
+  assert.match(review, /文案审阅：青鹭港/);
+  assert.match(review, /loan-change.*纸本外借增长率/);
+  assert.match(review, /https:\/\/data\.example\.org\//);
+  assert.match(review, /采集素材与署名/);
+  assert.deepEqual(snapshot(), applied);
+  const [, hash] = /approve script --reviewed ([a-f0-9]{16})/.exec(review);
+  ov(0, "approve", "script", "--reviewed", hash);
+  assert.equal(get(STATE).stages.script.hash, hash);
   assert.ok(get(STATE).stages.script);
   const evidence = `plan/upstream/evidence/${research.runId}.json`;
   const changed = get(evidence);
@@ -249,7 +261,7 @@ test("U3 states the reviewed denominator when the population is narrower than th
 });
 
 test("U3 accepts a numeric denominator found only in the reviewed scope", (t) => {
-  const { get, put, setup, issue, ov } = workspace(t, "normal", { targetSeconds: 65 });
+  const { root, get, put, setup, issue, ov } = workspace(t, "normal", { targetSeconds: 65 });
   const path = "plan/upstream/evidence/sources.json";
   const worksheet = get(path);
   for (const fact of worksheet.facts) {
@@ -261,7 +273,7 @@ test("U3 accepts a numeric denominator found only in the reviewed scope", (t) =>
   const run = issue(0, "--import", "response.json");
   for (const scene of run.projection.script.scenes.slice(1, -1)) assert.match(scene.narration, /满18岁的读者/);
   issue(0, "--apply", run.runId);
-  ov(0, "approve", "script");
+  ov(0, "approve", "script", ...scriptApprovalArgs(root));
 });
 
 test("U3 plans and binds a U2 calculation that depends on two other calculations", (t) => {
@@ -290,6 +302,7 @@ test("U3 plans and binds a U2 calculation that depends on two other calculations
       basis: { ...first.formula.basis, unit: "pp", basePeriod: first.scope.period } },
   });
   put(path, worksheet);
+  put("plan/materials.json", fixtureMaterials(worksheet.sources));
   setup();
   assert.equal(get(RESEARCH).facts.at(-1).id, "change-difference");
   assert.equal(issue(0, "--plan").status, "planned");
@@ -305,7 +318,7 @@ test("U3 plans and binds a U2 calculation that depends on two other calculations
 });
 
 test("U3 keeps reported facts when the reviewed publisher's name contains digits", (t) => {
-  const { get, put, setup, issue, ov } = workspace(t);
+  const { root, get, put, setup, issue, ov } = workspace(t);
   const path = "plan/upstream/evidence/sources.json";
   const worksheet = get(path);
   Object.assign(worksheet.sources[0], { kind: "reporting", publisher: "36氪" });
@@ -317,5 +330,5 @@ test("U3 keeps reported facts when the reviewed publisher's name contains digits
   assert.equal(sentence.sources[0].publisher, "36氪");
   assert.match(sentence.text, /据.+报道/);
   issue(0, "--apply", run.runId);
-  ov(0, "approve", "script");
+  ov(0, "approve", "script", ...scriptApprovalArgs(root));
 });

@@ -1,14 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
+import { search } from "../lib/assets/sources.mjs";
 import { costPermission, projectCosts } from "../lib/core/costs.mjs";
+import { MATERIALS, materialSources, materialUrl, parseMaterials, searchMaterials } from "../lib/core/materials.mjs";
 import { loadProject, ONEVIDEO_ROOT, pipelineDef, UserError } from "../lib/core/project.mjs";
 import { loadSchema, validate, validateNamed } from "../lib/core/schema.mjs";
 import { applyUpstreamStage, approvedUpstreamMedia, loadState, upstreamPrerequisiteIssue, upstreamStageApproval, upstreamStoryboardMediaIssue } from "../lib/core/state.mjs";
 import {
   canonicalJson, inspectUpstreamSelection, replayUpstreamRun, sha256, upstreamBusyIssue, upstreamCandidateIds,
   upstreamCandidateIssue, upstreamConfigIssue, upstreamRequiredApprovals, upstreamStages,
-  upstreamAppliedDependencies, upstreamFileReader, upstreamIssueText, upstreamManifestPath, withUpstreamWriteLock,
+  upstreamAppliedDependencies, upstreamDirectInputs, upstreamFileReader, upstreamIssueText, upstreamManifestPath, upstreamMaterialsIssue,
+  validateMaterialFiles, withUpstreamWriteLock,
   upstreamAssetPath, upstreamMediaHash,
   upstreamResearchEvidencePath as evidencePath,
 } from "../lib/core/upstream-state.mjs";
@@ -20,6 +23,7 @@ import { assetsGate, schemaGate, storyboardGate } from "../lib/review/gates-plan
 import { askForShots, parseCandidate, shotProvider, shotRequestSha, SHOT_PARAMETERS, validateShotPlan } from "../lib/shotplan/index.mjs";
 import { materializeStoryboard } from "../lib/shotplan/materialize.mjs";
 import { askForScript, projectScript, scriptFacts, scriptProvider, scriptRequestSha, SCRIPT_PARAMETERS } from "../lib/script/index.mjs";
+import { scriptReview } from "../lib/script/review.mjs";
 import { askForTopics, projectTopics, readTopicBrief, topicParameters, topicProvider, topicRequestSha } from "../lib/topic/index.mjs";
 
 const STAGE = "topic";
@@ -93,6 +97,7 @@ function publishRun({ root }, read, paths, { run, manifest, frozen, response, pr
 }
 
 async function generateTopic(project, read, schema, args) {
+  check(upstreamMaterialsIssue(project));
   const path = briefPath(relative(project.root, resolve(args.brief)));
   const briefBytes = read(path);
   const brief = readTopicBrief(schema, briefBytes);
@@ -214,12 +219,13 @@ const requiredInput = (read, path) => {
 };
 // Pre-U3 used the digest of the entire command module in the U2 rules revision.
 const LEGACY_U2_COMMAND = "6f758712b476ce88e87cf2a0cee408fe51a5575dfb585f85ecfa24ea917c12aa";
-// Pre-U5 and initial U5 command revisions have the same frozen projection rules.
+// Compatible command revisions with unchanged frozen projection rules.
 const U2_COMPATIBLE_V2_COMMANDS = {
   research: ["fa746df48f37b28fd7ca03fd08a31281bc51639933b86db6f8ffc3297c84e561",
     "2727a5d474125e454ad8816be75ec7085a163e5df5e1ba2f57a0abc3971ac5d4"],
   proposal: ["69be6ecb421af6b880abd690d58df07aa4d30935b58202c6fcfecdb08cfad9db",
-    "70d6470d3c07613189e3770c5aff0119c97f9daa005a836dbf3bd06c3f70e5eb"],
+    "70d6470d3c07613189e3770c5aff0119c97f9daa005a836dbf3bd06c3f70e5eb",
+    "8f4e2fa13861c4ed1cc9a9a6e960f176978bca3581d4041d4d89f56cdcbe0e7a"],
 };
 const u2Versions = (stage, legacy = false, commandFingerprint) => ({
   schema: revision("schemas/research.schema.json", "schemas/source-evidence.schema.json",
@@ -311,7 +317,8 @@ function validateU2Projection(project, stage, projection, read) {
 async function generateU2(project, stage, read, args) {
   check(upstreamBusyIssue(project.root));
   check(upstreamPrerequisiteIssue(project, stage));
-  const dependencyPaths = upstreamAppliedDependencies(stage).flatMap((dep) => [...PRODUCTS[dep], upstreamManifestPath(dep)]);
+  const dependencyPaths = [...upstreamDirectInputs(stage),
+    ...upstreamAppliedDependencies(stage).flatMap((dep) => [...PRODUCTS[dep], upstreamManifestPath(dep)])];
   const frozen = Object.fromEntries(dependencyPaths.map((path) => [path, requiredInput(read, path)]));
   const inputPath = stage === "research" ? (args.sources ? briefPath(relative(project.root, resolve(args.sources))) : DEFAULT_SOURCES)
     : args.import ? briefPath(relative(project.root, resolve(args.import))) : null;
@@ -323,6 +330,7 @@ async function generateU2(project, stage, read, args) {
     frozen[inputPath] = requiredInput(read, inputPath);
   }
   const worksheet = stage === "research" ? researchWorksheet(frozen[inputPath]) : null;
+  if (worksheet) materialSources(parseMaterials(frozen[MATERIALS]), worksheet.sources);
   const topic = worksheet ? researchTopic(frozenRead) : null;
   if (!worksheet) {
     const path = evidencePath(jsonFile(frozenRead(upstreamManifestPath("research")), "selected research inputs").runId);
@@ -405,8 +413,10 @@ function replayU2(project, stage, read, runId) {
     readFrozen: (path) => path === paths.inputs ? manifestBytes : path === paths.response ? response : read(paths.frozen(path)),
     projectResponse: ({ inputs }) => {
       const frozenRead = (path) => Object.hasOwn(inputs, path) ? inputs[path] : null;
-      const projection = stage === "research"
-        ? projectResearch(researchTopic(frozenRead), researchWorksheet(frozenRead(inputPath)), snapshots)
+      const worksheet = stage === "research" ? researchWorksheet(frozenRead(inputPath)) : null;
+      if (worksheet) materialSources(parseMaterials(frozenRead(MATERIALS)), worksheet.sources);
+      const projection = worksheet
+        ? projectResearch(researchTopic(frozenRead), worksheet, snapshots)
         : proposalProjection(frozenRead, inputPath);
       const index = frozenRead(evidencePath(runId));
       if (stage === "research" && projection.outcome.status === "awaiting-selection" &&
@@ -437,7 +447,7 @@ const SCRIPT_MANIFEST = upstreamManifestPath("script");
 const SCRIPT_CONFIG = "onevideo.json";
 const scriptVersions = () => ({
   schema: revision("schemas/script-draft.schema.json", "schemas/script.schema.json", "schemas/research.schema.json",
-    "schemas/source-evidence.schema.json", "schemas/intent.schema.json", "schemas/project.schema.json"),
+    "schemas/source-evidence.schema.json", "schemas/intent.schema.json", "schemas/project.schema.json", "schemas/materials.schema.json"),
   rules: revision("cli/lib/script/index.mjs", "cli/lib/script/claims.mjs", "cli/lib/core/text.mjs",
     "cli/lib/review/gates-plan.mjs", "cli/lib/review/gates-intent.mjs", "cli/lib/review/gates-pacing.mjs",
     "cli/lib/captions/lines.mjs", "cli/lib/captions/gate.mjs"),
@@ -452,7 +462,9 @@ function scriptContext(read) {
   check(upstreamConfigIssue(config));
   if (validateNamed("intent", intent).length || !proposal.trim()) throw new UserError("script requires a valid reviewed proposal and intent");
   const facts = scriptFacts(research, evidence, intent);
-  return { research, intent, config, proposal, facts, evidencePath: path };
+  const materials = parseMaterials(read(MATERIALS));
+  const bySource = materialSources(materials, evidence.sources.map(({ id, canonicalUrl }) => ({ id, url: canonicalUrl })));
+  return { research, intent, config, proposal, facts, materials, bySource, evidencePath: path };
 }
 
 function scriptDiff(before, after) {
@@ -501,7 +513,7 @@ async function generateScript(project, read, args) {
   const selectedEvidence = evidencePath(jsonFile(read(researchManifest), researchManifest).runId);
   const input = args.import ? briefPath(relative(project.root, resolve(args.import))) : null;
   if (input?.startsWith("plan/") || input === SCRIPT_CONFIG) throw new UserError("script draft import must be outside plan/ and onevideo.json");
-  const frozen = Object.fromEntries([SCRIPT_CONFIG, PROPOSAL, INTENT, RESEARCH, researchManifest, proposalManifest, selectedEvidence,
+  const frozen = Object.fromEntries([MATERIALS, SCRIPT_CONFIG, PROPOSAL, INTENT, RESEARCH, researchManifest, proposalManifest, selectedEvidence,
     ...(input ? [input] : [])].map((path) => [path, requiredInput(read, path)]));
   const context = scriptContext((path) => frozen[path] ?? null);
   const provider = input ? { provider: "author-import", model: null } : scriptProvider(context.config);
@@ -568,7 +580,7 @@ function replayScript(project, read, runId) {
     return bytes;
   };
   const context = scriptContext(verifiedInput);
-  const expectedPaths = [SCRIPT_CONFIG, PROPOSAL, INTENT, RESEARCH, upstreamManifestPath("research"),
+  const expectedPaths = [MATERIALS, SCRIPT_CONFIG, PROPOSAL, INTENT, RESEARCH, upstreamManifestPath("research"),
     upstreamManifestPath("proposal"), context.evidencePath];
   const extra = Object.keys(manifest.inputs).filter((path) => !expectedPaths.includes(path));
   if (extra.length !== Number(imported) || (imported && sha256(verifiedInput(extra[0])) !== run.replay.response?.sha256)) {
@@ -951,6 +963,7 @@ function handoffInfo(project, read, stages, candidates) {
 function inspectFlow(project) {
   const read = upstreamFileReader(project.root);
   const busy = upstreamBusyIssue(project.root);
+  const materials = upstreamMaterialsIssue(project);
   const pipeline = pipelineDef(project.config.pipeline, project.config);
   const state = loadState(project);
   const selections = Object.fromEntries(upstreamStages.map((stage) => [stage, inspectUpstreamSelection(project, stage)]));
@@ -969,6 +982,12 @@ function inspectFlow(project) {
   const order = [...upstreamStages.slice(0, -1), "assets", "storyboard"];
   let next = busy && { action: "recover", stage: null, code: busy.code, reason: upstreamIssueText(busy),
     command: ["upstream", "plan"], recovery: "Follow references/upstream-production.md before clearing any interrupted apply or lock" };
+  const materialFile = !materials && read(MATERIALS);
+  const materialRow = { stage: "materials", status: materials ? "awaiting-generation" : "reused", dependencies: [],
+    requiresApprovals: [], runId: null, approval: null, problem: materials,
+    files: [{ path: MATERIALS, expected: null, current: materialFile ? sha256(materialFile) : null }] };
+  if (!next && materials) next = { action: "collect-materials", stage: "materials", code: materials.code,
+    command: ["upstream", "materials", "run", "--import", "<manifest.json>"], reason: upstreamIssueText(materials) };
   const stages = order.map((stage) => {
     const selection = selections[stage];
     let approval = pipeline.stages.some(({ id, approval }) => id === stage && approval)
@@ -1004,7 +1023,8 @@ function inspectFlow(project) {
       status = !approval || approval.current ? "reused" :
         approval.record ? "stale" : approval.hash ? "awaiting-approval" : "awaiting-generation";
       if (status !== "reused") {
-        action = approval.hash ? { action: "approve", code: "human-review-required", command: ["approve", stage] }
+        action = approval.hash ? { action: "approve", code: "human-review-required",
+          command: stage === "script" ? ["upstream", "script", "--review"] : ["approve", stage] }
           : { action: "prepare-assets", code: "missing-assets", command: ["assets", "suggest", "--no-llm"] };
       }
     } else if (latest) {
@@ -1030,7 +1050,7 @@ function inspectFlow(project) {
   next ??= { action: "handoff", stage: null, code: "upstream-reviewed", command: ["build", "--plan"] };
   const handoff = next.action === "handoff" ? handoffInfo(project, read, stages, candidates) : null;
   return { version: 1, status: next.action === "recover" ? "blocked" : handoff ? "ready" : "waiting",
-    projectId: project.config.upstream.projectId, stages, candidates, cost, next, handoff };
+    projectId: project.config.upstream.projectId, stages: [materialRow, ...stages], candidates, cost, next, handoff };
 }
 
 function outputFlow(flow, json) {
@@ -1117,7 +1137,80 @@ async function upstreamFormal(args) {
   }
 }
 
+async function materialsCommand(args) {
+  const usage = "upstream materials run [--import <manifest.json>] [--query <topic> --allow-network] | add --import <source.json> | list";
+  const [, command] = args._;
+  const value = (key) => typeof args[key] === "string" && args[key].trim();
+  const allowed = command === "run" ? ["import", "query", "allowNetwork"] : command === "add" ? ["import"] : [];
+  if (args._.length !== 2 || !["run", "add", "list"].includes(command) ||
+      Object.keys(args).some((key) => !["_", ...allowed].includes(key)) ||
+      ("import" in args && !value("import")) || (command === "add" && !value("import")) ||
+      (command === "run" && !value("import") && !value("query")) ||
+      ("query" in args && (!value("query") || args.allowNetwork !== true)) || ("allowNetwork" in args && !value("query"))) {
+    throw new UserError(usage);
+  }
+  const project = loadProject();
+  if (!Object.hasOwn(project.config, "upstream")) throw new UserError("upstream is not enabled in onevideo.json");
+  check(upstreamConfigIssue(project.config));
+  check(upstreamBusyIssue(project.root));
+  const read = upstreamFileReader(project.root);
+  if (command === "list") {
+    const manifest = parseMaterials(read(MATERIALS));
+    console.log(JSON.stringify(manifest, null, 2));
+    return;
+  }
+  const importedBytes = args.import && read(briefPath(relative(project.root, resolve(args.import))));
+  const imported = args.import
+    ? parseMaterials(command === "add" ? Buffer.from(JSON.stringify({
+      version: 1, sources: [jsonFile(importedBytes, args.import)],
+    })) : importedBytes) : null;
+  const found = args.query ? await searchMaterials(args.query, search) : { sources: [], errors: [] };
+  for (const error of found.errors) console.error(error);
+  if (args.query && !found.sources.length && !imported) throw new UserError("no image candidates found; import curated materials instead");
+  withUpstreamWriteLock(project.root, () => {
+    const priorBytes = read(MATERIALS);
+    const prior = !priorBytes || (command === "run" && imported) ? [] : parseMaterials(priorBytes).sources;
+    const sources = [...prior, ...(imported?.sources ?? [])];
+    const urls = new Set(sources.map(({ url }) => materialUrl(url)));
+    for (const candidate of found.sources) {
+      const url = materialUrl(candidate.url);
+      if (urls.has(url)) continue;
+      sources.push(candidate);
+      urls.add(url);
+    }
+    const bytes = Buffer.from(JSON.stringify({ version: 1, sources }, null, 2) + "\n");
+    const manifest = parseMaterials(bytes);
+    validateMaterialFiles(project.root, manifest, { allowMissing: true });
+    if (imported) validateMaterialFiles(project.root, imported);
+    const dest = join(project.root, MATERIALS);
+    const tmp = `${dest}.tmp-${process.pid}`;
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(tmp, bytes);
+    renameSync(tmp, dest);
+    console.log(`${MATERIALS}: ${sources.length} collected source(s)`);
+  });
+}
+
 export async function upstream(args) {
+  if (args._[0] === "materials") return materialsCommand(args);
+  if (args._[0] === "script" && "review" in args) {
+    if (args._.length !== 1 || args.review !== true || Object.keys(args).some((key) => !["_", "review"].includes(key))) {
+      throw new UserError("usage: upstream script --review");
+    }
+    const project = loadProject();
+    if (!Object.hasOwn(project.config, "upstream")) throw new UserError("upstream is not enabled in onevideo.json");
+    const read = upstreamFileReader(project.root);
+    const approval = upstreamStageApproval(project, "script");
+    if (approval.problem && approval.problem.code !== "approval-required") check(approval.problem);
+    check(upstreamPrerequisiteIssue(project, "script"));
+    if (!approval.hash) throw new UserError("no applied script to review");
+    const script = jsonFile(read(SCRIPT), SCRIPT);
+    if (validateNamed("script", script).length) throw new UserError("invalid applied script");
+    const markdown = scriptReview(script, scriptContext(read), approval.hash);
+    if (upstreamStageApproval(project, "script").hash !== approval.hash) throw new UserError("script changed while preparing its review");
+    console.log(markdown);
+    return;
+  }
   if (["plan", "next"].includes(args._[0])) return upstreamFlow(args);
   if (["research", "proposal", "script", "shots", "storyboard"].includes(args._[0])) return upstreamFormal(args);
   const usage = "upstream topic --brief <file> [--plan] | --replay <run-id> | --apply <run-id> --select <topic-id> [--reason <text>]; all accept --json";
