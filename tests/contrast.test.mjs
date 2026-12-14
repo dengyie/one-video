@@ -77,6 +77,24 @@ test("preview never credits a frame after an overlay ends", () => {
   assert.equal(coverage[1].frame, 68);
 });
 
+test("approval preview samples brief layer effects and reports those it cannot cover", async () => {
+  const fx = { effects: [{ t: 1, duration: 0.12 }, { t: 2, duration: 0.12 }] };
+  const scene = { id: "a", start: 2, from: 60, duration: 5, durationInFrames: 150, layers: { fx } };
+  const timeline = { fps: 30, scenes: [scene] };
+  const base = [90, 124].map((frame) => ({ frame, scene: "a", reason: "scene-fraction" }));
+  const plan = previewSamples(timeline, base, { budget: 1 });
+  assert.deepEqual(plan.coverage.map(({ kind, status, frame }) => [kind, status, frame]), [
+    ["fx", "sampled", 92], ["fx", "sampled", 122],
+  ]);
+  const limited = previewSamples(timeline, base, { budget: 0 });
+  const report = await contrastReport(timeline, [], () => pixels, limited);
+  assert.deepEqual(report.evidence.findings.map(({ id, hint }) => [id, hint]), [
+    ["preview-coverage", "fx: budget"], ["preview-coverage", "fx: budget"],
+  ]);
+  fx.opacity = 0;
+  assert.deepEqual(previewSamples(timeline, base).coverage, []);
+});
+
 test("a selected still covers an overlapping cue and frees a slot for the next caption", () => {
   const timeline = { fps: 30, scenes: [{ id: "a", from: 0, start: 0, duration: 5, durationInFrames: 150,
     captions: true, cues: { reveal: 1.5 }, props: { cue: "reveal" } }],
