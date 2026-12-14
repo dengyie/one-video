@@ -238,7 +238,11 @@ export function assetsGate(assets, config = {}, used) {
   for (const a of assets?.items ?? []) {
     if (!a.file) out.push(issue("error", "assets", `asset "${a.id}" not fetched yet; run: onevideo assets fetch`));
     if (!a.license) out.push(issue("error", "licensing", `asset "${a.id}" has no license recorded`));
-    else {
+    else if (config.usage === "personal" && a.license === "third-party-personal-use") {
+      if (typeof a.source !== "string" || !/^https?:\/\//i.test(a.source) || !URL.canParse(a.source)) {
+        out.push(issue("error", "licensing", `asset "${a.id}" (${a.license}) needs an absolute HTTP(S) source URL for provenance`));
+      }
+    } else {
       const norm = normalizeLicense(a.license);
       if (!norm) out.push(issue("error", "licensing", `asset "${a.id}" license "${a.license}" is not on the allowlist (PD/CC0, CC BY, CC BY-SA, Pexels, Pixabay, generated, own)`));
       else if (["cc-by", "cc-by-sa"].includes(norm) && (!a.author || !a.source)) out.push(issue("error", "licensing", `asset "${a.id}" (${a.license}) needs author and source for attribution`));

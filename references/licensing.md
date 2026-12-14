@@ -13,6 +13,12 @@
 
 **拒绝**：任何带 NC（非商用）或 ND（禁止演绎）的协议、“editorial use only”、未知或空授权。
 
+## 仅供个人使用
+
+在 `onevideo.json` 中显式设置 `"usage": "personal"` 后，已判定可用于本项目私人用途的第三方图片或视频可在 `plan/assets.json` 中声明 `"license": "third-party-personal-use"`，并用 `source` 记录真实的 HTTP(S) 来源页面。这个标记是项目方对素材用途的声明，不是版权许可；不要把来源不明、权利不明确或禁止该用途的素材标为此类，也不要将第三方素材标为 `own`。未设置 `usage` 时，白名单不变。
+
+个人用途切片的渲染记录、QC sidecar 和 QC 报告会标记 `"usage": "personal"`；可本地渲染、审片和 QC，但不能用 `onevideo publish` 发布。小窗、剪裁和拼贴不改变原素材版权。
+
 ## 来源与优先级
 
 `onevideo assets fetch` 的图片按 NASA Images → Wikimedia Commons → Openverse、视频按 NASA → Wikimedia → Internet Archive 搜索（都不需要 key），按“授权开放度 + 画幅贴合度 + 分辨率”打分取第一名。`PEXELS_API_KEY` 存在时可用 Pexels 的图片和视频。

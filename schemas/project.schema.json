@@ -25,6 +25,10 @@
     "productionMode": {
       "enum": ["draft", "preview", "release"]
     },
+    "usage": {
+      "const": "personal",
+      "description": "Permit declared third-party personal-use image and video assets and mark the resulting cuts as not for publishing."
+    },
     "directorIntent": {
       "type": "boolean",
       "description": "Require an approved director's brief and bind key claims to sources and shots. Enabled by blank init; off if omitted. Set to false for fact-free fiction (fiction: true)."

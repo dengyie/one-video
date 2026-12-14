@@ -279,6 +279,20 @@ test("assetsGate requires attribution for CC BY and blocks unknown licenses", ()
   assert.ok(m.some((x) => /"c" is 640x480/.test(x)));
 });
 
+test("assetsGate accepts only explicitly declared and sourced third-party assets in personal projects", () => {
+  const asset = { id: "archive", kind: "image", file: "assets/archive.jpg",
+    license: "third-party-personal-use", source: "https://example.com/archive" };
+  const gate = (item, config) => assetsGate({ items: [item] }, config);
+  const config = { usage: "personal" };
+  assert.match(gate(asset)[0].msg, /not on the allowlist/);
+  assert.deepEqual(gate(asset, config), []);
+  for (const source of [undefined, "archive.html", "https://", "file:///archive.jpg"]) {
+    assert.match(gate({ ...asset, source }, config)[0].msg, /needs an absolute HTTP\(S\) source URL/);
+  }
+  assert.match(gate({ ...asset, license: undefined }, config)[0].msg, /no license recorded/);
+  assert.match(gate({ ...asset, license: "unknown" }, config)[0].msg, /not on the allowlist/);
+});
+
 test("assetsGate flags a still standing in for a failed clip, not as duplicate media", () => {
   const m = msgs(assetsGate({ items: [
     { id: "pad", file: "assets/pad.png", license: "generated", source: "generated" },

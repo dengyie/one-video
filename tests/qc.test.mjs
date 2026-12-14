@@ -408,7 +408,7 @@ test("attributed dip blackouts warn without overlay probes and fail with them", 
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-async function withLoggedQcRender({ fps, frames, timeline, blackout, partial, copied, windowsPaths, name = "demo" }, check) {
+async function withLoggedQcRender({ fps, frames, timeline, blackout, partial, copied, windowsPaths, name = "demo", usage }, check) {
   const root = mkdtempSync(join(tmpdir(), "ov-command-qc-"));
   try {
     const out = join(root, "out"), file = join(out, "versions", "v1.mp4");
@@ -422,6 +422,7 @@ async function withLoggedQcRender({ fps, frames, timeline, blackout, partial, co
     await ffmpeg(["-framerate", String(fps), "-i", join(root, "in%03d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", file]);
     const alias = join(out, `${name}${partial ? ".part" : ""}.mp4`);
     if (copied) writeFileSync(file, Buffer.concat([readFileSync(file), Buffer.from([0, 0, 0, 9, 102, 114, 101, 101, 0])]));
+    if (usage) writeQcBounds(file, { step: fps, samples: [[]], usage });
     const entry = recordRender({ root, paths: { out }, config: {} }, {
       v: 1, file, timeline: timelineHash(timeline), sha256: fileSha256(file), part: Boolean(partial), offset: partial ? partial[0] / fps : 0,
       frames: partial ?? [0, frames - 1],
@@ -448,6 +449,13 @@ async function withLoggedQcRender({ fps, frames, timeline, blackout, partial, co
     });
   } finally { rmSync(root, { recursive: true, force: true }); }
 }
+
+test("main QC preserves personal usage from the rendered cut without the project opt-in", async () => {
+  const timeline = { width: 64, height: 36, fps: 10, duration: 1, totalFrames: 10, scenes: [] };
+  await withLoggedQcRender({ fps: 10, frames: 10, timeline, usage: "personal" }, (qc) => {
+    assert.equal(qc(timeline).usage, "personal");
+  });
+});
 
 test("main QC verifies a copied cut from a Windows render log", async () => {
   const timeline = { width: 64, height: 36, fps: 10, duration: 1, totalFrames: 10, scenes: [] };

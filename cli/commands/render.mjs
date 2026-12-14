@@ -111,6 +111,7 @@ async function renderWithBounds(project, flags, tl, file, range, manifest, { leg
     const mainTimelinePath = project.p("plan/timeline.json");
     const mainTimeline = project.aspect && existsSync(mainTimelinePath) ? fileSha256(mainTimelinePath) : undefined;
     writeQcBounds(video, { step, samples, timeline: timelineHash(tl), mainTimeline, voice: tl.voice, voiceFallback: tl.voiceFallback,
+      usage: project.config.usage,
       sfxRepeats: repeatedSfx(tl, start / tl.fps, (end - start + 1) / tl.fps),
       audioDelivery: stems ? "external" : "remotion",
       audio: manifest && { ...manifest, frames: [start, end] } });
@@ -193,6 +194,7 @@ async function renderCut(project, tl, args, audioIssue) {
   const rec = recordRender(project, {
     v, file, at: new Date().toISOString(), draft, part, offset: range ? +(range[0] / tl.fps).toFixed(3) : 0,
     frames: range ?? [0, Math.round(tl.duration * tl.fps) - 1], ...(args.scenes ? { scenes: String(args.scenes).split(",") } : {}),
+    ...(project.config.usage === "personal" && { usage: project.config.usage }),
     timeline: hash, ...(!draft && !part && { sha256: fileSha256(file) }), seconds: secs, ...(tl.voice && { voice: tl.voice }), ...(typeof args.note === "string" ? { note: args.note } : {}),
     ...(manifest && { audio: { ...manifest, frames: range ?? [0, tl.totalFrames - 1] } }),
   }, { alias });
@@ -386,6 +388,7 @@ async function reviewAspectRender(project) {
   const review = await runQc({ video, timeline: tl, outDir, bounds,
     readVoice: (file) => readWav(project.p("public", file)), thresholds: project.config.qc,
     offset: 0, trustTransitions: timelineMatches });
+  markPersonalReview(review, project.config, bounds);
   const { fps } = review.probe;
   const { findings, ...sampling } = review.visual;
   delete review.visual;
@@ -441,10 +444,12 @@ async function reviewRender(project, requestedVideo) {
   const timelineMatches = entry?.timeline === timelineHash(tl) && (!isMain || Boolean(verifiedVersion));
   const partFrames = entry?.part ? entry.frames : null;
   const offsetFrame = timelineMatches && partFrames ? partFrames[0] : Math.round(offset * tl.fps);
-  const review = await runQc({ video, timeline: tl, outDir, bounds: readQcBounds(video),
+  const bounds = readQcBounds(video);
+  const review = await runQc({ video, timeline: tl, outDir, bounds,
     readVoice: (file) => readWav(project.p("public", file)), thresholds: project.config.qc,
     offset: timelineMatches ? offsetFrame / tl.fps : offset, partFrameCount: partFrames ? partFrames[1] - partFrames[0] + 1 : undefined,
     trustTransitions: timelineMatches });
+  markPersonalReview(review, project.config, entry, bounds);
   const { fps } = review.probe;
   const { findings, ...sampling } = review.visual;
   delete review.visual;
@@ -473,15 +478,30 @@ async function reviewRender(project, requestedVideo) {
   return review;
 }
 
+const personalUse = (...records) => records.some((record) => record?.usage === "personal");
+
+function markPersonalReview(review, ...records) {
+  if (!personalUse(...records)) return;
+  review.usage = "personal";
+  log("personal use only · not for publishing");
+}
+
+function requirePublishableUsage(...records) {
+  if (personalUse(...records)) throw new UserError("personal-use cuts cannot be published");
+}
+
 // Publishing needs the human review sign-off on the current QC report (onevideo approve review).
 export async function publish(args = {}) {
   const project = loadProject();
+  requirePublishableUsage(project.config);
   if (args.webOnly) return publishWeb(project, args);
   const tl = readJson(project.paths.timeline);
   const script = readJson(project.paths.script);
   const research = existsSync(project.paths.research) ? readJson(project.paths.research) : null;
   const review = existsSync(project.paths.review) ? readJson(project.paths.review) : null;
   if (!review) throw new UserError("no QC review yet; run: onevideo qc");
+  const main = videoPath(project);
+  requirePublishableUsage(review, resolveVideo(project, main).entry, readQcBounds(main));
   if (review.verdict === "fail") throw new UserError("QC verdict is FAIL; fix and re-render before publishing");
   const reviewStage = stageStatus(project, pipelineDef(project.config.pipeline, project.config)).find((s) => s.id === "review");
   if (reviewStage?.status !== "approved") {
@@ -545,6 +565,7 @@ async function publishWeb(project, args) {
   if (!pub.video) throw new UserError("plan/publish.json names no cut; run: onevideo publish");
   const main = join(project.root, pub.video);
   if (!existsSync(main)) throw new UserError(`${pub.video} is not here; run: onevideo restore ${pub.video}`);
+  requirePublishableUsage(pub, resolveVideo(project, main).entry, readQcBounds(main));
   requirePublishedBytes(main, pub.videoSha256);
   const dir = join(project.paths.out, "publish");
   mkdirSync(dir, { recursive: true });
@@ -587,6 +608,7 @@ function verifyPublishFormats(project, formats) {
     if (!exists) {
       throw new UserError(`${aspect} variant is missing (${relative(project.root, file)}); run: onevideo render --aspect ${aspect}, then: onevideo qc --aspect ${aspect}, inspect frames, and: onevideo approve review --aspect ${aspect}`);
     }
+    requirePublishableUsage(readJson(project.p(aspectReviewPath(aspect)), null), readQcBounds(file));
     const status = aspectReviewStatus(project, aspect);
     if (status.status !== "approved") {
       throw new UserError(`${aspect} variant cannot be published (${status.status}): ${status.reason}`);
@@ -755,7 +777,9 @@ export async function build(args) {
   await renderCut(project, tl, { draft: output === "draft", concurrency: args.concurrency, legacyAudio: args.legacyAudio });
   if (output === "draft") return;
   const review = await reviewRender(loadProject());
-  if (review.verdict !== "fail") log("next: review out/qc/frames/, then: onevideo approve review && onevideo publish");
+  if (review.verdict !== "fail") log(review.usage === "personal"
+    ? "next: review out/qc/frames/ (personal use only)"
+    : "next: review out/qc/frames/, then: onevideo approve review && onevideo publish");
 }
 
 export async function doctor() {

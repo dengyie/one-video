@@ -359,6 +359,32 @@ test("publish rejects unreviewed or missing alternate formats without rendering 
   `], { cwd: p.root });
 });
 
+test("publish refuses personal projects and cuts marked personal by their render", (t) => {
+  const p = publishFixture(t);
+  const module = new URL("../cli/commands/render.mjs", import.meta.url);
+  const boundsModule = new URL("../cli/lib/core/qc-bounds.mjs", import.meta.url);
+  execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    import { existsSync, readFileSync, writeFileSync } from "node:fs";
+    import { publish } from ${JSON.stringify(module.href)};
+    import { writeQcBounds } from ${JSON.stringify(boundsModule.href)};
+    const config = readFileSync("onevideo.json", "utf8");
+    const blocked = /personal-use cuts cannot be published/;
+    writeFileSync("onevideo.json", JSON.stringify({ ...JSON.parse(config), usage: "personal" }));
+    await assert.rejects(publish({}), blocked);
+    await assert.rejects(publish({ webOnly: true }), blocked);
+    writeFileSync("onevideo.json", config);
+    const bounds = { step: 15, samples: [], usage: "personal" };
+    const portrait = "out/postman.9x16.mp4";
+    writeFileSync(portrait, "personal portrait");
+    writeQcBounds(portrait, bounds);
+    await assert.rejects(publish({}), blocked);
+    writeQcBounds("out/postman.mp4", bounds);
+    await assert.rejects(publish({}), blocked);
+    assert.equal(existsSync("plan/publish.json"), false);
+  `], { cwd: p.root });
+});
+
 test("adoptLegacy: an unversioned render becomes v1 instead of being overwritten", () => {
   const p = project();
   const alias = join(p.paths.out, "demo.mp4");
