@@ -37,6 +37,7 @@ test("copy-count ranges localize both bounds before validating narration", () =>
     assert.equal(zhFactText(`1,000${separator}1,050 million pcs.`), "100000万到105000万份");
   }
   assert.equal(zhFactText("20.123–30 million pcs."), "20.123–30 million pcs.");
+  assert.equal(zhFactText("Sales rose in 2024 to 30 million pcs."), "Sales rose in 2024 to 3000万份");
   const research = { facts: [{ id: "copies", source: { title: "软件销售年报" }, claim }] };
   const scene = { id: "sales", narration, claims: ["copies"] };
   assert.deepEqual(numbersGate({ scenes: [scene] }, research, { upstream: true }), []);

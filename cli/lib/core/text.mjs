@@ -63,9 +63,10 @@ export function copiesInTenThousands(value, unit) {
 
 export const zhFactText = (text) => text
   .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (_, year, month, day) => `${year}年${Number(month)}月${Number(day)}日`)
-  .replace(/(?<![\d.,-])(-?\d+(?:,\d{3})*(?:\.\d+)?)(?:\s*(?:[–—~～－至到-]|[Tt][Oo])\s*(-?\d+(?:,\d{3})*(?:\.\d+)?))?\s*million pcs\./g, (match, first, last) => {
+  .replace(/(?<![\d.,-])(-?\d+(?:,\d{3})*(?:\.\d+)?)(?:(\s*(?:[–—~～－至到-]|[Tt][Oo])\s*)(-?\d+(?:,\d{3})*(?:\.\d+)?))?\s*million pcs\./g, (match, first, separator, last) => {
     const lower = copiesInTenThousands(first, "million pcs.");
     if (last === undefined) return lower === null ? match : `${lower}万份`;
     const upper = copiesInTenThousands(last, "million pcs.");
-    return lower === null || upper === null ? match : `${lower}万到${upper}万份`;
+    if (lower === null || upper === null) return match;
+    return lower <= upper ? `${lower}万到${upper}万份` : `${first}${separator}${upper}万份`;
   });
