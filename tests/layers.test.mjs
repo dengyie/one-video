@@ -26,15 +26,15 @@ test("scene layer options compile and beat-timed effects do not generate sound",
 });
 
 test("transition coverage follows the opaque background or full-frame content plane", () => {
-  for (const [type, background, content, opaque] of [
+  for (const [type, background, content, opaque, props] of [
     ["canvas", 1, 0.5, true],
     ["canvas", 0.5, 1, false],
-    ["split", 0.5, 1, true],
-    ["split", 0.5, 0.5, false],
+    ["split", 0, 1, false, { left: { cue: "left" }, right: { cue: "right" } }],
+    ["split", 0, 1, true, { mode: "pip", left: {}, right: {} }],
   ]) {
     const scenes = [
       { id: "out", type: "canvas", duration: 4 },
-      { id: "in", type, duration: 4, enter: "fade", layers: { background: { opacity: background }, content: { opacity: content } } },
+      { id: "in", type, props, duration: 4, enter: "fade", layers: { background: { opacity: background }, content: { opacity: content } } },
     ];
     const run = () => compileTimeline({
       config: { style: "playful-collage" },

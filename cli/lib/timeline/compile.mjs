@@ -299,6 +299,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     if (layers) {
       visual.opaque = (layers.background?.opacity ?? 1) === 1
         || ((layers.content?.opacity ?? 1) === 1
+          && (sb.type !== "split" || props.mode === "pip")
           && opaqueSceneContent(sb.type, shots ?? [])
           && (layers.content?.depth === 0 || !shots?.some((shot) => shot.zoom < 1 || shot.rotate !== 0)));
     }
