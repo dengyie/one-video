@@ -36,7 +36,7 @@ export async function sheet(args) {
     cols: Number(args.cols ?? (vs ? 4 : 6)), width: Number(args.width ?? 480),
     ...(vs ? { prefix: "compare", pair: { video: vs.file, shift: cur.offset - vs.offset } } : {}),
   });
-  const name = (v) => (v.entry ? `v${v.entry.v}` : relative(project.root, v.file));
+  const name = (v) => (v.entry && !v.entry.overlay ? `v${v.entry.v}` : relative(project.root, v.file));
   if (vs) log(`top: ${name(vs)} · bottom: ${name(cur)}`);
   for (const s of sheets) {
     const t0 = +(s.t0 + cur.offset).toFixed(3);

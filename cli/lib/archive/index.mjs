@@ -132,7 +132,7 @@ export function archiveFiles(root, { name, stems = false, library = process.env.
   }
   // Other frame sizes of the cut (out/<name>.9x16.mp4); the main out/<name>.mp4 is a link to its version.
   if (name && existsSync(join(root, "out"))) for (const f of readdirSync(join(root, "out"))) {
-    const aspect = /\.(\d+x\d+)\.mp4$/.exec(f)?.[1];
+    const aspect = /\.(\d+x\d+)(?:\.with-overlays)?\.mp4$/.exec(f)?.[1];
     if (!f.startsWith(`${name}.`) || !aspect) continue;
     add(join("out", f));
     const bounds = join("out", `${f}.qc-bounds.json`);
@@ -166,15 +166,18 @@ export function changedFiles(root, files, record) {
   });
 }
 
-// out/versions/vN[-draft|-part].mp4 older than the newest `keep` of their kind: what --prune may
-// drop locally. Full renders, drafts and partial renders are counted apart.
+// Keep the latest full, draft and partial renders separately, along with their composites.
 export function prunable(files, keep = 2) {
   const kinds = new Map();
   for (const f of files) {
-    const m = /^out\/versions\/v(\d+)(-draft|-part)?\.mp4$/.exec(f);
+    const m = /^out\/versions\/v(\d+)(-draft-part|-draft|-part)?\.mp4$/.exec(f);
     if (m) kinds.set(m[2] ?? "", [...(kinds.get(m[2] ?? "") ?? []), [f, Number(m[1])]]);
   }
-  return [...kinds.values()].flatMap((vs) => vs.sort((a, b) => b[1] - a[1]).slice(keep).map(([f]) => f)).sort();
+  const present = new Set(files);
+  return [...kinds.values()].flatMap((vs) => vs.sort((a, b) => b[1] - a[1]).slice(keep).flatMap(([f]) => {
+    const overlays = f.replace(/\.mp4$/, ".with-overlays.mp4");
+    return present.has(overlays) ? [f, overlays] : [f];
+  })).sort();
 }
 
 // Upload what changed, verify each by reading it back, record it; then optionally prune old renders.

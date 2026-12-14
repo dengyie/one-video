@@ -288,6 +288,58 @@ function publishFixture(t) {
   return p;
 }
 
+test("render keeps the clean cut canonical and adds a separate composite only on request", (t) => {
+  const p = publishFixture(t);
+  const module = new URL("../cli/commands/render.mjs", import.meta.url);
+  const rendersModule = new URL("../cli/lib/publish/renders.mjs", import.meta.url);
+  const projectModule = new URL("../cli/lib/core/project.mjs", import.meta.url);
+  execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    import cp from "node:child_process";
+    import { EventEmitter } from "node:events";
+    import { existsSync, readFileSync, writeFileSync } from "node:fs";
+    import { syncBuiltinESMExports } from "node:module";
+    import { loadProject } from ${JSON.stringify(projectModule.href)};
+    import { readRenders, resolveVideo } from ${JSON.stringify(rendersModule.href)};
+    const spawn = cp.spawn;
+    const calls = [];
+    cp.spawn = (bin, args, options) => {
+      if (!bin.endsWith("remotion") || args[0] !== "render") return spawn(bin, args, options);
+      const { cleanMaster, qcBounds, ...timeline } = JSON.parse(readFileSync(args.find((arg) => arg.startsWith("--props=")).slice(8)));
+      assert.equal(timeline.captions.enabled, true);
+      assert.ok(timeline.watermark);
+      assert.deepEqual(timeline, JSON.parse(readFileSync("plan/timeline.json")));
+      assert.ok(args.includes("--frames=30-60"));
+      calls.push(cleanMaster);
+      writeFileSync(args[3], cleanMaster ? "clean" : "composite");
+      const child = new EventEmitter();
+      queueMicrotask(() => child.emit("close", 0));
+      return child;
+    };
+    syncBuiltinESMExports();
+    const { render } = await import(${JSON.stringify(module.href)});
+    const options = { frames: "30-60", legacyAudio: true };
+    const alias = await render(options);
+    assert.deepEqual(calls, [true]);
+    const project = loadProject();
+    assert.equal(readRenders(project).at(-1).overlays, undefined);
+    assert.equal(await render({ ...options, withOverlays: true }), alias);
+    assert.deepEqual(calls, [true, true, false]);
+    const entry = readRenders(project).at(-1);
+    assert.equal(entry.overlays, "out/versions/v3-part.with-overlays.mp4");
+    assert.equal(readFileSync(alias, "utf8"), "clean");
+    assert.equal(readFileSync(entry.overlays, "utf8"), "composite");
+    assert.equal(resolveVideo(project).entry.file, entry.file);
+    assert.equal(resolveVideo(project, entry.overlays).offset, 1);
+    const config = JSON.parse(readFileSync("onevideo.json"));
+    writeFileSync("onevideo.json", JSON.stringify({ ...config, render: { withOverlays: true, keepVersions: 1 } }));
+    await render(options);
+    assert.deepEqual(calls, [true, true, false, true, false]);
+    assert.equal(existsSync(entry.overlays), false);
+    assert.equal(existsSync(entry.overlays + ".qc-bounds.json"), false);
+  `], { cwd: p.root });
+});
+
 test("render --aspect retries a format whose previous render failed AAC peak verification", (t) => {
   const p = publishFixture(t);
   const module = new URL("../cli/commands/render.mjs", import.meta.url);

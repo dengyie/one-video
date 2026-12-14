@@ -81,6 +81,8 @@ test("archiveFiles: lasting files only — no frames, QC, library sound, or the 
     "plan/script.json", "public/assets/a.jpg", "public/audio/hook.wav",
   ]);
   assert.deepEqual(prunable(["out/versions/v10.mp4", "out/versions/v9.mp4", "out/versions/v2.mp4", "plan/x.json"], 2), ["out/versions/v2.mp4"]);
+  assert.deepEqual(prunable(["out/versions/v1.mp4", "out/versions/v1.with-overlays.mp4", "out/versions/v2.mp4"], 1),
+    ["out/versions/v1.mp4", "out/versions/v1.with-overlays.mp4"]);
   // Drafts and partial renders are counted apart from full renders.
   assert.deepEqual(prunable(["out/versions/v1.mp4", "out/versions/v2-draft.mp4", "out/versions/v3-draft.mp4", "out/versions/v4-draft.mp4", "out/versions/v5-part.mp4", "out/versions/v6.mp4"], 2), ["out/versions/v2-draft.mp4"]);
 });

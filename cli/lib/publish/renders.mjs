@@ -80,15 +80,19 @@ export function recordRender(project, entry, { alias, keep = project.config.rend
     else rmSync(qcBoundsPath(alias), { force: true });
   }
   const rel = (f) => renderPath(project, f);
-  const renders = [...readRenders(project), { ...entry, file: rel(entry.file), ...(alias ? { alias: rel(alias) } : {}), bytes: statSync(entry.file).size }];
+  const renders = [...readRenders(project), { ...entry, file: rel(entry.file), ...(entry.overlays && { overlays: rel(entry.overlays) }),
+    ...(alias ? { alias: rel(alias) } : {}), bytes: statSync(entry.file).size }];
   // Keep the current full cut even if the recent versions are all drafts or partial renders.
   const live = renders.filter((r) => !r.pruned);
   const main = live.findLast((r) => !r.draft && !r.part && r.alias === `out/${project.config.name}.mp4`);
   for (const r of live.slice(0, Math.max(0, live.length - keep))) {
     if (r === main) continue;
-    rmSync(join(project.root, r.file), { force: true });
-    rmSync(qcBoundsPath(join(project.root, r.file)), { force: true });
-    removeDeliveryStems(join(project.root, r.file));
+    for (const name of [r.file, r.overlays].filter(Boolean)) {
+      const file = join(project.root, name);
+      rmSync(file, { force: true });
+      rmSync(qcBoundsPath(file), { force: true });
+      removeDeliveryStems(file);
+    }
     r.pruned = true;
   }
   mkdirSync(project.paths.out, { recursive: true });
@@ -137,7 +141,9 @@ export function resolveVideo(project, arg, fallback) {
   }
   const file = resolve(s);
   const r = renders.find((x) => resolve(project.root, x.file) === file || (x.alias && resolve(project.root, x.alias) === file && sameFile(file, join(project.root, x.file))));
-  return r ? hit(r) : { file, offset: 0, entry: null };
+  if (r) return hit(r);
+  const companion = readRenders(project).find((x) => !x.pruned && x.overlays && resolve(project.root, x.overlays) === file);
+  return companion ? hit({ ...companion, file: companion.overlays, overlay: true }) : { file, offset: 0, entry: null };
 }
 
 // The version file the main cut is (out/<name>.mp4 is a hard link to it, or a copy of it where
