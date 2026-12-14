@@ -5,6 +5,8 @@
     "bg": "#FFF1C9",
     "bgAlt": "#FFE2AA",
     "surface": "#FFFDF7",
+    "header": "#FFFDF7",
+    "onHeader": "#241830",
     "overlay": "rgba(36,24,48,0.92)",
     "onOverlay": "#FFFDF7",
     "labelSurface": "rgba(36,24,48,0.92)",

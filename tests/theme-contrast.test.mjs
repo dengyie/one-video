@@ -65,6 +65,14 @@ test("playful collage preserves light ink on dark attribution plates and caption
   assert.ok(contrastRatio(captionHighlight, "#241830") >= 4.5);
 });
 
+test("playful collage header ink clears contrast over black media", () => {
+  const { colors } = JSON.parse(readFileSync(join(ROOT, "styles", "playful-collage.json"), "utf8"));
+  const { background, color, muted } = resolveSurface(colors, "header");
+  const plate = background === "transparent" ? "#000000" : background;
+  assert.ok(contrastRatio(color, plate) >= 3, `title: ${color} on ${plate}`);
+  assert.ok(contrastRatio(muted, plate) >= 4.5, `subtitle: ${muted} on ${plate}`);
+});
+
 test("opt-in surface pairs resolve independently and project overrides win", () => {
   const preset = JSON.parse(readFileSync(join(ROOT, "styles", "print-archive.json"), "utf8"));
   const pairs = {
