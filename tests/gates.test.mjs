@@ -33,6 +33,9 @@ test("copy-count ranges localize both bounds before validating narration", () =>
   }
   assert.equal(zhFactText("20.5 - 30.25 million pcs."), "2050万到3025万份");
   assert.equal(zhFactText("1,050–1,100.25 million pcs."), "105000万到110025万份");
+  for (const separator of ["–", "~", "-", " to ", " TO ", "至", "到"]) {
+    assert.equal(zhFactText(`1,000${separator}1,050 million pcs.`), "100000万到105000万份");
+  }
   assert.equal(zhFactText("20.123–30 million pcs."), "20.123–30 million pcs.");
   const research = { facts: [{ id: "copies", source: { title: "软件销售年报" }, claim }] };
   const scene = { id: "sales", narration, claims: ["copies"] };
