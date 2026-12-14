@@ -268,7 +268,7 @@ export async function stills(args) {
   await ensureClipFrames(project, { log });
   await prepareRenderBeats(project, { log });
   await ensureVariantTimings(project);
-  const tl = freshTimeline(project, { force: Boolean(args.force) });
+  const tl = prepareCutTimeline(project, { force: Boolean(args.force) });
   const dir = join(project.paths.out, "stills", ...(project.aspect ? [aspectTag(project.aspect)] : []));
   const { probe, coverage } = await renderStills(project, tl, { dir, only: typeof args.scene === "string" ? args.scene.split(",") : null, ats: args.at !== undefined ? String(args.at).split(",").map(Number) : [0.7], probeOverlays: args.at === undefined, keyFrames: tl.aspect === "9:16" && Boolean(args.keyFrames) });
   for (const c of coverage ?? []) {
