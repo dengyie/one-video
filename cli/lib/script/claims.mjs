@@ -1,5 +1,5 @@
 import { UserError } from "../core/project.mjs";
-import { extractNumbers } from "../core/text.mjs";
+import { extractNumbers, zhFactText } from "../core/text.mjs";
 import { canonicalJson } from "../core/upstream-state.mjs";
 import { scriptOpinions, scriptTransitions } from "../prompts/script.mjs";
 
@@ -62,7 +62,10 @@ export function scriptFacts(research, evidence, intent) {
       throw new UserError(`script fact "${fact.id}" is missing supporting sources`);
     }
     bound.set(fact.id, {
-      factId: fact.id, claim: fact.claim, text: denominator + attribution + statement, value, unit: basis.unit,
+      factId: fact.id, claim: fact.claim,
+      text: denominator + attribution + zhFactText(typeof value === "string"
+        ? statement.replace(`（${observedOn}）。`, "。") : statement),
+      value, unit: basis.unit,
       scope: entry.scope, basis, observedOn, confidence, sources: support,
       ...(entry.formula && { formula: entry.formula }),
     });

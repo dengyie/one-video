@@ -1,6 +1,6 @@
 import type { Format } from "./types";
 
-const fixed = (v: number, d: number) => v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+const fixed = (v: number, d: number, useGrouping = true) => v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping });
 
 // Compact display without an explicit decimals setting: 3 significant digits, trailing zeros dropped.
 const auto = (x: number) => {
@@ -24,7 +24,7 @@ export function fmt(value: number, f: Format = {}): string {
     const [div, u] = v >= 1e12 ? [1e12, "T"] : v >= 1e9 ? [1e9, "B"] : v >= 1e6 ? [1e6, "M"] : v >= 1e3 ? [1e3, "K"] : [1, ""];
     body = f.decimals !== undefined ? fixed(v / div, f.decimals) : div === 1 ? fixed(v, 0) : auto(v / div);
     unit = u;
-  } else body = fixed(v, f.decimals ?? (Number.isInteger(v) ? 0 : 1));
+  } else body = fixed(v, f.decimals ?? (Number.isInteger(v) ? 0 : 1), suffix !== "年" && suffix !== "万份");
   return `${sign}${prefix}${body}${unit}${suffix}`;
 }
 

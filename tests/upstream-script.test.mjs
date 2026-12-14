@@ -141,6 +141,8 @@ test("U3 plans, generates, replays and applies an offline LLM fixture without to
   const [inference] = run.projection.bindings.flatMap(({ sentences }) => sentences).filter(({ kind }) => kind === "inference");
   assert.match(inference.text, /约为33\.333333%/);
   assert.equal(inference.basis.basePeriod, "2023");
+  assert.match(run.projection.script.scenes[1].narration, /2023年12月31日/);
+  assert.doesNotMatch(run.projection.script.scenes[1].narration, /2023-12-31/);
   assert.deepEqual(inference.sources.map(({ factId }) => factId), ["loans-2023", "loans-2024"]);
   assert.equal(exists(SCRIPT), false);
   assert.equal(get(STATE).stages.script, undefined);

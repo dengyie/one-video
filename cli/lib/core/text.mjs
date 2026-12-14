@@ -53,3 +53,16 @@ export function parseNumber(token) {
 }
 
 export const normalizeForMatch = (s) => s.replace(/[\s，,。！？!?；;、：:“”"'‘’（）()《》【】\-—…]/g, "");
+
+export function copiesInTenThousands(value, unit) {
+  if (unit !== "million pcs." || !/^-?\d+(?:\.\d{1,2})?$/.test(String(value))) return null;
+  const copies = Math.round(Number(value) * 100);
+  return Number.isSafeInteger(copies) ? copies : null;
+}
+
+export const zhFactText = (text) => text
+  .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (_, year, month, day) => `${year}年${Number(month)}月${Number(day)}日`)
+  .replace(/(?<![\d.-])(-?\d+(?:\.\d{1,2})?)\s*million pcs\./g, (match, value) => {
+    const copies = copiesInTenThousands(value, "million pcs.");
+    return copies === null ? match : `${copies}万份`;
+  });

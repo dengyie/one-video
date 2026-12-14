@@ -12,6 +12,17 @@ import { portraitMapGate } from "../cli/lib/review/map-model.mjs";
 
 const msgs = (issues, gate) => issues.filter((i) => !gate || i.gate === gate).map((i) => i.msg);
 
+test("numbersGate recognizes exact localized dates and copy counts from upstream facts", () => {
+  const research = { facts: [{
+    id: "copies", source: { title: "软件销售年报" }, value: 28.66, unit: "million pcs.",
+    claim: "累计销售为28.66million pcs.（2026-09-30）。",
+  }] };
+  const valid = { id: "sales", narration: "截至2026年9月30日，累计销售2866万份。", claims: ["copies"] };
+  assert.deepEqual(numbersGate({ scenes: [valid] }, research, { upstream: true }), []);
+  const invalid = { ...valid, narration: valid.narration.replace("2866万份", "2966万份") };
+  assert.match(msgs(numbersGate({ scenes: [invalid] }, research, { upstream: true })).join(), /2966万/);
+});
+
 test("portrait coverage identifies risky cover crops without changing landscape or contain coverage", () => {
   const timeline = { aspect: "9:16", width: 1080, height: 1920, scenes: [
     { id: "cover", type: "media", start: 2, duration: 3, props: { asset: "wide", portraitFit: "cover" } },

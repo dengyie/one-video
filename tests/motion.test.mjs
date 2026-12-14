@@ -547,6 +547,16 @@ test("long still stretches on a shot track get a slow drift that keeps authored 
   assert.deepEqual(stillShots([sh(0, 1), sh(0.5, 1.1, 4)], [], 6, 4.5).map((s) => s.t), [0, 0.5, 4.5]);
 });
 
+test("edge-aligned bullet lists do not get automatic long-hold zooms", () => {
+  const ex = example();
+  const storyboard = structuredClone(ex.storyboard);
+  const index = storyboard.scenes.findIndex((scene) => scene.id === "hook");
+  storyboard.scenes[index] = { id: "hook", type: "bullets", duration: 16, props: { items: ["左对齐的出版数据"] }, shots: [{ at: 0, zoom: 1 }] };
+  const { timeline, errors } = compileTimeline({ ...ex, storyboard, assets: ex.fetchedAssets });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(timeline.scenes[index].shots.map(({ zoom }) => zoom), [1]);
+});
+
 test("opening: a text-led hook whose first reveal waits past 2.5 s warns", () => {
   const hook = (over = {}) => ({ scenes: [{ id: "hook", type: "kinetic", start: 0, duration: 15, backdrop: { asset: "a" }, cues: { quit: 4.04 },
     props: { kicker: "2026", lines: [{ text: "辞任", cue: "quit" }] }, overlays: [{ type: "flash", t: 0.5 }], ...over }] });
