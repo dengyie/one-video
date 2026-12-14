@@ -20,7 +20,7 @@ import { assetsGate, schemaGate, storyboardGate } from "../lib/review/gates-plan
 import { askForShots, parseCandidate, shotProvider, shotRequestSha, SHOT_PARAMETERS, validateShotPlan } from "../lib/shotplan/index.mjs";
 import { materializeStoryboard } from "../lib/shotplan/materialize.mjs";
 import { askForScript, projectScript, scriptFacts, scriptProvider, scriptRequestSha, SCRIPT_PARAMETERS } from "../lib/script/index.mjs";
-import { askForTopics, projectTopics, readTopicBrief, TOPIC_PARAMETERS, topicProvider, topicRequestSha } from "../lib/topic/index.mjs";
+import { askForTopics, projectTopics, readTopicBrief, topicParameters, topicProvider, topicRequestSha } from "../lib/topic/index.mjs";
 
 const STAGE = "topic";
 const PRODUCT = "plan/upstream/topic.json";
@@ -86,8 +86,8 @@ async function generateTopic(project, read, schema, args) {
   const briefBytes = read(path);
   const brief = readTopicBrief(schema, briefBytes);
   const provider = topicProvider(project.config);
-  const requestSha256 = topicRequestSha(brief, provider);
-  const { model } = provider;
+  const { model, parameters } = provider;
+  const requestSha256 = topicRequestSha(brief, provider, parameters);
   const inputs = { [path]: sha256(briefBytes) };
   if (args.plan) {
     return {
@@ -124,7 +124,7 @@ async function generateTopic(project, read, schema, args) {
   const run = {
     ...identity, versions: revisions, operation: "generate", outcome, queries: [], retrievedAt, snapshotAt,
     providers: [{ provider: provider.provider, model, outcome: providerOutcome }],
-    requestSha256, parameters: TOPIC_PARAMETERS, inputs: { path: paths.inputs, sha256: sha256(canonicalJson(manifest)) }, replay,
+    requestSha256, parameters, inputs: { path: paths.inputs, sha256: sha256(canonicalJson(manifest)) }, replay,
   };
   publishRun(project, read, paths, { run, manifest, frozen: { [path]: briefBytes }, response, projection });
   return { status: outcome.status, reason: outcome.reason, runId, runPath: paths.run, candidates: projection?.candidates ?? [] };
@@ -134,7 +134,7 @@ function replayTopic(project, read, schema, runId) {
   const paths = runPaths(runId);
   const run = jsonFile(read(paths.run), paths.run);
   if (validateNamed("upstream-run", run).length || run.providers.length !== 1 || !run.providers[0].model ||
-    run.inputs.path !== paths.inputs || canonicalJson(run.parameters) !== canonicalJson(TOPIC_PARAMETERS)) {
+    run.inputs.path !== paths.inputs || canonicalJson(run.parameters) !== canonicalJson(topicParameters(run.parameters))) {
     throw new UserError("invalid topic run");
   }
   const manifestBytes = read(paths.inputs);
@@ -151,7 +151,7 @@ function replayTopic(project, read, schema, runId) {
     run,
     expected: {
       projectId: project.config.upstream.projectId, stage: STAGE, runId, versions: versions(),
-      requestSha256: topicRequestSha(brief, run.providers[0]),
+      requestSha256: topicRequestSha(brief, run.providers[0], run.parameters),
     },
     readFrozen: (path) => path === inputPath ? frozen : path === paths.inputs ? manifestBytes : path === paths.response ? read(path) : null,
     projectResponse: ({ response }) => projectTopics(schema, brief, response),

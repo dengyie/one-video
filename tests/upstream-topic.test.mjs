@@ -54,6 +54,10 @@ const fs = require("node:fs");
 const request = fs.readFileSync(0, "utf8");
 if (!request.includes('url = "https://relay.example/v1/chat/completions"') || process.argv.includes("--location")) process.exit(79);
 fs.appendFileSync("network.log", JSON.stringify(process.argv.slice(2)) + "\\n");
+if (fs.existsSync("expected-budget.txt")) {
+  const payload = request.split("\\n").find(line => line.startsWith("data-binary = ")).slice("data-binary = ".length);
+  if (JSON.parse(JSON.parse(payload)).max_tokens !== Number(fs.readFileSync("expected-budget.txt", "utf8"))) process.exit(80);
+}
 process.stdout.write(JSON.stringify({ choices: [{ message: { content: fs.readFileSync("response.txt", "utf8") } }] }) + "\\n200");
 `, { mode: 0o755 });
   const ov = (...args) => spawnSync(process.execPath, [join(ROOT, "cli/onevideo.mjs"), "upstream", "topic", ...args], {
@@ -212,4 +216,29 @@ test("topic caps the response and does not retry or switch models", (t) => {
   const args = JSON.parse(calls[0]);
   assert.equal(args[args.indexOf("-m") + 1], "60");
   assert.equal(exists(`.onevideo/upstream/runs/${run.runId}/response.txt`), false);
+});
+
+test("topic applies configured request limits and replays against the recorded limits", (t) => {
+  const { root, config, put, get, invoke } = workspace(t);
+  const initial = invoke(0, "--brief", BRIEF, "--plan");
+  config.llm.topicTimeoutSec = 120;
+  config.llm.topicMaxTokens = 12000;
+  put("onevideo.json", JSON.stringify(config));
+  put("expected-budget.txt", "12000");
+  const updated = invoke(0, "--brief", BRIEF, "--plan");
+  assert.notEqual(updated.requestSha256, initial.requestSha256);
+  const generated = invoke(0, "--brief", BRIEF);
+  const run = get(generated.runPath);
+  assert.equal(run.parameters.timeoutSec, 120);
+  assert.equal(run.parameters.maxTokens, 12000);
+  assert.equal(run.requestSha256, updated.requestSha256);
+  const args = JSON.parse(readFileSync(join(root, "network.log"), "utf8").trim());
+  assert.equal(args[args.indexOf("-m") + 1], "120");
+
+  config.llm.topicTimeoutSec = 90;
+  config.llm.topicMaxTokens = 8192;
+  put("onevideo.json", JSON.stringify(config));
+  assert.equal(invoke(0, "--replay", run.runId).status, "replayed");
+  put(generated.runPath, JSON.stringify({ ...run, parameters: { ...run.parameters, timeoutSec: 90 } }));
+  assert.equal(invoke(1, "--replay", run.runId).code, "request-mismatch");
 });
