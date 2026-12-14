@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { adoptLegacy, frameRange, publishedVersion, readRenders, recordRender, resolveVideo, versionFile } from "../cli/lib/publish/renders.mjs";
@@ -11,6 +11,7 @@ import { deliveryStemsPath } from "../cli/lib/core/render-stems.mjs";
 import { approveStage, reviewSubject, stageStatus } from "../cli/lib/core/state.mjs";
 import { loadProject, pipelineDef, writeJson } from "../cli/lib/core/project.mjs";
 import { REMOTION_BIN } from "../cli/lib/core/ffmpeg.mjs";
+import { loadCatalog } from "../cli/lib/library/catalog.mjs";
 import { portraitStillsSamples } from "../cli/lib/review/preview-samples.mjs";
 import { ROOT, skipMissingTemplate } from "./helpers.mjs";
 
@@ -31,7 +32,7 @@ test("portrait stills sample card endpoints, precise cut neighbours and evidence
   assert.ok(portraitStillsSamples(timeline, [], ["proof"]).frames.every((f) => f.scene === "proof"));
 });
 
-test("stills prepares default sound direction effects on the first run", {
+test("stills renders without the external effects library or project audio", {
   skip: skipMissingTemplate(REMOTION_BIN, "run npm run setup to install Remotion"),
 }, (t) => {
   const root = mkdtempSync(join(tmpdir(), "ov-directed-stills-"));
@@ -39,7 +40,7 @@ test("stills prepares default sound direction effects on the first run", {
   const p = (...parts) => join(root, ...parts);
   writeJson(p("onevideo.json"), {
     name: "stills", title: "Stills", pipeline: "graphics", style: "vector-flow", aspect: "16:9",
-    fiction: true, soundDirection: true, music: { enabled: false },
+    fiction: true, soundDirection: true, music: { track: "incompetech-stoic-morning" },
     gates: { staticRatioMax: 1, minAssetsPerMinute: 0, goodAssetsPerMinute: 0 },
   });
   writeJson(p("plan", "script.json"), { title: "Stills", scenes: [{ id: "opening", beat: "hook" }] });
@@ -48,10 +49,29 @@ test("stills prepares default sound direction effects on the first run", {
       overlays: [{ type: "flash", at: 0.75 }], shots: [{ at: 0 }, { at: 1, zoom: 1.08 }] },
   ] });
   writeJson(p("plan", "timings.json"), { scenes: {} });
-  const result = spawnSync(process.execPath, [join(ROOT, "cli/onevideo.mjs"), "stills", "--at", "0.5"], { cwd: root, encoding: "utf8" });
-  assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.ok(existsSync(p("public", "sfx", "boom.wav")));
-  assert.ok(statSync(p("out", "stills", "01-opening.jpg")).size > 0);
+  const variants = loadCatalog().entries.filter(({ category }) => category === "boom");
+  const external = variants.find(({ store }) => store === "ext");
+  writeJson(p("plan", "sfx-lock.json"), { version: 1, motion: {}, sounds: {
+    boom: { kind: "catalog", id: external.id, sha256: external.sha256 },
+  } });
+  const wav = p("public", "sfx", "boom.wav");
+  mkdirSync(p("public", "sfx"), { recursive: true });
+  copyFileSync(join(ROOT, "library", variants.find(({ store }) => store === "repo").file), wav);
+  const jpeg = p("out", "stills", "01-opening.jpg");
+  const runStills = () => {
+    const env = { ...process.env, ONEVIDEO_LIBRARY_EXT: p("absent-library") };
+    const result = spawnSync(process.execPath, [join(ROOT, "cli/onevideo.mjs"), "stills", "--at", "0.5"], { cwd: root, env, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.ok(statSync(jpeg).size > 0);
+  };
+  runStills();
+  assert.ok(existsSync(wav));
+  rmSync(wav);
+  rmSync(jpeg);
+  runStills();
+  assert.ok(!existsSync(wav));
+  assert.ok(!existsSync(p("public", "music")));
+  assert.ok(!existsSync(p("plan", "timeline.json")));
 });
 
 test("portrait stills capture a detectable focus mark before the next close cue", () => {

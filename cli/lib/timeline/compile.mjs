@@ -65,7 +65,7 @@ export function compileWatermark(wm, { assetById, usedAssets, icons, errors, roo
   return w;
 }
 
-export function compileTimeline({ config, authoredConfig = config, script, storyboard, timings, assets, research, root, musicCatalog }) {
+export function compileTimeline({ config, authoredConfig = config, script, storyboard, timings, assets, research, root, musicCatalog, visualOnly = false }) {
   const errors = [];
   const warnings = [];
   const fps = config.fps ?? 30;
@@ -115,7 +115,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     const entry = selectedMusicEntry(musicConfig, musicCatalog);
     if (entry && root) {
       catalogMusic = preparedCatalogMusic(root, entry);
-      if (!catalogMusic) errors.push(`music track "${entry.id}" is not prepared or failed hash verification; run: onevideo bgm`);
+      if (!catalogMusic && !visualOnly) errors.push(`music track "${entry.id}" is not prepared or failed hash verification; run: onevideo bgm`);
     }
   } catch (error) {
     errors.push(error.message);
@@ -130,7 +130,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       return boundaryFrames.size > 0;
     } : undefined,
     dryHits: () => {
-      const dry = compileTimeline({ config: { ...config, music: { ...musicConfig, offset: 0 }, beats: { ...config.beats, snap: false } }, authoredConfig, script, storyboard, timings, assets, research, root, musicCatalog });
+      const dry = compileTimeline({ config: { ...config, music: { ...musicConfig, offset: 0 }, beats: { ...config.beats, snap: false } }, authoredConfig, script, storyboard, timings, assets, research, root, musicCatalog, visualOnly });
       return dry.timeline ? hardCuts(dry.timeline) : [];
     },
   });
@@ -397,9 +397,9 @@ export function compileTimeline({ config, authoredConfig = config, script, story
   if (last) last.transitionOut = { type: normTransition(last.exit)?.type === "cut" ? "cut" : "fade", frames: normTransition(last.exit)?.type === "cut" ? 0 : Math.round(0.6 * fps), tail: 0, direction: "left", nextOpaque: false };
   const soundDirection = config.soundDirection === true ? compileSoundDirection(cut, scenes, fps) : undefined;
   accents.sort((a, b) => a.frame - b.frame);
-  const sfx = sfxPlan.resolve(scenes, { root, errors, catalog, soundDirection, accents });
+  const sfx = visualOnly ? [] : sfxPlan.resolve(scenes, { root, errors, catalog, soundDirection, accents });
   const music = bgm.compile(scenes, warnings);
-  if (root && soundDirection && musicConfig?.enabled !== false && !music) errors.push("sound direction needs background music; run: onevideo render to prepare it or set music.enabled to false");
+  if (!visualOnly && root && soundDirection && musicConfig?.enabled !== false && !music) errors.push("sound direction needs background music; run: onevideo render to prepare it or set music.enabled to false");
   const requestedMusicOffset = typeof musicConfig?.offset === "number" ? musicConfig.offset : music?.offset;
   if (music && catalogMusic && Math.round(requestedMusicOffset * fps) / fps >= catalogMusic.duration) {
     errors.push(`music.offset ${requestedMusicOffset}s starts at or beyond the end of "${catalogMusic.entry.id}" (${catalogMusic.duration}s)`);

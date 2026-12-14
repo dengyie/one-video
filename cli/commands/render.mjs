@@ -56,19 +56,19 @@ export const autoConcurrency = (cpus = availableParallelism(), mem = totalmem())
   Math.max(1, Math.min(4, cpus, Math.floor(mem / 1.5e9)));
 
 // Compile + gate the timeline; renders never start from a stale or failing plan.
-function freshTimeline(project, { force = false, onCheck, prepareSounds = false } = {}) {
-  let res = checkProject(project, { needTimings: true });
+function freshTimeline(project, { force = false, onCheck, prepareSounds = false, visualOnly = false } = {}) {
+  let res = checkProject(project, { needTimings: true, visualOnly });
   if (prepareSounds && res.timeline?.sfx.length) {
     prepareSfx(project, { allowLocal: true }, res);
     res = checkProject(project, { needTimings: true, plan: res.plan });
   }
-  if ((!res.errors.length || force) && prepareCutMusic(project.root, effectiveMusicConfig(project.root, project.config), res.timeline, res.plan.script)) {
+  if (!visualOnly && (!res.errors.length || force) && prepareCutMusic(project.root, effectiveMusicConfig(project.root, project.config), res.timeline, res.plan.script)) {
     res = checkProject(project, { needTimings: true, plan: res.plan });
   }
   printIssues(res.issues);
   if (res.errors.length && !force) throw new UserError(`${res.errors.length} pre-compose error(s); fix them before rendering (or --force)`);
   onCheck?.(res);
-  writeJson(project.paths.timeline, res.timeline);
+  if (!visualOnly) writeJson(project.paths.timeline, res.timeline);
   return res.timeline;
 }
 
@@ -217,7 +217,7 @@ export async function versions(args) {
 }
 
 // One JPEG per scene and fraction of it (--at 0.7 or a list 0.3,0.6,0.9; a list adds the fraction to the name).
-async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeOverlays = false, probeContrast = false, keyFrames = false }) {
+async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeOverlays = false, probeContrast = false, keyFrames = false, visualOnly = false }) {
   if (ats.some((a) => !Number.isFinite(a) || a < 0 || a > 1)) throw new UserError(`--at takes fractions 0–1, got "${ats.join(",")}"`);
   mkdirSync(dir, { recursive: true });
   const shots = [], extras = [];
@@ -243,7 +243,9 @@ async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeO
     const frames = samplePlan
       ? samplePlan.frames.map(({ frame, scene, file }) => ({ frame, scene, file: file ?? join(dir, `sample-${frame}.jpg`) }))
       : [...shots.map(({ frame, file, scene }) => ({ frame, file, scene })), ...extras.map(({ frame, scene }) => ({ frame, scene, file: join(tmp, `overlay-${frame}.jpg`) }))];
-    writeFileSync(job, JSON.stringify({ entry: ENTRY, composition: COMPOSITION, props: project.paths.timeline, publicDir: project.p("public"), scale: 0.5, probe: true, ...(probeContrast && { contrastDir: tmp }), frames, out }));
+    const props = visualOnly ? join(tmp, "props.json") : project.paths.timeline;
+    if (visualOnly) writeJson(props, { ...tl, music: null, sfx: [], scenes: tl.scenes.map((scene) => ({ ...scene, audio: null })) });
+    writeFileSync(job, JSON.stringify({ entry: ENTRY, composition: COMPOSITION, props, publicDir: project.p("public"), scale: 0.5, probe: true, ...(probeContrast && { contrastDir: tmp }), frames, out }));
     await run(process.execPath, [join(TEMPLATE_DIR, "stills.mjs"), job], { cwd: TEMPLATE_DIR, stdio: "inherit" });
     const records = readJson(out);
     if (samplePlan) {
@@ -266,11 +268,10 @@ export async function stills(args) {
   const project = withAspect(loadProject(), args.aspect);
   requireProjectRenderer(project);
   await ensureClipFrames(project, { log });
-  await prepareRenderBeats(project, { log });
-  await ensureVariantTimings(project);
-  const tl = prepareCutTimeline(project, { force: Boolean(args.force) });
+  await ensureVariantTimings(project, { reuseOnly: true });
+  const tl = freshTimeline(project, { force: Boolean(args.force), visualOnly: true });
   const dir = join(project.paths.out, "stills", ...(project.aspect ? [aspectTag(project.aspect)] : []));
-  const { probe, coverage } = await renderStills(project, tl, { dir, only: typeof args.scene === "string" ? args.scene.split(",") : null, ats: args.at !== undefined ? String(args.at).split(",").map(Number) : [0.7], probeOverlays: args.at === undefined, keyFrames: tl.aspect === "9:16" && Boolean(args.keyFrames) });
+  const { probe, coverage } = await renderStills(project, tl, { dir, only: typeof args.scene === "string" ? args.scene.split(",") : null, ats: args.at !== undefined ? String(args.at).split(",").map(Number) : [0.7], probeOverlays: args.at === undefined, keyFrames: tl.aspect === "9:16" && Boolean(args.keyFrames), visualOnly: true });
   for (const c of coverage ?? []) {
     if (c.status !== "sampled") warn(`[portrait-coverage] scene "${c.scene}" ${c.kind} at ${c.start.toFixed(2)}–${c.end.toFixed(2)}s: no stable sample after reveal`);
   }
