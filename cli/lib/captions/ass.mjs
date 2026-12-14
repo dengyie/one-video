@@ -111,9 +111,9 @@ function script(timeline, cues, translated) {
         plate = { rgb: bg.rgb.map((v) => v * base / (shade + base)), opacity: shade + base };
       } else note("unsupported theme caption background; using a solid black plate");
     }
-    const ink = translated || presetPlate ? "FFFFFF" : color(theme?.colors?.text, "#FFFFFF", "theme caption color");
+    const ink = translated || presetPlate ? "FFFFFF" : color(theme?.captionText ?? theme?.colors?.text, "#FFFFFF", "theme caption color");
     const emphasis = !translated && cue.emphasis?.length
-      ? color(metrics.highlight ?? theme?.colors?.highlight, "#FFDF77", "theme emphasis color") : undefined;
+      ? color(metrics.highlight ?? theme?.captionHighlight ?? theme?.colors?.highlight, "#FFDF77", "theme emphasis color") : undefined;
     const body = rows.map(({ text: row, start: offset }) => !emphasis ? escapeText(row)
       : captionEmphasisRuns(row, cue.emphasis, offset).map(({ text: part, emphasized }) => emphasized
         ? `{\\b800\\1c&H${emphasis}&}${escapeText(part)}{\\b600\\1c&H${ink}&}` : escapeText(part)).join("")).join("\\N");

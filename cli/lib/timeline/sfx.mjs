@@ -18,6 +18,13 @@ export const directedSfxConfig = ({ sfx, soundDirection }) =>
 // Sound name → public/ path: "synth:tick" (force the procedural sound) becomes sfx/synth-tick.wav.
 export const sfxFile = (name) => `sfx/${name.replace(/[^a-z0-9-]/gi, "-")}.wav`;
 
+export function resolveSfxSettings(config) {
+  const sfx = directedSfxConfig(config);
+  return config.style === "playful-collage"
+    ? { sfx: { motion: "auto", ...sfx }, automaticLimit: 4 }
+    : { sfx, automaticLimit: Infinity };
+}
+
 export function transitionSfx(cfg, type) {
   if (!cfg || type === "cut") return null;
   if (cfg === "auto") cfg = AUTO_TRANSITION_SFX;
@@ -46,6 +53,7 @@ export const slamWord = (ov) => ov.type === "word" && (ov.style ?? "slam") === "
 export function motionCues(sc) {
   const out = [];
   const at = (t, role) => out.push({ role, at: r3(sc.start + Math.max(0, t)) });
+  if (sc.type === "media" && sc.props.collage) at(0, "push");
   // Stop 0 frames the opening (and an inherited canvas's join), so it makes no sound.
   if (sc.type === "canvas") for (const [i, st] of (sc.props.path ?? []).entries()) {
     if (i === 0 || !((st.t ?? 0) > 0)) continue;
@@ -109,7 +117,7 @@ function attributionText(entry) {
   return [entry.id, attribution, url, `${license} ${licenseUrl}`].filter(Boolean).join(" · ");
 }
 
-export function createSfxCuePlan(config, fps) {
+export function createSfxCuePlan(config, fps, { automaticLimit = Infinity } = {}) {
   const cfg = { transition: null, volume: 0.5, ...config };
   const cues = [];
   const ownership = new WeakMap();
@@ -165,15 +173,24 @@ export function createSfxCuePlan(config, fps) {
       if (cfg.motion === "auto") {
         catalog ??= loadCatalog();
         const locked = lock?.motion ?? {};
-        const turn = {}, variants = {};
+        const turn = {}, variants = {}, counts = new Map();
         let last = -Infinity;
         for (const c of scenes.flatMap((sc) => motionCues(sc).map((c) => ({ ...c, sceneId: sc.id })))) {
           if (c.at - last < 0.25 || scheduled.some((s) => Math.abs(s.at - c.at) < 0.2)) continue;
           const cue = { at: c.at, volume: r3(cfg.volume * MOTION_GAIN[c.role]) };
-          if (direction && !direction.apply(cue, c)) continue;
           const cat = MOTION_SFX[c.role];
           const v = (variants[cat] ??= Object.hasOwn(locked, cat) ? locked[cat] : sfxVariants(cat, catalog));
-          const sound = v[(turn[cat] = (turn[cat] ?? -1) + 1) % v.length];
+          let sound;
+          let next = turn[cat] ?? -1;
+          for (let i = 0; i < v.length; i++) {
+            const candidate = v[++next % v.length];
+            if ((counts.get(candidate) ?? 0) >= automaticLimit) continue;
+            sound = candidate;
+            break;
+          }
+          if (!sound || (direction && !direction.apply(cue, c))) continue;
+          turn[cat] = next;
+          counts.set(sound, (counts.get(sound) ?? 0) + 1);
           scheduled.push({ sound, src: sfxFile(sound), ...cue, motion: c.role });
           last = c.at;
         }
@@ -274,7 +291,8 @@ export function prepareSfx(project, { names: extra, force, reserve = false, allo
   const before = JSON.stringify(lock);
   // Legacy callers warm variants for later cuts; early calls can prepare before any timings exist.
   if ((reserve && !timeline?.soundDirection) || !timeline) {
-    for (const name of sfxInventory(directedSfxConfig(project.config), plan.storyboard, catalog, lock.motion)) names.add(name);
+    const { sfx } = resolveSfxSettings(project.config);
+    for (const name of sfxInventory(sfx, plan.storyboard, catalog, lock.motion)) names.add(name);
   }
   const scheduled = new Set((timeline?.sfx ?? []).map((cue) => cue.sound));
   for (const name of scheduled) names.add(name);

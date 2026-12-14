@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { obsoleteOptionalCaptionFiles, optionalAssTracks } from "../cli/lib/captions/index.mjs";
 import { importCaptions } from "../cli/lib/captions/import.mjs";
+import { styleDef } from "../cli/lib/core/project.mjs";
 
 const frame = (width, height, items, captions = {}) => ({
   width, height, captions: { items, ...captions },
@@ -45,6 +46,14 @@ test("ASS presets use play resolution, safe widths, theme font, and authored/asp
     assert.doesNotMatch(plates[2], / b /);
     assert.ok(content.includes("\\1c&H302010&"));
   }
+});
+
+test("ASS uses the playful collage caption ink and emphasis on its default plate", () => {
+  const cue = { text: "Red fox", start: 0, end: 1, emphasis: [{ start: 0, end: 3 }] };
+  const tl = frame(1920, 1080, [cue]);
+  tl.theme = styleDef("playful-collage");
+  const { files } = optionalAssTracks(tl, true);
+  assert.match(files["captions.ass"], /\\1c&HF7FDFF&\\fscx100\}\{\\b800\\1c&H98E6FF&\}Red\{\\b600\\1c&HF7FDFF&\} fox/);
 });
 
 test("ASS keeps full bilingual text and real imported cue provenance without using burn-in rows", (t) => {

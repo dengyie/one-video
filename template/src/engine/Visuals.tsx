@@ -7,6 +7,7 @@ import { clamp01, easeInOut } from "./motion";
 import { cutBetween, farther, viewAt, viewTransform, viewVelocity } from "./camera";
 import { MotionBlur } from "../components/MotionBlur";
 import { Backdrop } from "../components/Backdrop";
+import { CollageBackdrop } from "../components/Collage";
 import { Credit, MediaFill } from "../components/Media";
 import { Header } from "../components/Header";
 import { isFrameLowerThird, Overlays } from "../components/Overlay";
@@ -212,6 +213,7 @@ const SceneVisual: React.FC<{ scene: Scene; theme: Theme }> = ({ scene, theme })
   if (!Comp) throw new Error(`unknown scene type "${scene.type}" in scene "${scene.id}"`);
   const lead = scene.transitionIn?.lead ?? 0;
   const length = lead + scene.durationInFrames + (scene.transitionOut?.tail ?? 0);
+  const collage = theme.name === "playful-collage" && theme.background === "plain" && (!scene.background || scene.background === "default");
   return (
     <Sequence name={`${scene.id} · ${scene.type}`} from={scene.from - lead} durationInFrames={length}>
       <SceneContext.Provider value={scene}>
@@ -224,7 +226,8 @@ const SceneVisual: React.FC<{ scene: Scene; theme: Theme }> = ({ scene, theme })
         >
           {scene.backdrop
             ? <><MediaFill asset={scene.backdrop.asset} motion={scene.backdrop.motion} dim={scene.backdrop.dim} blur={scene.backdrop.blur} startFrom={scene.backdrop.startFrom} grade={scene.backdrop.grade} /><Credit asset={scene.backdrop.asset} corner="bottom-right" /></>
-            : scene.background && scene.background !== "default" && scene.background !== theme.background && <Backdrop variant={scene.background} />}
+            : collage ? <CollageBackdrop />
+              : scene.background && scene.background !== "default" && scene.background !== theme.background && <Backdrop variant={scene.background} />}
         </SceneFrame>
       </SceneContext.Provider>
     </Sequence>

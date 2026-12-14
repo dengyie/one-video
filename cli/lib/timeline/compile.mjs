@@ -17,7 +17,7 @@ import { compileCaptions, sceneCaptions } from "../captions/compile.mjs";
 import { sceneLines } from "../captions/lines.mjs";
 import { resolveAt } from "./cues.mjs";
 import { CAMERA_DEFAULT, boundaryTransition, normTransition } from "./transitions.mjs";
-import { createSfxCuePlan, directedSfxConfig, overlaySound, slamWord } from "./sfx.mjs";
+import { createSfxCuePlan, overlaySound, resolveSfxSettings, slamWord } from "./sfx.mjs";
 import { alignSceneBoundaries, beatFrame } from "./rhythm.mjs";
 import { compileShots, hardCuts, laidOut, rampShots, stillShots } from "./shots.mjs";
 import { MAX_STILL, OVERLAY_EFFECTS, screenEvents } from "./events.mjs";
@@ -85,8 +85,9 @@ export function compileTimeline({ config, authoredConfig = config, script, story
   const soundBoundaries = [];
   let consecutiveFades = 0;
 
-  const sfxConfig = directedSfxConfig(config);
-  const sfxPlan = createSfxCuePlan(sfxConfig, fps);
+  const playful = theme.name === "playful-collage";
+  const { sfx: sfxConfig, automaticLimit } = resolveSfxSettings(config);
+  const sfxPlan = createSfxCuePlan(sfxConfig, fps, { automaticLimit });
   const voiceTake = resolveNarration(timings, root);
   let totalFrames = 0;
   const cut = [];
@@ -212,6 +213,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     }
 
     const props = structuredClone(sb.props ?? {});
+    if (playful && sb.type === "media" && assetById.get(props.asset)?.kind === "image") props.collage = true;
     if (sb.type === "focus" && height >= width * 1.5) {
       const [w, h] = authoredConfig.width && authoredConfig.height
         ? [authoredConfig.width, authoredConfig.height]
@@ -283,7 +285,8 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       if (icon) icons[name] = icon; else errors.push(`scene "${sb.id}" uses unknown icon "${name}" (Lucide name or flag:<iso2>)`);
     }
     if (sb.type === "unit-grid" && !icons[props.icon ?? "user-round"]) { const icon = resolveIcon(props.icon ?? "user-round"); if (icon) icons[props.icon ?? "user-round"] = icon; }
-    const visual = compileSceneVisuals(sb, props, overlays, { assetById, usedAssets, root, errors, warnings, shots });
+    const visual = compileSceneVisuals(sb, props, overlays, { assetById, usedAssets, root, errors, warnings, shots, playful });
+    if (playful && theme.background === "plain" && (!sb.background || sb.background === "default")) visual.opaque = true;
 
     for (const l of lines) {
       narration.push([r3(start + l.start), r3(start + l.end)]);

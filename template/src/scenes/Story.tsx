@@ -4,6 +4,7 @@ import { fmtCount } from "../engine/format";
 import { clamp01, easeOut, lerp } from "../engine/motion";
 import type { Format } from "../engine/types";
 import { Card, useCardSurface } from "../components/Card";
+import { CollageMedia } from "../components/Collage";
 import { Credit, MediaFill, type Motion } from "../components/Media";
 import { Img, staticFile } from "remotion";
 import { useTimeline } from "../engine/context";
@@ -78,8 +79,8 @@ export const TimelineScene: React.FC<{ title?: string; events: Event[] }> = ({ t
   );
 };
 
-export const MediaScene: React.FC<{ asset: string; caption?: string; title?: string; subtitle?: string; motion?: Motion; fit?: "cover" | "contain"; portraitFit?: "cover" | "contain"; dim?: number; startFrom?: number; muted?: boolean; grade?: React.ComponentProps<typeof MediaFill>["grade"] }> = ({
-  asset, caption, title, subtitle, motion, fit, portraitFit, dim, startFrom, muted, grade,
+export const MediaScene: React.FC<{ asset: string; caption?: string; title?: string; subtitle?: string; motion?: Motion; fit?: "cover" | "contain"; portraitFit?: "cover" | "contain"; dim?: number; startFrom?: number; muted?: boolean; grade?: React.ComponentProps<typeof MediaFill>["grade"]; collage?: boolean }> = ({
+  asset, caption, title, subtitle, motion, fit, portraitFit, dim, startFrom, muted, grade, collage,
 }) => {
   const theme = useTheme();
   const note = resolveSurface(theme.colors, "mediaNote");
@@ -89,11 +90,13 @@ export const MediaScene: React.FC<{ asset: string; caption?: string; title?: str
   const framedFit = mediaFitForAspect(aspect, fit, portraitFit);
   return (
     <>
-      <MediaFill asset={asset} motion={motion ?? (aspect === "9:16" && framedFit === "contain" ? "none" : undefined)} fit={framedFit} dim={dim ?? (title ? 0.5 : 0.25)} startFrom={startFrom} muted={muted} grade={grade} />
+      {collage
+        ? <CollageMedia><MediaFill asset={asset} motion={motion ?? (framedFit === "contain" ? "none" : "in")} fit={framedFit ?? "cover"} dim={dim ?? 0} startFrom={startFrom} muted={muted} grade={grade} /></CollageMedia>
+        : <MediaFill asset={asset} motion={motion ?? (aspect === "9:16" && framedFit === "contain" ? "none" : undefined)} fit={framedFit} dim={dim ?? (title ? 0.5 : 0.25)} startFrom={startFrom} muted={muted} grade={grade} />}
       <Credit asset={asset} />
       {(title || subtitle || caption) && (
         <div style={{ position: "absolute", left: pad, right: pad, bottom: bottom + 20 * u, opacity: o, transform: `translateY(${(1 - o) * 24 * u}px)` }}>
-          {title && <div style={{ fontSize: (portrait ? 72 : 76) * u, fontWeight: 800, textShadow: "0 4px 16px rgba(0,0,0,0.6)" }}>{title}</div>}
+          {title && <div style={{ fontSize: (portrait ? 72 : 76) * u, fontWeight: 800, ...(collage ? { display: "table", padding: `${6 * u}px ${20 * u}px`, borderRadius: 16 * u, background: theme.colors.surface, transform: "rotate(-2deg)" } : { textShadow: "0 4px 16px rgba(0,0,0,0.6)" }) }}>{title}</div>}
           {subtitle && <div style={{ fontSize: 34 * u, color: theme.colors.text, opacity: 0.85, marginTop: 10 * u, textShadow: "0 2px 8px rgba(0,0,0,0.7)" }}>{subtitle}</div>}
           {caption && (
             <div style={{ display: "inline-block", marginTop: 18 * u, fontFamily: resolveLabelFont(theme.fonts), fontSize: 24 * u, padding: `${6 * u}px ${14 * u}px`, borderLeft: `${4 * u}px solid ${theme.colors.accent}`, background: note.background, color: note.color }}>{caption}</div>
