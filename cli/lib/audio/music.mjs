@@ -242,7 +242,7 @@ function repeatGrid(list = [], start, end, duration) {
   return [...result].sort((a, b) => a - b);
 }
 
-export function resolveMusic(config, { root, cut, script, duration, fps = 30, dryHits, catalogMusic, manual }) {
+export function resolveMusic(config, { root, cut, script, duration, fps = 30, dryHits, catalogMusic, manual, alignCut }) {
   const grid = config?.track && !catalogMusic ? {} : loadMusicGrid(root, config);
   const sourceDuration = playbackDuration(root, config, grid, catalogMusic);
   const points = catalogMusic?.entry.loop_points;
@@ -258,16 +258,28 @@ export function resolveMusic(config, { root, cut, script, duration, fps = 30, dr
     offset = start + bestOffset(dryHits(), downbeats, { start, end: effectiveEnd, duration, fps });
   }
   if (trimAfter !== undefined && (offset < start || Math.round(offset * fps) >= Math.round(trimAfter * fps))) offset = start;
-  const score = cutStory(config, { offset, grid, scenes: cut, script, duration });
-  const beatGrid = score ? storyBeatGrid(score.duration) : grid;
+  const resolveScore = () => cutStory(config, { offset, grid, scenes: cut, script, duration });
   const shift = (list) => (list ?? []).map((b) => r3(b - offset)).filter((b) => b >= 0);
   const effectiveStart = playbackStart(offset, fps);
-  const mapGrid = !score && effectiveEnd > effectiveStart
-    ? (list) => repeatGrid(list, effectiveStart, effectiveEnd, duration)
-    : shift;
   const manualGrid = manual?.bpm > 0 ? gridBeats(manual.bpm, duration, manual.phase ?? 0) : null;
-  const beats = manualGrid ?? mapGrid(beatGrid.beats);
-  const downbeats = manualGrid ? everyFourth(manualGrid) : mapGrid(beatGrid.downbeats);
+  const playbackGrid = (score) => {
+    const beatGrid = score ? storyBeatGrid(score.duration) : grid;
+    const mapGrid = !score && effectiveEnd > effectiveStart
+      ? (list) => repeatGrid(list, effectiveStart, effectiveEnd, duration)
+      : shift;
+    return {
+      beatGrid,
+      beats: manualGrid ?? mapGrid(beatGrid.beats),
+      downbeats: manualGrid ? everyFourth(manualGrid) : mapGrid(beatGrid.downbeats),
+    };
+  };
+  let score = resolveScore();
+  let playback = playbackGrid(score);
+  if (alignCut?.(playback) && grid.scored) {
+    score = resolveScore();
+    playback = playbackGrid(score);
+  }
+  const { beatGrid, beats, downbeats } = playback;
   return {
     beats, downbeats,
     compile: (scenes, warnings) => compileMusic(config, { root, offset, trimAfter, grid, scenes, score, warnings, catalogMusic }),

@@ -120,15 +120,23 @@ export function compileTimeline({ config, authoredConfig = config, script, story
   } catch (error) {
     errors.push(error.message);
   }
-  const bgm = resolveMusic(musicConfig, { root, cut, script, duration: cutDuration, fps, catalogMusic, manual: config.beats, dryHits: () => {
-    const dry = compileTimeline({ config: { ...config, music: { ...musicConfig, offset: 0 }, beats: { ...config.beats, snap: false } }, authoredConfig, script, storyboard, timings, assets, research, root, musicCatalog });
-    return dry.timeline ? hardCuts(dry.timeline) : [];
-  } });
-  const { beats, downbeats } = bgm;
   const snap = config.beats?.snap !== false;
+  const snapScenes = snap && (config.beats?.scenes ?? (config.soundDirection === true || config.beats?.bpm > 0));
+  let boundaryFrames = new Map();
+  const bgm = resolveMusic(musicConfig, {
+    root, cut, script, duration: cutDuration, fps, catalogMusic, manual: config.beats,
+    alignCut: snapScenes ? ({ beats, downbeats }) => {
+      if (beats.length) boundaryFrames = alignSceneBoundaries(cut, { beats, downbeats, fps });
+      return boundaryFrames.size > 0;
+    } : undefined,
+    dryHits: () => {
+      const dry = compileTimeline({ config: { ...config, music: { ...musicConfig, offset: 0 }, beats: { ...config.beats, snap: false } }, authoredConfig, script, storyboard, timings, assets, research, root, musicCatalog });
+      return dry.timeline ? hardCuts(dry.timeline) : [];
+    },
+  });
+  const { beats, downbeats } = bgm;
   const grid = { beats, downbeats, fps };
-  const rhythmic = snap && beats.length > 0 && (config.beats?.scenes ?? (config.soundDirection === true || config.beats?.bpm > 0));
-  const boundaryFrames = rhythmic ? alignSceneBoundaries(cut, grid) : new Map();
+  const rhythmic = snapScenes && beats.length > 0;
   const accents = [];
   let lastCanvas = null;
   let lastTableau = null;

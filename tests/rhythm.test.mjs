@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { effectiveMusicConfig, loadMusicGrid } from "../cli/lib/audio/music.mjs";
+import { effectiveMusicConfig, hasPendingStoryScore, loadMusicGrid, prepareCutMusic, prepareMusic } from "../cli/lib/audio/music.mjs";
 import { writeWav } from "../cli/lib/audio/wav.mjs";
 import { loadProject, writeJson } from "../cli/lib/core/project.mjs";
 import { validateNamed } from "../cli/lib/core/schema.mjs";
@@ -13,6 +13,29 @@ import { compileTimeline, directedSfxConfig, prepareSfx } from "../cli/lib/timel
 import { collectAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
 
 const title = (id, extra) => ({ id, type: "title", enter: "cut", props: { title: id }, ...extra });
+
+test("a story score prepared after snapping is selected on recompile", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ov-rhythm-story-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const config = { fps: 30, beats: { scenes: true }, music: {
+    preset: "story", arc: [{ at: "intro", mood: "intro" }, { at: "turn", mood: "turn" }],
+  } };
+  writeJson(join(root, "onevideo.json"), config);
+  const storyboard = { scenes: [title("intro", { hold: 0.3 }), title("turn")] };
+  const script = { scenes: [{ id: "intro", narration: "First phrase." }, { id: "turn" }] };
+  const timings = { scenes: { intro: { file: "audio/intro.wav", duration: 1.16, lines: [{ text: "First phrase.", start: 0, end: 1.16 }] } } };
+  const project = loadProject(root);
+  const compile = (config) => compileTimeline({ root, config, script, storyboard, timings }).timeline;
+  const unsnapped = compile({ ...config, beats: { snap: false } });
+  assert.equal(unsnapped.scenes[1].from, 44);
+  await prepareMusic(project, {}, { timeline: unsnapped, plan: { script } });
+  const snapped = compile(config);
+  assert.equal(snapped.scenes[1].from, 45);
+  assert.equal(prepareCutMusic(root, config.music, snapped, script), true);
+  const ready = compile(config);
+  assert.match(ready.music.src, /^music\/story-[a-f\d]+\.wav$/u);
+  assert.equal(hasPendingStoryScore(ready), false);
+});
 
 test("automatic music observes project usage even for previously prepared tracks", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "ov-music-usage-"));
