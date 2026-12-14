@@ -25,7 +25,7 @@ const COMMANDS = {
   status: [plan.status, "status                       stage table + next director doc"],
   validate: [plan.validate, "validate [--strict] [--json] [--aspect 9:16] schemas + pre-compose gates"],
   fix: [plan.fix, "fix [--apply]                the gates' own fixes (sticker positions, a late opening cue), re-checked; --apply writes plan/storyboard.json"],
-  approve: [plan.approve, "approve <stage> [--aspect 9:16] [--note …] [--reviewer … (upstream)]   human sign-off (hash-locked)"],
+  approve: [plan.approve, "approve <stage> [--aspect 9:16] [--note …] [--reviewer …] [--reviewed <hash> (upstream script)]   human sign-off (hash-locked)"],
   tts: [media.tts, "tts [--sample] [--audition \"描述1|描述2\"] [--dry] [--force] [--verify] [--only s1,s2]   sentence-level narration → plan/timings.json; --verify: check spoken pronunciation and align captions"],
   narration: [narration, "narration [--aspect 9:16]   record an existing measured narration take without synthesizing"],
   mix: [mix, "mix [--aspect 9:16] [--compare [MP4]]   render shadow PCM stems and master; optionally compare with rendered AAC"],
@@ -56,10 +56,11 @@ const COMMANDS = {
   restore: [archive.restore, "restore [paths…] [--force] | restore <project> [--into dir]   bring archived files back from MangoDrive"],
   handoff: [director.handoff, "handoff [--lock …] [--next …]   where the project stands → plan/handoff.md (read it when taking over)"],
   doctor: [render.doctor, "doctor                       environment check"],
-  upstream: [upstream, "upstream topic --brief <file> [--plan] | --replay <run-id> | --apply <run-id> --select <topic-id> [--reason <text>]  [--json]\n"
+  upstream: [upstream, "upstream materials run [--import <manifest.json>] [--query <topic> --allow-network] | add --import <source.json> | list\n"
+    + "  upstream topic --brief <file> [--plan] | --replay <run-id> | --apply <run-id> --select <topic-id> [--reason <text>]  [--json]\n"
     + "  upstream research [--sources <file>] [--plan | --replay <run-id> | --apply <run-id>] [--json]\n"
     + "  upstream proposal [--import <file>] [--plan | --replay <run-id> | --apply <run-id>] [--json]\n"
-    + "  upstream script [--import <file>] [--plan | --replay <run-id> | --apply <run-id>] [--json]\n"
+    + "  upstream script [--import <file>] [--plan | --replay <run-id> | --apply <run-id>] [--json] | --review\n"
     + "  upstream shots [--import <file>] [--plan | --replay <run-id> | --apply <run-id>] [--json]\n"
     + "  upstream storyboard [--import <selection.json>] [--plan | --replay <run-id> | --apply <run-id>] [--json]\n"
     + "  upstream plan [--json]\n"

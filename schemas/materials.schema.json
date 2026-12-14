@@ -1,0 +1,30 @@
+{
+  "$id": "onevideo/materials",
+  "title": "Upstream material collection",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "sources"],
+  "properties": {
+    "version": {"const": 1},
+    "sources": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/$defs/source"}}
+  },
+  "$defs": {
+    "text": {"type": "string", "pattern": "\\S", "maxLength": 2000},
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "title", "url", "license", "attribution", "notes"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,79}$"},
+        "type": {"enum": ["game-screenshot", "official-art", "image", "webpage", "forum", "web-info"]},
+        "title": {"$ref": "#/$defs/text"},
+        "url": {"type": "string", "pattern": "^https?://", "maxLength": 2048},
+        "license": {"$ref": "#/$defs/text"},
+        "attribution": {"$ref": "#/$defs/text"},
+        "notes": {"$ref": "#/$defs/text"},
+        "localPath": {"type": "string", "pattern": "^materials/[^\\s]+$"},
+        "mediaUrl": {"type": "string", "pattern": "^https?://", "maxLength": 2048}
+      }
+    }
+  }
+}

@@ -12,7 +12,7 @@ import {
   canonicalJson, replayUpstreamRun, sha256, upstreamCacheStatus, upstreamFileReader,
   upstreamManifestPath, withUpstreamWriteLock,
 } from "../cli/lib/core/upstream-state.mjs";
-import { ROOT } from "./helpers.mjs";
+import { fixtureMaterials, ROOT, scriptApprovalArgs } from "./helpers.mjs";
 
 const example = (...path) => join(ROOT, "examples", "leap-year-intent", ...path);
 const topic = "plan/upstream/topic.json";
@@ -32,6 +32,7 @@ function workspace(t, overrides = {}) {
   writeJson(join(root, "onevideo.json"), {
     ...readJson(example("onevideo.json")), upstream: { version: 1, projectId: "test-project" }, ...overrides,
   });
+  writeJson(join(root, "plan/materials.json"), fixtureMaterials());
   return loadProject(root);
 }
 
@@ -59,7 +60,8 @@ function candidate(project, stage, files, inputs = [], runId = "candidate-" + st
 const apply = (project, cand, options) => applyUpstreamStage(project, cand.manifest, cand.files, options);
 const pipeline = (project) => pipelineDef(project.config.pipeline, project.config);
 const row = (project, stage) => stageStatus(project, pipeline(project)).find(({ id }) => stage === id);
-const approve = (project, stage) => approveStage(project, pipeline(project), stage);
+const approve = (project, stage) => approveStage(project, pipeline(project), stage, undefined,
+  stage === "script" ? { reviewed: scriptApprovalArgs(project.root)[1] } : undefined);
 const planFile = (path) => readFileSync(example(path));
 const ov = (project, ...args) => spawnSync(process.execPath, [join(ROOT, "cli", "onevideo.mjs"), ...args], {
   cwd: project.root, encoding: "utf8", env: { ...process.env, ONEVIDEO_WORKERS: "" },
@@ -67,7 +69,7 @@ const ov = (project, ...args) => spawnSync(process.execPath, [join(ROOT, "cli", 
 
 function throughResearch(project) {
   apply(project, candidate(project, "topic", { [topic]: "{}" }));
-  apply(project, candidate(project, "research", { [research]: planFile(research) }, [topic, selected("topic")]));
+  apply(project, candidate(project, "research", { [research]: planFile(research) }, [topic, selected("topic"), "plan/materials.json"]));
   approve(project, "research");
 }
 
@@ -160,17 +162,37 @@ test("unknown versions, missing indexes, wrong projects and changed bytes cannot
   assert.equal(directorIntentApprovalIssue({ ...project, config: { ...project.config, fiction: true } }).includes("unsupported-project"), true);
 });
 
+test("replacing old research requires a material manifest and material changes stale research approval", (t) => {
+  const project = workspace(t);
+  throughResearch(project);
+  const manifestPath = selected("research");
+  const previous = readJson(join(project.root, manifestPath));
+  delete previous.inputs["plan/materials.json"];
+  writeJson(join(project.root, manifestPath), previous);
+  assert.match(row(project, "research").reason, /missing-dependency: plan\/materials\.json/);
+  const replacement = candidate(project, "research", { [research]: planFile(research) },
+    [topic, selected("topic"), "plan/materials.json"], "replacement-research");
+  apply(project, replacement);
+  approve(project, "research");
+  assert.equal(row(project, "research").status, "approved");
+  const changed = fixtureMaterials();
+  changed.sources[0].notes = "A revised interpretation.";
+  writeJson(join(project.root, "plan/materials.json"), changed);
+  assert.match(row(project, "research").reason, /hash-mismatch: plan\/materials\.json/);
+  assert.equal(row(project, "research").status, "stale");
+});
+
 test("only selected dependencies stale approvals; an assets lock edit stops storyboard, not script", (t) => {
   const project = workspace(t);
   assert.throws(() => apply(project, candidate(project, "research", { [research]: "{}" })), /missing-dependency/);
   apply(project, candidate(project, "topic", { [topic]: "{}" }));
-  apply(project, candidate(project, "research", { [research]: planFile(research) }, [topic, selected("topic")]));
+  apply(project, candidate(project, "research", { [research]: planFile(research) }, [topic, selected("topic"), "plan/materials.json"]));
   assert.throws(() => apply(project, proposalCandidate(project)), /approval-required: research/);
   approve(project, "research");
   apply(project, proposalCandidate(project));
   approve(project, "proposal");
   apply(project, candidate(project, "script", { [script]: planFile(script) },
-    [proposal, intent, selected("proposal"), "onevideo.json", research, selected("research")]));
+    [proposal, intent, selected("proposal"), "onevideo.json", research, selected("research"), "plan/materials.json"]));
   approve(project, "script");
   apply(project, candidate(project, "shots", { [shots]: "{}" }, [script, selected("script")]));
   put(project, assets, '{"items":[]}');

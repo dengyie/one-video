@@ -11,7 +11,7 @@ import { validateNamed } from "../cli/lib/core/schema.mjs";
 import { applyUpstreamStage } from "../cli/lib/core/state.mjs";
 import { canonicalJson, sha256 } from "../cli/lib/core/upstream-state.mjs";
 import { fetchSource, sourceUrl, SOURCE_LIMITS } from "../cli/lib/research/sources.mjs";
-import { ROOT } from "./helpers.mjs";
+import { fixtureMaterials, ROOT } from "./helpers.mjs";
 
 const TOPIC = "plan/upstream/topic.json";
 const RESEARCH = "plan/research.json";
@@ -59,10 +59,6 @@ function workspace(t, name = "normal", modify = () => {}) {
     version: 1, runId: "topic-fixture", selected: { id: `topic-${"a".repeat(64)}`, status: "eligible", reasons: [], score: 20, assessment },
     reason: "offline fixture", inputs: { "brief.json": "a".repeat(64) },
   });
-  applyUpstreamStage(loadProject(root), {
-    version: 1, projectId, stage: "topic", runId: "topic-fixture", inputs: {},
-    products: { [TOPIC]: sha256(selection) }, base: { [TOPIC]: null, "plan/upstream/topic.inputs.json": null },
-  }, { [TOPIC]: selection });
   const sources = [], byPeriod = new Map();
   for (const row of fixture.sources) {
     const body = `${row.locator}：纸本外借 ${row.value}${fixture.unit}；${row.quote}`;
@@ -91,6 +87,11 @@ function workspace(t, name = "normal", modify = () => {}) {
   const worksheet = { version: 1, asOf: fixture.asOf, sources, facts };
   modify(worksheet, { root, put });
   put(SOURCES, worksheet);
+  put("plan/materials.json", fixtureMaterials(worksheet.sources));
+  applyUpstreamStage(loadProject(root), {
+    version: 1, projectId, stage: "topic", runId: "topic-fixture", inputs: {},
+    products: { [TOPIC]: sha256(selection) }, base: { [TOPIC]: null, "plan/upstream/topic.inputs.json": null },
+  }, { [TOPIC]: selection });
   const contents = () => readdirSync(root, { recursive: true, withFileTypes: true }).filter((file) => file.isFile())
     .map((file) => [join(file.parentPath, file.name), sha256(readFileSync(join(file.parentPath, file.name)))]).sort();
   return { root, put, get, exists, up, command, contents, worksheet };
@@ -182,6 +183,18 @@ test("rules-v2 research and proposal candidates recorded before the replay fix r
     assert.equal(up(0, stage, "--apply", runs[0].runId).approved, false);
     command(0, "approve", stage);
   }
+});
+
+test("a proposal recorded before material collection still replays its frozen projection", (t) => {
+  const { up, get, put, command } = workspace(t);
+  const research = up(0, "research");
+  up(0, "research", "--apply", research.runId);
+  command(0, "approve", "research");
+  const proposal = up(0, "proposal");
+  const record = get(proposal.runPath);
+  record.versions.rules = { version: "2", sha256: "7e945ea14cf56d493c9447509848fa7adb6b85cc84bd6adf9d25d9d157630396" };
+  put(proposal.runPath, record);
+  assert.deepEqual(up(0, "proposal", "--replay", proposal.runId).projection, proposal.projection);
 });
 
 test("conflicting U0 fixture evidence stays out of research facts and cannot be applied", (t) => {

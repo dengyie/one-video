@@ -9,7 +9,7 @@ import { applyUpstreamStage, approveStage, stageStatus } from "../cli/lib/core/s
 import { sha256, upstreamManifestPath } from "../cli/lib/core/upstream-state.mjs";
 import { shotPrompt } from "../cli/lib/prompts/shotplan.mjs";
 import { validateShotPlan } from "../cli/lib/shotplan/index.mjs";
-import { ROOT } from "./helpers.mjs";
+import { fixtureMaterials, ROOT, scriptApprovalArgs } from "./helpers.mjs";
 
 const configPath = "onevideo.json", state = "state.json", script = "plan/script.json", assets = "plan/assets.json";
 const shots = "plan/upstream/shots.json", board = "plan/storyboard.json", media = "public/assets/illustration.svg";
@@ -46,6 +46,7 @@ function workspace(t, { aspect = "16:9", pipeline = "data-explainer", gates = {}
     targetSeconds: 30, upstream: { version: 1, projectId: "shot-fixture" },
   };
   put(configPath, config);
+  put("plan/materials.json", fixtureMaterials());
   const project = loadProject(root), manifest = pipelineDef(config.pipeline, config);
   const status = (stage) => stageStatus(project, manifest).find(({ id }) => id === stage);
   const apply = (stage, products, inputs) => {
@@ -68,7 +69,7 @@ function workspace(t, { aspect = "16:9", pipeline = "data-explainer", gates = {}
   }
   const research = "plan/research.json", proposal = "plan/proposal.md", intent = "plan/intent.json", topic = "plan/upstream/topic.json";
   apply("topic", { [topic]: {} }, []);
-  apply("research", { [research]: { topic: sample.topic, asOf: sample.asOf, facts } }, [topic, upstreamManifestPath("topic")]);
+  apply("research", { [research]: { topic: sample.topic, asOf: sample.asOf, facts } }, [topic, upstreamManifestPath("topic"), "plan/materials.json"]);
   approveStage(project, manifest, "research");
   apply("proposal", { [proposal]: "fixture proposal",
     [intent]: { audience: "中文观众", promise: "读懂口径", thesis: "按年比较", tone: "平实", keyClaims: facts.map(({ id }) => id) } },
@@ -78,7 +79,7 @@ function workspace(t, { aspect = "16:9", pipeline = "data-explainer", gates = {}
     { id: "hook", beat: "hook", question: "借阅量变了多少？", lines: ["借阅量变了多少？"], claims: [] },
     { id: "first-year", beat: "setup", question: "起点如何？", narration: facts[0].claim, claims: [facts[0].id] },
     { id: "next-year", beat: "landing", question: "后来如何？", narration: facts[1].claim, claims: [facts[1].id] },
-  ] } }, [configPath, proposal, intent, upstreamManifestPath("proposal"), research, upstreamManifestPath("research")]);
+  ] } }, [configPath, proposal, intent, upstreamManifestPath("proposal"), research, upstreamManifestPath("research"), "plan/materials.json"]);
   put("requirements.json", fixture("normal/shot-response.json"));
   put(assets, { items: [{ id: "illustration", kind: "image", file: "assets/illustration.svg", license: "own" }] });
   put(media, fixture("image.svg"));
@@ -86,13 +87,13 @@ function workspace(t, { aspect = "16:9", pipeline = "data-explainer", gates = {}
     const { runId } = up(0, "shots", "--import", "requirements.json");
     return up(0, "shots", "--apply", runId);
   };
-  return { config, put, get, json, exists, snapshot, ov, up, select, status, applyShots };
+  return { config, put, get, json, exists, snapshot, ov, up, select, status, applyShots, root };
 }
 
 test("U4 separates reviewable requirements from a deterministic storyboard; neither applies an approval", (t) => {
   const w = workspace(t);
   assert.match(w.up(1, "shots", "--plan").reason, /approval-required: script/);
-  w.ov(0, "approve", "script");
+  w.ov(0, "approve", "script", ...scriptApprovalArgs(w.root));
   const initial = w.snapshot();
   assert.equal(w.up(0, "shots", "--plan").status, "planned");
   assert.deepEqual(w.snapshot(), initial);
@@ -149,7 +150,7 @@ test("U4 separates reviewable requirements from a deterministic storyboard; neit
 
 test("U4 rejects missing or cross-scene evidence, vanished cues, and invented storyboard fields", (t) => {
   const w = workspace(t);
-  w.ov(0, "approve", "script");
+  w.ov(0, "approve", "script", ...scriptApprovalArgs(w.root));
   const normal = JSON.parse(fixture("normal/shot-response.json"));
   const bad = (mutate, reason) => {
     const response = structuredClone(normal);
@@ -172,7 +173,7 @@ test("U4 rejects missing or cross-scene evidence, vanished cues, and invented st
 
 test("U4 blocks stale apply, unsupported framing and hand edits; an explicit code fallback remains possible", (t) => {
   const w = workspace(t, { pipeline: "documentary", gates: { minAssetsPerMinute: 0 } });
-  w.ov(0, "approve", "script");
+  w.ov(0, "approve", "script", ...scriptApprovalArgs(w.root));
   w.applyShots();
   w.ov(0, "approve", "assets");
   w.select([{ ...selections[0], portraitFit: "stretch" }, ...selections.slice(1)]);
@@ -201,7 +202,7 @@ test("U4 blocks stale apply, unsupported framing and hand edits; an explicit cod
 
 test("U4 rejects a code-only storyboard when the timeline requires media, even with media-named cues", (t) => {
   const w = workspace(t);
-  w.ov(0, "approve", "script");
+  w.ov(0, "approve", "script", ...scriptApprovalArgs(w.root));
   const requirements = JSON.parse(fixture("normal/shot-response.json"));
   for (const [i, id] of ["asset", "avatar", "logo"].entries()) requirements.scenes[i].shots[0].id = id;
   w.put("requirements.json", requirements);
@@ -220,7 +221,7 @@ test("U4 rejects a code-only storyboard when the timeline requires media, even w
 
 test("U4 rejects unprojectable stat-card precision before the shot plan can be applied", (t) => {
   const w = workspace(t, { firstValue: "12.123456" });
-  w.ov(0, "approve", "script");
+  w.ov(0, "approve", "script", ...scriptApprovalArgs(w.root));
   const requirements = JSON.parse(fixture("normal/shot-response.json"));
   const first = requirements.scenes[1];
   first.shots[0].cue = "纸本外借12.123456万册次";
@@ -263,7 +264,7 @@ test("U4 prompts for reviewed statements for the whole scene when any fact canno
 
 test("U4 does not overwrite the main aspect and is unavailable when upstream is off", (t) => {
   const w = workspace(t, { aspect: "9:16" });
-  w.ov(0, "approve", "script");
+  w.ov(0, "approve", "script", ...scriptApprovalArgs(w.root));
   w.applyShots();
   w.ov(0, "approve", "assets");
   assert.match(w.up(1, "storyboard", "--plan").reason, /requires a 16:9 main frame/);
