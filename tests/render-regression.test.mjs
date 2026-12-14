@@ -114,6 +114,43 @@ test("match-cut media keeps the same project and asset grade across a scene cut"
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("world actors outside the layer can enter the frame through a wide shot", {
+  skip: process.env.ONEVIDEO_RENDER_REGRESSION !== "1" && "requires Remotion and Chromium; set ONEVIDEO_RENDER_REGRESSION=1",
+}, async () => {
+  const { withRegressionBrowser } = await import("../template/regression-browser.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "ov-actor-wide-shot-"));
+  try {
+    const publicDir = join(dir, "public");
+    mkdirSync(publicDir);
+    const { timeline, errors } = compileTimeline({
+      config: { width: 320, height: 180, style: "playful-collage" },
+      script: { scenes: [{ id: "wide" }] },
+      storyboard: { scenes: [{
+        id: "wide", type: "canvas", duration: 2, camera: { move: "static" },
+        props: { items: [], floor: false }, shots: [{ at: 0, zoom: 0.75, cut: true }],
+        actors: ["world", "screen"].map((space) => ({ id: space, kind: "prop", space, x: 1.1, y: space === "world" ? 0.4 : 0.6, size: 0.3, color: "#ff00ff" })),
+      }] },
+    });
+    assert.deepEqual(errors, []);
+    const props = join(dir, "timeline.json");
+    const frame = join(dir, "wide.png");
+    writeFileSync(props, JSON.stringify(timeline));
+    await withRegressionBrowser(dir, async (browser) => {
+      const job = join(dir, "job.json");
+      writeFileSync(job, JSON.stringify({ entry: "src/index.ts", props, publicDir, frames: [{ frame: 20, file: frame }], scale: 1, imageFormat: "png", browserExecutable: browser.executable }));
+      execFileSync(process.execPath, [join(template, "stills.mjs"), job], { timeout: 120_000 });
+      browser.check();
+    });
+    const { rgb, w } = await frameRgb(frame, { width: 320 });
+    const region = regionRgb(rgb, w, [295, 65, 318, 79]);
+    let painted = 0;
+    for (let i = 0; i < region.length; i += 3) {
+      if (region[i] > 225 && region[i + 1] < 40 && region[i + 2] > 225) painted++;
+    }
+    assert.ok(painted > 30, `expected off-layer actor inside the shot; got ${painted} painted pixels`);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("Postman keyframes match the checked-in PNG baselines", {
   skip: process.env.ONEVIDEO_RENDER_REGRESSION !== "1" && "requires Remotion, Chromium and Noto CJK; set ONEVIDEO_RENDER_REGRESSION=1",
 }, async () => {

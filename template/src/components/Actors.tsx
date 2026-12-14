@@ -86,7 +86,7 @@ export const Actors: React.FC<{ space: "world" | "screen" }> = ({ space }) => {
   if (!states.length) return null;
   const colors = theme.name === "playful-collage" ? STICKERS : theme.palette;
   return (
-    <svg width={width} height={height} aria-hidden style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
+    <svg width={width} height={height} aria-hidden style={{ position: "absolute", inset: 0, pointerEvents: "none", overflow: space === "world" ? "visible" : undefined }}>
       {states.map(({ actor, pose, matrix, opacity }, i) => (
         <g key={actor.id} transform={`matrix(${matrix.join(" ")}) scale(${actor.size * Math.min(width, height) / 100})`} opacity={opacity}>
           <Sticker actor={actor} pose={pose} color={actor.color ?? colors[i % colors.length] ?? STICKERS[0]} />
