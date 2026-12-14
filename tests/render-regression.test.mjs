@@ -205,28 +205,33 @@ test("layered backgrounds control the default theme backdrop", {
     mkdirSync(publicDir);
     const { timeline, errors } = compileTimeline({
       config: { width: 320, height: 180, theme: { background: "grid", colors: { bg: "#112233", bgAlt: "#aabbcc" } } },
-      script: { scenes: ["show", "hide"].map((id) => ({ id })) },
-      storyboard: { scenes: ["show", "hide"].map((id) => ({
-        id, type: "canvas", duration: 2, enter: "cut", props: { items: [], floor: false },
-        layers: { background: { depth: 0, opacity: id === "show" ? 1 : 0 } },
+      script: { scenes: ["show", "legacy", "hide"].map((id) => ({ id })) },
+      storyboard: { scenes: ["show", "legacy", "hide"].map((id) => ({
+        id, type: "canvas", duration: 2, enter: id === "hide" ? "fade" : "cut", props: { items: [], floor: false },
+        ...(id !== "legacy" && { layers: { background: { depth: 0, opacity: id === "show" ? 1 : 0 } } }),
       })) },
     });
     assert.deepEqual(errors, []);
     const props = join(dir, "timeline.json");
     writeFileSync(props, JSON.stringify(timeline));
-    const frames = timeline.scenes.map((scene) => ({ frame: scene.from + 15, file: join(dir, `${scene.id}.png`) }));
+    const [show, , hide] = timeline.scenes;
+    const overlap = hide.from - hide.transitionIn.lead;
+    const frames = [show.from + 15, hide.from + 15, overlap - 1, overlap, hide.from]
+      .map((frame) => ({ frame, file: join(dir, `${frame}.png`) }));
     await withRegressionBrowser(dir, async (browser) => {
       const job = join(dir, "job.json");
       writeFileSync(job, JSON.stringify({ entry: "src/index.ts", props, publicDir, frames, scale: 1, imageFormat: "png", browserExecutable: browser.executable }));
       execFileSync(process.execPath, [join(template, "stills.mjs"), job], { timeout: 120_000 });
       browser.check();
     });
-    const [shown, hidden] = await Promise.all(frames.map(async ({ file }) => {
+    const [shown, hidden, before, start, mid] = await Promise.all(frames.map(async ({ file }) => {
       const { rgb } = await frameRgb(file, { width: 320 });
       return [...rgb.subarray((36 * 320 + 224) * 3, (36 * 320 + 224) * 3 + 3)];
     }));
     assert.ok(shown[0] > hidden[0] + 50, `theme backdrop should only appear in the visible plane: ${shown} vs ${hidden}`);
     assert.deepEqual(hidden, [17, 34, 51]);
+    assert.ok(Math.abs(start[0] - before[0]) < 10, `legacy backdrop jumped at fade start: ${start} vs ${before}`);
+    assert.ok(mid[0] < start[0] - 15 && mid[0] > hidden[0] + 15, `legacy backdrop should fade through the overlap: ${mid}`);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

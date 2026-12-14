@@ -275,6 +275,27 @@ function dipTrackOpacity(scenes: Scene[], frame: number): number | undefined {
   }
 }
 
+function themeBackdropOpacity(scenes: Scene[], frame: number) {
+  let alpha = 0;
+  for (const [i, scene] of scenes.entries()) {
+    if (scene.layers) continue;
+    const tin = scene.transitionIn;
+    const tout = scene.transitionOut;
+    const first = scene.from - (tin?.lead ?? 0);
+    const last = scene.from + scene.durationInFrames + (tout?.tail ?? 0);
+    if (frame < first || frame >= last) continue;
+    const entering = frame - first;
+    const leaving = frame - (last - (tout?.frames ?? 0));
+    const opacity = scenes[i - 1]?.layers && tin?.type === "fade" && entering < tin.frames
+      ? transitionProgress(entering, tin.frames, tin.easing)
+      : scenes[i + 1]?.layers && tout?.type === "fade" && !tout.nextOpaque && leaving >= 0
+        ? 1 - transitionProgress(leaving, tout.frames, tout.easing)
+        : 1;
+    alpha = Math.max(alpha, opacity);
+  }
+  return alpha;
+}
+
 export const VisualTrack: React.FC = () => {
   const { scenes, theme, totalFrames } = useTimeline();
   const frame = useCurrentFrame();
@@ -285,14 +306,13 @@ export const VisualTrack: React.FC = () => {
   // Fade the complete side of a dip, including any theme backdrop exposed by that scene.
   const dip = dipTrackOpacity(scenes, frame);
   const opacity = closing === undefined && dip === undefined ? undefined : (closing ?? 1) * (dip ?? 1);
-  const layered = scenes.some((scene) => scene.layers
-    && frame >= scene.from - (scene.transitionIn?.lead ?? 0)
-    && frame < scene.from + scene.durationInFrames + (scene.transitionOut?.tail ?? 0));
+  const backdropOpacity = themeBackdropOpacity(scenes, frame);
   return (
     <>
       {opacity !== undefined && <AbsoluteFill style={{ backgroundColor: "#000" }} />}
       <AbsoluteFill style={{ opacity, isolation: "isolate" }}>
-        {layered ? <AbsoluteFill style={{ backgroundColor: theme.colors.bg }} /> : <Backdrop variant={theme.background} />}
+        <AbsoluteFill style={{ backgroundColor: theme.colors.bg }} />
+        {backdropOpacity > 0 && <AbsoluteFill style={{ opacity: backdropOpacity }}><Backdrop variant={theme.background} /></AbsoluteFill>}
         {scenes.map((scene) => <SceneVisual key={scene.id} scene={scene} theme={theme} />)}
       </AbsoluteFill>
     </>
