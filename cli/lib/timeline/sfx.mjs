@@ -16,6 +16,12 @@ export const AUTO_TRANSITION_SFX = { "*": "whoosh-soft", fade: null, dip: null, 
 // Sound name → public/ path: "synth:tick" (force the procedural sound) becomes sfx/synth-tick.wav.
 export const sfxFile = (name) => `sfx/${name.replace(/[^a-z0-9-]/gi, "-")}.wav`;
 
+export function resolveSfxSettings({ style, sfx }) {
+  return style === "playful-collage"
+    ? { sfx: { motion: "auto", ...sfx }, automaticLimit: 4 }
+    : { sfx, automaticLimit: Infinity };
+}
+
 export function transitionSfx(cfg, type) {
   if (!cfg || type === "cut") return null;
   if (cfg === "auto") cfg = AUTO_TRANSITION_SFX;
@@ -266,7 +272,8 @@ export function prepareSfx(project, { names: extra, force, reserve = false, allo
   const before = JSON.stringify(lock);
   // Legacy callers warm variants for later cuts; early calls can prepare before any timings exist.
   if ((reserve && !timeline?.soundDirection) || !timeline) {
-    for (const name of sfxInventory(project.config.sfx, plan.storyboard, catalog, lock.motion)) names.add(name);
+    const { sfx } = resolveSfxSettings(project.config);
+    for (const name of sfxInventory(sfx, plan.storyboard, catalog, lock.motion)) names.add(name);
   }
   const scheduled = new Set((timeline?.sfx ?? []).map((cue) => cue.sound));
   for (const name of scheduled) names.add(name);

@@ -17,7 +17,7 @@ import { compileCaptions, sceneCaptions } from "../captions/compile.mjs";
 import { sceneLines } from "../captions/lines.mjs";
 import { resolveAt } from "./cues.mjs";
 import { CAMERA_DEFAULT, boundaryTransition, normTransition } from "./transitions.mjs";
-import { createSfxCuePlan, slamWord } from "./sfx.mjs";
+import { createSfxCuePlan, resolveSfxSettings, slamWord } from "./sfx.mjs";
 import { compileShots, hardCuts, laidOut, rampShots, stillShots } from "./shots.mjs";
 import { MAX_STILL, OVERLAY_EFFECTS, screenEvents } from "./events.mjs";
 import { anchorNames } from "./anchors.mjs";
@@ -85,7 +85,8 @@ export function compileTimeline({ config, authoredConfig = config, script, story
   let consecutiveFades = 0;
 
   const playful = theme.name === "playful-collage";
-  const sfxPlan = createSfxCuePlan(playful ? { motion: "auto", ...config.sfx } : config.sfx, fps, { automaticLimit: playful ? 4 : Infinity });
+  const { sfx: sfxSettings, automaticLimit } = resolveSfxSettings(config);
+  const sfxPlan = createSfxCuePlan(sfxSettings, fps, { automaticLimit });
   const voiceTake = resolveNarration(timings, root);
   let totalFrames = 0;
   const cut = [];

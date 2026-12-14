@@ -12,6 +12,7 @@ import { previewEvidence, previewInputs } from "../cli/lib/core/preview-inputs.m
 import { prepareCutTimeline } from "../cli/commands/render.mjs";
 import { loadCatalog } from "../cli/lib/library/catalog.mjs";
 import { createSfxCuePlan } from "../cli/lib/timeline/sfx.mjs";
+import { compileTimeline } from "../cli/lib/timeline/index.mjs";
 import { estimatedTimings, example, ROOT } from "./helpers.mjs";
 
 test("automatic repetition limits leave authored cues alone", () => {
@@ -42,6 +43,21 @@ function projectWithTimings(t) {
   const time = async () => writeJson(path("plan", "timings.json"), await estimatedTimings(ex.script, config));
   return { ...ex, path, run, config, save, time };
 }
+
+test("playful collage warms its automatic motion sounds before narration", async (t) => {
+  for (const motion of [undefined, "none"]) {
+    const { root, config, script, storyboard, fetchedAssets: assets, save, run } = projectWithTimings(t);
+    config.style = "playful-collage";
+    if (motion) config.sfx.motion = motion;
+    storyboard.scenes[0] = { id: storyboard.scenes[0].id, type: "media", props: { asset: assets.items[0].id } };
+    save();
+    run("sfx");
+    const timings = await estimatedTimings(script, config);
+    const { errors, timeline } = compileTimeline({ config, script, storyboard, timings, assets, root });
+    assert.deepEqual(errors.filter((error) => error.startsWith('sfx "')), []);
+    assert.equal(timeline.sfx.some((cue) => cue.motion === "push"), motion !== "none");
+  }
+});
 
 test("sfx prepares the resolved cues and records their placements without preparing music", (t) => {
   const ex = example({ media: [] });
