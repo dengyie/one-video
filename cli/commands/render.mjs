@@ -190,9 +190,9 @@ async function renderCut(project, tl, args, audioIssue) {
   };
   await renderTo(file, true);
   let overlays, overlayError;
+  const ext = extname(file);
+  const target = `${ext ? file.slice(0, -ext.length) : file}.with-overlays.mp4`;
   if (args.withOverlays === true || project.config.render?.withOverlays === true) {
-    const ext = extname(file);
-    const target = `${ext ? file.slice(0, -ext.length) : file}.with-overlays.mp4`;
     log(`rendering optional caption/watermark composite → ${target}`);
     try {
       await renderTo(target, false);
@@ -201,7 +201,7 @@ async function renderCut(project, tl, args, audioIssue) {
       removeOutput(target);
       overlayError = error;
     }
-  }
+  } else if (variant) removeOutput(target);
   if (needsApproval && (previewHash !== previewProducts() || previewGate(project))) {
     removeOutput(file);
     if (overlays) removeOutput(overlays);

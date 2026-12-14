@@ -340,6 +340,41 @@ test("render keeps the clean cut canonical and adds a separate composite only on
   `], { cwd: p.root });
 });
 
+test("a clean alternate-aspect rerender removes the old overlay delivery and its sidecars", (t) => {
+  const p = publishFixture(t);
+  const module = new URL("../cli/commands/render.mjs", import.meta.url);
+  const clean = "out/postman.9x16.mp4";
+  const composite = "out/postman.9x16.with-overlays.mp4";
+  const stale = [composite, `${composite}.qc-bounds.json`, `${composite}.stems/stems.json`];
+  mkdirSync(join(p.root, `${composite}.stems`));
+  for (const path of stale) writeFileSync(join(p.root, path), "old delivery");
+  execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    import cp from "node:child_process";
+    import { EventEmitter } from "node:events";
+    import { existsSync, readFileSync, writeFileSync } from "node:fs";
+    import { syncBuiltinESMExports } from "node:module";
+    const spawn = cp.spawn;
+    let fail = true;
+    cp.spawn = (bin, args, options) => {
+      if (!bin.endsWith("remotion") || args[0] !== "render") return spawn(bin, args, options);
+      if (!fail) writeFileSync(args[3], "new clean master");
+      const child = new EventEmitter();
+      queueMicrotask(() => child.emit("close", fail ? 1 : 0));
+      return child;
+    };
+    syncBuiltinESMExports();
+    const { render } = await import(${JSON.stringify(module.href)});
+    const options = { aspect: "9:16", legacyAudio: true };
+    await assert.rejects(render(options), /exited 1/);
+    for (const path of ${JSON.stringify(stale)}) assert.ok(existsSync(path), path);
+    fail = false;
+    await render(options);
+    assert.equal(readFileSync(${JSON.stringify(clean)}, "utf8"), "new clean master");
+    for (const path of ${JSON.stringify(stale)}) assert.ok(!existsSync(path), path);
+  `], { cwd: p.root });
+});
+
 test("render --aspect retries a format whose previous render failed AAC peak verification", (t) => {
   const p = publishFixture(t);
   const module = new URL("../cli/commands/render.mjs", import.meta.url);
