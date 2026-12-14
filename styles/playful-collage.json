@@ -1,0 +1,30 @@
+{
+  "name": "playful-collage",
+  "description": "Bright printed patterns, oversized hero images, and animated sticker layers.",
+  "colors": {
+    "bg": "#FFF1C9",
+    "bgAlt": "#FFE2AA",
+    "surface": "#FFFDF7",
+    "border": "#625080",
+    "text": "#241830",
+    "muted": "#544262",
+    "accent": "#7334A5",
+    "accent2": "#135C72",
+    "positive": "#176337",
+    "negative": "#A12855",
+    "highlight": "#834800"
+  },
+  "palette": ["#7334A5", "#135C72", "#A12855", "#176337", "#834800", "#383995"],
+  "fonts": {
+    "body": "\"Noto Sans CJK SC\", \"Microsoft YaHei\", sans-serif",
+    "number": "\"Roboto Mono\", \"Noto Sans CJK SC\", monospace"
+  },
+  "background": "plain",
+  "radius": 20,
+  "transition": { "type": "push", "duration": 0.28 },
+  "chapterTransition": { "type": "wipe", "duration": 0.45 },
+  "motion": { "pace": "fast" },
+  "captionBg": "rgba(36,24,48,0.85)",
+  "captionText": "#FFFDF7",
+  "captionHighlight": "#FFE698"
+}

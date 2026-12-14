@@ -1,5 +1,11 @@
 # 视频管线 · 媒体、分镜与画幅
 
+## 新项目默认视觉
+
+不带 `--example` 的 `onevideo init` 默认使用 `playful-collage`；`--style` 仍可选择旧主题。已有工程、样例和未声明 style 的旧工程保持原行为。新主题采用逐场变化的亮色图案；普通图片场景用大主图、独立横竖构图和错速移动的贴纸层。自动拼贴只使用本镜头的图片（配角为装饰图形），不会把无关证据图混入本镜。实拍、显式编排的字幕与来源叠层仍由作者控制。素材记录和授权门控不变：仅省略自有、个人用途素材的自动角标，其他素材仍照常显示。
+
+新主题默认启用声音规划层的自动动作音效，每个自动选中的音效最多使用四次；没有变体可用时留白。不改作者指定的音效、字幕、旁白或音乐。音频和视觉仍只通过已编译时间线交接。
+
 ## 现状与目标
 
 [`assets/suggest.mjs`](../../cli/lib/assets/suggest.mjs) 推荐候选，[`fetch.mjs`](../../cli/lib/assets/fetch.mjs) 准备授权素材和生成素材；[`assets/media.mjs`](../../cli/lib/assets/media.mjs) 管媒体文件和帧序列，[`assets/compile.mjs`](../../cli/lib/assets/compile.mjs) 解析媒体引用到时间线。[`timeline/compile.mjs`](../../cli/lib/timeline/compile.mjs) 以旁白测时为轴；`shots.mjs` 解析镜头轨、硬切和 `ramp` 节点，`props.mjs` 与 `tableau.mjs` 处理继承及几何，`aspect.mjs` 派生画幅。[`Visuals.tsx`](../../template/src/engine/Visuals.tsx) 唯一挂载 [代码场景](../scene-catalog.md)，`Media.tsx` 处理视频解码或帧序列以及变速取样。混源和竖屏基础已在 C1、D1/D2 落地；全片 D3、U6b 尚未结项。

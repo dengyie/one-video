@@ -84,7 +84,8 @@ export function compileTimeline({ config, authoredConfig = config, script, story
   const soundBoundaries = [];
   let consecutiveFades = 0;
 
-  const sfxPlan = createSfxCuePlan(config.sfx, fps);
+  const playful = theme.name === "playful-collage";
+  const sfxPlan = createSfxCuePlan(playful ? { motion: "auto", ...config.sfx } : config.sfx, fps, { automaticLimit: playful ? 4 : Infinity });
   const voiceTake = resolveNarration(timings, root);
   let totalFrames = 0;
   const cut = [];
@@ -187,6 +188,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     }
 
     const props = structuredClone(sb.props ?? {});
+    if (playful && sb.type === "media" && assetById.get(props.asset)?.kind === "image") props.collage = true;
     if (sb.type === "focus" && height >= width * 1.5) {
       const [w, h] = authoredConfig.width && authoredConfig.height
         ? [authoredConfig.width, authoredConfig.height]
@@ -258,7 +260,8 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       if (icon) icons[name] = icon; else errors.push(`scene "${sb.id}" uses unknown icon "${name}" (Lucide name or flag:<iso2>)`);
     }
     if (sb.type === "unit-grid" && !icons[props.icon ?? "user-round"]) { const icon = resolveIcon(props.icon ?? "user-round"); if (icon) icons[props.icon ?? "user-round"] = icon; }
-    const visual = compileSceneVisuals(sb, props, overlays, { assetById, usedAssets, root, errors, warnings, shots });
+    const visual = compileSceneVisuals(sb, props, overlays, { assetById, usedAssets, root, errors, warnings, shots, playful });
+    if (playful && theme.background === "plain" && (!sb.background || sb.background === "default")) visual.opaque = true;
 
     for (const l of lines) {
       narration.push([r3(start + l.start), r3(start + l.end)]);

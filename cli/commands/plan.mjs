@@ -32,6 +32,7 @@ export async function init(args) {
     pipeline: pipeline.name,
     ...pipeline.defaults,
     ...(!exampleDir && {
+      style: "playful-collage",
       directorIntent: true,
       soundDirection: true,
       tts: { ...pipeline.defaults.tts, acceptance: true },

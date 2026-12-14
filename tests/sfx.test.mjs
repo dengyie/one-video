@@ -14,6 +14,18 @@ import { loadCatalog } from "../cli/lib/library/catalog.mjs";
 import { createSfxCuePlan } from "../cli/lib/timeline/sfx.mjs";
 import { estimatedTimings, example, ROOT } from "./helpers.mjs";
 
+test("automatic repetition limits leave authored cues alone", () => {
+  const scenes = Array.from({ length: 8 }, (_, i) => ({
+    id: `photo-${i}`, start: i * 2, type: "media", props: { collage: true },
+  }));
+  const plan = createSfxCuePlan({ motion: "auto" }, 30, { automaticLimit: 4 });
+  const errors = [];
+  plan.scene({ id: "photo-0", sfx: [{ sound: "whoosh-soft", at: 0.6 }] }, [], 2, 0, errors);
+  const result = plan.resolve(scenes, { errors, catalog: { entries: [] } });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(result.map(({ sound, at }) => [sound, at]), [0, 0.6, 2, 4, 6].map((at) => ["whoosh-soft", at]));
+});
+
 function projectWithTimings(t) {
   const ex = example({ media: [] });
   t.after(() => rmSync(ex.root, { recursive: true, force: true }));
