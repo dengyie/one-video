@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { loadSchema, validate } from "../core/schema.mjs";
 import { normalizeLicense } from "../core/license.mjs";
-import { extractNumbers, parseNumber, spokenLength } from "../core/text.mjs";
+import { extractNumbers, parseNumber, spokenLength, zhFactText } from "../core/text.mjs";
 import { timingHashes, timingLinesMatch, timingVoice } from "../voice/tts.mjs";
 import { acceptanceConfig, fileSha256 } from "../voice/pronunciation.mjs";
 import { sceneLines } from "../captions/lines.mjs";
@@ -62,7 +62,9 @@ export function numbersGate(script, research, config = {}) {
   const sourced = [];
   const amounts = [];
   for (const f of research.facts ?? []) {
-    for (const t of [f.claim, f.quote, typeof f.value === "string" ? f.value : null].filter(Boolean).flatMap(extractNumbers)) sourced.push(parseNumber(t));
+    const texts = [f.claim, f.quote, typeof f.value === "string" ? f.value : null].filter(Boolean);
+    if (config.upstream && f.claim) texts.push(zhFactText(f.claim));
+    for (const t of texts.flatMap(extractNumbers)) sourced.push(parseNumber(t));
     if (typeof f.value === "number") { sourced.push({ value: f.value, unit: "" }); amounts.push(f.value); }
   }
   const same = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));

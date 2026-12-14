@@ -1,7 +1,7 @@
 import { viaApiBase } from "../core/http.mjs";
 import { UserError } from "../core/project.mjs";
 import { loadSchema, validate } from "../core/schema.mjs";
-import { normalizeForMatch } from "../core/text.mjs";
+import { copiesInTenThousands, normalizeForMatch } from "../core/text.mjs";
 import { canonicalJson, sha256 } from "../core/upstream-state.mjs";
 import { ask, llmConfig } from "../llm/client.mjs";
 import { shotPrompt, shotSystemPrompt } from "../prompts/shotplan.mjs";
@@ -60,6 +60,8 @@ export function statCardValue(fact) {
       !fact.unit?.trim() || value.toFixed(decimals) !== raw) {
     throw new UserError(`fact "${fact.id}" cannot be displayed as an exact stat card; use a reviewed statement`);
   }
+  const copies = copiesInTenThousands(value, fact.unit);
+  if (copies !== null) return { value: copies, format: { compact: "none", decimals: 0, suffix: "万份" } };
   return { value, format: { compact: "none", decimals, suffix: fact.unit } };
 }
 

@@ -1,10 +1,21 @@
 import { UserError } from "../core/project.mjs";
 import { upstreamAssetPath } from "../core/upstream-state.mjs";
+import { normalizeForMatch, zhFactText } from "../core/text.mjs";
 import { parseCandidate, statCardValue } from "./index.mjs";
 
-function statCard(fact, cue) {
+function statCard(fact, cue, cues, narration) {
   const { value, format } = statCardValue(fact);
-  return { value, from: value, label: fact.claim, note: fact.scope, cue, format };
+  const spokenValue = zhFactText(`${fact.value}${fact.unit}`);
+  const phrase = [`为约${spokenValue}`, `为${spokenValue}`].find((text) => {
+    const needle = normalizeForMatch(text);
+    const first = narration.indexOf(needle);
+    return first > narration.indexOf(normalizeForMatch(cues[cue])) && narration.lastIndexOf(needle) === first;
+  });
+  const noteCue = `${cue}-scope`;
+  const showNoteOnCue = phrase && !Object.hasOwn(cues, noteCue);
+  if (showNoteOnCue) cues[noteCue] = phrase;
+  return { value, from: value, label: zhFactText(fact.claim), note: zhFactText(fact.scope), cue, format,
+    ...(showNoteOnCue && { noteCue }) };
 }
 
 export function materializeStoryboard({ script, research, shots, shotPlanSha256, assets }, bytes, media) {
@@ -37,9 +48,11 @@ export function materializeStoryboard({ script, research, shots, shotPlanSha256,
       }
       props = { asset: asset.id, fit: choice.fit, portraitFit: choice.portraitFit, caption: "非事实示意", muted: true };
     } else if (type === "stat-cards") {
-      props = { cards: bindings.map(({ fact, cue }) => statCard(fact, cue)) };
+      const written = script.scenes[i];
+      const narration = normalizeForMatch(written.lines?.map((line) => typeof line === "string" ? line : line.text).join("") ?? written.narration ?? "");
+      props = { cards: bindings.map(({ fact, cue }) => statCard(fact, cue, cues, narration)) };
     } else if (type === "bullets") {
-      props = { items: bindings.map(({ fact, cue }) => ({ text: fact.claim, note: fact.scope, cue })) };
+      props = { items: bindings.map(({ fact, cue }) => ({ text: zhFactText(fact.claim), note: zhFactText(fact.scope), cue })) };
     } else {
       props = { title: script.title, kicker: "非事实示意" };
     }

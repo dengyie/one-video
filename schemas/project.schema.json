@@ -618,7 +618,9 @@
       "properties": {
         "baseUrl": { "type": "string" },
         "keyEnv": { "type": "string" },
-        "models": { "type": "array", "items": { "type": "string" } }
+        "models": { "type": "array", "items": { "type": "string" } },
+        "topicTimeoutSec": { "type": "integer", "minimum": 1, "maximum": 180, "description": "Timeout for U1 topic generation (default 60 seconds)" },
+        "topicMaxTokens": { "type": "integer", "minimum": 512, "maximum": 24000, "description": "Completion token budget for U1 topic generation (default 6000)" }
       }
     },
     "publish": {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -8,12 +9,44 @@ import { loadProject, pipelineDef } from "../cli/lib/core/project.mjs";
 import { applyUpstreamStage, approveStage, stageStatus } from "../cli/lib/core/state.mjs";
 import { sha256, upstreamManifestPath } from "../cli/lib/core/upstream-state.mjs";
 import { shotPrompt } from "../cli/lib/prompts/shotplan.mjs";
-import { validateShotPlan } from "../cli/lib/shotplan/index.mjs";
+import { statCardValue, validateShotPlan } from "../cli/lib/shotplan/index.mjs";
+import { materializeStoryboard } from "../cli/lib/shotplan/materialize.mjs";
 import { fixtureMaterials, ROOT, scriptApprovalArgs } from "./helpers.mjs";
 
 const configPath = "onevideo.json", state = "state.json", script = "plan/script.json", assets = "plan/assets.json";
 const shots = "plan/upstream/shots.json", board = "plan/storyboard.json", media = "public/assets/illustration.svg";
 const fixture = (path) => readFileSync(join(ROOT, "tests/fixtures/upstream", path));
+
+test("documentary stat cards display calendar years and Nintendo copy counts without grouping", async () => {
+  const template = createRequire(join(ROOT, "template/package.json"));
+  const { transform } = createRequire(template.resolve("@remotion/bundler"))("esbuild");
+  const { code } = await transform(readFileSync(join(ROOT, "template/src/engine/format.ts"), "utf8"), { loader: "ts", format: "esm" });
+  const { fmt } = await import(`data:text/javascript;base64,${Buffer.from(code).toString("base64")}`);
+  const display = (fact) => {
+    const { value, format } = statCardValue(fact);
+    return fmt(value, format);
+  };
+  assert.equal(display({ value: 1996, unit: "年" }), "1996年");
+  assert.equal(display({ value: 28.66, unit: "million pcs." }), "2866万份");
+  assert.equal(display({ value: 1996, unit: "件" }), "1,996件");
+  assert.equal(display({ value: 12.345, unit: "million pcs." }), "12.345million pcs.");
+});
+
+test("a stat card shown at the start reveals its scope as the value is said", () => {
+  const fact = { id: "launch", value: 1996, unit: "年", claim: "首作在日本发行，首发年份为1996年。", scope: "日本",
+    source: { title: "官方年表", locator: "首作" } };
+  const scene = { id: "history", sceneType: "stat-cards", shots: [
+    { id: "first", cue: "首作在日本发行", evidence: [{ factId: fact.id, display: "value" }] },
+  ] };
+  const hash = "0".repeat(64);
+  const selection = { version: 1, shotPlanSha256: hash, scenes: [{ id: scene.id, type: scene.sceneType }] };
+  const { scenes: [card] } = materializeStoryboard({
+    script: { scenes: [{ id: scene.id, narration: fact.claim }] }, research: { facts: [fact] },
+    shots: { scenes: [scene] }, shotPlanSha256: hash,
+  }, Buffer.from(JSON.stringify(selection)));
+  assert.equal(card.props.cards[0].cue, "first");
+  assert.equal(card.cues[card.props.cards[0].noteCue], "为1996年");
+});
 const selections = [
   { id: "hook", type: "media", assetId: "illustration", fit: "cover", portraitFit: "contain" },
   { id: "first-year", type: "stat-cards" }, { id: "next-year", type: "stat-cards" },
@@ -60,7 +93,7 @@ function workspace(t, { aspect = "16:9", pipeline = "data-explainer", gates = {}
   };
   const sample = JSON.parse(fixture("normal/evidence.json"));
   const facts = sample.sources.map((source) => ({
-    id: "loans-" + source.period, claim: source.quote, scope: source.period + " 年，" + sample.scope,
+    id: "loans-" + source.period, claim: source.quote, scope: source.period + " 年，" + sample.scope + `；数据日期：${source.period}-12-31`,
     value: source.value, unit: sample.unit, source: { title: source.publisher + "年报", locator: source.locator },
   }));
   if (firstValue !== undefined) {
@@ -131,6 +164,7 @@ test("U4 separates reviewable requirements from a deterministic storyboard; neit
   assert.equal(scenes[1].props.cards[0].value, 12);
   assert.equal(scenes[1].props.cards[0].format.suffix, "万册次");
   assert.match(scenes[1].props.cards[0].note, /2023 年/);
+  assert.match(scenes[1].props.cards[0].note, /数据日期：2023年12月31日/);
   assert.deepEqual(w.up(0, "storyboard", "--replay", draft.runId).projection, draft.projection);
   assert.ok(!w.exists(`.onevideo/upstream/runs/${draft.runId}/frozen/${media}`));
   const approval = w.get(state);

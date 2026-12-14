@@ -53,3 +53,20 @@ export function parseNumber(token) {
 }
 
 export const normalizeForMatch = (s) => s.replace(/[\s，,。！？!?；;、：:“”"'‘’（）()《》【】\-—…]/g, "");
+
+export function copiesInTenThousands(value, unit) {
+  const raw = String(value);
+  if (unit !== "million pcs." || !/^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(raw)) return null;
+  const copies = Math.round(Number(raw.replaceAll(",", "")) * 100);
+  return Number.isSafeInteger(copies) ? copies : null;
+}
+
+export const zhFactText = (text) => text
+  .replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (_, year, month, day) => `${year}年${Number(month)}月${Number(day)}日`)
+  .replace(/(?<![\d.,-])(-?\d+(?:,\d{3})*(?:\.\d+)?)(?:(\s*(?:[–—~～－至到-]|[Tt][Oo])\s*)(-?\d+(?:,\d{3})*(?:\.\d+)?))?\s*million pcs\./g, (match, first, separator, last) => {
+    const lower = copiesInTenThousands(first, "million pcs.");
+    if (last === undefined) return lower === null ? match : `${lower}万份`;
+    const upper = copiesInTenThousands(last, "million pcs.");
+    if (lower === null || upper === null) return match;
+    return lower <= upper ? `${lower}万到${upper}万份` : `${first}${separator}${upper}万份`;
+  });

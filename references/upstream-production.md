@@ -31,7 +31,7 @@
 
 - **可复用候选：** 用 `onevideo upstream <stage> --replay <run-id> --json` 核对冻结投影，结果一致且当前输入和基线未变才可人工应用。旧候选保留；未选候选及其缓存不改变已应用分支的签核。
 - **检索缺件、许可限制或冲突：** 查看 `retrieval-missing`、`license-restricted` 或 `evidence-unresolved` 及对应候选的证据记录。恢复有许可的原字节，或改用经审核的新来源/口径并重新运行 `onevideo upstream next --execute research --sources <file>`；不能补齐时停下来，不假设许可或把无法核对的说法当事实。
-- **模型错误或费用不明：** 查看 `model-error`、`provider-blocked`、`rejected` 和 `cost`。人工修复输入/配置并核对账本后，重新显式执行一步；稿件和镜头可以改用 `--import`。不要切换模型规避预算，也不要把新请求当作重放。
+- **模型错误或费用不明：** 查看 `model-error`、`provider-blocked`、`rejected` 和 `cost`。人工修复输入/配置并核对账本后，重新显式执行一步。选题模型超时或输出截断时，可分别设置 `llm.topicTimeoutSec`（1–180 秒，默认 60）或 `llm.topicMaxTokens`（512–24000，默认 6000）；仅影响新请求。稿件和镜头可以改用 `--import`。不要切换模型规避预算，也不要把新请求当作重放。
 - **过期、被编辑或缓存被篡改：** 对照报告的 `expected` / `current` 和上一版记录。可以从可信副本原样恢复后再次运行 `onevideo upstream plan`；要保留手改，先另存为可审查的独立草稿，并恢复正式文件的已选基线，再通过对应阶段的 `--import`（事实用 `--sources`，选题用 `--brief`）生成并查看差异，人工应用和重审。不要修写哈希、签核或索引来「消除」过期。被选素材单独换字节时，重审素材与分镜，不重做事实或稿件。
 - **应用中断或锁冲突：** 先停，不用 `--force`。确认没有本地或 worker 正在写；保留 `plan/upstream/pending.json` 与现场副本。按其 `base` 从可信备份核对并恢复整套旧产品及选中索引（原先不存在的文件恢复为不存在）。仅在整套恢复完成并确认无人持锁后移除遗留的 pending、临时文件与锁，然后运行 `onevideo upstream plan`；无法恢复则保持阻断，交人工处理。未提交的候选目录可留作诊断，不能当有效候选。
 

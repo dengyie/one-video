@@ -24,7 +24,7 @@ import { askForShots, parseCandidate, shotProvider, shotRequestSha, SHOT_PARAMET
 import { materializeStoryboard } from "../lib/shotplan/materialize.mjs";
 import { askForScript, projectScript, scriptFacts, scriptProvider, scriptRequestSha, SCRIPT_PARAMETERS } from "../lib/script/index.mjs";
 import { scriptReview } from "../lib/script/review.mjs";
-import { askForTopics, projectTopics, readTopicBrief, TOPIC_PARAMETERS, topicProvider, topicRequestSha } from "../lib/topic/index.mjs";
+import { askForTopics, projectTopics, readTopicBrief, topicParameters, topicProvider, topicRequestSha } from "../lib/topic/index.mjs";
 
 const STAGE = "topic";
 const PRODUCT = "plan/upstream/topic.json";
@@ -47,6 +47,17 @@ const versions = () => ({
     rules: revision("cli/lib/topic/index.mjs", "cli/lib/topic/rank.mjs"),
     prompt: revision("cli/lib/prompts/topic.mjs"),
 });
+const LEGACY_TOPIC_RULES = "b0c650235af4b1f53eb73bafa3e1d2d738d8a60be67b06843dd0dc120a90ed9f";
+const TOPIC_LIMITS_RULES = "76cba0d04ca094f5ccd50b6194dffc09d65ca27b52ea0e571074fd20b6c83554";
+
+function topicReplayVersions(run) {
+  const current = versions();
+  if (current.rules.sha256 === TOPIC_LIMITS_RULES && run.versions.rules.sha256 === LEGACY_TOPIC_RULES &&
+      canonicalJson(run.parameters) === canonicalJson(topicParameters())) {
+    return { ...current, rules: { ...current.rules, sha256: LEGACY_TOPIC_RULES } };
+  }
+  return current;
+}
 
 function check(issue) {
   if (issue) throw new UserError(upstreamIssueText(issue));
@@ -91,8 +102,8 @@ async function generateTopic(project, read, schema, args) {
   const briefBytes = read(path);
   const brief = readTopicBrief(schema, briefBytes);
   const provider = topicProvider(project.config);
-  const requestSha256 = topicRequestSha(brief, provider);
-  const { model } = provider;
+  const { model, parameters } = provider;
+  const requestSha256 = topicRequestSha(brief, provider, parameters);
   const inputs = { [path]: sha256(briefBytes) };
   if (args.plan) {
     return {
@@ -129,7 +140,7 @@ async function generateTopic(project, read, schema, args) {
   const run = {
     ...identity, versions: revisions, operation: "generate", outcome, queries: [], retrievedAt, snapshotAt,
     providers: [{ provider: provider.provider, model, outcome: providerOutcome }],
-    requestSha256, parameters: TOPIC_PARAMETERS, inputs: { path: paths.inputs, sha256: sha256(canonicalJson(manifest)) }, replay,
+    requestSha256, parameters, inputs: { path: paths.inputs, sha256: sha256(canonicalJson(manifest)) }, replay,
   };
   publishRun(project, read, paths, { run, manifest, frozen: { [path]: briefBytes }, response, projection });
   return { status: outcome.status, reason: outcome.reason, runId, runPath: paths.run, candidates: projection?.candidates ?? [] };
@@ -139,7 +150,7 @@ function replayTopic(project, read, schema, runId) {
   const paths = runPaths(runId);
   const run = jsonFile(read(paths.run), paths.run);
   if (validateNamed("upstream-run", run).length || run.providers.length !== 1 || !run.providers[0].model ||
-    run.inputs.path !== paths.inputs || canonicalJson(run.parameters) !== canonicalJson(TOPIC_PARAMETERS)) {
+    run.inputs.path !== paths.inputs || canonicalJson(run.parameters) !== canonicalJson(topicParameters(run.parameters))) {
     throw new UserError("invalid topic run");
   }
   const manifestBytes = read(paths.inputs);
@@ -155,8 +166,8 @@ function replayTopic(project, read, schema, runId) {
   const result = replayUpstreamRun({
     run,
     expected: {
-      projectId: project.config.upstream.projectId, stage: STAGE, runId, versions: versions(),
-      requestSha256: topicRequestSha(brief, run.providers[0]),
+      projectId: project.config.upstream.projectId, stage: STAGE, runId, versions: topicReplayVersions(run),
+      requestSha256: topicRequestSha(brief, run.providers[0], run.parameters),
     },
     readFrozen: (path) => path === inputPath ? frozen : path === paths.inputs ? manifestBytes : path === paths.response ? read(path) : null,
     projectResponse: ({ response }) => projectTopics(schema, brief, response),

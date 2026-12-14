@@ -9,8 +9,41 @@ import { example } from "./helpers.mjs";
 import { slideshowRisk, slideshowRiskGate } from "../cli/lib/review/gates-slideshow.mjs";
 import { portraitMediaGate } from "../cli/lib/review/gates-layout.mjs";
 import { portraitMapGate } from "../cli/lib/review/map-model.mjs";
+import { speakable, zhFactText } from "../cli/lib/core/text.mjs";
 
 const msgs = (issues, gate) => issues.filter((i) => !gate || i.gate === gate).map((i) => i.msg);
+
+test("numbersGate recognizes exact localized dates and copy counts from upstream facts", () => {
+  const research = { facts: [{
+    id: "copies", source: { title: "软件销售年报" }, value: 28.66, unit: "million pcs.",
+    claim: "累计销售为28.66million pcs.（2026-09-30）。",
+  }] };
+  const valid = { id: "sales", narration: "截至2026年9月30日，累计销售2866万份。", claims: ["copies"] };
+  assert.deepEqual(numbersGate({ scenes: [valid] }, research, { upstream: true }), []);
+  const invalid = { ...valid, narration: valid.narration.replace("2866万份", "2966万份") };
+  assert.match(msgs(numbersGate({ scenes: [invalid] }, research, { upstream: true })).join(), /2966万/);
+});
+
+test("copy-count ranges localize both bounds before validating narration", () => {
+  const claim = "累计销售为20–30 million pcs.。";
+  const narration = zhFactText(claim);
+  assert.equal(narration, "累计销售为2000万到3000万份。");
+  for (const separator of ["–", "—", "~", " - "]) {
+    assert.equal(speakable(zhFactText(`20${separator}30 million pcs.`)), "2000万到3000万份");
+  }
+  assert.equal(zhFactText("20.5 - 30.25 million pcs."), "2050万到3025万份");
+  assert.equal(zhFactText("1,050–1,100.25 million pcs."), "105000万到110025万份");
+  for (const separator of ["–", "~", "-", " to ", " TO ", "至", "到"]) {
+    assert.equal(zhFactText(`1,000${separator}1,050 million pcs.`), "100000万到105000万份");
+  }
+  assert.equal(zhFactText("20.123–30 million pcs."), "20.123–30 million pcs.");
+  assert.equal(zhFactText("Sales rose in 2024 to 30 million pcs."), "Sales rose in 2024 to 3000万份");
+  const research = { facts: [{ id: "copies", source: { title: "软件销售年报" }, claim }] };
+  const scene = { id: "sales", narration, claims: ["copies"] };
+  assert.deepEqual(numbersGate({ scenes: [scene] }, research, { upstream: true }), []);
+  assert.match(msgs(numbersGate({ scenes: [{ ...scene, narration: narration.replace("2000万", "2500万") }] }, research,
+    { upstream: true })).join(), /2500万/);
+});
 
 test("portrait coverage identifies risky cover crops without changing landscape or contain coverage", () => {
   const timeline = { aspect: "9:16", width: 1080, height: 1920, scenes: [

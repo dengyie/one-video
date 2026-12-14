@@ -65,7 +65,8 @@
       "properties": {
         "seed": {"type": "integer"},
         "temperature": {"type": "number", "minimum": 0},
-        "maxTokens": {"type": "integer", "minimum": 1}
+        "maxTokens": {"type": "integer", "minimum": 1},
+        "timeoutSec": {"type": "integer", "minimum": 1, "maximum": 180}
       }
     },
     "inputs": {"$ref": "#/$defs/file"},
