@@ -203,11 +203,10 @@ test("layered backgrounds control the default theme backdrop", {
   try {
     const publicDir = join(dir, "public");
     mkdirSync(publicDir);
-    const photo = join(publicDir, "photo.png");
-    await ffmpeg(["-y", "-f", "lavfi", "-i", "color=red:s=32x32", "-frames:v", "1", "-threads", "1", photo]);
+    writeFileSync(join(publicDir, "photo.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="red"/></svg>');
     const { timeline, errors } = compileTimeline({
       config: { width: 320, height: 180, theme: { background: "grid", colors: { bg: "#112233", bgAlt: "#aabbcc" } } },
-      assets: { items: [{ id: "photo", kind: "image", file: "photo.png", license: "generated" }] },
+      assets: { items: [{ id: "photo", kind: "image", file: "photo.svg", license: "generated" }] },
       script: { scenes: ["show", "legacy", "hide", "push"].map((id) => ({ id })) },
       storyboard: { scenes: ["show", "legacy", "hide", "push"].map((id) => ({
         id, type: "canvas", duration: 2, enter: id === "hide" ? "fade" : id === "push" ? "push" : "cut", props: { items: [], floor: false },
