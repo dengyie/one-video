@@ -7,11 +7,37 @@ import { effectiveMusicConfig, loadMusicGrid } from "../cli/lib/audio/music.mjs"
 import { writeWav } from "../cli/lib/audio/wav.mjs";
 import { loadProject, writeJson } from "../cli/lib/core/project.mjs";
 import { validateNamed } from "../cli/lib/core/schema.mjs";
-import { prepareRenderBeats } from "../cli/lib/soundtrack/index.mjs";
+import { fetchMusic, loadMusicCatalog } from "../cli/lib/library/music.mjs";
+import { prepareDirectedMusic, prepareRenderBeats } from "../cli/lib/soundtrack/index.mjs";
 import { compileTimeline, directedSfxConfig, prepareSfx } from "../cli/lib/timeline/index.mjs";
 import { collectAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
 
 const title = (id, extra) => ({ id, type: "title", enter: "cut", props: { title: id }, ...extra });
+
+test("automatic music observes project usage even for previously prepared tracks", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ov-music-usage-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const cache = process.env.ONEVIDEO_MUSIC_CACHE;
+  process.env.ONEVIDEO_MUSIC_CACHE = join(root, "music-cache");
+  t.after(() => {
+    if (cache === undefined) delete process.env.ONEVIDEO_MUSIC_CACHE;
+    else process.env.ONEVIDEO_MUSIC_CACHE = cache;
+  });
+  const bundled = loadMusicCatalog().entries.find(({ id }) => id === "incompetech-stoic-morning");
+  await fetchMusic(bundled);
+  const { bundled_file, ...cached } = bundled;
+  const personalOnly = { ...cached, id: "cached-personal", license: "CC-BY-NC-4.0", commercial_ok: false };
+  const catalog = { version: 1, entries: [personalOnly, bundled] };
+  const config = { soundDirection: true, music: { mood: "hopeful" } };
+  writeJson(join(root, "onevideo.json"), config);
+  const project = loadProject(root);
+  assert.equal((await prepareDirectedMusic(project, { catalog })).track, bundled.id);
+
+  const personal = { ...project, config: { ...config, usage: "personal" } };
+  assert.equal((await prepareDirectedMusic(personal, { catalog })).track, personalOnly.id);
+  assert.notEqual(effectiveMusicConfig(root, config).track, personalOnly.id);
+  assert.equal((await prepareDirectedMusic(project, { catalog })).track, bundled.id);
+});
 
 test("manual phase snaps compatible cuts and their shared accents without shortening narration", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "ov-rhythm-"));

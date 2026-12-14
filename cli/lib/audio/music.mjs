@@ -120,7 +120,8 @@ function sourcePath(config, root) {
 export function effectiveMusicConfig(root, config) {
   if (!root || config.soundDirection !== true || config.music?.enabled === false) return config.music;
   const selection = readJson(join(root, MUSIC_SELECTION), null);
-  return selection?.authored === JSON.stringify(config.music ?? {}) ? selection.music : config.music;
+  return selection?.authored === JSON.stringify(config.music ?? {}) && selection.personal === (config.usage === "personal")
+    ? selection.music : config.music;
 }
 
 export function preparedMusicPath(project, config = effectiveMusicConfig(project.root, project.config)) {

@@ -33,6 +33,7 @@ const PRESET_MOODS = {
 
 export async function prepareDirectedMusic(project, { context, catalog = loadMusicCatalog() } = {}) {
   const authored = project.config.music ?? {};
+  const personal = project.config.usage === "personal";
   const effective = effectiveMusicConfig(project.root, project.config);
   const selection = project.p(MUSIC_SELECTION);
   const withMusic = (music) => ({ ...project, config: { ...project.config, music } });
@@ -64,7 +65,7 @@ export async function prepareDirectedMusic(project, { context, catalog = loadMus
   const preset = authored.preset ?? (project.config.pipeline === "shorts" ? "bright" : "documentary");
   const moods = authored.mood ? [authored.mood.toLowerCase()] : PRESET_MOODS[preset];
   const score = (entry) => entry.mood.reduce((n, mood) => n + (moods.includes(mood.toLowerCase()) ? 1 : 0), 0);
-  const candidates = catalog.entries.filter((entry) => score(entry) > 0 &&
+  const candidates = catalog.entries.filter((entry) => (personal || entry.commercial_ok) && score(entry) > 0 &&
     (entry.bundled_file || musicCacheStatus(entry).startsWith("ok"))).sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id));
   let chosen;
   for (const { id } of candidates) {
@@ -80,7 +81,7 @@ export async function prepareDirectedMusic(project, { context, catalog = loadMus
     const pre = checkProject(withMusic(chosen));
     await prepareMusic(withMusic(chosen), pre.timeline ? {} : { duration: 30 }, pre);
   }
-  writeJson(selection, { authored: JSON.stringify(authored), music: chosen });
+  writeJson(selection, { authored: JSON.stringify(authored), personal, music: chosen });
   return chosen;
 }
 
