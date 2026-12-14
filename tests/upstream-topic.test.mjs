@@ -170,6 +170,22 @@ test("topic apply records an explicit non-top choice without writing proposal, i
   assert.equal(get(TOPIC).reason, "hand-edited");
 });
 
+test("topic replays and applies legacy runs recorded with the old request defaults", (t) => {
+  const { invoke, get, put } = workspace(t);
+  const generated = invoke(0, "--brief", BRIEF);
+  const run = get(generated.runPath);
+  assert.deepEqual(run.parameters, { maxTokens: 6000, temperature: 0.2 });
+  const rules = { version: "1", sha256: "b0c650235af4b1f53eb73bafa3e1d2d738d8a60be67b06843dd0dc120a90ed9f" };
+  const legacy = { ...run, versions: { ...run.versions, rules } };
+  put(generated.runPath, JSON.stringify(legacy));
+  assert.equal(invoke(0, "--replay", run.runId).status, "replayed");
+  assert.equal(invoke(0, "--apply", run.runId, "--select", generated.candidates[0].id).status, "applied");
+  put(generated.runPath, JSON.stringify({ ...legacy, requestSha256: "0".repeat(64) }));
+  assert.equal(invoke(1, "--replay", run.runId).code, "request-mismatch");
+  put(generated.runPath, JSON.stringify({ ...legacy, parameters: { ...legacy.parameters, timeoutSec: 120 } }));
+  assert.equal(invoke(1, "--replay", run.runId).code, "revision-mismatch");
+});
+
 test("topic stops on bad or empty model output, and records replayable diagnostics", (t) => {
   const { invoke, put, exists } = workspace(t);
   for (const [raw, reason] of [

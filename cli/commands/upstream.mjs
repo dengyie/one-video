@@ -43,6 +43,17 @@ const versions = () => ({
     rules: revision("cli/lib/topic/index.mjs", "cli/lib/topic/rank.mjs"),
     prompt: revision("cli/lib/prompts/topic.mjs"),
 });
+const LEGACY_TOPIC_RULES = "b0c650235af4b1f53eb73bafa3e1d2d738d8a60be67b06843dd0dc120a90ed9f";
+const TOPIC_LIMITS_RULES = "76cba0d04ca094f5ccd50b6194dffc09d65ca27b52ea0e571074fd20b6c83554";
+
+function topicReplayVersions(run) {
+  const current = versions();
+  if (current.rules.sha256 === TOPIC_LIMITS_RULES && run.versions.rules.sha256 === LEGACY_TOPIC_RULES &&
+      canonicalJson(run.parameters) === canonicalJson(topicParameters())) {
+    return { ...current, rules: { ...current.rules, sha256: LEGACY_TOPIC_RULES } };
+  }
+  return current;
+}
 
 function check(issue) {
   if (issue) throw new UserError(upstreamIssueText(issue));
@@ -150,7 +161,7 @@ function replayTopic(project, read, schema, runId) {
   const result = replayUpstreamRun({
     run,
     expected: {
-      projectId: project.config.upstream.projectId, stage: STAGE, runId, versions: versions(),
+      projectId: project.config.upstream.projectId, stage: STAGE, runId, versions: topicReplayVersions(run),
       requestSha256: topicRequestSha(brief, run.providers[0], run.parameters),
     },
     readFrozen: (path) => path === inputPath ? frozen : path === paths.inputs ? manifestBytes : path === paths.response ? read(path) : null,
