@@ -10,6 +10,8 @@ import { readAssetLut } from "../cli/lib/assets/lut.mjs";
 import { writeWav } from "../cli/lib/audio/wav.mjs";
 import { importCaptions } from "../cli/lib/captions/import.mjs";
 import { timingVoice } from "../cli/lib/voice/tts.mjs";
+import { upstreamMaterialsIssue } from "../cli/lib/core/upstream-state.mjs";
+import { fixtureMaterials } from "./helpers.mjs";
 
 const sha = (b) => createHash("sha256").update(b).digest("hex");
 
@@ -125,6 +127,24 @@ test("full restore retains the root-level external caption source", async (t) =>
   assert.ok(uploaded.includes(external.file));
   await restoreProject({ root, name: "demo", drive });
   assert.deepEqual(importCaptions(external, scenes, { root, fps: 30 }), before);
+});
+
+test("full restore retains the material manifest without requiring unused local references", async (t) => {
+  const p = project();
+  const root = mkdtempSync(join(tmpdir(), "ov-materials-restore-"));
+  for (const dir of [p.root, root]) t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const manifest = fixtureMaterials();
+  const localPath = "materials/reference.png";
+  manifest.sources[0].localPath = localPath;
+  p.w("plan/materials.json", JSON.stringify(manifest));
+  p.w(localPath, "Local research reference only");
+  assert.equal(upstreamMaterialsIssue(p), null);
+  const drive = fakeDrive();
+  await archiveProject(p, { drive });
+  const { restored } = await restoreProject({ root, name: "demo", drive });
+  assert.ok(restored.includes("plan/materials.json"));
+  assert.equal(existsSync(join(root, localPath)), false);
+  assert.equal(upstreamMaterialsIssue({ root }), null);
 });
 
 test("full restore makes the exact referenced LUT available for timeline recompilation", async (t) => {

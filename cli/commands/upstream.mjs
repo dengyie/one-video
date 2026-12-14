@@ -1167,7 +1167,8 @@ async function materialsCommand(args) {
       urls.add(url);
     }
     const manifest = parseMaterials(Buffer.from(JSON.stringify({ version: 1, sources })));
-    validateMaterialFiles(project.root, manifest);
+    validateMaterialFiles(project.root, manifest, { allowMissing: true });
+    if (imported) validateMaterialFiles(project.root, imported);
     writeJson(join(project.root, MATERIALS), manifest);
     console.log(`${MATERIALS}: ${sources.length} collected source(s)`);
   });

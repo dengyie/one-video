@@ -237,10 +237,11 @@ export function upstreamMediaHash(root, path) {
   return stat?.isFile() && stat.size > 0 ? fileSha256(join(root, path)) : null;
 }
 
-export function validateMaterialFiles(root, manifest) {
+export function validateMaterialFiles(root, manifest, { allowMissing = false } = {}) {
   for (const { localPath } of manifest.sources) {
     if (!localPath) continue;
     const stat = pathStat(root, localPath);
+    if (!stat && allowMissing) continue;
     if (!stat?.isFile() || !stat.size) throw new UserError(`missing material file: ${localPath}`);
   }
 }
@@ -249,7 +250,7 @@ export function upstreamMaterialsIssue(project) {
   try {
     const bytes = upstreamFileReader(project.root)(MATERIALS);
     if (!bytes) return issue("material-collection-required", MATERIALS);
-    validateMaterialFiles(project.root, parseMaterials(bytes));
+    validateMaterialFiles(project.root, parseMaterials(bytes), { allowMissing: true });
     return null;
   } catch (error) {
     return { ...issue("invalid-materials", MATERIALS), detail: error.message };
