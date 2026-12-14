@@ -143,7 +143,11 @@ export function resolveVideo(project, arg, fallback) {
   const r = renders.find((x) => resolve(project.root, x.file) === file || (x.alias && resolve(project.root, x.alias) === file && sameFile(file, join(project.root, x.file))));
   if (r) return hit(r);
   const companion = readRenders(project).find((x) => !x.pruned && x.overlays && resolve(project.root, x.overlays) === file);
-  return companion ? hit({ ...companion, file: companion.overlays, overlay: true }) : { file, offset: 0, entry: null };
+  if (companion) return hit({ ...companion, file: companion.overlays, overlay: true });
+  const bounds = readQcBounds(file);
+  const cut = bounds?.aspectCut;
+  return cut ? hit({ file: renderPath(project, file), aspect: cut.aspect, part: cut.part, frames: cut.frames,
+    offset: cut.frames[0] / cut.fps, timeline: bounds.timeline, usage: bounds.usage }) : { file, offset: 0, entry: null };
 }
 
 // The version file the main cut is (out/<name>.mp4 is a hard link to it, or a copy of it where

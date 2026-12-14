@@ -111,6 +111,7 @@ async function renderWithBounds(project, flags, tl, file, range, manifest, { leg
     const mainTimelinePath = project.p("plan/timeline.json");
     const mainTimeline = project.aspect && existsSync(mainTimelinePath) ? fileSha256(mainTimelinePath) : undefined;
     writeQcBounds(video, { step, samples, timeline: timelineHash(tl), mainTimeline, voice: tl.voice, voiceFallback: tl.voiceFallback,
+      aspectCut: project.aspect && { aspect: project.aspect, fps: tl.fps, frames: [start, end], part: start > 0 || end < tl.totalFrames - 1 },
       usage: project.config.usage,
       sfxRepeats: repeatedSfx(tl, start / tl.fps, (end - start + 1) / tl.fps),
       audioDelivery: stems ? "external" : "remotion",
@@ -461,8 +462,9 @@ async function reviewRender(project, requestedVideo) {
   // another version's report goes beside its own frames, so it can never be approved for publishing.
   const isMain = video === main || sameFile(video, main);
   const subject = isMain ? reviewSubject(project) : null;
-  const tl = readJson(project.paths.timeline);
-  const outDir = isMain ? join(project.paths.out, "qc") : join(project.paths.out, "qc", entry && !entry.overlay ? `v${entry.v}` : basename(video, ".mp4"));
+  const timelinePath = entry?.aspect ? aspectTimelinePath(entry.aspect) : "plan/timeline.json";
+  const tl = readJson(project.p(timelinePath));
+  const outDir = isMain ? join(project.paths.out, "qc") : join(project.paths.out, "qc", entry?.v && !entry.overlay ? `v${entry.v}` : basename(video, ".mp4"));
   const version = isMain && !entry?.part && !entry?.draft && /^out\/versions\/v\d+\.mp4$/.test(entry?.file) && project.p(entry.file);
   const verifiedVersion = version && subject?.sha256 && subject.sha256 === entry.sha256 && existsSync(version) &&
     (sameFile(main, version) || fileSha256(version) === subject.sha256);
@@ -483,7 +485,7 @@ async function reviewRender(project, requestedVideo) {
     ...(timelineMatches ? frameLocation(tl, offsetFrame + from, offsetFrame + to, offsetFrame) : { fileFrame: from }),
     evidence: files.map(({ frame, file }) => ({ fileFrame: frame, file: relative(project.root, file) })),
     hint: id === "black-frames" ? "Inspect both sides of the dark interval for missing picture." : "Check whether the subject intentionally holds still.",
-  })), { aspect: tl.aspect, fps, timeline: productsHash(project.root, ["plan/timeline.json"]),
+  })), { aspect: tl.aspect, fps, timeline: productsHash(project.root, [timelinePath]),
     timelineMatches, ...(!timelineMatches && { limitation: "Render is not linked to this timeline; finding frames are file-local." }), sampling });
   const reportPath = isMain ? project.paths.review : join(outDir, "review.json");
   if (isMain && (JSON.stringify(reviewSubject(project)) !== JSON.stringify(subject) ||

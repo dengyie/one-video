@@ -375,6 +375,22 @@ test("a clean alternate-aspect rerender removes the old overlay delivery and its
   `], { cwd: p.root });
 });
 
+test("explicit alternate-aspect segments resolve the range from their own bound sidecar", (t) => {
+  const p = project();
+  t.after(() => rmSync(p.root, { recursive: true, force: true }));
+  const file = join(p.paths.out, "demo.9x16.part.with-overlays.mp4");
+  writeFileSync(file, "composited segment");
+  const timeline = "123456789abc";
+  const aspectCut = { aspect: "9:16", fps: 24, frames: [12, 29], part: true };
+  writeQcBounds(file, { step: 12, samples: [], timeline, aspectCut });
+  const result = resolveVideo(p, file);
+  assert.equal(result.offset, 0.5);
+  assert.deepEqual(result.entry, { file: "out/demo.9x16.part.with-overlays.mp4", aspect: "9:16",
+    offset: 0.5, frames: [12, 29], part: true, timeline, usage: undefined });
+  writeFileSync(file, "replacement bytes");
+  assert.deepEqual(resolveVideo(p, file), { file, offset: 0, entry: null });
+});
+
 test("render --aspect retries a format whose previous render failed AAC peak verification", (t) => {
   const p = publishFixture(t);
   const module = new URL("../cli/commands/render.mjs", import.meta.url);
