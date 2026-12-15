@@ -108,6 +108,18 @@ const MUSIC_PROVIDERS = {
 };
 
 const musicProvider = (config) => MUSIC_PROVIDERS[config?.file ? "provided" : "procedural"];
+
+export function musicFragments(root) {
+  if (!root) return [];
+  const scenes = readJson(join(root, "plan", "storyboard.json"), null)?.scenes;
+  if (!Array.isArray(scenes) || !scenes.some((scene) => scene?.music)) return [];
+  const timings = readJson(join(root, "plan", "timings.json"), null)?.scenes;
+  return scenes.filter(Boolean).map(({ id, music, duration = 0, minDuration = 0, hold = 0.5 }) => {
+    const speech = timings?.[id]?.duration;
+    return { id, ...music, duration: Math.max(duration, minDuration, speech > 0 ? speech + hold : duration || 4) };
+  });
+}
+
 function sourcePath(config, root) {
   if (config?.track) return catalogMusicSrc(config.track);
   if (root && config?.file && existsSync(join(root, "public", "music", "onevideo-normalized"))) {
@@ -120,7 +132,9 @@ function sourcePath(config, root) {
 export function effectiveMusicConfig(root, config) {
   if (!root || config.soundDirection !== true || config.music?.enabled === false) return config.music;
   const selection = readJson(join(root, MUSIC_SELECTION), null);
-  return selection?.authored === JSON.stringify(config.music ?? {}) && selection.personal === (config.usage === "personal")
+  const fragments = musicFragments(root);
+  return selection?.authored === JSON.stringify(config.music ?? {}) && selection.personal === (config.usage === "personal") &&
+    (selection.fragments ?? "[]") === JSON.stringify(fragments)
     ? selection.music : config.music;
 }
 

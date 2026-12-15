@@ -9,6 +9,38 @@ export function soundDirectionCue(type, beat, cues = {}) {
   if (!isCredits(type, beat)) return (BEAT_ANCHORS[beat] ?? ["reveal"]).find((name) => Object.hasOwn(cues, name));
 }
 
+function intensitySteps(cut, fps, { beats = [], downbeats = [] }) {
+  if (!cut.some(({ sb }) => sb.music?.energy != null)) return [];
+  const nearest = (grid, frame, radius, after, before) => grid.reduce((best, beat) => {
+    const at = Math.round(beat * fps);
+    return at > after && at < before && Math.abs(at - frame) <= radius &&
+      (best == null || Math.abs(at - frame) < Math.abs(best - frame)) ? at : best;
+  }, undefined);
+  const steps = [];
+  for (const { sb, from, durationInFrames } of cut) {
+    const gain = 0.5 + 0.1 * (sb.music?.energy ?? 5);
+    if (steps.at(-1)?.gain === gain) continue;
+    const after = steps.at(-1)?.frame ?? -1;
+    const before = from + durationInFrames;
+    const frame = from === 0 ? 0 : nearest(downbeats, from, fps / 2, after, before) ??
+      nearest(beats, from, fps / 4, after, before) ?? from;
+    steps.push({ frame, gain });
+  }
+  return steps;
+}
+
+function shapeMusic(windows, steps) {
+  if (!steps.length) return windows;
+  return windows.flatMap((window) => {
+    const points = [window.fromFrame, ...steps.map(({ frame }) => frame)
+      .filter((frame) => window.fromFrame < frame && frame < window.toFrame), window.toFrame];
+    return points.slice(0, -1).map((fromFrame, i) => ({
+      ...window, fromFrame, toFrame: points[i + 1],
+      gain: window.gain * steps.findLast(({ frame }) => frame <= fromFrame).gain,
+    }));
+  });
+}
+
 function gainWindows(from, end, speech, silent, duckGain) {
   const points = [...new Set([from, end, ...silent.flat(), ...speech.flat()])].sort((a, b) => a - b);
   const windows = [];
@@ -23,7 +55,8 @@ function gainWindows(from, end, speech, silent, duckGain) {
   return windows;
 }
 
-export function compileSoundDirection(cut, scenes, fps) {
+export function compileSoundDirection(cut, scenes, fps, grid = {}) {
+  const intensity = intensitySteps(cut, fps, grid);
   return {
     version: 1,
     listening: "not_checked",
@@ -58,7 +91,7 @@ export function compileSoundDirection(cut, scenes, fps) {
         sceneId: sb.id, fromFrame: from, toFrame: end,
         reason: credits ? "source-reading" : sc.beat ?? (evidence ? "evidence" : chapter ? "chapter" : "scene"),
         ...(anchor && { anchor }),
-        music: gainWindows(from, end, speech, silent, evidence ? 0.5 : 1),
+        music: shapeMusic(gainWindows(from, end, speech, silent, evidence ? 0.5 : 1), intensity),
         sfx: {
           maxAutomatic: !credits && anchor && sc.beat !== "landing" ? 1 : 0,
           windows: gainWindows(from, end, speech, credits ? [[from, end]] : [[tail, end]], evidence ? 0.25 : 0.4),

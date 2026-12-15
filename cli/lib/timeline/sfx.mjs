@@ -7,6 +7,7 @@ import { encodeWav, parseWav } from "../audio/wav.mjs";
 import { log, readJson, UserError, warn, writeJson } from "../core/project.mjs";
 import { categories, entryAvailable, entryPath, loadCatalog, resolveSfx, sha256 } from "../library/catalog.mjs";
 import { resolveAt } from "./cues.mjs";
+import { dataMotionEvents } from "./events.mjs";
 import { clampT, r3 } from "./util.mjs";
 
 // config.sfx.transition: one sound for every boundary, or a map by transition type ("*" = rest).
@@ -45,12 +46,13 @@ export function overlaySound(ov, cfg) {
 // config.sfx.motion = "auto": the picture's own moves make sound. A canvas flight whooshes (a long
 // one cinematically), a hard cut or a slammed word lands with an impact, a push-in breathes a soft
 // whoosh, footage ramping back up to speed rushes. Each role's variants rotate through the library.
-export const MOTION_SFX = { fly: "whoosh-soft", flyLong: "whoosh-cinematic", cut: "impact", push: "whoosh-soft", slam: "impact", ramp: "whoosh-cinematic", tap: "click", expand: "whoosh-soft", page: "swish", still: "tick" };
-export const MOTION_GAIN = { fly: 0.8, flyLong: 0.9, cut: 0.5, push: 0.45, slam: 0.7, ramp: 0.85, tap: 0.7, expand: 0.55, page: 0.5, still: 0.35 };
+export const MOTION_SFX = { fly: "whoosh-soft", flyLong: "whoosh-cinematic", cut: "impact", push: "whoosh-soft", slam: "impact", ramp: "whoosh-cinematic", tap: "click", expand: "whoosh-soft", page: "swish", still: "tick", chart: "tick", counter: "ui-pop" };
+export const MOTION_GAIN = { fly: 0.8, flyLong: 0.9, cut: 0.5, push: 0.45, slam: 0.7, ramp: 0.85, tap: 0.7, expand: 0.55, page: 0.5, still: 0.35, chart: 0.55, counter: 0.55 };
+const isDataMotion = (role) => role === "chart" || role === "counter";
 export const slamWord = (ov) => ov.type === "word" && (ov.style ?? "slam") === "slam";
 
 // Motion events of a compiled scene, in absolute seconds.
-export function motionCues(sc) {
+export function motionCues(sc, theme, excludedOverlays) {
   const out = [];
   const at = (t, role) => out.push({ role, at: r3(sc.start + Math.max(0, t)) });
   if (sc.type === "media" && sc.props.collage) at(0, "push");
@@ -64,7 +66,7 @@ export function motionCues(sc) {
     if (sh.cut) at(sh.t, "cut");
     else if (Math.abs(sh.zoom - sc.shots[i - 1].zoom) >= 0.12) at(sh.t, "push");
   }
-  for (const ov of sc.overlays ?? []) if (slamWord(ov)) at(ov.t, "slam");
+  for (const ov of sc.overlays ?? []) if (slamWord(ov) && !excludedOverlays?.has(ov)) at(ov.t, "slam");
   // A device taps, opens cards and turns pages; a match cut ticks on every still.
   if (sc.type === "device") for (const st of sc.props.steps ?? []) {
     if (st.tap) at(st.t, "tap");
@@ -78,12 +80,18 @@ export function motionCues(sc) {
     // The inserted UI turning a page or scrolling.
     for (const st of sc.props.screen?.steps ?? []) at(st.t, "page");
   }
+  for (const { t, role } of dataMotionEvents({ ...sc, theme: sc.theme ?? theme })) {
+    if (t >= 0 && t < sc.duration) at(t, role);
+  }
   return out.sort((a, b) => a.at - b.at);
 }
 
 // The library variants of a sound category present on this host, else the category itself.
 export function sfxVariants(cat, catalog) {
-  const ids = catalog.entries.filter((e) => (e.kind ?? "sfx") === "sfx" && e.category === cat && entryAvailable(e)).map((e) => e.id).sort();
+  const action = cat === "tick" ? "mark-time" : cat === "ui-pop" ? "appear" : null;
+  const entries = catalog.entries.filter((e) => (e.kind ?? "sfx") === "sfx" && e.category === cat && entryAvailable(e));
+  const tagged = action ? entries.filter((e) => e.tags?.action?.includes(action)) : [];
+  const ids = (tagged.length ? tagged : entries).map((e) => e.id).sort();
   return ids.length ? ids : [cat];
 }
 
@@ -121,8 +129,10 @@ export function createSfxCuePlan(config, fps, { automaticLimit = Infinity } = {}
   const cfg = { transition: null, volume: 0.5, ...config };
   const cues = [];
   const ownership = new WeakMap();
+  const excludedOverlays = new WeakSet();
   const add = (sound, at, volume, extra) => cues.push({ sound, src: sfxFile(sound), at, volume, ...extra });
   return {
+    excludeOverlayMotion(overlay) { excludedOverlays.add(overlay); },
     scene(sb, lines, duration, start, errors) {
       for (const fx of sceneSounds(sb)) {
         const res = resolveAt(fx.at ?? 0, lines, duration);
@@ -151,7 +161,7 @@ export function createSfxCuePlan(config, fps, { automaticLimit = Infinity } = {}
         ? null : transitionSfx(cfg.transition, b.type) ?? undefined;
       return { ...(sound !== undefined && { sound }), volume: r3(cfg.volume * 0.7) };
     },
-    resolve(scenes, { root, errors, catalog, soundDirection, accents = [] }) {
+    resolve(scenes, { root, errors, catalog, soundDirection, accents = [], theme }) {
       const direction = soundDirection && directedSfx(soundDirection, fps);
       const accentFrames = new Set(accents.map(({ frame }) => frame));
       const separate = (c) => ownership.get(c).authored || !accentFrames.has(Math.round(c.at * fps));
@@ -173,10 +183,12 @@ export function createSfxCuePlan(config, fps, { automaticLimit = Infinity } = {}
       if (cfg.motion === "auto") {
         catalog ??= loadCatalog();
         const locked = lock?.motion ?? {};
-        const turn = {}, variants = {}, counts = new Map();
+        const turn = {}, variants = {}, counts = new Map(), dataCounts = new Map();
         let last = -Infinity;
-        for (const c of scenes.flatMap((sc) => motionCues(sc).map((c) => ({ ...c, sceneId: sc.id })))) {
+        for (const c of scenes.flatMap((sc) => motionCues(sc, theme, excludedOverlays).map((c) => ({ ...c, sceneId: sc.id })))) {
           if (c.at - last < 0.25 || scheduled.some((s) => Math.abs(s.at - c.at) < 0.2)) continue;
+          const dataCount = isDataMotion(c.role) ? dataCounts.get(c.sceneId) ?? 0 : null;
+          if (dataCount >= 2) continue;
           const cue = { at: c.at, volume: r3(cfg.volume * MOTION_GAIN[c.role]) };
           const cat = MOTION_SFX[c.role];
           const v = (variants[cat] ??= Object.hasOwn(locked, cat) ? locked[cat] : sfxVariants(cat, catalog));
@@ -188,7 +200,8 @@ export function createSfxCuePlan(config, fps, { automaticLimit = Infinity } = {}
             sound = candidate;
             break;
           }
-          if (!sound || (direction && !direction.apply(cue, c))) continue;
+          if (!sound || !cue.volume || (direction && !direction.apply(cue, c))) continue;
+          if (dataCount !== null) dataCounts.set(c.sceneId, dataCount + 1);
           turn[cat] = next;
           counts.set(sound, (counts.get(sound) ?? 0) + 1);
           scheduled.push({ sound, src: sfxFile(sound), ...cue, motion: c.role });
@@ -242,13 +255,15 @@ function directedSfx({ scenes }, fps) {
   const windows = scenes.flatMap((s) => s.sfx.windows);
   const silence = windows.filter((w) => w.mode === "silent");
   return {
-    apply(cue, { sceneId, authored, boundary }) {
+    apply(cue, { sceneId, authored, boundary, role }) {
       const logical = byId.get(sceneId);
       const frame = Math.max(0, Math.round(cue.at * fps));
       if (!logical || (!boundary && (frame < logical.fromFrame || frame >= logical.toFrame))) return false;
       const window = windows.find((w) => w.fromFrame <= frame && frame < w.toFrame);
       if (!window || window.mode === "silent" || (boundary && logical.sfx.windows[0]?.mode === "silent")) return false;
-      if (!authored) {
+      if (isDataMotion(role)) {
+        if (logical.reason === "landing") return false;
+      } else if (!authored) {
         const budget = remaining.get(sceneId);
         if (!budget || !cue.volume || Math.abs(frame - logical.anchor.frame) > Math.round(fps * 0.65)) return false;
         remaining.set(sceneId, budget - 1);

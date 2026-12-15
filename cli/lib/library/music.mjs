@@ -132,7 +132,11 @@ async function musicSource(entry, fetchBytes) {
   return { bytes, sha };
 }
 
-export async function fetchMusic(entry, { force = false, fetchBytes = download, context } = {}) {
+export function isFreeMusicDownload(entry) {
+  return /^https:\/\/(?:incompetech\.com\/music\/royalty-free\/mp3-royaltyfree\/|freemusicarchive\.org\/track\/)/u.test(entry.download_url ?? "");
+}
+
+export async function fetchMusic(entry, { force = false, fetchBytes = download, context, allowFreeDownload = false } = {}) {
   const file = cachedPath(entry.sha256);
   const receipt = !force && cacheMetadata(file, entry.sha256);
   if (receipt) {
@@ -146,7 +150,8 @@ export async function fetchMusic(entry, { force = false, fetchBytes = download, 
     if (existsSync(raw)) return cacheGeneratedSource(entry, raw, { force });
     throw new UserError(`AI-generated music "${entry.id}" is not cached; run: onevideo lib generate ${entry.id}`);
   }
-  if (entry.bundled_file === undefined) requireFreeRoute(context, "unknown", `music catalog ${entry.id} download`);
+  if (entry.bundled_file === undefined) requireFreeRoute(context,
+    allowFreeDownload && isFreeMusicDownload(entry) ? "free" : "unknown", `music catalog ${entry.id} download`);
   const { bytes, sha } = await musicSource(entry, fetchBytes);
   return prepareCachedMusic(bytes, sha, { force });
 }
@@ -263,12 +268,12 @@ export function preparedCatalogMusic(root, entry) {
   return receipt ? { src, audioSha256: receipt.audioSha256, duration: receipt.audio?.duration ?? entry.audio.duration, entry } : null;
 }
 
-export async function prepareCatalogMusic(project, { force = false, catalog, fetchBytes, context } = {}) {
+export async function prepareCatalogMusic(project, { force = false, catalog, fetchBytes, context, allowFreeDownload } = {}) {
   const entry = selectedMusicEntry(project.config.music, catalog);
   if (!entry) return null;
   const dest = project.p("public", catalogMusicSrc(entry.id));
   if (!force && cacheMetadata(dest, entry.sha256)) return entry;
-  const { file, ...receipt } = await fetchMusic(entry, { force, fetchBytes, context });
+  const { file, ...receipt } = await fetchMusic(entry, { force, fetchBytes, context, allowFreeDownload });
   mkdirSync(dirname(dest), { recursive: true });
   copyFileSync(file, dest);
   copyFileSync(beatsFile(file), beatsFile(dest));

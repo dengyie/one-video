@@ -429,6 +429,15 @@
           "enum": ["bright-paper", "bright-play"],
           "description": "Visual style for this chapter until the next chapter marker; requires chapter"
         },
+        "music": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "mood": { "type": "string", "minLength": 1 },
+            "energy": { "type": "integer", "minimum": 1, "maximum": 5 }
+          }
+        },
         "cues": {
           "type": "object",
           "additionalProperties": {

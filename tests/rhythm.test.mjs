@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { effectiveMusicConfig, hasPendingStoryScore, loadMusicGrid, prepareCutMusic, prepareMusic } from "../cli/lib/audio/music.mjs";
@@ -60,6 +60,52 @@ test("automatic music observes project usage even for previously prepared tracks
   assert.equal((await prepareDirectedMusic(personal, { catalog })).track, personalOnly.id);
   assert.notEqual(effectiveMusicConfig(root, config).track, personalOnly.id);
   assert.equal((await prepareDirectedMusic(project, { catalog })).track, bundled.id);
+});
+
+test("fragment music selects one verified bed by measured duration and energy, and invalidates stale pins", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ov-fragment-music-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const cache = process.env.ONEVIDEO_MUSIC_CACHE;
+  process.env.ONEVIDEO_MUSIC_CACHE = join(root, "music-cache");
+  t.after(() => {
+    if (cache === undefined) delete process.env.ONEVIDEO_MUSIC_CACHE;
+    else process.env.ONEVIDEO_MUSIC_CACHE = cache;
+  });
+  const bundled = loadMusicCatalog().entries.find(({ id }) => id === "incompetech-stoic-morning");
+  const { bundled_file, ...source } = bundled;
+  const remote = { ...source, id: "remote-bright", mood: ["bright"], energy: 5,
+    download_url: "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Test.mp3" };
+  const catalog = { version: 1, entries: [{ ...bundled, mood: ["calm"], energy: 1 }, remote] };
+  const config = { soundDirection: true, music: { mood: "calm" } };
+  writeJson(join(root, "onevideo.json"), config);
+  const project = loadProject(root);
+  writeJson(project.paths.storyboard, { scenes: [
+    title("first", { duration: 3, music: { mood: "calm", energy: 1 } }),
+    title("second", { duration: 2, music: { mood: "bright", energy: 5 } }),
+  ] });
+  writeJson(project.paths.timings, { scenes: { second: { duration: 9 } } });
+  let requests = 0;
+  const fetchBytes = async (url) => {
+    requests++;
+    assert.equal(url, remote.download_url);
+    return readFileSync(new URL(`../library/music/bundled/${bundled_file}`, import.meta.url));
+  };
+  const options = { catalog, fetchBytes, context: { mode: "release", spendPolicy: "free-only" } };
+  assert.equal((await prepareDirectedMusic(project, options)).track, bundled.id);
+  assert.equal(requests, 0);
+  const remoteConfig = { ...config, music: { ...config.music, allowRemote: true } };
+  const remoteProject = { ...project, config: remoteConfig };
+  // Use isolated caches so the remote fixture, which reuses the bundled bytes, must actually fetch.
+  process.env.ONEVIDEO_MUSIC_CACHE = join(root, "remote-cache");
+  assert.equal((await prepareDirectedMusic(remoteProject, options)).track, remote.id);
+  assert.equal((await prepareDirectedMusic(remoteProject, options)).track, remote.id);
+  assert.equal(requests, 1);
+  assert.equal(effectiveMusicConfig(root, remoteConfig).track, remote.id);
+  writeJson(project.paths.timings, { scenes: { first: { duration: 12 } } });
+  assert.equal(effectiveMusicConfig(root, remoteConfig).track, undefined);
+  assert.equal((await prepareDirectedMusic(remoteProject, options)).track, bundled.id);
+  const explicit = { ...project, config: { ...remoteConfig, music: { track: remote.id } } };
+  assert.equal((await prepareDirectedMusic(explicit, options)).track, remote.id);
 });
 
 test("manual phase snaps compatible cuts and their shared accents without shortening narration", async (t) => {
