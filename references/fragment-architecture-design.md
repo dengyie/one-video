@@ -131,7 +131,9 @@
 }
 ```
 
-> 说明：现有 PR #182 的 `pipelines/code-footage.json`（项目级 manifest）与未来的 `pipelines/fragments/code-footage.json`（片段级 manifest）职责对应——单片段项目可直接用项目级 manifest，多片段项目则在 `blueprint.json` 中按片段引用 `pipelines/fragments/*.json`，两者共用同一套门禁函数与样式预设，不重复实现。
+项目级管线与 `blueprint.json` 引用的片段级管线共用素材分类和门禁函数。片段的 `allowedStyles`、`vividNightStyles`、`allowedScenes` 和 `assetPolicy` 都参与校验；有时间线时用片段自己的已编译场景检查素材和讲解内容。`code-footage-mix`、`drawn-only`、`no-onscreen-source` 对应 `assetPolicy`（门禁由策略字段启用，而非标签）；`event-density` 在时间线阶段启用片段入场密度检查，使用 `targetEventIntervalSec` 和 `maxStillSec`。
+
+仅供创作参考、不自动应用或校验：`defaultStyle`、`layerDefaults` / `layer-calm-bg`、`preferredFootageShotSec`、`bridgeHints`。实际样式和过桥由蓝图指定。
 
 ---
 

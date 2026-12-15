@@ -1,7 +1,8 @@
 // fragment list | pipelines | validate | preview | render
 import { existsSync } from "node:fs";
 import { UserError, loadProject, readJson, log } from "../lib/core/project.mjs";
-import { hasFragments, listFragmentPipelines, loadBlueprint, collectSceneAssetIds, fragmentSceneIds } from "../lib/fragments/index.mjs";
+import { assetRefs } from "../lib/core/asset-references.mjs";
+import { hasFragments, listFragmentPipelines, loadBlueprint, fragmentSceneIds } from "../lib/fragments/index.mjs";
 import { checkProject, printIssues } from "../lib/review/check.mjs";
 
 export async function fragment(args, actions = {}) {
@@ -47,10 +48,7 @@ export async function fragment(args, actions = {}) {
     if (target) {
       const bp = res.plan.blueprint ?? loadBlueprint(project);
       const ids = new Set(fragmentSceneIds(bp, target));
-      const assetIds = new Set();
-      for (const sc of res.plan.storyboard?.scenes ?? []) {
-        if (ids.has(sc.id)) collectSceneAssetIds(sc, assetIds);
-      }
+      const assetIds = assetRefs(res.plan.storyboard?.scenes.filter((sc) => ids.has(sc.id)));
       const globalGates = new Set(["schema:blueprint", "schema:project", "files"]);
       issues = issues.filter((i) =>
         globalGates.has(i.gate)

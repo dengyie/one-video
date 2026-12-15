@@ -6,7 +6,6 @@ export {
   loadBlueprint,
   loadFragmentPlan,
   applyVisualAnchor,
-  collectSceneAssetIds,
   fragmentSceneIds,
   fragmentFrameRange,
 } from "./load.mjs";
