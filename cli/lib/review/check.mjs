@@ -89,7 +89,7 @@ export function loadPlan(project, { target, narrativeOnly = false } = {}) {
     : timings;
   const scopedAssets = new Set(frag.fragments[0]?.localAssetIds);
   if (target) {
-    const carried = frag.continuityContext.flatMap(({ scenes }) => scenes.map(({ type, props }) =>
+    const carried = (frag.continuityContext ?? []).flatMap(({ scenes }) => scenes.map(({ type, props }) =>
       type === "canvas" ? props?.items : type === "tableau" ? props?.elements : null));
     for (const id of assetRefs([frag.storyboard, carried, project.config.watermark])) scopedAssets.add(id);
   }

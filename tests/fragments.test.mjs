@@ -398,6 +398,24 @@ test("untimed target validation does not require a predecessor canvas backdrop",
   assert.ok(!checkProject(project, { plan }).errors.some(({ msg }) => msg.includes("previous_backdrop")));
 });
 
+test("target validation reports missing, unreadable and invalid blueprints", (t) => {
+  const fixture = baseMixedFixture();
+  const blueprint = "plan/blueprint.json";
+  for (const [input, diagnostic] of [
+    [undefined, /missing plan\/blueprint\.json/],
+    ["{", /schema:blueprint/],
+    [{ version: 1 }, /schema:blueprint/],
+  ]) {
+    if (input === undefined) delete fixture[blueprint];
+    else fixture[blueprint] = input;
+    const root = makeTempProject(fixture);
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const project = loadProject(root);
+    const plan = loadPlan(project, { target: "f2_evidence" });
+    assert.match(checkProject(project, { plan }).errors.map(({ gate, msg }) => `${gate}: ${msg}`).join("\n"), diagnostic);
+  }
+});
+
 test("a target cannot inherit across a predecessor ending on a title", (t) => {
   const fixture = carriedCanvasFixture();
   fixture["plan/blueprint.json"].fragments[0].sceneIds.push("s1_title");
@@ -411,6 +429,19 @@ test("a target cannot inherit across a predecessor ending on a title", (t) => {
     assert.ok(plan.fragmentIssues.some(({ gate, at, msg }) =>
       gate === "fragment-continuity" && at?.fragment === "f2_evidence" && msg.includes("preceding fragment's last scene")));
   }
+});
+
+test("a target can inherit a valid canvas after an unrelated invalid predecessor title", (t) => {
+  const fixture = carriedCanvasFixture();
+  fixture["plan/blueprint.json"].fragments[0].sceneIds.unshift("s1_title");
+  fixture["plan/fragments/f1_world/storyboard.json"].scenes.unshift({ id: "s1_title", type: "title", props: {} });
+  fixture["plan/script.json"].scenes.unshift({ id: "s1_title", fragmentId: "f1_world", narration: "" });
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  assert.ok(loadPlan(project).fragmentIssues.some(({ gate }) => gate === "schema:storyboard"));
+  const plan = loadPlan(project, { target: "f2_evidence" });
+  assert.deepEqual(checkProject(project, { plan, visualOnly: true }).errors, []);
 });
 
 test("fragment storyboard approval estimates visually paced duration after blueprint approval", (t) => {
