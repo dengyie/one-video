@@ -19,7 +19,8 @@ function hasAuthoredExplanation(storyboard, script, config, timeline) {
   const fps = timeline?.fps ?? config.fps ?? 30;
   const written = new Map(script.scenes.map((scene) => [scene.id, scene]));
   let items = [];
-  return (timeline?.scenes ?? storyboard.scenes).some((scene) => {
+  const scenes = timeline?.scenes ?? storyboard.scenes;
+  return scenes.some((scene, index) => {
     const { type, props } = scene;
     if (type !== "canvas") return EXPLANATORY_TYPES.has(type);
     items = !timeline && props?.inherit ? inheritCanvasItems(items, props.items) : props?.items ?? [];
@@ -29,10 +30,11 @@ function hasAuthoredExplanation(storyboard, script, config, timeline) {
     const frames = timeline ? scene.durationInFrames : sc && !sceneLines(sc, config).length
       ? Math.ceil(Math.max(scene.duration ?? SILENT_SCENE_DEFAULT, scene.minDuration ?? 0) * fps)
       : undefined;
-    const lastFrame = frames === undefined ? Infinity : (frames - 1) / fps;
+    const tail = scene.transitionOut?.tail ?? 0;
+    const lastFrame = frames === undefined ? Infinity : (frames + tail - 1) / fps;
     const morphStartsInTime = (state) => {
       if (timeline) return (state.t ?? 0) < lastFrame;
-      if (frames === undefined) return true;
+      if (frames === undefined || index < scenes.length - 1) return true;
       const duration = frames / fps;
       const cue = state.cue !== undefined && resolveAt(scene.cues?.[state.cue], [], duration).t;
       const cues = typeof cue === "number" ? { [state.cue]: Math.max(0, Math.min(duration, cue)) } : {};

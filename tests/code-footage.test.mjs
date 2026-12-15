@@ -127,6 +127,24 @@ test("a title morph at or after the last rendered frame cannot supply the explan
     .some(({ gate, msg }) => gate === "code-footage" && /authored explanatory visual/.test(msg)));
 });
 
+test("a canvas morph during an outgoing crossfade can supply the explanation", async () => {
+  const clip = { ...storyboard.scenes[0], enter: { type: "fade", duration: 1 } };
+  const board = { id: "chart", type: "canvas", duration: 2, props: { items: [
+    { id: "sequence", type: "text", text: "信号阶段", x: 960, y: 540, morph: [{ type: "bar", value: 3, at: 2 }] },
+  ] } };
+  const cutScript = { scenes: [{ id: board.id }, script.scenes[0]] };
+  const timings = await estimatedTimings(cutScript, config);
+  const selected = { scenes: [board, clip] };
+  const { timeline, errors: compileErrors } = compileTimeline({ config, script: cutScript, storyboard: selected, timings, assets });
+  assert.deepEqual(compileErrors, []);
+  const [outgoing] = timeline.scenes;
+  assert.equal(outgoing.props.items[0].morph[0].t, outgoing.durationInFrames / timeline.fps);
+  assert.ok(outgoing.transitionOut.tail > 1);
+  for (const options of [{ timeline }, {}]) {
+    assert.deepEqual(storyboardGate(selected, cutScript, config, assets, options).filter(({ gate }) => gate === "code-footage"), []);
+  }
+});
+
 test("canvas links can explain relationships between inherited items", () => {
   const clip = storyboard.scenes[0];
   const start = { id: "start", type: "canvas", props: { items: [
