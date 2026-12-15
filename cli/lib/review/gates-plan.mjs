@@ -325,10 +325,20 @@ export function assetsGate(assets, config = {}, used) {
 // voice's real pace, holds, transitions and end card), before that an estimate from the syllables —
 // which a slow designed voice can miss by a quarter.
 export const SYLLABLES_PER_SEC = 4.8;
-export function budgetGate(script, config, timeline = null) {
+export function budgetGate(script, config, timeline = null, storyboard = null) {
   if (!config.targetSeconds) return [];
   let est = timeline?.duration;
-  if (!(est > 0)) {
+  if (!(est > 0) && storyboard) {
+    const cps = config.tts?.syllablesPerSecond ?? SYLLABLES_PER_SEC;
+    const written = new Map(script.scenes.map((scene) => [scene.id, scene]));
+    const fps = config.fps ?? 30;
+    est = storyboard.scenes.reduce((sum, scene) => {
+      const lines = sceneLines(written.get(scene.id) ?? {}, config);
+      const voice = lines.reduce((seconds, { text }) => seconds + spokenLength(text) / cps + 0.3, 0);
+      const base = lines.length ? voice + (scene.hold ?? DEFAULT_HOLD_EST) : scene.duration ?? SILENT_SCENE_DEFAULT;
+      return sum + Math.ceil(Math.max(base, scene.duration ?? 0, scene.minDuration ?? 0) * fps) / fps;
+    }, 0);
+  } else if (!(est > 0)) {
     const cps = config.tts?.syllablesPerSecond ?? SYLLABLES_PER_SEC;
     let chars = 0, lines = 0;
     for (const s of script.scenes) for (const l of sceneLines(s, config)) { chars += spokenLength(l.text); lines++; }

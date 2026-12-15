@@ -200,7 +200,7 @@ function validateApproval(project, pipeline, id, context) {
       const reason = directorIntentApprovalIssue(project, context);
       if (reason) throw new UserError(reason);
       const plan = loadPlan(project, { narrativeOnly: id === "blueprint" });
-      const { errors } = checkProject(project, { plan: { ...plan, timings: null } });
+      const { errors } = checkProject(project, { plan: { ...plan, timings: null }, fragmentApproval: id });
       if (errors.length) {
         printIssues(errors);
         throw new UserError(`fix the errors above before approving "${id}"`);
