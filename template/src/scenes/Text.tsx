@@ -3,7 +3,7 @@ import { fitFont, textEms, useLayout, useScene, useReveal, useRevealAt, useTheme
 import { MediaFill } from "../components/Media";
 import { Icon } from "../components/Icon";
 import { Stage } from "./Stage";
-import { TITLE_DETAIL } from "../../../shared/reveal.mjs";
+import { TITLE_DETAIL, TITLE_KICKER, TITLE_MAIN } from "../../../shared/reveal.mjs";
 import { resolveSurface } from "../../../shared/theme.mjs";
 
 export const TitleScene: React.FC<{ kicker?: string; title: string; subtitle?: string; date?: string }> = ({ kicker, title, subtitle, date }) => {
@@ -11,8 +11,8 @@ export const TitleScene: React.FC<{ kicker?: string; title: string; subtitle?: s
   const { u, portrait, width, pad } = useLayout();
   const editorial = theme.titleLayout === "editorial";
   const collage = theme.name === "playful-collage";
-  const k = useReveal(0.1, 0.5);
-  const tt = useReveal(0.3, 0.8);
+  const k = useReveal(...TITLE_KICKER);
+  const tt = useReveal(...TITLE_MAIN);
   // A long unbreakable word (a URL, a ticker run) cannot wrap: shrink it to one line of the frame.
   const room = (width - 2 * pad) * (editorial ? (portrait ? 0.94 : 0.86) : 0.92);
   const titleSize = Math.min(...title.split(/\s+/).map((w) => fitFont(w, room, (editorial ? (portrait ? 112 : 146) : (portrait ? 100 : 104)) * u)));

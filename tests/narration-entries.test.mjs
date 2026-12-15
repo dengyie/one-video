@@ -63,6 +63,20 @@ test("narration terms distinguish Latin words and still join Chinese tokens", ()
   assert.equal(entry({ narrationTerm: "掌机" }, "word"), 2);
 });
 
+test("title animation completion cannot hide a long element-entry gap", () => {
+  const tl = { fps: 30, totalFrames: 120, scenes: [
+    { id: "title", type: "title", from: 0, durationInFrames: 120, props: { title: "Title" } },
+  ] };
+  const config = { gates: { elementDensity: true } };
+  const findings = elementDensityGate(tl, config);
+  assert.match(findings[0].msg, /2 entry moment\(s\).*longest gap 3\.70s/);
+  assert.ok(findings.some(i => i.level === "warn" && i.at.from === 0.3 && i.at.to === 4));
+  tl.scenes[0].props.date = "2026";
+  assert.match(elementDensityGate(tl, config)[0].msg, /3 entry moment\(s\).*longest gap 3\.10s/);
+  tl.scenes[0].theme = { titleLayout: "editorial", motion: { pace: "slow" } };
+  assert.match(elementDensityGate(tl, config)[0].msg, /3 entry moment\(s\).*longest gap 3\.70s/);
+});
+
 test("pre-compose applies a bright chapter style until the next chapter and emits density findings", () => {
   const make = (id, extra) => ({ id, type: "title", props: { title: id }, duration: 4, ...extra });
   const storyboard = { scenes: [make("base"), make("paper", { chapterStyle: "bright-paper" }), make("continues"), make("reset", { chapter: "Default" })] };

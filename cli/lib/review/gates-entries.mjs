@@ -1,6 +1,6 @@
 import { sameWorld } from "../timeline/transitions.mjs";
 import { OVERLAY_EFFECTS } from "../timeline/events.mjs";
-import { paceOf, revealAt, TITLE_DETAIL } from "../../../shared/reveal.mjs";
+import { paceOf, revealAt, TITLE_DETAIL, TITLE_KICKER, TITLE_MAIN } from "../../../shared/reveal.mjs";
 import { issue } from "./issue.mjs";
 
 const BAND = [1.2, 1.6];
@@ -9,7 +9,8 @@ const MAX_GAP = 3;
 function entryFrames(scene, prev, timeline) {
   const { fps } = timeline;
   const p = scene.props ?? {};
-  const pace = paceOf((scene.theme ?? timeline.theme)?.motion?.pace);
+  const theme = scene.theme ?? timeline.theme;
+  const pace = paceOf(theme?.motion?.pace);
   const times = [];
   if (!prev || !sameWorld(prev, scene)) times.push(0);
   for (const o of scene.overlays ?? []) if (!OVERLAY_EFFECTS.has(o.type)) times.push(o.t);
@@ -17,7 +18,13 @@ function entryFrames(scene, prev, timeline) {
   switch (scene.type) {
     case "canvas": for (const item of p.items ?? []) if (!item.settled) times.push(item.t ?? 0); break;
     case "tableau": for (const item of p.elements ?? []) if (!item.settled) times.push(item.t ?? 0); break;
-    case "title": if (p.title) times.push(TITLE_DETAIL[0] + TITLE_DETAIL[1] * pace); break;
+    case "title": {
+      const editorial = theme?.titleLayout === "editorial";
+      if (p.kicker || (p.date && editorial)) times.push(TITLE_KICKER[0]);
+      if (p.title) times.push(TITLE_MAIN[0]);
+      if (p.subtitle || (p.date && !editorial)) times.push(TITLE_DETAIL[0]);
+      break;
+    }
     case "stat-cards": list(p.cards); break;
     case "bar-compare":
       list(p.items); break;
