@@ -1,8 +1,9 @@
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isWorkingSpace } from "../../../shared/colorspace.mjs";
 import { projectCosts } from "../core/costs.mjs";
 import { fileSha256 } from "../core/content-hash.mjs";
+import { unmutedVideoRefs } from "../core/asset-references.mjs";
 import { hasFragments, requireFragmentSources } from "../core/fragment-inputs.mjs";
 import { run } from "../core/ffmpeg.mjs";
 import { pool } from "../core/http.mjs";
@@ -82,14 +83,20 @@ export async function fetchProjectAssets(project, { aspect, only = [], force, jo
 // Projects fetched before frame sequences existed get them on first render.
 export async function ensureClipFrames(project, { log, fragment }) {
   const fragmented = hasFragments(project);
-  const { assets } = projectMedia(project, { target: fragment });
+  const { assets, storyboard } = projectMedia(project, { target: fragment });
+  const unmuted = fragmented ? unmutedVideoRefs(storyboard) : new Set();
   for (const a of assets.items ?? []) {
-    if (a.kind !== "video" || !a.file) continue;
+    if (a.kind !== "video" || !a.file || unmuted.has(a.id)) continue;
     const mp4 = project.p("public", a.file), dir = project.p("public", framesDir(a.file));
     if (!existsSync(mp4)) continue;
     const cache = join(dir, ".source.json");
     const sha256 = fragmented ? fileSha256(mp4) : null;
-    if (countFrames(dir) && (!fragmented || readJson(cache, null)?.sha256 === sha256)) continue;
+    const fresh = !fragmented || readJson(cache, null)?.sha256 === sha256;
+    if (countFrames(dir) && fresh) continue;
+    if (!fresh) {
+      rmSync(project.p("public", depthPath(a)), { recursive: true, force: true });
+      rmSync(project.p("public", lumaPath(a)), { force: true });
+    }
     log(`extracting frames: ${a.id} → public/${framesDir(a.file)}/`);
     await clipFrames(mp4, dir);
     if (fragmented) writeJson(cache, { sha256 });

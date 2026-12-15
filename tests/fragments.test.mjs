@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { loadProject, ONEVIDEO_ROOT, styleDef, writeJson } from "../cli/lib/core/project.mjs";
+import { loadProject, ONEVIDEO_ROOT, readJson, styleDef, writeJson } from "../cli/lib/core/project.mjs";
 import { requireFragmentApproval } from "../cli/lib/core/state.mjs";
+import { previewInputs } from "../cli/lib/core/preview-inputs.mjs";
 import { ffprobe, run } from "../cli/lib/core/ffmpeg.mjs";
 import { ensureClipFrames } from "../cli/lib/assets/project.mjs";
 import { countFrames } from "../cli/lib/assets/media.mjs";
@@ -14,6 +15,7 @@ import { recordAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
 import { loadMusicCatalog, prepareCatalogMusic } from "../cli/lib/library/music.mjs";
 import { timelineMusicEntry } from "../cli/lib/audio/music.mjs";
 import { withFragmentRangeProvenance } from "../cli/lib/timeline/fragment-provenance.mjs";
+import { prepareSfx } from "../cli/lib/timeline/sfx.mjs";
 import { measurePauseBed } from "../cli/lib/audio/pause-bed.mjs";
 import { fragmentPacingGate } from "../cli/lib/review/gates-entries.mjs";
 import {
@@ -315,6 +317,21 @@ test("fragment validate offers target timing checks despite absent sibling board
   assert.deepEqual(local.timeline.fragments.map(({ id, from, to }) => [id, from, to]), [["f2_evidence", 0, 179]]);
 });
 
+test("target validation does not apply whole-cut static or media quotas", (t) => {
+  const fixture = baseMixedFixture({ config: { gates: { staticRatioMax: 0.3, minAssetsPerMinute: 4 } } });
+  fixture["plan/fragments/f1_world/storyboard.json"].scenes.push({ id: "extra", type: "title", duration: 1, props: { title: "Opening" } });
+  fixture["plan/blueprint.json"].fragments[0].sceneIds.push("extra");
+  fixture["plan/script.json"].scenes.splice(1, 0, { id: "extra", fragmentId: "f1_world", beat: "setup" });
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const aggregate = ({ gate, msg }) => gate === "slideshow" || gate === "density" && msg.includes("/min");
+  assert.deepEqual(checkProject(project).issues.filter(aggregate).filter(({ level }) => level === "error"), []);
+  const result = checkProject(project, { plan: loadPlan(project, { target: "f1_world" }), visualOnly: true });
+  assert.ok(result.timeline);
+  assert.deepEqual(result.issues.filter(aggregate), []);
+});
+
 test("fragment approvals lock script and blueprint together and track local board inputs", (t) => {
   const fixture = baseMixedFixture();
   const board = "plan/fragments/f1_world/storyboard.json";
@@ -340,6 +357,82 @@ test("fragment approvals lock script and blueprint together and track local boar
   fixture["plan/script.json"].summary = "A different editorial direction.";
   writeJson(project.paths.script, fixture["plan/script.json"]);
   assert.throws(() => requireFragmentApproval(project), /approve blueprint/);
+});
+
+function carriedCanvasFixture() {
+  const fixture = baseMixedFixture();
+  const [head, tail] = fixture["plan/blueprint.json"].fragments;
+  const identity = { pipeline: tail.pipeline, style: tail.style };
+  Object.assign(head, identity);
+  Object.assign(fixture["plan/fragments/f1_world/fragment.json"], identity);
+  tail.continueVisualState = true;
+  fixture["plan/assets.json"] = fixture["plan/fragments/f2_evidence/assets.json"];
+  delete fixture["plan/fragments/f2_evidence/assets.json"];
+  Object.assign(fixture["plan/fragments/f1_world/storyboard.json"].scenes[0], {
+    type: "canvas", props: { items: [{ id: "sample", type: "stat", value: 1, x: 300, y: 200 },
+      { id: "photo", type: "image", asset: "sample_photo", x: 600, y: 200, w: 180, h: 120 }] },
+  });
+  const [first, second] = fixture["plan/fragments/f2_evidence/storyboard.json"].scenes;
+  Object.assign(first, { type: "canvas", props: { inherit: true, items: [] } });
+  Object.assign(second, { type: "title", props: { title: "Takeaway" } });
+  return fixture;
+}
+
+test("fragment approval and target validation count carried canvas explanations", (t) => {
+  const fixture = carriedCanvasFixture();
+  const [, tail] = fixture["plan/blueprint.json"].fragments;
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const args of [["approve", "blueprint"], ["approve", "storyboard"], ["fragment", "validate", tail.id, "--json"]]) {
+    const result = onevideo(root, ...args);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  }
+});
+
+test("untimed target validation does not require a predecessor canvas backdrop", (t) => {
+  const fixture = carriedCanvasFixture();
+  delete fixture["plan/timings.json"];
+  fixture["plan/script.json"].scenes[1].narration = "Inspect the field sample.";
+  fixture["plan/assets.json"].items.push({ id: "previous_backdrop", kind: "image", license: "CC0" });
+  fixture["plan/fragments/f1_world/storyboard.json"].scenes[0].backdrop = { asset: "previous_backdrop" };
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const plan = loadPlan(project, { target: "f2_evidence" });
+  assert.equal(plan.timings, null);
+  assert.ok(plan.assets.items.some(({ id }) => id === "sample_photo"));
+  assert.ok(!checkProject(project, { plan }).errors.some(({ msg }) => msg.includes("previous_backdrop")));
+});
+
+test("a target cannot inherit across a predecessor ending on a title", (t) => {
+  const fixture = carriedCanvasFixture();
+  fixture["plan/blueprint.json"].fragments[0].sceneIds.push("s1_title");
+  fixture["plan/fragments/f1_world/storyboard.json"].scenes.push({ id: "s1_title", type: "title", props: { title: "Break" } });
+  fixture["plan/script.json"].scenes.splice(1, 0, { id: "s1_title", fragmentId: "f1_world", narration: "" });
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  for (const target of [undefined, "f2_evidence"]) {
+    const plan = loadPlan(project, { target });
+    assert.ok(plan.fragmentIssues.some(({ gate, at, msg }) =>
+      gate === "fragment-continuity" && at?.fragment === "f2_evidence" && msg.includes("preceding fragment's last scene")));
+  }
+});
+
+test("fragment storyboard approval estimates visually paced duration after blueprint approval", (t) => {
+  const fixture = baseMixedFixture({ config: { targetSeconds: 10 } });
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const stage of ["blueprint", "storyboard"]) {
+    const result = onevideo(root, "approve", stage);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  }
+  const board = "plan/fragments/f2_evidence/storyboard.json";
+  fixture[board].scenes[0].duration = 9;
+  writeJson(join(root, board), fixture[board]);
+  const result = onevideo(root, "approve", "storyboard");
+  assert.equal(result.status, 1);
+  assert.match(result.stdout + result.stderr, /estimated 15s vs target 10s/);
 });
 
 test("upstream explicitly rejects a project with a blueprint even without mode", (t) => {
@@ -396,6 +489,40 @@ test("bridge sound is independent of the scene transition and honors its explici
   assert.equal(compile().sfx.some(({ sound }) => sound === "synth:tick"), false);
 });
 
+test("a snapped bridge sound coexists with an authored opening effect", (t) => {
+  const fixture = baseMixedFixture({ config: { beats: { bpm: 120, scenes: true } } });
+  fixture["plan/blueprint.json"].fragments[0].bridgeOut.sfx = "synth:tick";
+  const opening = fixture["plan/fragments/f2_evidence/storyboard.json"].scenes[0];
+  opening.enter = "cut";
+  opening.sfx = [{ sound: "synth:pop", at: 0 }];
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { timeline } = checkProject(loadProject(root));
+  const { from, start } = timeline.scenes[1];
+  assert.ok(timeline.accents.some(({ frame, kind, sound }) => frame === from && kind === "cut" && sound === "synth:tick"));
+  assert.deepEqual(timeline.sfx.filter(({ at }) => at === start).map(({ sound }) => sound).sort(), ["synth:pop", "synth:tick"]);
+});
+
+test("a snapped bridge and opening effect using the same prepared WAV play only once", (t) => {
+  const fixture = baseMixedFixture({ config: { beats: { bpm: 120, scenes: true } } });
+  fixture["plan/blueprint.json"].fragments[0].bridgeOut.sfx = "synth:tick";
+  const opening = fixture["plan/fragments/f2_evidence/storyboard.json"].scenes[0];
+  opening.enter = "cut";
+  opening.sfx = [{ sound: "local-opening-alias", at: 0 }];
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const initial = checkProject(project);
+  prepareSfx(project, { names: "synth:tick" }, { plan: initial.plan, timeline: { sfx: [] } });
+  copyFileSync(project.p("public", "sfx", "synth-tick.wav"), project.p("public", "sfx", "local-opening-alias.wav"));
+  prepareSfx(project, { allowLocal: true }, initial);
+  const { sounds } = readJson(project.p("plan", "sfx-lock.json"));
+  assert.equal(sounds["local-opening-alias"].sha256, sounds["synth:tick"].sha256);
+  const { timeline } = checkProject(project);
+  const { start } = timeline.scenes[1];
+  assert.deepEqual(timeline.sfx.filter(({ at }) => at === start).map(({ sound }) => sound), ["local-opening-alias"]);
+});
+
 test("unimplemented music sectioning and bridge chapter cards are explicitly rejected", (t) => {
   const fixture = baseMixedFixture({ blueprint: { musicArc: { mode: "sectioned" } } });
   Object.assign(fixture["plan/blueprint.json"].fragments[0].bridgeOut, { chapterCard: true, musicCue: "switch-section" });
@@ -405,6 +532,22 @@ test("unimplemented music sectioning and bridge chapter cards are explicitly rej
   for (const field of ["sectioned music", "chapterCard", "switch-section"]) {
     assert.ok(errors.some(({ msg }) => msg.includes(field) && msg.includes("Phase 3")));
   }
+});
+
+test("a target ignores unrelated bridges and validates its incoming and outgoing bridges", (t) => {
+  const fixture = baseMixedFixture();
+  const [first, second] = fixture["plan/blueprint.json"].fragments;
+  second.bridgeOut = { chapterCard: true };
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const check = (target) => checkProject(project, { plan: loadPlan(project, { target }), visualOnly: true });
+  assert.ok(check().errors.some(({ at, msg }) => at?.fragment === second.id && msg.includes("chapterCard")));
+  assert.ok(check(first.id).timeline, "the unrelated bridge does not block timing");
+  assert.ok(check(second.id).errors.some(({ at, msg }) => at?.fragment === second.id && msg.includes("chapterCard")));
+  first.bridgeOut.sfx = "bad sound";
+  writeJson(project.p("plan", "blueprint.json"), fixture["plan/blueprint.json"]);
+  assert.ok(check(second.id).errors.some(({ at, msg }) => at?.fragment === first.id && msg.includes("invalid bridgeOut.sfx")));
 });
 
 test("macro pacing uses real visual entries, not just declared fragment energy", () => {
@@ -449,6 +592,29 @@ test("a local storyboard edit invalidates the stored mix manifest", async (t) =>
   assert.throws(() => readMixManifest(project, path, "main", null), /audio manifest is stale/);
 });
 
+test("fragment manifests accept Internet Archive provenance", (t) => {
+  const fixture = baseMixedFixture();
+  fixture["plan/fragments/f2_evidence/assets.json"].items[0].via = "archive";
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const plan = loadPlan(loadProject(root));
+  assert.ok(plan.assets.items.some(({ via }) => via === "archive"));
+});
+
+test("preview inputs hash a WebM source as a file, not a depth directory", (t) => {
+  const fixture = baseMixedFixture();
+  const [video] = fixture["plan/fragments/f2_evidence/assets.json"].items;
+  Object.assign(video, { kind: "video", file: "assets/sample.webm" });
+  fixture["public/assets/sample.webm"] = "fixture clip";
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const { timeline } = checkProject(project, { visualOnly: true });
+  writeJson(project.paths.timeline, timeline);
+  assert.equal(timeline.assets[video.id].depth, undefined);
+  assert.ok(previewInputs(root, timeline)["public/assets/sample.webm"]);
+});
+
 test("local video frame cache reads fragment manifests and changes with source bytes", async (t) => {
   const fixture = baseMixedFixture();
   const [video] = fixture["plan/fragments/f2_evidence/assets.json"].items;
@@ -464,12 +630,34 @@ test("local video frame cache reads fragment manifests and changes with source b
   await generate(0.2);
   await prepare();
   assert.equal(countFrames(frames), 2);
+  const depth = project.p("public", "assets", "sample.depth");
+  const luma = project.p("public", "assets", "sample.luma.json");
+  mkdirSync(depth);
+  writeJson(luma, {});
   await prepare();
   assert.equal(messages.length, 1);
+  assert.ok(existsSync(depth) && existsSync(luma));
   await generate(0.4);
   await prepare();
   assert.equal(countFrames(frames), 4);
   assert.equal(messages.length, 2);
+  assert.equal(existsSync(depth), false);
+  assert.equal(existsSync(luma), false);
+});
+
+test("unmuted fragment media does not use a JPEG sequence", async (t) => {
+  const fixture = baseMixedFixture();
+  const [video] = fixture["plan/fragments/f2_evidence/assets.json"].items;
+  Object.assign(video, { kind: "video", file: "assets/sample.mp4" });
+  fixture["public/assets/sample.mp4"] = "fake clip bytes";
+  fixture["public/assets/sample.frames/0001.jpg"] = "old cached frame";
+  fixture["plan/fragments/f2_evidence/storyboard.json"].scenes[0].props.muted = false;
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  await ensureClipFrames(project, { log: assert.fail });
+  const { timeline } = checkProject(project, { visualOnly: true });
+  assert.equal(timeline.assets[video.id].seq, undefined);
 });
 
 test("fragment range provenance preserves catalog music metadata for fresh mixes", async (t) => {

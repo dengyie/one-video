@@ -1,10 +1,33 @@
 import { existsSync } from "node:fs";
 import { UserError, readJson, styleDef } from "../core/project.mjs";
-import { blueprintPath, resolveFragmentSources } from "../core/fragment-inputs.mjs";
-import { validateNamed } from "../core/schema.mjs";
+import { join } from "node:path";
+import { blueprintPath, fragmentDir, resolveFragmentSources } from "../core/fragment-inputs.mjs";
+import { validateNamed, validateStoryboard } from "../core/schema.mjs";
 import { fragmentPipelineDef, isBrightStyle } from "./registry.mjs";
 
 const INHERITABLE_SCENES = new Set(["canvas", "tableau"]);
+
+function continuityContext(project, blueprint, target, first) {
+  const context = [];
+  for (let i = blueprint.fragments.findIndex(({ id }) => id === target); i > 0;) {
+    const entry = blueprint.fragments[i];
+    if (!entry.continueVisualState || !INHERITABLE_SCENES.has(first?.type) || first.props?.inherit !== true) break;
+    const previous = blueprint.fragments[--i];
+    if (previous.pipeline !== entry.pipeline || previous.style !== entry.style) break;
+    try {
+      const board = readJson(join(fragmentDir(project, previous.id), "storyboard.json"));
+      if (validateStoryboard(board).length
+        || board.scenes.length !== previous.sceneIds.length
+        || board.scenes.some((scene, index) => scene.id !== previous.sceneIds[index])
+        || board.scenes.at(-1)?.type !== first.type) break;
+      context.unshift({ ...previous, scenes: board.scenes });
+      first = board.scenes[0];
+    } catch {
+      break;
+    }
+  }
+  return context;
+}
 
 export { blueprintPath, fragmentDir, hasFragments } from "../core/fragment-inputs.mjs";
 
@@ -34,6 +57,7 @@ export function loadFragmentPlan(project, options = {}) {
   const allowVividNight = visualAnchor?.allowVividNight === true;
   const mergedScenes = [];
   const fragments = [];
+  let context = [];
   for (const { entry, index, board: sb, localAssetIds } of sources.fragments) {
     const addIssue = (issue) => issues.push({ ...issue, at: { ...issue.at, fragment: entry.id } });
     const fragTag = `fragment "${entry.id}"`;
@@ -73,12 +97,13 @@ export function loadFragmentPlan(project, options = {}) {
     if (!sb) continue;
 
     const previous = blueprint.fragments[index - 1];
-    const predecessor = mergedScenes.at(-1);
     const first = sb.scenes?.[0];
+    if (target) context = continuityContext(project, blueprint, target, first);
+    const predecessor = target ? context.at(-1)?.scenes.at(-1) : mergedScenes.at(-1);
     const availableWorlds = new Set();
     if (entry.continueVisualState) {
       if (previous?.pipeline === entry.pipeline && previous?.style === entry.style
-        && (target || (predecessor?.id === previous.sceneIds.at(-1) && predecessor?.type === first?.type))
+        && predecessor?.id === previous.sceneIds.at(-1) && predecessor?.type === first?.type
         && INHERITABLE_SCENES.has(first?.type) && first.props?.inherit === true) {
         availableWorlds.add(first.type);
       } else {
@@ -128,6 +153,7 @@ export function loadFragmentPlan(project, options = {}) {
     script,
     fragments,
     storyboard: mergedScenes.length ? { scenes: mergedScenes } : null,
+    continuityContext: context,
     assets,
     visualAnchor,
     issues,

@@ -22,7 +22,7 @@ export function credit(a) {
   return [a.title, a.author, a.license].filter(Boolean).join(" · ");
 }
 
-export function compileSceneVisuals(scene, props, overlays, { assetById, usedAssets, root, errors, warnings, shots = [], playful, offscreenCredits }) {
+export function compileSceneVisuals(scene, props, overlays, { assetById, usedAssets, root, errors, warnings, shots = [], playful, offscreenCredits, unmuted }) {
   const publicDir = root && join(root, "public");
   for (const o of overlays) {
     if (o.type !== "sticker") continue;
@@ -74,13 +74,13 @@ export function compileSceneVisuals(scene, props, overlays, { assetById, usedAss
     if (root && existsSync(join(root, "public", lumaPath(a)))) usedAssets[id].luma = lumaPath(a);
     if (a.kind === "video" && root) {
       const seq = framesDir(a.file);
-      const frames = countFrames(join(root, "public", seq));
+      const frames = unmuted?.has(id) ? 0 : countFrames(join(root, "public", seq));
       if (existsSync(file)) {
         try { Object.assign(usedAssets[id], clipClock(file, { sequence: Boolean(frames), sequenceFrames: frames })); }
         catch { /* Older projects can still use an extracted sequence without a probe. */ }
       }
       if (frames) Object.assign(usedAssets[id], { seq, frames, fps: usedAssets[id].fps ?? 30 });
-      else warnings.push(`asset "${id}": no frame sequence, falls back to <OffthreadVideo> (needs memory); run: onevideo render (extracts it)`);
+      else if (!unmuted?.has(id)) warnings.push(`asset "${id}": no frame sequence, falls back to <OffthreadVideo> (needs memory); run: onevideo render (extracts it)`);
     }
   }
   return {
