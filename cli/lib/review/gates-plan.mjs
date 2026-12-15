@@ -150,7 +150,7 @@ export function numbersGate(script, research, config = {}) {
   return out;
 }
 
-export function storyboardGate(storyboard, script, config, assets, { timeline, fragmented = false } = {}) {
+export function storyboardGate(storyboard, script, config, assets, { timeline, fragmented = false, wholeCut = true } = {}) {
   const g = { ...GATE_DEFAULTS, ...(config.gates ?? {}) };
   const out = [];
   const ids = script.scenes.map((s) => s.id);
@@ -164,7 +164,7 @@ export function storyboardGate(storyboard, script, config, assets, { timeline, f
   const types = storyboard.scenes.map((s) => s.type);
   const staticCount = types.filter((t) => STATIC_TYPES.has(t)).length;
   const ratio = staticCount / Math.max(1, types.length);
-  if (ratio > g.staticRatioMax) out.push(issue("error", "slideshow", `${Math.round(ratio * 100)}% of scenes are static text (${[...STATIC_TYPES].join("/")}); max ${Math.round(g.staticRatioMax * 100)}% — convert some to charts, media or timelines`));
+  if (wholeCut && ratio > g.staticRatioMax) out.push(issue("error", "slideshow", `${Math.round(ratio * 100)}% of scenes are static text (${[...STATIC_TYPES].join("/")}); max ${Math.round(g.staticRatioMax * 100)}% — convert some to charts, media or timelines`));
   let run = 1;
   for (let i = 1; i < types.length; i++) {
     // One device staying on screen across scenes is the point of a product demo, not a repeat; one
