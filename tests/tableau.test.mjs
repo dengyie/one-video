@@ -166,6 +166,27 @@ test("canvas schema accepts HUD state and morphs, bounds entries and types the l
   assert.match(gate().map((i) => i.msg).join("\n"), /locked/);
 });
 
+test("inherited HUD panels retain state from earlier morphs", () => {
+  const ex = example();
+  const storyboard = structuredClone(ex.storyboard);
+  const props = [
+    { items: [
+      { id: "gate", type: "lock", locked: true, morph: [{ at: 1, locked: false }, { at: 2, x: 500 }] },
+      { id: "chat", type: "comment-feed", entries: ["Old"], morph: [{ at: 1, entries: ["New"] }, { at: 2, y: 500 }] },
+    ] },
+    { inherit: true, items: [{ id: "chat", label: "Continued" }] },
+  ];
+  for (const [i, p] of props.entries()) storyboard.scenes[i] = { ...storyboard.scenes[i], type: "canvas", backdrop: undefined, shots: undefined, overlays: [], props: p };
+  const { errors, timeline } = compileTimeline({ ...ex, storyboard, assets: ex.fetchedAssets });
+  assert.deepEqual(errors, []);
+  const [gate, chat] = timeline.scenes[1].props.items;
+  assert.equal(gate.locked, false);
+  assert.equal(gate.x, 500);
+  assert.deepEqual(chat.entries, ["New"]);
+  assert.equal(chat.y, 500);
+  assert.equal(chat.label, "Continued");
+});
+
 test("compileTimeline: tableau times, strikes on the beat, inherit carries the world and camera", () => {
   const ex = example({ media: ["sfx/whoosh.wav", "sfx/pop.wav", "music/inspired.mp3"] });
   const sb = structuredClone(ex.storyboard);

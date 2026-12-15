@@ -6,12 +6,14 @@ import { settledElement } from "../../../shared/tableau.mjs";
 
 export { settledElement };
 
+const HUD_KINDS = new Set(["route-tree", "comment-feed", "progress-bar", "lock"]);
+
 // An inherited canvas item arrives in its final form: already shown, morphs applied.
 export const settled = (it) => {
   const { morph = [], at: _a, cue: _c, ...rest } = it;
-  const last = morph.length ? morph[morph.length - 1] : {};
-  const { at: _ma, cue: _mc, t: _mt, ...state } = last;
-  return { ...rest, ...state, t: 0, settled: true };
+  const updates = HUD_KINDS.has(it.type) || morph.some(({ type }) => HUD_KINDS.has(type)) ? morph : morph.slice(-1);
+  for (const { at: _ma, cue: _mc, t: _mt, ...state } of updates) Object.assign(rest, state);
+  return { ...rest, t: 0, settled: true };
 };
 
 // Resolve every `at`/`cue` in a canvas / footage scene's props to `t` (scene seconds).
