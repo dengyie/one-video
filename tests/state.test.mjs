@@ -132,9 +132,9 @@ test("preview reuse and sign-off require unchanged asset and review-image bytes"
   for (const dir of ["plan", "out", "public"]) mkdirSync(p(dir));
   const project = { root, p, config: { name: "test" }, paths: { state: p("plan/state.json") } };
   const pipeline = { stages: [{ id: "preview", produces: ["plan/preview.json"], approval: true }] };
-  const timeline = { assets: { cover: { src: "cover.png" } } };
+  const timeline = { assets: { cover: { src: "cover.png" } }, scenes: [{ overlays: [{ type: "sticker", asset: "cover", cutout: { src: "cutout.png" } }] }] };
   writeFileSync(p("plan/timeline.json"), JSON.stringify(timeline));
-  for (const file of ["public/cover.png", "out/still.jpg", "out/sheet.jpg"]) writeFileSync(p(file), "first");
+  for (const file of ["public/cover.png", "public/cutout.png", "out/still.jpg", "out/sheet.jpg"]) writeFileSync(p(file), "first");
   const preview = { timeline: productsHash(root, ["plan/timeline.json"]), sheets: ["out/sheet.jpg"], scenes: [{ stills: ["out/still.jpg"] }] };
   const save = (value) => writeFileSync(p("plan/preview.json"), JSON.stringify(value));
   save(preview);
@@ -143,7 +143,7 @@ test("preview reuse and sign-off require unchanged asset and review-image bytes"
   save({ ...preview, inputs: previewInputs(root, timeline), evidence: previewEvidence(root, preview) });
   approveStage(project, pipeline, "preview");
   assert.equal(reusablePreview(project), true);
-  for (const [file, reason] of [["public/cover.png", /render inputs changed/], ["out/still.jpg", /review images changed/], ["out/sheet.jpg", /review images changed/]]) {
+  for (const [file, reason] of [["public/cover.png", /render inputs changed/], ["public/cutout.png", /render inputs changed/], ["out/still.jpg", /review images changed/], ["out/sheet.jpg", /review images changed/]]) {
     writeFileSync(p(file), "other");
     assert.equal(reusablePreview(project), false, file);
     const row = stageStatus(project, pipeline)[0];
