@@ -47,7 +47,13 @@ export function schemaGate(name, value) {
   const errors = validate(schema, value);
   // Storyboard props are checked per scene type against schema.props[type].
   if (name === "storyboard" && !errors.length) {
-    value.scenes.forEach((sc, i) => validate(schema.props[sc.type], sc.props ?? {}, schema, `$.scenes[${i}](${sc.id}).props`, errors));
+    value.scenes.forEach((sc, i) => {
+      const path = `$.scenes[${i}](${sc.id}).props`;
+      validate(schema.props[sc.type], sc.props ?? {}, schema, path, errors);
+      if (sc.type === "footage" && !Object.hasOwn(sc.props ?? {}, "asset") && !(Array.isArray(sc.shots) && sc.shots.some((shot) => shot.visualSource))) {
+        errors.push(`${path}: missing "asset"`);
+      }
+    });
   }
   return errors.map((m) => issue("error", `schema:${name}`, m));
 }

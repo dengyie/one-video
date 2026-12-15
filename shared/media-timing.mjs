@@ -24,6 +24,14 @@ export function rampTime(t, ramp, fps) {
 /** @param {number} t @param {number} startFrom @param {Ramp | undefined} ramp @param {number} fps */
 export const footageTime = (t, startFrom, ramp, fps) => startFrom + rampTime(Math.max(0, t), ramp, fps);
 
+/** @param {{ frame: number, asset: string }[] | undefined} track @param {number} frame */
+export function sourceShotAt(track, frame) {
+  for (let i = (track?.length ?? 0) - 1; i >= 0; i--) {
+    const shot = track?.[i];
+    if (shot && shot.frame <= Math.max(0, frame)) return shot;
+  }
+}
+
 // One-based sequence index, holding on either end of the source.
 /** @param {number} time @param {number} fps @param {number} [frames] */
 export function mediaFrame(time, fps, frames = Infinity) {

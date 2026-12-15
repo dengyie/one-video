@@ -10,5 +10,6 @@ export * from "./credits.mjs";
 export * from "./events.mjs";
 export * from "./aspect.mjs";
 export * from "./tableau.mjs";
+export { resolveTimelineSources } from "./visual-sources.mjs";
 export { beatFrame, alignSceneBoundaries } from "./rhythm.mjs";
 export { soundDirectionCue } from "../audio/direction.mjs";

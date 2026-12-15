@@ -4,7 +4,7 @@ import { textEms, useLayout, useScene, useTheme, useTime, useTimeline } from "..
 import { clamp01, easeInOut, easeOut, lerp } from "../engine/motion";
 import { seenSpan } from "../engine/camera";
 import { MediaAsset, mediaGrade, mediaStyle, seqSrc, useMediaSize } from "../components/Media";
-import { footageTime, type Ramp } from "../../../shared/media-timing.mjs";
+import { footageTime, sourceShotAt, type Ramp } from "../../../shared/media-timing.mjs";
 import { mediaColor } from "../components/MediaColor";
 import { depthSrc, ForegroundCut, ParallaxCanvas, type Matte, type ParallaxMove } from "../components/Depth";
 import type { GradeSpec } from "../engine/types";
@@ -83,17 +83,22 @@ function screenState(screen: ScreenInsert, t: number) {
 // Background revealed through vertical windows that open behind the subject (depth matte).
 type Windows = { asset: string; count?: number; t?: number; stagger?: number; gap?: number; matte?: Matte };
 
-export const FootageScene: React.FC<{ asset: string; startFrom?: number; ramp?: Ramp; portraitBackdropBlur?: number; dim?: number; title?: Title; tint?: string; screen?: ScreenInsert; windows?: Windows; grade?: GradeSpec | false }> = ({
-  asset, startFrom = 0, ramp, portraitBackdropBlur, dim = 0.12, title, tint, screen, windows, grade,
+type SourceShot = { frame: number; asset: string };
+
+export const FootageScene: React.FC<{ asset?: string; sourceShots?: SourceShot[]; startFrom?: number; ramp?: Ramp; portraitBackdropBlur?: number; dim?: number; title?: Title; tint?: string; screen?: ScreenInsert; windows?: Windows; grade?: GradeSpec | false }> = ({
+  asset, sourceShots, startFrom = 0, ramp, portraitBackdropBlur, dim = 0.12, title, tint, screen, windows, grade,
 }) => {
   const tl = useTimeline();
   const { width, height } = useVideoConfig();
   const { u } = useLayout();
   const t = useTime();
-  const a = tl.assets[asset];
-  if (!a) throw new Error(`asset "${asset}" not in timeline.assets`);
-  const s = footageTime(t, startFrom, ramp, tl.fps);
-  const time = (a.seq && a.frames) || startFrom || ramp?.length ? s : undefined;
+  const frame = Math.max(0, Math.round(t * tl.fps));
+  const shot = sourceShotAt(sourceShots, frame);
+  const id = shot?.asset ?? asset;
+  const a = id && tl.assets[id];
+  if (!a) throw new Error(`asset "${id}" not in timeline.assets`);
+  const s = shot ? (frame - shot.frame) / tl.fps : footageTime(t, startFrom, ramp, tl.fps);
+  const time = shot || (a.seq && a.frames) || startFrom || ramp?.length ? s : undefined;
   const blur = tl.aspect === "9:16" ? portraitBackdropBlur : undefined;
   const needsSharpBounds = Boolean(blur && (screen || windows || title?.behind));
   const size = useMediaSize(needsSharpBounds ? (a.seq ? seqSrc(a, 0) : staticFile(a.src)) : null, a.kind === "video" && !a.seq);

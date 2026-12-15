@@ -42,10 +42,11 @@ export function compileShots(spec, ctx) {
     const res = resolveWhen(sh, ctx);
     if (res.error) { errors.push(`shot ${k}: ${res.error}`); continue; }
     let t = clampT(res.t, duration);
+    const cut = Boolean(sh.cut || sh.visualSource);
     if (snap && beats.length && sh.snap !== false) {
       if (ctx.align) {
-        if (t > 0) t = ctx.align(t, sh.cut ? "cut" : "motion");
-      } else t = (sh.cut ? snapToBar(start + t, beats, ctx.downbeats) : snapToBeat(start + t, beats, 0.12)) - start;
+        if (t > 0) t = ctx.align(t, cut ? "cut" : "motion");
+      } else t = (cut ? snapToBar(start + t, beats, ctx.downbeats) : snapToBeat(start + t, beats, 0.12)) - start;
     }
     let { zoom = 1, x = 0.5, y = 0.5 } = sh;
     if (Array.isArray(sh.focus)) {
@@ -54,7 +55,7 @@ export function compileShots(spec, ctx) {
       x = fx + fw / 2; y = fy + fh / 2;
     }
     // `k`: the written shot it comes from (its index in the storyboard's list), for fixes to point at.
-    out.push({ t: r3(clampT(t, duration)), zoom: r3(zoom), x: r3(x), y: r3(y), rotate: r3(sh.rotate ?? 0), cut: Boolean(sh.cut), ease: r3(sh.ease ?? 0.6), ...(Array.isArray(spec) && { k }) });
+    out.push({ t: r3(clampT(t, duration)), zoom: r3(zoom), x: r3(x), y: r3(y), rotate: r3(sh.rotate ?? 0), cut, ease: r3(sh.ease ?? 0.6), ...(Array.isArray(spec) && { k }) });
   }
   out.sort((a, b) => a.t - b.t);
   return { shots: out, errors };

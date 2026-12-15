@@ -28,6 +28,16 @@ const LEFT_TEXT = (sc, portrait) => (sc.type === "kinetic" && sc.props?.align ==
 const TEXT_TYPES = new Set([...STATIC_TYPES, "kinetic"]);
 export const LAYOUT_DEFAULTS = { minSticker: 240, maxTextZoom: 1.25 };
 
+function pictureWindows(scene) {
+  const track = scene.props?.sourceShots ?? [];
+  const end = scene.durationInFrames + (scene.transitionOut?.tail ?? 0);
+  const base = scene.props?.asset && (!track.length || track[0].frame > 0)
+    ? [{ asset: scene.props.asset, from: 0, to: track[0]?.frame ?? end, field: "props.asset" }] : [];
+  return [...base, ...track.map((shot, i) => ({
+    asset: shot.asset, from: shot.frame, to: track[i + 1]?.frame ?? end, field: "shots",
+  }))];
+}
+
 export function portraitMediaGate(timeline, assets) {
   if (timeline.aspect !== "9:16") return [];
   const byId = new Map((assets?.items ?? []).map((asset) => [asset.id, asset]));
@@ -36,14 +46,19 @@ export function portraitMediaGate(timeline, assets) {
     const p = sc.props ?? {};
     const cover = sc.type === "media" ? mediaFitForAspect(timeline.aspect, p.fit, p.portraitFit) === "cover"
       : sc.type === "footage" && !p.portraitBackdropBlur;
-    if (!cover || !p.asset) continue;
-    const { width, height } = byId.get(p.asset) ?? {};
-    const ratio = (width * timeline.height) / (height * timeline.width);
-    const share = Math.min(ratio, 1 / ratio);
-    if (share >= 0.99) continue;
-    const coverage = Number.isFinite(share) ? `cover shows only ${Math.round(share * 100)}% of the source area` : "cover has no measured source dimensions";
-    const remedy = sc.type === "media" ? "use portraitFit: contain or a focus scene" : "use portraitBackdropBlur to preserve the source frame";
-    out.push(issue("warn", "portrait-coverage", `scene "${sc.id}" asset "${p.asset}": ${coverage}; verify the subject and evidence in 9:16 stills or ${remedy}`, { scene: sc.id, from: sc.start, to: sc.start + sc.duration, field: "props.asset" }));
+    if (!cover) continue;
+    const windows = p.sourceShots?.length ? pictureWindows(sc).map(({ asset, from, to, field }) => ({
+      asset, from: from / timeline.fps, to: Math.min(sc.duration, to / timeline.fps), field,
+    })) : p.asset ? [{ asset: p.asset, from: 0, to: sc.duration, field: "props.asset" }] : [];
+    for (const { asset, from, to, field } of windows) {
+      const { width, height } = byId.get(asset) ?? {};
+      const ratio = (width * timeline.height) / (height * timeline.width);
+      const share = Math.min(ratio, 1 / ratio);
+      if (share >= 0.99) continue;
+      const coverage = Number.isFinite(share) ? `cover shows only ${Math.round(share * 100)}% of the source area` : "cover has no measured source dimensions";
+      const remedy = sc.type === "media" ? "use portraitFit: contain or a focus scene" : "use portraitBackdropBlur to preserve the source frame";
+      out.push(issue("warn", "portrait-coverage", `scene "${sc.id}" asset "${asset}": ${coverage}; verify the subject and evidence in 9:16 stills or ${remedy}`, { scene: sc.id, from: sc.start + from, to: sc.start + to, field }));
+    }
   }
   return out;
 }
@@ -268,21 +283,23 @@ export function footageUpscaleGate(timeline, assets) {
   const out = [];
   for (const sc of timeline.scenes) {
     if (sc.type !== "footage") continue;
-    const a = byId.get(sc.props.asset);
-    if (a?.kind !== "video" || !(a.width > 0 && a.height > 0)) continue;
     const fit = timeline.aspect === "9:16" && sc.props.portraitBackdropBlur ? "contain" : "cover";
-    const scales = [timeline.width / a.width, timeline.height / a.height];
-    const scaleToFrame = fit === "contain" ? Math.min(...scales) : Math.max(...scales);
-    let peak = 0, peakFrame = 0;
-    for (let frame = 0; frame < sc.durationInFrames + (sc.transitionOut?.tail ?? 0); frame++) {
-      const scale = scaleToFrame * viewAt(sc.shots, frame / timeline.fps).zoom;
-      if (scale > peak) { peak = scale; peakFrame = frame; }
+    for (const { asset, from: first, to } of pictureWindows(sc)) {
+      const a = byId.get(asset);
+      if (a?.kind !== "video" || !(a.width > 0 && a.height > 0)) continue;
+      const scales = [timeline.width / a.width, timeline.height / a.height];
+      const scaleToFrame = fit === "contain" ? Math.min(...scales) : Math.max(...scales);
+      let peak = 0, peakFrame = first;
+      for (let frame = first; frame < to; frame++) {
+        const scale = scaleToFrame * viewAt(sc.shots, frame / timeline.fps).zoom;
+        if (scale > peak) { peak = scale; peakFrame = frame; }
+      }
+      if (peak < HEAVY_UPSCALE) continue;
+      const from = sc.start + peakFrame / timeline.fps;
+      const framing = fit === "contain" ? "contain fit" : "cover crop";
+      out.push(issue("warn", "assets", `scene "${sc.id}" footage "${a.id}": ${a.width}×${a.height} source enlarged up to ${peak.toFixed(2)}× by ${framing} and shot zoom; use a higher-resolution or aspect-matched clip, or reduce the shot zoom`,
+        { scene: sc.id, from, to: from + 1 / timeline.fps }));
     }
-    if (peak < HEAVY_UPSCALE) continue;
-    const from = sc.start + peakFrame / timeline.fps;
-    const framing = fit === "contain" ? "contain fit" : "cover crop";
-    out.push(issue("warn", "assets", `scene "${sc.id}" footage "${a.id}": ${a.width}×${a.height} source enlarged up to ${peak.toFixed(2)}× by ${framing} and shot zoom; use a higher-resolution or aspect-matched clip, or reduce the shot zoom`,
-      { scene: sc.id, from, to: from + 1 / timeline.fps }));
   }
   return out;
 }

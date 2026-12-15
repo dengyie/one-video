@@ -1,8 +1,8 @@
 // Collects every pre-compose issue for a project; used by `validate`, `timeline` and `render`.
 import { existsSync } from "node:fs";
 import { readJson } from "../core/project.mjs";
-import { schemaGate, numbersGate, captionGate, storyboardGate, rateGate, assetsGate, budgetGate, drawnGate, timingsGate, pronunciationGate, rhythmGate, revealGate, openingGate, questionGate, echoGate, deviceGate, layoutGate, fitOverlays, densityGate, footageUpscaleGate, framingGate, groundingGate, slideshowRiskGate, summarize } from "./gates.mjs";
-import { compileTimeline } from "../timeline/index.mjs";
+import { schemaGate, numbersGate, captionGate, storyboardGate, rateGate, assetsGate, assetRefs, budgetGate, drawnGate, timingsGate, pronunciationGate, rhythmGate, revealGate, openingGate, questionGate, echoGate, deviceGate, layoutGate, fitOverlays, densityGate, footageUpscaleGate, framingGate, groundingGate, slideshowRiskGate, summarize } from "./gates.mjs";
+import { compileTimeline, resolveTimelineSources } from "../timeline/index.mjs";
 import { slideshowRisk } from "./gates-slideshow.mjs";
 import { issueEvidence, qcEvidence } from "./evidence.mjs";
 import { claimEvidenceGate, claimSourceGate } from "./gates-intent.mjs";
@@ -56,17 +56,28 @@ export function checkProject(project, { needTimings = false, staleVariantTimings
     issues.push(...questionGate(plan.script));
   }
   if (boardOk) {
+    const authoredConfig = project.main?.config ?? config;
+    const { assets, selectedSources, candidates, errors: sourceErrors } = resolveTimelineSources({
+      root: project.root, storyboard: plan.storyboard, config: authoredConfig, assets: plan.assets,
+    });
+    const gatedAssets = (used) => candidates.size ? {
+      items: (assets?.items ?? []).filter(({ id, file }) => file || !candidates.has(id) || used.has(id)),
+    } : assets;
+    issues.push(...sourceErrors.map((msg) => ({ level: "error", gate: "shot-sources", msg })));
     issues.push(...storyboardGate(plan.storyboard, plan.script, config, plan.assets));
     issues.push(...slideshowRiskGate(plan.storyboard, plan.assets));
     issues.push(...drawnGate(plan.storyboard, plan.assets, config));
-    if (plan.assets && !plan.timings) issues.push(...assetsGate(plan.assets, config));
-    if (plan.timings) {
+    if (assets && !plan.timings) issues.push(...assetsGate(gatedAssets(assetRefs(plan.storyboard)), config));
+    if (plan.timings && !sourceErrors.length) {
       issues.push(...timingsGate(plan.script, plan.timings, config, project.root));
       issues.push(...pronunciationGate(plan.script, plan.timings, config, project.root));
       issues.push(...rateGate(plan.script, plan.timings, config));
-      const res = compileTimeline({ config, authoredConfig: project.main?.config, script: plan.script, storyboard: plan.storyboard, timings: plan.timings, assets: plan.assets, research: plan.research, root: project.root, visualOnly });
+      const res = compileTimeline({ config, authoredConfig, script: plan.script, storyboard: plan.storyboard, timings: plan.timings, assets, research: plan.research, root: project.root, visualOnly, selectedSources });
       issues.push(...budgetGate(plan.script, config, res.timeline));
-      if (plan.assets) issues.push(...assetsGate(plan.assets, config, res.timeline && new Set(Object.keys(res.timeline.assets ?? {}))));
+      if (assets) {
+        const used = new Set(Object.keys(res.timeline?.assets ?? {}));
+        issues.push(...assetsGate(gatedAssets(used), config, used));
+      }
       issues.push(...res.errors.map((msg) => ({ level: "error", gate: "timeline", msg })));
       issues.push(...res.warnings.map((msg) => ({ level: "warn", gate: "timeline", msg })));
       // A variant frame (project.aspect, from --aspect) refits overlays placed for the main frame.
@@ -76,16 +87,16 @@ export function checkProject(project, { needTimings = false, staleVariantTimings
         for (const m of last.values()) issues.push({ level: "info", gate: "layout", msg: `scene "${m.scene}" overlay ${m.i} moved to ${Object.entries(m.set).map(([k, v]) => `${k} ${v}`).join(", ")} for ${project.aspect}` });
       }
       if (res.timeline) {
-        issues.push(...footageUpscaleGate(res.timeline, plan.assets), ...portraitMediaGate(res.timeline, plan.assets), ...portraitMapGate(res.timeline));
+        issues.push(...footageUpscaleGate(res.timeline, assets), ...portraitMediaGate(res.timeline, assets), ...portraitMapGate(res.timeline));
         const rhythm = rhythmGate(res.timeline, config);
         issues.push(...elementDensityGate(res.timeline, config));
         const covered = new Set(rhythm.filter((i) => i.fix?.with && i.fix.path[0] === "cues").map((i) => i.fix.scene));
-        issues.push(...revealGate(res.timeline).filter((i) => !covered.has(i.at.scene)), ...rhythm, ...openingGate(res.timeline, config), ...echoGate(res.timeline, config), ...deviceGate(res.timeline, config), ...layoutGate(res.timeline, config), ...framingGate(res.timeline, config), ...groundingGate(res.timeline, config, plan.storyboard), ...densityGate(res.timeline, plan.assets, config));
+        issues.push(...revealGate(res.timeline).filter((i) => !covered.has(i.at.scene)), ...rhythm, ...openingGate(res.timeline, config), ...echoGate(res.timeline, config), ...deviceGate(res.timeline, config), ...layoutGate(res.timeline, config), ...framingGate(res.timeline, config), ...groundingGate(res.timeline, config, plan.storyboard), ...densityGate(res.timeline, assets, config));
       }
       timeline = res.timeline;
     } else if (staleVariantTimings) {
       issues.push({ level: "error", gate: "timings", msg: `${project.aspect} timings are stale; layout checks require fresh timings. Run: onevideo tts` });
-    } else if (needTimings) issues.push({ level: "error", gate: "files", msg: "missing plan/timings.json; run: onevideo tts" });
+    } else if (needTimings && !plan.timings) issues.push({ level: "error", gate: "files", msg: "missing plan/timings.json; run: onevideo tts" });
   }
   return { plan, issues, timeline, ...summarize(issues), ...(evidence && {
     evidence: qcEvidence(issues.filter((i) => i.level !== "info").map((i) => issueEvidence(i, timeline)),

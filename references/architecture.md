@@ -33,6 +33,8 @@ engine/Video                               只做合成，由 Root 引用
 
 抠图在 `cli/lib/assets/cutout.mjs` 生成缓存 PNG；时间轴把源素材的贴纸衍生图解析为叠层的 `cutout`。模板的 `components/CutoutSticker` 只消费这一契约，在既有叠层绘制，不读素材清单，也不访问模型。布局门与模板复用 `shared/sticker.mjs` 的尺寸。
 
+[镜头画面源](pipelines/shot-visual-sources.md)在 CLI 的 assets 领域准备；时间轴将选中的本地素材编译为 footage 场景内的逐帧切换轨，渲染层不访问生成模型。
+
 `engine/QcBounds` 是独立的采样层。成片采样在 `data-probe="frame"` 内测量标记为 `data-qc-overlay` 的叠层（字幕和水印）；预览采样由 `engine/ContrastProbe` 测量 DOM 文字，并为仅含背景的静帧隐藏文字墨迹。两者都不读取字幕、音频或画面层的实现。对比度判定在 `cli/lib/review/contrast.mjs`；预览命令负责通过 `vision/screen` 读取背景像素。
 
 项目的制作档位、运行时锁、provider 选择和成本账本属于 CLI 控制层，不进入模板或时间轴。见[制作编排](production-orchestration.md)。

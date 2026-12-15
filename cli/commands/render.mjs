@@ -58,6 +58,10 @@ export const autoConcurrency = (cpus = availableParallelism(), mem = totalmem())
 // Compile + gate the timeline; renders never start from a stale or failing plan.
 function freshTimeline(project, { force = false, onCheck, prepareSounds = false, visualOnly = false } = {}) {
   let res = checkProject(project, { needTimings: true, visualOnly });
+  if (res.errors.some((issue) => issue.gate === "shot-sources")) {
+    printIssues(res.issues);
+    throw new UserError("resolve all shot sources before rendering");
+  }
   if (prepareSounds && res.timeline?.sfx.length) {
     prepareSfx(project, { allowLocal: true }, res);
     res = checkProject(project, { needTimings: true, plan: res.plan });

@@ -22,6 +22,20 @@
     "pipeline": {
       "type": "string"
     },
+    "visualSources": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "order": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "uniqueItems": true,
+          "items": { "enum": ["footage", "ai-image", "ai-video"] }
+        },
+        "videoProvider": { "enum": ["relay", "local"] }
+      }
+    },
     "productionMode": {
       "enum": ["draft", "preview", "release"]
     },
