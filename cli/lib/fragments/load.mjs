@@ -41,10 +41,13 @@ export function collectSceneAssetIds(v, out = new Set()) {
   return out;
 }
 
-function sceneHasMediaRef(scene) {
+function sceneHasActualMedia(scene) {
   if (MEDIA_SCENES.has(scene.type)) return true;
-  if (scene.background === "media") return true;
   return collectSceneAssetIds(scene).size > 0;
+}
+
+function sceneHasMediaRef(scene) {
+  return sceneHasActualMedia(scene) || scene.background === "media";
 }
 
 function sceneHasOnscreenAttribution(scene) {
@@ -229,7 +232,7 @@ export function loadFragmentPlan(project, { script = null, baseAssets = null } =
         });
       }
 
-      if (sceneHasMediaRef(sc)) hasMedia = true;
+      if (sceneHasActualMedia(sc)) hasMedia = true;
       if (DRAWN_SCENES.has(sc.type)) hasDrawn = true;
 
       if (pipeDef?.assetPolicy?.mode === "drawn-only" && sceneHasMediaRef(sc)) {
