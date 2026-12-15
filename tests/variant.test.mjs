@@ -8,7 +8,9 @@ import { prepareNarration } from "../cli/lib/voice/narration.mjs";
 import { withAspect } from "../cli/lib/timeline/aspect.mjs";
 import { ensureVariantTimings, respan, timingsFresh, variantTimings } from "../cli/lib/voice/variant.mjs";
 import { writeWav } from "../cli/lib/audio/wav.mjs";
-import { resolveNarration } from "../cli/lib/audio/narration.mjs";
+import { narrationLineKey, resolveNarration } from "../cli/lib/audio/narration.mjs";
+import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
+import { fileSha256 } from "../cli/lib/core/content-hash.mjs";
 
 const scene = { id: "a", narration: "SpaceX这次上市计划募资超过七百五十亿美元，将成为有史以来规模最大的一次首次公开募股。它凭什么值这么多钱？" };
 const silent = { id: "b" };
@@ -131,6 +133,30 @@ test("variantTimings gives up when the variant speaks other audio or the main mi
   assert.equal(variantTimings(script, { scenes: {} }, main, tall), null);
   // Another lexicon changes what is spoken: the scene audio differs.
   assert.equal(variantTimings(script, tl, main, { ...tall, lexicon: { SpaceX: "太空探索" } }), null);
+});
+
+test("portrait reflow preserves verified visual cues without replacing its caption timing", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ov-variant-entry-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const timings = mainTimings();
+  const take = timings.scenes.a;
+  const wav = join(root, "public", take.file);
+  writeWav(wav, { samples: new Int16Array(24000 * 9), sampleRate: 24000, channels: 1 });
+  take.wordTiming = { wavSha256: fileSha256(wav), linesKey: narrationLineKey(take.lines), lines: [
+    { status: "partial", words: [{ text: "SpaceX", start: 2.8, end: 3, timingSource: "measured-asr" }] },
+  ] };
+  const config = { ...tall, narrationEntries: true, music: { enabled: false } };
+  const compile = (timings, config) => compileTimeline({ root, timings, config, script, storyboard: { scenes: [
+    { id: "a", type: "canvas", props: { items: [{ id: "x", type: "text", narrationTerm: "SpaceX" }] } },
+  ] } }).timeline.scenes[0].props.items[0].t;
+  const variant = variantTimings(script, timings, main, config, root);
+  assert.equal(compile(timings, { ...config, ...main }), 2.8);
+  assert.notDeepEqual(variant.scenes.a.lines, take.lines);
+  assert.ok(variant.scenes.a.lines[0].end < 2.8);
+  assert.equal(variant.scenes.a.wordTiming, undefined);
+  assert.equal(compile(variant, config), 2.8);
+  writeFileSync(wav, "changed audio");
+  assert.equal(compile(variant, config), undefined);
 });
 
 test("updated caption boundaries cannot reuse stale text with the same scene audio hash and line count", () => {

@@ -209,7 +209,7 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
     motion ? <AbsoluteFill style={motion}>{node}</AbsoluteFill> : node;
   return (
     <>
-      <AbsoluteFill style={{ ...style, ...shadow }}>
+      <AbsoluteFill style={{ ...(scene.theme && { fontFamily: scene.theme.fonts.body, color: scene.theme.colors.text }), ...style, ...shadow }}>
         {look.whip ? (
           <svg width={0} height={0} style={{ position: "absolute" }}>
             <filter id={filterId} x="-10%" y="-10%" width="120%" height="120%">
@@ -221,7 +221,7 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
         {scene.layers ? <LayerStack layers={scene.layers}
           background={(depth) => {
             const { x, zoom } = backgroundMotion(depth, t, scene.duration);
-            return <AbsoluteFill style={{ backgroundColor: tl.theme.colors.bg, overflow: "hidden" }}>
+            return <AbsoluteFill style={{ backgroundColor: (scene.theme ?? tl.theme).colors.bg, overflow: "hidden" }}>
               <AbsoluteFill style={{ transform: depth ? `translateX(${x * 100}%) scale(${zoom})` : undefined }}>{children}</AbsoluteFill>
             </AbsoluteFill>;
           }}
@@ -237,7 +237,7 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
         {header}
       </AbsoluteFill>
       {holdLabels && (
-        <AbsoluteFill style={{ ...shadow, zIndex: 1, pointerEvents: "none" }}>
+        <AbsoluteFill style={{ ...(scene.theme && { fontFamily: scene.theme.fonts.body, color: scene.theme.colors.text }), ...shadow, zIndex: 1, pointerEvents: "none" }}>
           <Overlays frameLabels={frameLabelsRoot} />
         </AbsoluteFill>
       )}
@@ -245,7 +245,7 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
   );
 };
 
-const SceneVisual: React.FC<{ scene: Scene; theme: Theme }> = ({ scene, theme }) => {
+const SceneVisual: React.FC<{ scene: Scene; theme: Theme; ownBackdrop: boolean }> = ({ scene, theme, ownBackdrop }) => {
   const Comp = Object.hasOwn(SCENES, scene.type) ? SCENES[scene.type] : undefined;
   if (!Comp) throw new Error(`unknown scene type "${scene.type}" in scene "${scene.id}"`);
   const lead = scene.transitionIn?.lead ?? 0;
@@ -257,7 +257,7 @@ const SceneVisual: React.FC<{ scene: Scene; theme: Theme }> = ({ scene, theme })
         <SceneFrame
           scene={scene}
           length={length}
-          base={<AbsoluteFill style={{ backgroundColor: theme.colors.bg }}>{!scene.layers && <Backdrop variant={theme.background} />}</AbsoluteFill>}
+          base={(scene.layers || !ownBackdrop) && <AbsoluteFill style={{ backgroundColor: theme.colors.bg }}>{!scene.layers && <Backdrop variant={theme.background} />}</AbsoluteFill>}
           content={<Comp {...scene.props} />}
           header={scene.header && <Header title={scene.header.title} subtitle={scene.header.subtitle} />}
         >
@@ -265,6 +265,7 @@ const SceneVisual: React.FC<{ scene: Scene; theme: Theme }> = ({ scene, theme })
             ? <><MediaFill asset={scene.backdrop.asset} motion={backdropMediaMotion(scene.backdrop.motion, !!scene.layers)} dim={scene.backdrop.dim} blur={scene.backdrop.blur} startFrom={scene.backdrop.startFrom} grade={scene.backdrop.grade} /><Credit asset={scene.backdrop.asset} corner="bottom-right" /></>
             : collage ? <CollageBackdrop />
               : scene.layers ? <Freeze frame={0}><Backdrop variant={scene.background ?? "default"} /></Freeze>
+                : ownBackdrop ? <Backdrop variant={scene.background ?? theme.background} />
                 : scene.background && scene.background !== "default" && scene.background !== theme.background && <Backdrop variant={scene.background} />}
         </SceneFrame>
       </SceneContext.Provider>
@@ -313,14 +314,18 @@ export const VisualTrack: React.FC = () => {
   // Fade the complete side of a dip, including any theme backdrop exposed by that scene.
   const dip = dipTrackOpacity(scenes, frame);
   const opacity = closing === undefined && dip === undefined ? undefined : (closing ?? 1) * (dip ?? 1);
+  const first = scenes[0];
   const backdropOpacity = themeBackdropOpacity(scenes, frame);
   return (
     <>
       {opacity !== undefined && <AbsoluteFill style={{ backgroundColor: "#000" }} />}
       <AbsoluteFill style={{ opacity, isolation: "isolate" }}>
-        <AbsoluteFill style={{ backgroundColor: theme.colors.bg }} />
-        {backdropOpacity > 0 && <AbsoluteFill style={{ opacity: backdropOpacity }}><Backdrop variant={theme.background} /></AbsoluteFill>}
-        {scenes.map((scene) => <SceneVisual key={scene.id} scene={scene} theme={theme} />)}
+        <AbsoluteFill style={{ backgroundColor: (first?.theme ?? theme).colors.bg }} />
+        <SceneContext.Provider value={first?.theme ? first : null}>
+          {backdropOpacity > 0 && <AbsoluteFill style={{ opacity: backdropOpacity }}><Backdrop variant={(first?.theme ?? theme).background} /></AbsoluteFill>}
+        </SceneContext.Provider>
+        {scenes.map((scene, i) => <SceneVisual key={scene.id} scene={scene} theme={scene.theme ?? theme}
+          ownBackdrop={Boolean(scene.theme || scenes[i - 1]?.theme || first?.theme)} />)}
       </AbsoluteFill>
     </>
   );

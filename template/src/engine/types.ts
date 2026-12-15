@@ -77,6 +77,7 @@ export type GradeSpec = import("../../../shared/grade.mjs").GradeSpec;
 
 export type Scene = {
   id: string;
+  theme?: Theme;
   type: string;
   from: number;
   durationInFrames: number;

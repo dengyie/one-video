@@ -72,6 +72,7 @@ export function variantTimings(script, mainTimings, mainConfig, config, root) {
     if (!spans) return null;
     const { wordTiming: _mainLineAlignment, ...take } = main;
     out.scenes[scene.id] = { ...take, lines: lines.map((l, i) => ({ text: l.text, speak: l.speak, hash: hashes[i], start: spans[i][0], end: spans[i][1] })) };
+    if (config.narrationEntries === true && main.wordTiming) out.scenes[scene.id].entryAlignment = { lines: main.lines, wordTiming: main.wordTiming };
   }
   return out;
 }
@@ -84,16 +85,21 @@ export function timingsFresh(script, timings, config, root) {
     timingHashes(s, config, lexicon, t), sceneSpeech(s, config, lexicon).lines));
 }
 
-function reuseWordTiming(timings, main, root) {
+function reuseWordTiming(timings, main, root, { captions, entries }) {
   let changed = false;
   for (const [id, take] of Object.entries(timings.scenes)) {
-    const report = main.scenes?.[id]?.wordTiming;
-    if (!take.file || !report?.wavSha256 || report.linesKey !== narrationLineKey(take.lines) ||
-      JSON.stringify(take.wordTiming) === JSON.stringify(report)) continue;
+    const source = main.scenes?.[id];
+    const report = source?.wordTiming;
+    if (!take.file || !report?.wavSha256 || report.linesKey !== narrationLineKey(source.lines)) continue;
+    const sameLines = report.linesKey === narrationLineKey(take.lines);
+    const key = sameLines && captions ? "wordTiming" : entries ? "entryAlignment" : null;
+    if (!key) continue;
+    const value = key === "wordTiming" ? report : { lines: source.lines, wordTiming: report };
+    if (JSON.stringify(take[key]) === JSON.stringify(value)) continue;
     try {
       if (fileSha256(join(root, "public", take.file)) !== report.wavSha256) continue;
     } catch { continue; }
-    take.wordTiming = report;
+    take[key] = value;
     changed = true;
   }
   return changed;
@@ -113,8 +119,11 @@ export async function ensureVariantTimings(project, { reuseOnly = false, measure
     timingVoice(project.config, main.voice, project.root)?.provider === FISH_PROVIDER;
   const fresh = Boolean(have) && timingsFresh(script, have, project.config, project.root);
   const to = relative(project.root, project.paths.timings);
-  const withWords = (timings) => Boolean(mainFresh && project.config.tts?.wordTiming &&
-    project.config.tts.wordTiming.enabled !== false && reuseWordTiming(timings, main, project.root));
+  const withWords = (timings) => {
+    const captions = project.config.tts?.wordTiming && project.config.tts.wordTiming.enabled !== false;
+    const entries = project.config.narrationEntries === true;
+    return Boolean(mainFresh && (captions || entries) && reuseWordTiming(timings, main, project.root, { captions, entries }));
+  };
   const keep = () => {
     if (withWords(have) && !measuredOnly) writeJson(project.paths.timings, have);
     return have;

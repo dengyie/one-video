@@ -138,6 +138,10 @@
         }
       ]
     },
+    "narrationEntries": {
+      "type": "boolean",
+      "description": "Cue elements marked with narrationTerm to verified narration word timings"
+    },
     "theme": {
       "type": "object",
       "description": "Partial visual overrides of the selected style",
@@ -685,7 +689,13 @@
       "type": "object"
     },
     "gates": {
-      "type": "object"
+      "type": "object",
+      "properties": {
+        "elementDensity": {
+          "type": "boolean",
+          "description": "Report per-scene and film new-element intervals before compose"
+        }
+      }
     },
     "fiction": {
       "type": "boolean",

@@ -7,7 +7,7 @@ import { countryCentroid } from "../library/geo.mjs";
 import { seenBox, seenSpan } from "../../../shared/camera.mjs";
 import { easeOut } from "../../../shared/ease.mjs";
 import { clearOf, inFrame, labelWidth, LABEL_H, mapViewAt, placePinLabels, visibleOnGlobe } from "../../../shared/labels.mjs";
-import { cueOr, revealAt } from "../../../shared/reveal.mjs";
+import { cueOr, paceOf, revealAt } from "../../../shared/reveal.mjs";
 import { issue } from "./issue.mjs";
 
 const RAD = Math.PI / 180;
@@ -90,12 +90,13 @@ export function mapBoxes(sc, t, width, height, pace = 1) {
   return out.map((m) => ({ ...m, box: [m.box[0] / width, m.box[1] / height, m.box[2] / width, m.box[3] / height] }));
 }
 
-export function portraitMapGate(timeline, pace) {
+export function portraitMapGate(timeline, fallbackPace = paceOf(timeline.theme?.motion?.pace)) {
   if (timeline.aspect !== "9:16") return [];
   const { width, height, fps } = timeline;
   const out = [];
   for (const sc of timeline.scenes) {
     if (sc.type !== "map") continue;
+    const pace = sc.theme ? paceOf(sc.theme.motion?.pace) : fallbackPace;
     const targets = new Map();
     for (const group of ["pins", "highlight", "routes"]) {
       const items = sc.props?.[group] ?? [];

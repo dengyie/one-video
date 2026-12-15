@@ -1,0 +1,20 @@
+{
+  "name": "bright-play",
+  "colors": {
+    "bg": "#DDF6EB", "bgAlt": "#F5FFF8", "surface": "#F8FFFA", "border": "#A9D9CA",
+    "text": "#203C42", "muted": "#3F5C5B", "accent": "#006C60", "accent2": "#783581",
+    "positive": "#246731", "negative": "#A12E47", "highlight": "#835B09"
+  },
+  "palette": ["#006C60", "#783581", "#205D9A", "#A12E47", "#835B09"],
+  "fonts": {
+    "body": "\"Noto Sans CJK SC\", sans-serif",
+    "number": "\"Noto Sans CJK SC\", sans-serif"
+  },
+  "background": "plain",
+  "radius": 22,
+  "titleLayout": "classic",
+  "camera": { "move": "drift", "amount": 0.35 },
+  "transition": "fade",
+  "chapterTransition": "cut",
+  "motion": { "pace": "fast", "spring": { "damping": 155 } }
+}

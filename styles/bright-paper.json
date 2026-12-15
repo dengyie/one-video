@@ -1,0 +1,20 @@
+{
+  "name": "bright-paper",
+  "colors": {
+    "bg": "#FFF0CB", "bgAlt": "#FFF9E9", "surface": "#FFF9E9", "border": "#DEC699",
+    "text": "#392523", "muted": "#694D40", "accent": "#87361C", "accent2": "#156454",
+    "positive": "#22653C", "negative": "#A23134", "highlight": "#865D12"
+  },
+  "palette": ["#87361C", "#156454", "#794787", "#215E8D", "#996310"],
+  "fonts": {
+    "body": "\"Noto Serif CJK SC\", Georgia, serif",
+    "number": "Georgia, serif"
+  },
+  "background": "plain",
+  "radius": 8,
+  "titleLayout": "editorial",
+  "camera": { "move": "static" },
+  "transition": "fade",
+  "chapterTransition": { "type": "wipe", "duration": 0.55 },
+  "motion": { "pace": "slow", "spring": { "damping": 220 } }
+}
