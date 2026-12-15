@@ -6,9 +6,10 @@ import {
   KIND_NAMES, PALETTES, bandDepth, bandFor, cameraAt, cameraMoving, cameraPoseAt, elementAt, flashAt, flashTotal, lampLevel, layerView,
   mixHex, paletteAt, settledElement, tableauTimes, waveY, SEA_BANDS,
   boxOnScreen, cameraFor, elementGeometry, insideShare, onScreen, stageOf, zoomToFit, STAGE_ASPECT,
-  horizonAt, ridgeDepth, ridgeTop, stateAt, townBlocks, treeRow, windowOn,
+  crowdRow, horizonAt, ridgeDepth, ridgeTop, stateAt, townBlocks, treeRow, windowOn,
 } from "../shared/tableau.mjs";
 import { resolveTableauRefs, boundaryTransition } from "../cli/lib/timeline/index.mjs";
+import { resolvePropTimes } from "../cli/lib/timeline/props.mjs";
 import { framingGate, groundingGate, rhythmGate } from "../cli/lib/review/gates.mjs";
 import { issueEvidence } from "../cli/lib/review/evidence.mjs";
 import { compileTimeline } from "../cli/lib/timeline/index.mjs";
@@ -109,6 +110,104 @@ test("tableau schema: elements, keyframes, strikes, camera; rejects an unknown k
   assert.ok(badTone.length);
 });
 
+test("bright tableau props have camera anchors and the crowd is stable and varied", () => {
+  const elements = ["city", "stepped-cliff", "crowd"].map((type) => ({ id: type, type, seed: 42 }));
+  assert.deepEqual(schemaGate("storyboard", { scenes: [{ id: "city", type: "tableau", props: { elements, camera: [{ on: "city" }, { at: 3, returnToOpening: true }] } }] }), []);
+  for (const el of elements) {
+    const g = elementGeometry(elementAt(el, 0), { W: 1920, H: 1080 });
+    assert.ok(g.box[0] < g.anchors.center[0] && g.anchors.center[0] < g.box[2]);
+    assert.ok(g.anchors.top[1] < g.anchors.base[1]);
+    if (el.type === "stepped-cliff") near(g.anchors.ledge[1], g.anchors.top[1]);
+  }
+  const crowd = elementAt(elements[2], 0);
+  const row = crowdRow(crowd);
+  assert.equal(row.length, 14);
+  assert.deepEqual(row, crowdRow(crowd));
+  assert.notDeepEqual(row, crowdRow({ ...crowd, seed: 43 }));
+  for (const key of ["shirt", "hair", "skin", "phase"]) assert.ok(new Set(row.map((p) => p[key])).size > 1);
+  assert.ok(row.every((p, i) => i === 0 || p.y >= row[i - 1].y));
+});
+
+test("returnToOpening resolves to the actual opening in an inherited world in both aspects", () => {
+  const ex = example();
+  const storyboard = structuredClone(ex.storyboard);
+  const props = [
+    { elements: [{ id: "city", type: "city", x: 0.28 }, { id: "crowd", type: "crowd", x: 0.61 }], camera: [{ on: "city", zoom: 1.2 }, { at: 1, on: "crowd", zoom: 1.6, cut: true }, { at: 2, dur: 0.25, returnToOpening: true }, { at: 3, on: "crowd", zoom: 1.6, cut: true }] },
+    { inherit: true, camera: [{ at: 1, cut: true, returnToOpening: true }] },
+  ];
+  for (const [i, p] of props.entries()) storyboard.scenes[i] = { ...storyboard.scenes[i], type: "tableau", backdrop: undefined, shots: undefined, overlays: [], props: p };
+  for (const aspect of ["16:9", "9:16"]) {
+    const { errors, timeline } = compileTimeline({ ...ex, config: { ...ex.config, aspect }, storyboard, assets: ex.fetchedAssets });
+    assert.deepEqual(errors, []);
+    const [a, b] = timeline.scenes;
+    const open = cameraPoseAt(a.props.camera, 0);
+    assert.notDeepEqual(cameraPoseAt(a.props.camera, 1.5), open);
+    assert.deepEqual(cameraPoseAt(a.props.camera, 2.75), open);
+    assert.deepEqual(cameraPoseAt(b.props.camera, 1.5), open);
+    assert.ok(b.props.camera.every((k) => !("returnToOpening" in k)));
+  }
+  const errors = [];
+  resolveTableauRefs({ camera: [{ returnToOpening: true, x: 0.6 }] }, { width: 1920, height: 1080 }, errors, "test");
+  assert.match(errors.join("\n"), /cannot be combined with x/);
+  assert.match(errors.join("\n"), /needs an opening key/);
+});
+
+test("canvas schema accepts HUD state and morphs, bounds entries and types the lock", () => {
+  const items = [
+    { id: "paths", type: "route-tree", text: "Start", entries: ["First", "Second"] },
+    { id: "chat", type: "comment-feed", entries: ["Player one!"] },
+    { id: "load", type: "progress-bar", value: 60, max: 100 },
+    { id: "gate", type: "lock", locked: true, morph: [{ at: 2, locked: false }] },
+  ];
+  const gate = () => schemaGate("storyboard", { scenes: [{ id: "hud", type: "canvas", props: { items } }] });
+  assert.deepEqual(gate(), []);
+  items[0].entries = ["a", "b", "c", "d", "e"];
+  items[3].morph[0].locked = "false";
+  assert.match(gate().map((i) => i.msg).join("\n"), /entries/);
+  assert.match(gate().map((i) => i.msg).join("\n"), /locked/);
+});
+
+test("inherited HUD panels retain state from earlier morphs", () => {
+  const ex = example();
+  const storyboard = structuredClone(ex.storyboard);
+  const props = [
+    { items: [
+      { id: "gate", type: "lock", locked: true, morph: [{ at: 1, locked: false }, { at: 2, x: 500 }] },
+      { id: "chat", type: "comment-feed", entries: ["Old"], morph: [{ at: 1, entries: ["New"] }, { at: 2, y: 500 }] },
+    ] },
+    { inherit: true, items: [{ id: "chat", label: "Continued" }] },
+  ];
+  for (const [i, p] of props.entries()) storyboard.scenes[i] = { ...storyboard.scenes[i], type: "canvas", backdrop: undefined, shots: undefined, overlays: [], props: p };
+  const { errors, timeline } = compileTimeline({ ...ex, storyboard, assets: ex.fetchedAssets });
+  assert.deepEqual(errors, []);
+  const [gate, chat] = timeline.scenes[1].props.items;
+  assert.equal(gate.locked, false);
+  assert.equal(gate.x, 500);
+  assert.deepEqual(chat.entries, ["New"]);
+  assert.equal(chat.y, 500);
+  assert.equal(chat.label, "Continued");
+});
+
+test("inherited HUD panels retain only dimensions authored after the last type change", () => {
+  const ex = example();
+  const storyboard = structuredClone(ex.storyboard);
+  const props = [
+    { items: [{
+      id: "panel", type: "route-tree", w: 780, h: 390,
+      morph: [{ at: 1, w: 1100, h: 500 }, { at: 2, type: "lock", h: 185 }, { at: 3, locked: false }],
+    }], path: [{ focus: "panel" }] },
+    { inherit: true },
+  ];
+  for (const [i, p] of props.entries()) storyboard.scenes[i] = { ...storyboard.scenes[i], type: "canvas", backdrop: undefined, shots: undefined, overlays: [], props: p };
+  const { errors, timeline } = compileTimeline({ ...ex, storyboard, assets: ex.fetchedAssets });
+  assert.deepEqual(errors, []);
+  const [panel] = timeline.scenes[1].props.items;
+  assert.equal(panel.type, "lock");
+  assert.equal(panel.w, undefined);
+  assert.equal(panel.h, 185);
+  assert.equal(panel.locked, false);
+});
+
 test("compileTimeline: tableau times, strikes on the beat, inherit carries the world and camera", () => {
   const ex = example({ media: ["sfx/whoosh.wav", "sfx/pop.wav", "music/inspired.mp3"] });
   const sb = structuredClone(ex.storyboard);
@@ -179,6 +278,83 @@ test("an inheriting hard cut starts at its authored tableau framing", () => {
     assert.equal(b.transitionIn.type, "cut");
     assert.deepEqual(cameraPoseAt(b.props.camera, 0), { x: 0.2, y: 0.5, zoom: 2, sway: 0 });
   }
+});
+
+test("a delayed first returnToOpening holds the previous pose across an inherited hard cut", () => {
+  const ex = example();
+  const storyboard = structuredClone(ex.storyboard);
+  storyboard.scenes[0] = { ...storyboard.scenes[0], type: "tableau", exit: "cut", backdrop: undefined, shots: undefined, overlays: [], props: {
+    elements: [{ id: "city", type: "city", x: 0.28 }, { id: "crowd", type: "crowd", x: 0.61 }],
+    camera: [{ on: "city", zoom: 1.2 }, { at: 1, on: "crowd", zoom: 1.6, cut: true }],
+  } };
+  storyboard.scenes[1] = { ...storyboard.scenes[1], type: "tableau", enter: undefined, backdrop: undefined, shots: undefined, overlays: [], props: {
+    inherit: true, camera: [{ at: 1, returnToOpening: true }],
+  } };
+  for (const aspect of ["16:9", "9:16"]) {
+    for (const cut of [true, false]) {
+      Object.assign(storyboard.scenes[1].props.camera[0], { cut, dur: 0.5 });
+      const { errors, timeline } = compileTimeline({ ...ex, config: { ...ex.config, aspect }, storyboard, assets: ex.fetchedAssets });
+      assert.deepEqual(errors, []);
+      const [a, b] = timeline.scenes;
+      const open = cameraPoseAt(a.props.camera, 0);
+      const end = cameraPoseAt(a.props.camera, a.duration);
+      assert.equal(b.transitionIn.type, "cut");
+      assert.notDeepEqual(end, open);
+      assert.deepEqual(cameraPoseAt(b.props.camera, 0.99), end, aspect);
+      if (!cut) {
+        assert.deepEqual(cameraPoseAt(b.props.camera, 1), end);
+        assert.notDeepEqual(cameraPoseAt(b.props.camera, 1.25), open);
+      }
+      assert.deepEqual(cameraPoseAt(b.props.camera, cut ? 1 : 1.5), open);
+    }
+  }
+});
+
+test("a delayed first returnToOpening can snap to the beat after an inherited hard cut", () => {
+  const ex = example({ media: ["sfx/whoosh.wav", "sfx/pop.wav", "music/inspired.mp3"] });
+  writeFileSync(beatsFile(join(ex.root, "public", ex.config.music.file)), JSON.stringify({ bpm: 120, beats: gridBeats(120, 200) }));
+  const storyboard = structuredClone(ex.storyboard);
+  storyboard.scenes[0] = { ...storyboard.scenes[0], type: "tableau", exit: "cut", backdrop: undefined, shots: undefined, overlays: [], props: {
+    camera: [{ x: 0.4 }, { at: 1, x: 0.7, cut: true }],
+  } };
+  storyboard.scenes[1] = { ...storyboard.scenes[1], type: "tableau", enter: undefined, backdrop: undefined, shots: undefined, overlays: [], props: {
+    inherit: true, camera: [{ at: 1, returnToOpening: true }],
+  } };
+  const compile = () => {
+    const { errors, timeline } = compileTimeline({ ...ex, storyboard, assets: ex.fetchedAssets });
+    assert.deepEqual(errors, []);
+    assert.equal(timeline.scenes[1].transitionIn.type, "cut");
+    return timeline;
+  };
+  const { beats, scenes: [, scene] } = compile();
+  const beat = beats.find((b) => b > scene.start + 0.6) - scene.start;
+  const key = storyboard.scenes[1].props.camera[0];
+  key.at = beat + 0.08;
+  near(compile().scenes[1].props.camera[1].t, beat, 0.001);
+  key.snap = false;
+  near(compile().scenes[1].props.camera[1].t, key.at, 0.001);
+});
+
+test("returnToOpening beats at the start and end of the scene cannot displace a delayed key", () => {
+  const errors = [];
+  for (const at of [0.05, 1.95]) {
+    const camera = [{ at, returnToOpening: true }];
+    resolvePropTimes("tableau", { inherit: true, camera }, { start: 10, duration: 2, beats: [10, 12], snap: true }, errors, "tableau");
+    assert.equal(camera[0].t, at);
+  }
+  assert.deepEqual(errors, []);
+});
+
+test("returnToOpening cannot snap past either adjacent timed camera key", () => {
+  const errors = [];
+  for (const [camera, beats, expected] of [
+    [[{ at: 0.93, returnToOpening: true }, { at: 0.97, zoom: 2, snap: false }], [11], [0.93, 0.97]],
+    [[{ at: 1.06, returnToOpening: true }, { at: 0.99, zoom: 2, snap: false }], [10.97], [0.99, 1.06]],
+  ]) {
+    resolvePropTimes("tableau", { inherit: true, camera }, { start: 10, duration: 2, beats, snap: true }, errors, "tableau");
+    assert.deepEqual(camera.map(({ t }) => t), expected);
+  }
+  assert.deepEqual(errors, []);
 });
 
 test("an unauthored tableau camera keeps the outgoing held portrait pose on a cut", () => {

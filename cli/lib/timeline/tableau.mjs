@@ -5,13 +5,13 @@
 // hills an element stands on a ridgeline at its own x and keeps to it as it moves (`follow`).
 // In a frame narrower than the 16:9 stage (9:16…) the keys that give x/y by hand are reframed onto
 // what they were showing, so the vertical cut follows the people, not the middle of the stage.
-import { BODIES, KINDS, SOLID, boxOnScreen, cameraAt, cameraFor, insideShare, stageOf, elementAt, elementGeometry, horizonAt, ridgeDepth, ridgeTop, stateAt, zoomToFit } from "../../../shared/tableau.mjs";
+import { BODIES, KINDS, SOLID, boxOnScreen, cameraAt, cameraFor, cameraPoseAt, insideShare, stageOf, elementAt, elementGeometry, horizonAt, ridgeDepth, ridgeTop, stateAt, zoomToFit } from "../../../shared/tableau.mjs";
 import { r3 } from "./util.mjs";
 
 export const DEFAULT_FILL = 0.5;
 const MAX_AUTO_ZOOM = 3;
 
-export function resolveTableauRefs(props, { width, height, duration = 0, inheritedCamera = false, portraitWarnings }, errors, where) {
+export function resolveTableauRefs(props, { width, height, duration = 0, inheritedCamera = false, opening, portraitWarnings }, errors, where) {
   const els = props.elements ?? [];
   const byId = new Map(els.filter((e) => e.id).map((e) => [e.id, e]));
   const names = () => els.filter((e) => BODIES.includes(e.type)).map((e) => e.id).join(", ") || "none";
@@ -68,6 +68,12 @@ export function resolveTableauRefs(props, { width, height, duration = 0, inherit
   for (const [i, el] of els.entries()) place(el, `element ${el.id ?? i}`);
 
   for (const [i, k] of (props.camera ?? []).entries()) {
+    if (k.returnToOpening) {
+      const conflicting = ["x", "y", "zoom", "sway", "on", "anchor", "place", "fill"].filter((f) => k[f] !== undefined);
+      if (conflicting.length) errors.push(`${where} camera ${i}: returnToOpening cannot be combined with ${conflicting.join(", ")}`);
+      if (i === 0 && !opening) errors.push(`${where} camera ${i}: returnToOpening needs an opening key or an inherited world`);
+      continue;
+    }
     if (k.on === undefined) continue;
     const label = `camera ${i}`;
     const ids = Array.isArray(k.on) ? k.on : [k.on];
@@ -90,12 +96,20 @@ export function resolveTableauRefs(props, { width, height, duration = 0, inherit
     for (const f of ["on", "anchor", "place", "fill"]) delete k[f];
     k.aimed = ids;
   }
-  if (kx > 1.01) reframe(props.camera ?? [], els, { W: width, H: height }, kx, duration, inheritedCamera, portraitWarnings, where);
-  for (const k of props.camera ?? []) delete k.aimed;
+  const keys = props.camera ?? [];
+  const returns = keys.filter((k) => k.returnToOpening);
+  const recall = () => {
+    const pose = opening ?? cameraPoseAt(keys.slice(0, 1), 0);
+    for (const k of returns) Object.assign(k, pose);
+  };
+  if (returns.length) recall();
+  if (kx > 1.01) reframe(keys, els, { W: width, H: height }, kx, duration, inheritedCamera, portraitWarnings, where);
+  if (returns.length) recall();
+  for (const k of keys) { delete k.aimed; delete k.returnToOpening; }
 }
 
 // What a narrow frame should keep from a stage-wide shot, most telling first.
-const SUBJECT = ["figure", "boat", "fire", "lighthouse", "hut", "town", "sun", "moon"];
+const SUBJECT = ["figure", "boat", "fire", "lighthouse", "hut", "town", "sun", "moon", "crowd", "city", "stepped-cliff"];
 const EDGE = 0.05;
 
 // A key with hand-set x/y was composed for the whole stage. Where the camera comes to rest on it,
@@ -127,7 +141,7 @@ function reframe(keys, els, frame, kx, duration, inheritedCamera, warnings, wher
   // The slides that keep a set inside [EDGE, 1 - EDGE].
   const span = (set) => [Math.max(...set.map((o) => (o.b[2] - 1 + EDGE) / o.f)), Math.min(...set.map((o) => (o.b[0] - EDGE) / o.f))];
   for (const [i, k] of keys.entries()) {
-    if ((i === 0 && inheritedCamera) || k.x === undefined) continue;
+    if (k.returnToOpening || (i === 0 && inheritedCamera) || k.x === undefined) continue;
     const t = rest[i];
     const bodies = bodiesAt(k, t, k.aimed);
     const keep = k.aimed ? bodies.filter((o) => o.aimedAt) : bodies.filter((o) => insideShare(o.wide) > 0.5).sort((a, b) => a.rank - b.rank);

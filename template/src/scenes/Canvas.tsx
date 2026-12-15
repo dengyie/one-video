@@ -6,6 +6,7 @@ import { fmtCount } from "../engine/format";
 import type { Format } from "../engine/types";
 import { MotionBlur } from "../components/MotionBlur";
 import { Roll } from "../components/Roll";
+import { GameHud, type HudKind } from "../components/GameHud";
 import { canvasItemUsesSurface, resolveCanvasBarColors, resolveCanvasItemInk, resolveSurface } from "../../../shared/theme.mjs";
 
 // Infinite canvas: one world of items (in layout units, 1u = 1px at 1080 on the short edge) that a
@@ -13,10 +14,11 @@ import { canvasItemUsesSurface, resolveCanvasBarColors, resolveCanvasItemInk, re
 // grow into a card — so the eye follows one object instead of reading a new slide.
 // Times (`t`) are compiled from `at`/`cue`; a scene with `inherit` starts from the previous canvas.
 
-type Kind = "stat" | "text" | "bar" | "dot" | "image";
+type Kind = "stat" | "text" | "bar" | "dot" | "image" | HudKind;
 type State = {
   type?: Kind; x?: number; y?: number; w?: number; h?: number; radius?: number; color?: string; opacity?: number;
   value?: number; max?: number; label?: string; text?: string; size?: number; asset?: string; format?: Format;
+  entries?: string[]; locked?: boolean;
 };
 type Item = State & { id: string; t?: number; settled?: boolean; morph?: (State & { t?: number; dur?: number })[] };
 type Focus = string | string[] | { x: number; y: number };
@@ -27,6 +29,7 @@ type Cam = { x: number; y: number; zoom: number };
 const NUM: (keyof State)[] = ["x", "y", "w", "h", "radius", "opacity", "value", "max", "size"];
 const DEFAULTS: Record<Kind, Partial<State>> = {
   stat: { w: 520, h: 300 }, text: { w: 900, h: 140 }, bar: { w: 760, h: 120 }, dot: { w: 60, h: 60 }, image: { w: 640, h: 400 },
+  "route-tree": { w: 640, h: 293 }, "comment-feed": { w: 640, h: 293 }, "progress-bar": { w: 640, h: 176 }, lock: { w: 640, h: 176 },
 };
 
 const hex = (c: string) => {
@@ -123,12 +126,17 @@ export function canvasBackdrop(props: { items?: Item[]; path?: Stop[] }, t: numb
 
 // `roll`: a stat entering counts up on odometer reels to `full` (its settled value). `lay`: seconds
 // since it entered; label and number arrive after the plate, staggered, instead of all at once.
-const Content: React.FC<{ s: State; scale: number; theme: ReturnType<typeof useTheme>; t: number; enter: number; roll?: { p: number; was: number; full: number }; lay?: number }> = ({ s, scale, theme, t, enter, roll, lay }) => {
+const Content: React.FC<{ s: State; scale: number; theme: ReturnType<typeof useTheme>; t: number; enter: number; hudAge?: number; roll?: { p: number; was: number; full: number }; lay?: number }> = ({ s, scale, theme, t, enter, hudAge = t - enter, roll, lay }) => {
   const tl = useTimeline();
   const color = s.color ?? theme.colors.accent;
   const ink = resolveCanvasItemInk(theme.colors, s.type, s.color);
   const fs = (n: number) => n * scale;
   switch (s.type) {
+    case "route-tree":
+    case "comment-feed":
+    case "progress-bar":
+    case "lock":
+      return <GameHud kind={s.type} state={s} age={hudAge} accent={color} font={theme.fonts.body} />;
     case "text":
       return <div style={{ fontSize: fs(s.size ?? 88), fontWeight: 800, color: s.color ?? theme.colors.text, lineHeight: 1.1, textAlign: "center", whiteSpace: "pre-wrap" }}>{s.text}</div>;
     case "dot":
@@ -265,6 +273,7 @@ export const CanvasScene: React.FC<{ items?: Item[]; path?: Stop[]; links?: Link
           const card = boxed || prevBoxed;
           const cardO = boxed ? (prev && !prevBoxed ? p : 1) : prevBoxed ? 1 - p : 0;
           const accent = s.color ?? theme.colors.accent;
+          const hudAge = it.settled ? Infinity : t - enter;
           // The plate wipes open from its accent edge before the content lands on it.
           const wipe = lay === undefined ? 1 : easeOut(clamp01(lay / 0.4));
           return (
@@ -281,11 +290,11 @@ export const CanvasScene: React.FC<{ items?: Item[]; path?: Stop[]; links?: Link
               )}
               {prev && (
                 <div style={{ position: "absolute", inset: 0, opacity: 1 - p, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  <Content s={{ ...prev, w: s.w, h: s.h }} scale={k} theme={theme} t={t} enter={enter} />
+                  <Content s={{ ...prev, w: s.w, h: s.h }} scale={k} theme={theme} t={t} enter={enter} hudAge={hudAge} />
                 </div>
               )}
               <div style={{ position: "absolute", inset: 0, opacity: prev ? p : 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                <Content s={s} scale={k} theme={theme} t={t} enter={prev ? t - 0.9 * p : it.settled ? -99 : enter} roll={roll} lay={prev ? undefined : lay} />
+                <Content s={s} scale={k} theme={theme} t={t} enter={prev ? t - 0.9 * p : it.settled ? -99 : enter} hudAge={!prev || prev.type === s.type ? hudAge : undefined} roll={roll} lay={prev ? undefined : lay} />
               </div>
             </div>
           );

@@ -63,6 +63,9 @@ export const KINDS = {
   hills: { depth: 0.22, y: 0.66, h: 0.2, rough: 0.3, layers: 3, cap: 0, opacity: 1, seed: 5 },
   fog: { depth: 0.5, y: 0.7, h: 0.1, cover: 0.6, speed: 0.01, opacity: 1, seed: 6 },
   town: { depth: 0.5, x: 0.5, y: 0.66, spread: 0.6, size: 0.12, count: 12, lit: 0.6, opacity: 1, seed: 2 },
+  city: { depth: 0.48, x: 0.5, y: 0.66, spread: 0.6, size: 0.26, count: 10, opacity: 1, seed: 11 },
+  "stepped-cliff": { depth: 0.62, x: 0.5, y: 0.8, spread: 0.8, h: 0.36, count: 4, opacity: 1, seed: 13, side: "left" },
+  crowd: { depth: 0.82, x: 0.5, y: 0.79, spread: 0.46, size: 0.11, count: 14, opacity: 1, seed: 17, speed: 1 },
   trees: { depth: 0.72, x: 0.5, y: 0.8, spread: 0.6, size: 0.14, count: 9, wind: 0.2, opacity: 1, seed: 4 },
   birds: { depth: 0.3, x: 0.3, y: 0.3, size: 0.025, count: 5, speed: 0.03, facing: 1, opacity: 1, seed: 8 },
   snow: { depth: 1, intensity: 0, wind: 0.1, opacity: 1 },
@@ -287,7 +290,7 @@ export function stageOf(W, H) {
 }
 export const SOLID = ["lighthouse", "hut", "boat", "figure", "fire", "moon", "sun"];
 /** Kinds a camera key or an `on` can name: the solid ones plus rows meant to run off the frame. */
-export const BODIES = [...SOLID, "town", "trees"];
+export const BODIES = [...SOLID, "town", "trees", "city", "stepped-cliff", "crowd"];
 /** @param {any} s an element state (elementAt) @param {{ W: number, H: number, horizon?: number }} frame @returns {Geometry | null} */
 export function elementGeometry(s, { W: frameW, H, horizon = 0.66 }) {
   const W = stageOf(frameW, H).W, S = Math.min(W, H), sx = S / W, sy = S / H;
@@ -318,6 +321,18 @@ export function elementGeometry(s, { W: frameW, H, horizon = 0.66 }) {
     case "town": case "trees": {
       const half = s.spread / 2, y = s.y, top = Math.max(...(s.type === "town" ? townBlocks(s).map((b) => b.h) : treeRow(s).map((p) => p.size)));
       return geo([x - half, y - top * sy, x + half, y], { base: [x, y] });
+    }
+    case "city": {
+      const y = s.y, half = s.spread / 2;
+      return geo([x - half, y - s.size * sy, x + half, y], { base: [x, y] });
+    }
+    case "stepped-cliff": {
+      const y = s.y, half = s.spread / 2, high = x + (s.side === "right" ? 1 : -1) * half * 0.84;
+      return geo([x - half, y - s.h, x + half, y], { base: [x, y], ledge: [high, y - s.h] });
+    }
+    case "crowd": {
+      const y = s.y, half = s.spread / 2 + s.size * sx * 0.44;
+      return geo([x - half, y - 1.28 * s.size * sy, x + half, y + 0.025], { base: [x, y] });
     }
     case "moon": case "sun": {
       const r = s.r, y = s.y;
@@ -378,6 +393,24 @@ export function ridgeTop(s, k, x) {
 }
 /** A layer's depth: the far ridge at the element's depth, each nearer one 0.1 closer. @param {any} s @param {number} k */
 export const ridgeDepth = (s, k) => Math.min(0.9, (s.depth ?? 0.22) + 0.1 * k);
+
+/** @param {any} s Crowd layout, far row first; stable identities across every rendered frame. */
+export function crowdRow(s) {
+  const n = Math.max(1, Math.round(s.count)), seed = s.seed;
+  return Array.from({ length: n }, (_, i) => {
+    const row = i % 2, columns = Math.ceil((n - row) / 2), cell = s.spread / columns;
+    return {
+      i,
+      x: s.x - s.spread / 2 + cell * (Math.floor(i / 2) + 0.5 + (hash(i, seed) - 0.5) * 0.56),
+      y: s.y + (row - 0.5) * 0.042 + (hash(i, seed + 1) - 0.5) * 0.008,
+      size: s.size * (0.72 + 0.18 * row + 0.16 * hash(i, seed + 2)),
+      phase: hash(i, seed + 3) * Math.PI * 2,
+      shirt: Math.floor(hash(i, seed + 4) * 6),
+      hair: Math.floor(hash(i, seed + 5) * 3),
+      skin: Math.floor(hash(i, seed + 6) * 4),
+    };
+  }).sort((a, b) => a.y - b.y);
+}
 
 /** The pines of a row: x, size (short-edge fraction) and foot y, far (higher) ones first. @param {any} s */
 export function treeRow(s) {

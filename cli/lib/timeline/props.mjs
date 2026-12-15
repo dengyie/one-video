@@ -6,12 +6,21 @@ import { settledElement } from "../../../shared/tableau.mjs";
 
 export { settledElement };
 
+const HUD_KINDS = new Set(["route-tree", "comment-feed", "progress-bar", "lock"]);
+
 // An inherited canvas item arrives in its final form: already shown, morphs applied.
 export const settled = (it) => {
   const { morph = [], at: _a, cue: _c, ...rest } = it;
-  const last = morph.length ? morph[morph.length - 1] : {};
-  const { at: _ma, cue: _mc, t: _mt, ...state } = last;
-  return { ...rest, ...state, t: 0, settled: true };
+  const hud = HUD_KINDS.has(it.type) || morph.some(({ type }) => HUD_KINDS.has(type));
+  const updates = hud ? morph : morph.slice(-1);
+  for (const { at: _ma, cue: _mc, t: _mt, ...state } of updates) {
+    if (hud && state.type && state.type !== rest.type) {
+      delete rest.w;
+      delete rest.h;
+    }
+    Object.assign(rest, state);
+  }
+  return { ...rest, t: 0, settled: true };
 };
 
 // Resolve every `at`/`cue` in a canvas / footage scene's props to `t` (scene seconds).
@@ -22,19 +31,22 @@ export function resolvePropTimes(type, props, ctx, errors, where) {
     delete o.narrationTerm;
   };
   // `beat`: camera moves snap like shots ("beat", or "bar" for cuts and speed-ups).
+  const snap = (o, t, beat, bounds) => {
+    if (!beat || !ctx.snap || !ctx.beats?.length || o.snap === false) return t;
+    const accept = bounds && ((time) => r3(time) > bounds[0] && r3(time) < bounds[1]);
+    if (accept && !accept(t)) return t;
+    if (ctx.align) return ctx.align(t, o.cut ? "cut" : beat === "reveal" ? "reveal" : "motion", undefined, undefined, beat === "bar", accept);
+    const eligible = (grid) => accept ? grid?.filter((b) => accept(b - ctx.start)) : grid;
+    const abs = ctx.start + t;
+    return (beat === "bar" ? snapToBar(abs, eligible(ctx.beats), eligible(ctx.downbeats)) : snapToBeat(abs, eligible(ctx.beats), 0.12)) - ctx.start;
+  };
   const fix = (o, label, beat) => {
     if (!o || (o.at === undefined && o.cue === undefined)) return;
     const res = resolveWhen(o, ctx);
     if (res.error) { errors.push(`${where} ${label}: ${res.error}`); return; }
-    let t = clampT(res.t, ctx.duration);
-    if (beat && ctx.snap && ctx.beats?.length && o.snap !== false) {
-      if (ctx.align) t = ctx.align(t, o.cut ? "cut" : beat === "reveal" ? "reveal" : "motion", undefined, undefined, beat === "bar");
-      else {
-        const abs = ctx.start + t;
-        t = (beat === "bar" ? snapToBar(abs, ctx.beats, ctx.downbeats) : snapToBeat(abs, ctx.beats, 0.12)) - ctx.start;
-      }
-    }
-    o.t = r3(clampT(t, ctx.duration));
+    const t = clampT(res.t, ctx.duration);
+    o.t = r3(clampT(snap(o, t, beat), ctx.duration));
+    return t;
   };
   if (type === "canvas") {
     for (const [i, it] of (props.items ?? []).entries()) {
@@ -55,7 +67,24 @@ export function resolvePropTimes(type, props, ctx, errors, where) {
       el.to?.sort((a, b) => a.t - b.t);
       for (const [j, k] of (el.strikes ?? []).entries()) { fix(k, `${name} strike ${j}`, "reveal"); k.t ??= 0; }
     }
-    for (const [i, v] of (props.camera ?? []).entries()) { fix(v, `camera ${i}`, i === 0 ? null : v.cut ? "bar" : "beat"); v.t ??= 0; }
+    const camera = (props.camera ?? []).map((key, i) => {
+      const beat = key.cut ? "bar" : "beat";
+      const t = fix(key, `camera ${i}`, i > 0 && !key.returnToOpening ? beat : null);
+      key.t ??= 0;
+      return { key, beat, t: t ?? key.t };
+    });
+    if (camera.some(({ key }) => key.returnToOpening)) {
+      camera.sort((a, b) => r3(a.t) - r3(b.t));
+      for (const [i, { key, beat, t }] of camera.entries()) {
+        if (!key.returnToOpening || (i === 0 && !props.inherit)) continue;
+        const prev = camera[i - 1], next = camera[i + 1];
+        const bounds = [
+          Math.max(0, r3(prev?.t ?? 0), prev?.key.t ?? 0),
+          Math.min(ctx.duration, r3(next?.t ?? ctx.duration), next?.key.t ?? ctx.duration),
+        ];
+        key.t = r3(snap(key, t, beat, bounds));
+      }
+    }
     // Cues may resolve out of the order the keys were written in; the camera plays them by time.
     props.camera?.sort((a, b) => a.t - b.t);
   }
