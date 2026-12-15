@@ -95,6 +95,12 @@ export function loadPlan(project, { target, narrativeOnly = false } = {}) {
     const carried = (frag.continuityContext ?? []).flatMap(({ scenes }) => scenes.map(({ type, props }) =>
       type === "canvas" ? props?.items : type === "tableau" ? props?.elements : null));
     for (const id of assetRefs([frag.storyboard, carried, project.config.watermark])) scopedAssets.add(id);
+    for (const { shots } of frag.storyboard?.scenes ?? []) {
+      if (!Array.isArray(shots)) continue;
+      for (const shot of shots) {
+        if (shot.visualSource?.footage) scopedAssets.add(shot.visualSource.footage);
+      }
+    }
   }
   return {
     ...base,
