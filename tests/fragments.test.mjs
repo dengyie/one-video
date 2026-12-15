@@ -344,6 +344,30 @@ test("fragment approvals lock script and blueprint together and track local boar
   assert.throws(() => requireFragmentApproval(project), /approve blueprint/);
 });
 
+test("fragment approval and target validation count carried canvas explanations", (t) => {
+  const fixture = baseMixedFixture();
+  const [head, tail] = fixture["plan/blueprint.json"].fragments;
+  const identity = { pipeline: tail.pipeline, style: tail.style };
+  Object.assign(head, identity);
+  Object.assign(fixture["plan/fragments/f1_world/fragment.json"], identity);
+  tail.continueVisualState = true;
+  fixture["plan/assets.json"] = fixture["plan/fragments/f2_evidence/assets.json"];
+  delete fixture["plan/fragments/f2_evidence/assets.json"];
+  Object.assign(fixture["plan/fragments/f1_world/storyboard.json"].scenes[0], {
+    type: "canvas", props: { items: [{ id: "sample", type: "stat", value: 1, x: 300, y: 200 },
+      { id: "photo", type: "image", asset: "sample_photo", x: 600, y: 200, w: 180, h: 120 }] },
+  });
+  const [first, second] = fixture["plan/fragments/f2_evidence/storyboard.json"].scenes;
+  Object.assign(first, { type: "canvas", props: { inherit: true, items: [] } });
+  Object.assign(second, { type: "title", props: { title: "Takeaway" } });
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const args of [["approve", "blueprint"], ["approve", "storyboard"], ["fragment", "validate", tail.id, "--json"]]) {
+    const result = onevideo(root, ...args);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  }
+});
+
 test("upstream explicitly rejects a project with a blueprint even without mode", (t) => {
   const fixture = baseMixedFixture({ config: { mode: undefined, upstream: { version: 1, projectId: "neutral" } } });
   const root = makeTempProject(fixture);

@@ -7,6 +7,28 @@ import { fragmentPipelineDef, isBrightStyle } from "./registry.mjs";
 
 const INHERITABLE_SCENES = new Set(["canvas", "tableau"]);
 
+function continuityContext(project, blueprint, target) {
+  const context = [];
+  for (let i = blueprint.fragments.findIndex(({ id }) => id === target); i > 0;) {
+    const entry = blueprint.fragments[i];
+    if (!entry.continueVisualState) break;
+    const previous = blueprint.fragments[--i];
+    if (previous.pipeline !== entry.pipeline || previous.style !== entry.style) break;
+    try {
+      const board = readJson(join(fragmentDir(project, previous.id), "storyboard.json"));
+      const schema = loadSchema("storyboard");
+      if (validate(schema, board).length
+        || board.scenes.some((scene) => validate(schema.props?.[scene.type], scene.props ?? {}, schema).length)
+        || board.scenes.length !== previous.sceneIds.length
+        || board.scenes.some((scene, index) => scene.id !== previous.sceneIds[index])) break;
+      context.unshift({ ...previous, scenes: board.scenes });
+    } catch {
+      break;
+    }
+  }
+  return context;
+}
+
 export { blueprintPath, fragmentDir, hasFragments } from "../core/fragment-inputs.mjs";
 
 export function loadBlueprint(project) {
@@ -280,6 +302,7 @@ export function loadFragmentPlan(project, { script = null, baseAssets = null, ta
     blueprint,
     fragments,
     storyboard: mergedScenes.length ? { scenes: mergedScenes } : null,
+    continuityContext: target && !narrativeOnly ? continuityContext(project, blueprint, target) : [],
     assets: mergedAssets,
     visualAnchor,
     issues,
