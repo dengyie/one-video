@@ -12,3 +12,8 @@ export function stickerGeometry(art, size = 360, outlineWidth = 8) {
 
 /** @param {string} text @param {number} labelWidth */
 export const stampFontSize = (text, labelWidth) => Math.min(40, Math.max(1, labelWidth - 28) / Math.max(1, textEms(text)));
+
+export const STICKER_ENTRY_SECONDS = 0.58;
+
+/** @param {number} duration */
+export const stickerMotionScale = (duration) => Math.min(1, Math.max(0.001, duration) / STICKER_ENTRY_SECONDS);

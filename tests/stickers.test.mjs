@@ -8,6 +8,7 @@ import { assetSourceHash, prepareCutout } from "../cli/lib/assets/cutout.mjs";
 import { layoutGate, schemaGate } from "../cli/lib/review/gates.mjs";
 import { overlayProbeFrames } from "../cli/lib/review/probe.mjs";
 import { compileTimeline } from "../cli/lib/timeline/index.mjs";
+import { stickerMotionScale } from "../shared/sticker.mjs";
 import { example } from "./helpers.mjs";
 
 const cutout = { file: `assets/cutouts/${"a".repeat(64)}.png`, sourceHash: "b".repeat(64), width: 240, height: 180 };
@@ -76,6 +77,13 @@ test("a caption beside the art and above the tags does not collide with the stic
 test("the stills probe samples a sticker during and after entry", () => {
   const scene = { from: 0, duration: 3, durationInFrames: 90, overlays: [{ ...sticker, t: 1, end: 3 }] };
   assert.deepEqual(overlayProbeFrames(scene, 30, []), [39, 60]);
+});
+
+test("a six-frame sticker fits the stamp impact and third tag reveal before its last frame", () => {
+  const motionTime = (4 / 30) / stickerMotionScale(6 / 30);
+  assert.ok(motionTime >= 0.24 + 0.14);
+  assert.ok(motionTime >= 0.12 + 2 * 0.045 + 0.15);
+  assert.equal(stickerMotionScale(1), 1);
 });
 
 const python = process.env.ONEVIDEO_PY ?? "python3";

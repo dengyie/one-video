@@ -11,6 +11,7 @@ import { cameraMoving } from "../engine/camera";
 import { logProbe, probeBoxes } from "../engine/probe";
 import { resolveLabelFont, resolveSurface } from "../../../shared/theme.mjs";
 import { LOWER_THIRD as LT } from "../../../shared/safe-layout.mjs";
+import { stickerMotionScale } from "../../../shared/sticker.mjs";
 
 // Overlay layer: motion graphics placed on top of any scene at a cue (compiled to `t`, seconds
 // scene-relative, and `end`). Positions are fractions of the frame; sizes are layout units.
@@ -95,7 +96,8 @@ export const Overlays: React.FC<{ heldLabels?: LayerRef; frameLabels?: LayerRef 
           if (t < o.t - 0.05 || t > o.end) return null;
           const vis = shown(o);
           if (vis <= 0) return null;
-          const out = clamp01((o.end - t) / FADE);
+          const fade = o.type === "sticker" ? FADE * stickerMotionScale(o.end - o.t) : FADE;
+          const out = clamp01((o.end - t) / fade);
           // Under the probe the stickers take hit tests, so coverage follows their drawn (rotated) shape.
           return <div key={i} data-ov={i} style={{ display: "contents", pointerEvents: probe ? "auto" : undefined }}><OverlayView o={o} i={i} local={t - o.t} out={(o.type === "flash" ? 1 : out) * vis} /></div>;
         })}

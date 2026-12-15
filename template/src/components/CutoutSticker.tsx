@@ -3,7 +3,7 @@ import { Img, spring, staticFile, useVideoConfig } from "remotion";
 import type { Overlay } from "../engine/types";
 import { useLayout } from "../engine/context";
 import { clamp01 } from "../engine/motion";
-import { stampFontSize, stickerGeometry } from "../../../shared/sticker.mjs";
+import { STICKER_ENTRY_SECONDS, stampFontSize, stickerGeometry, stickerMotionScale } from "../../../shared/sticker.mjs";
 
 export const CutoutSticker: React.FC<{ o: Overlay; x: number; y: number; local: number; out: number }> = ({ o, x, y, local, out }) => {
   const filterId = useId();
@@ -15,15 +15,16 @@ export const CutoutSticker: React.FC<{ o: Overlay; x: number; y: number; local: 
   const edge = outlineWidth * u;
   const entry = o.entry ?? "pop";
   const slap = entry === "slap";
+  const motionTime = local / stickerMotionScale(o.end - o.t);
   const k = entry === "none" ? 1 : spring({
-    frame: local * fps, fps, durationInFrames: Math.round(0.58 * fps),
+    frame: motionTime * fps, fps, durationInFrames: Math.round(STICKER_ENTRY_SECONDS * fps),
     config: { damping: slap ? 13 : 12, stiffness: slap ? 220 : 150 },
   });
   const scale = slap ? 1 + 0.29 * (1 - k) : 0.58 + 0.42 * k;
-  const shake = entry === "wobble" || slap ? Math.sin(local * 33) * (1 - clamp01(local / 0.54)) ** 2 : 0;
+  const shake = entry === "wobble" || slap ? Math.sin(motionTime * 33) * (1 - clamp01(motionTime / 0.54)) ** 2 : 0;
   const rotation = (o.rotate ?? 0) + (slap ? -9 * (1 - k) + 4 * shake : 11 * shake);
 
-  const stampTime = local - (entry === "none" ? 0 : 0.24);
+  const stampTime = motionTime - (entry === "none" ? 0 : 0.24);
   const hit = clamp01(stampTime / 0.14);
   const bounce = stampTime > 0.14 ? Math.sin((stampTime - 0.14) * 58) * (1 - clamp01((stampTime - 0.14) / 0.19)) ** 2 : 0;
   const stampFont = o.stamp ? stampFontSize(o.stamp.text, labelWidth) * u : 0;
@@ -32,7 +33,7 @@ export const CutoutSticker: React.FC<{ o: Overlay; x: number; y: number; local: 
   return (
     <div style={{
       position: "absolute", left: x, top: y, width: w * u, height: h * u,
-      opacity: out * (entry === "none" ? 1 : clamp01(local / 0.09)),
+      opacity: out * (entry === "none" ? 1 : clamp01(motionTime / 0.09)),
       transform: `translate(-50%, -50%) translateY(${(slap ? -28 : 14) * (1 - k) * u}px) rotate(${rotation}deg) scale(${scale})`,
     }}>
       {edge > 0 && <svg width={0} height={0} style={{ position: "absolute" }} aria-hidden>
@@ -64,7 +65,7 @@ export const CutoutSticker: React.FC<{ o: Overlay; x: number; y: number; local: 
         transform: "translateX(-50%)", display: "flex", justifyContent: "center", gap: 6 * u,
       }}>
         {o.tags.map((tag, i) => {
-          const settle = entry === "none" ? 1 : clamp01((local - 0.12 - 0.045 * i) / 0.15);
+          const settle = entry === "none" ? 1 : clamp01((motionTime - 0.12 - 0.045 * i) / 0.15);
           return <span key={i} style={{
             alignSelf: "center", minWidth: 0, padding: `0 ${12 * u}px`, borderRadius: tagHeight * u,
             background: ["#ffe16b", "#c9f7ed", "#ffe1ec"][i], color: "#43274f",
