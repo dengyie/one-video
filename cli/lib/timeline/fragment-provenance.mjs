@@ -5,12 +5,19 @@ import { selectedMusicEntry } from "../library/music.mjs";
 
 const rangeSourceHash = (project) => {
   const music = effectiveMusicConfig(project.root, project.config);
-  return sha256(JSON.stringify([mixInputHashes(project, selectedMusicEntry(music)), music, loadMusicGrid(project.root, music)]));
+  let entry;
+  try {
+    entry = selectedMusicEntry(music);
+  } catch {
+    return null;
+  }
+  return sha256(JSON.stringify([mixInputHashes(project, entry), music, loadMusicGrid(project.root, music)]));
 };
 
 export function withFragmentRangeProvenance(project, timeline) {
   if (timeline.fragments?.length && hasFragments(project)) {
-    timeline.fragmentRangeSource = rangeSourceHash(project);
+    const source = rangeSourceHash(project);
+    if (source) timeline.fragmentRangeSource = source;
   }
   return timeline;
 }

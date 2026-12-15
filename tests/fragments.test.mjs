@@ -520,6 +520,26 @@ test("fragment list only displays cached frame ranges backed by current sources"
   assert.equal(Object.hasOwn(stale.fragments[1], "from"), false);
 });
 
+test("timeline --force writes without verified fragment ranges when its catalog track is unknown", (t) => {
+  const fixture = baseMixedFixture({ config: { music: { track: "missing-fragment-fixture-track" } } });
+  delete fixture["plan/blueprint.json"].fragments[0].bridgeOut.musicCue;
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const normal = onevideo(root, "timeline");
+  assert.equal(normal.status, 1);
+  assert.match(normal.stdout + normal.stderr, /\[timeline\] unknown music track "missing-fragment-fixture-track"/);
+  const forced = onevideo(root, "timeline", "--force");
+  assert.equal(forced.status, 0, forced.stdout + forced.stderr);
+  const timeline = JSON.parse(readFileSync(join(root, "plan", "timeline.json"), "utf8"));
+  assert.equal(timeline.fragments.length, 2);
+  assert.equal(timeline.fragmentRangeSource, undefined);
+  const listed = onevideo(root, "fragment", "list", "--json");
+  assert.equal(listed.status, 0, listed.stderr);
+  const list = JSON.parse(listed.stdout);
+  assert.equal(list.rangeStatus, "unverified");
+  assert.equal(list.fragments[0].from, undefined);
+});
+
 test("changing only the selected catalog loop marks cached fragment ranges stale", (t) => {
   const entry = loadMusicCatalog().entries.find(({ id }) => id === "incompetech-stoic-morning");
   const fixture = baseMixedFixture({ config: { music: { track: entry.id } } });
