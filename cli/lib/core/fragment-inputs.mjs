@@ -1,7 +1,8 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { readJson } from "./project.mjs";
-import { validateNamed } from "./schema.mjs";
+import { existsSync, realpathSync } from "node:fs";
+import { join, sep } from "node:path";
+import { readJson, UserError } from "./project.mjs";
+import { assetRefs } from "./asset-references.mjs";
+import { validateNamed, validateStoryboard } from "./schema.mjs";
 
 export const BLUEPRINT = "plan/blueprint.json";
 export const FRAGMENT_NARRATIVE_INPUTS = ["plan/script.json", BLUEPRINT];
@@ -9,21 +10,126 @@ export const blueprintPath = (project) => join(project.root, BLUEPRINT);
 export const fragmentDir = (project, id) => join(project.root, "plan", "fragments", id);
 export const hasFragments = (project) => project.config?.mode === "fragmented" || existsSync(blueprintPath(project));
 
-export function fragmentStoryboardProducts(project) {
-  try {
-    const blueprint = readJson(blueprintPath(project), null);
-    if (validateNamed("blueprint", blueprint).length) return [];
-    const files = [...FRAGMENT_NARRATIVE_INPUTS];
-    const optional = (path) => { if (existsSync(join(project.root, path))) files.push(path); };
-    optional("plan/assets.json");
-    for (const { id } of blueprint.fragments) {
-      const dir = `plan/fragments/${id}`;
-      files.push(`${dir}/storyboard.json`);
-      optional(`${dir}/fragment.json`);
-      optional(`${dir}/assets.json`);
+export function resolveFragmentSources(project, { target, narrativeOnly = false, allowMissingBoards = false } = {}) {
+  const issues = [], files = [], fragments = [], manifests = [];
+  const assets = new Map(), assetOwners = new Map(), owners = new Map(), declared = new Set();
+  const report = (gate, msg, at) => issues.push({ level: "error", gate, msg, ...(at && { at }) });
+  const read = (path, schema, { required, at } = {}) => {
+    const abs = join(project.root, path);
+    if (!existsSync(abs)) {
+      if (required) report("files", `missing ${path}`, at);
+      return null;
     }
-    return files;
-  } catch {
-    return [];
+    try {
+      const value = readJson(abs);
+      const errors = schema === "storyboard" ? validateStoryboard(value) : validateNamed(schema, value);
+      for (const msg of errors) report(`schema:${schema}`, `${path}: ${msg}`, at);
+      if (errors.length) return null;
+      files.push(path);
+      return value;
+    } catch (e) {
+      report(`schema:${schema}`, e.message, at);
+      return null;
+    }
+  };
+  const blueprint = read(BLUEPRINT, "blueprint", { required: true });
+  const narration = read("plan/script.json", "script", { required: !allowMissingBoards });
+  const media = new Map();
+  const addManifest = (path, fragment) => {
+    const manifest = read(path, "assets", { at: fragment && { fragment } });
+    if (!manifest) return [];
+    manifests.push({ path, manifest });
+    for (const item of manifest.items) {
+      const at = { ...(fragment && { fragment }), asset: item.id };
+      if (assets.has(item.id)) report("fragment-assets", `duplicate asset id "${item.id}"; declare shared assets once in plan/assets.json`, at);
+      else {
+        assets.set(item.id, item);
+        assetOwners.set(item.id, fragment);
+      }
+      const paths = [item.file, item.cutout?.file, typeof item.lut === "object" ? item.lut.file : null].filter((value) => value !== undefined && value !== null);
+      for (const file of paths) {
+        const rel = `public/${file}`;
+        const abs = join(project.root, rel);
+        if (/[\\:?#]/.test(file) || file.split("/").some((part) => !part || part === "." || part === "..")
+          || (existsSync(abs) && !realpathSync(abs).startsWith(realpathSync(join(project.root, "public")) + sep))) {
+          report("fragment-assets", `asset "${item.id}" has an invalid public path "${file}"`, at);
+        } else {
+          if (!media.has(item.id)) media.set(item.id, []);
+          media.get(item.id).push(rel);
+        }
+      }
+    }
+    return manifest.items.map(({ id }) => id);
+  };
+  if (!narrativeOnly) addManifest("plan/assets.json");
+  if (blueprint) {
+    for (const [index, entry] of blueprint.fragments.entries()) {
+      const at = { fragment: entry.id };
+      if (declared.has(entry.id)) {
+        report("fragment", `duplicate fragment id "${entry.id}" in blueprint.json`, at);
+        continue;
+      }
+      declared.add(entry.id);
+      for (const scene of entry.sceneIds) {
+        if (owners.has(scene)) report("fragment", `blueprint scene "${scene}" is declared more than once`, { ...at, scene });
+        else owners.set(scene, entry.id);
+      }
+      if (target && target !== entry.id) continue;
+      const dir = `plan/fragments/${entry.id}`;
+      const meta = narrativeOnly ? null : read(`${dir}/fragment.json`, "fragment", { at });
+      const board = narrativeOnly ? null : read(`${dir}/storyboard.json`, "storyboard", { at, required: !allowMissingBoards });
+      const localAssetIds = narrativeOnly ? [] : addManifest(`${dir}/assets.json`, entry.id);
+      if (board && (board.scenes.length !== entry.sceneIds.length || board.scenes.some((scene, i) => scene.id !== entry.sceneIds[i]))) {
+        report("fragment", `${dir}/storyboard.json scene IDs must match blueprint sceneIds in order`, at);
+      }
+      if (meta) for (const field of ["id", "pipeline", "style", "beat", "energy"]) {
+        if (meta[field] !== entry[field]) report("fragment", `${dir}/fragment.json ${field} disagrees with blueprint.json`, at);
+      }
+      fragments.push({ entry, index, board, localAssetIds });
+    }
+    if (target && !declared.has(target)) throw new UserError(`unknown fragment "${target}" (available: ${[...declared].join(", ")})`);
+    const callback = blueprint.theme.callback;
+    if (callback) for (const field of ["fromFragment", "toFragment"]) {
+      if (!declared.has(callback[field])) report("fragment", `blueprint callback.${field} "${callback[field]}" is not a declared fragment`);
+    }
+    if (narration) {
+      const seen = new Set();
+      const expected = [...owners.keys()];
+      narration.scenes.forEach(({ id, fragmentId }, i) => {
+        const owner = owners.get(id);
+        const at = { fragment: owner ?? fragmentId, scene: id };
+        if (seen.has(id)) report("fragment", `duplicate script scene "${id}"`, at);
+        if (!owner) report("fragment", `script scene "${id}" is missing from the blueprint`, at);
+        else if (fragmentId && fragmentId !== owner) report("fragment", `script scene "${id}" declares fragmentId "${fragmentId}" but belongs to "${owner}" in blueprint.json`, at);
+        if (owner && expected[i] !== id) report("fragment", `script scene "${id}" is out of blueprint order (position ${i + 1} expects "${expected[i] ?? "(none)"}")`, at);
+        seen.add(id);
+      });
+      for (const [id, fragment] of owners) {
+        if (!seen.has(id)) report("fragment", `blueprint scene "${id}" is missing from plan/script.json`, { fragment, scene: id });
+      }
+    }
   }
+  for (const { entry, board } of fragments) for (const scene of board?.scenes ?? []) {
+    for (const asset of assetRefs([scene.props, scene.backdrop, scene.overlays])) {
+      const owner = assetOwners.get(asset);
+      const at = { fragment: entry.id, scene: scene.id, asset };
+      if (!assets.has(asset)) report("fragment-assets", `scene "${scene.id}" uses undeclared asset "${asset}"`, at);
+      else if (owner && owner !== entry.id) report("fragment-assets", `scene "${scene.id}" uses "${asset}" from fragment "${owner}"; declare shared assets in plan/assets.json`, at);
+    }
+  }
+  const storyboard = { scenes: fragments.flatMap(({ board }) => board?.scenes ?? []) };
+  const used = assetRefs([storyboard, project.config.watermark]);
+  const mediaFiles = [...new Set([...used].flatMap((id) => media.get(id) ?? []))].sort();
+  return { blueprint, script: narration, fragments, storyboard, assets: { items: [...assets.values()] }, manifests, files, mediaFiles, issues };
+}
+
+export function requireFragmentSources(project, options) {
+  const sources = resolveFragmentSources(project, options);
+  if (sources.issues.length) throw new UserError(sources.issues.map(({ msg }) => msg).join("\n"));
+  return sources;
+}
+
+export function fragmentStoryboardProducts(project) {
+  const sources = resolveFragmentSources(project);
+  return sources.issues.length ? [] : sources.files;
 }

@@ -68,7 +68,7 @@ async function grabFrame(src, t, out) {
 // Clips render from a JPEG sequence next to the mp4 (assets/<id>.frames/0001.jpg…): <Img> per frame
 // is deterministic and light, where <OffthreadVideo>'s frame cache shrinks with free memory and on
 // a 2 GB render node evicts frames as soon as they are decoded ("No frame found at position").
-export const framesDir = (file) => file.replace(/\.mp4$/i, ".frames");
+export const framesDir = (file) => /\.mp4$/i.test(file) ? file.replace(/\.mp4$/i, ".frames") : `${file}.frames`;
 // Depth map made by `onevideo depth`: one PNG for an image, a PNG sequence dir for a video.
 export const depthPath = (a) => (a.kind === "video" ? a.file.replace(/\.mp4$/i, ".depth") : a.file.replace(/\.[a-z0-9]+$/i, ".depth.png"));
 // Coarse luma grid written alongside it, for text legibility (see cli/py/luma.py).

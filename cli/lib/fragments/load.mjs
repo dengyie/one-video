@@ -1,8 +1,7 @@
 import { existsSync } from "node:fs";
-import { join } from "node:path";
 import { UserError, readJson, styleDef } from "../core/project.mjs";
-import { blueprintPath, fragmentDir } from "../core/fragment-inputs.mjs";
-import { loadSchema, validate, validateNamed } from "../core/schema.mjs";
+import { blueprintPath, resolveFragmentSources } from "../core/fragment-inputs.mjs";
+import { validateNamed } from "../core/schema.mjs";
 import { fragmentPipelineDef, isBrightStyle } from "./registry.mjs";
 
 const INHERITABLE_SCENES = new Set(["canvas", "tableau"]);
@@ -11,7 +10,11 @@ export { blueprintPath, fragmentDir, hasFragments } from "../core/fragment-input
 
 export function loadBlueprint(project) {
   const p = blueprintPath(project);
-  return existsSync(p) ? readJson(p) : null;
+  if (!existsSync(p)) return null;
+  const blueprint = readJson(p);
+  const errors = validateNamed("blueprint", blueprint);
+  if (errors.length) throw new UserError(`invalid blueprint: ${errors.join("; ")}`);
+  return blueprint;
 }
 
 export function applyVisualAnchor(style, visualAnchor) {
@@ -23,49 +26,17 @@ export function applyVisualAnchor(style, visualAnchor) {
   return out;
 }
 
-export function loadFragmentPlan(project, { script = null, baseAssets = null, target, narrativeOnly = false } = {}) {
-  const issues = [];
-  const bpPath = blueprintPath(project);
-  if (!existsSync(bpPath)) {
-    issues.push({ level: "error", gate: "files", msg: "missing plan/blueprint.json (required for fragmented mode)" });
-    return { blueprint: null, fragments: [], storyboard: null, assets: baseAssets, visualAnchor: null, issues };
-  }
-
-  let blueprint;
-  try {
-    blueprint = readJson(bpPath);
-  } catch (e) {
-    issues.push({ level: "error", gate: "schema:blueprint", msg: e.message });
-    return { blueprint: null, fragments: [], storyboard: null, assets: baseAssets, visualAnchor: null, issues };
-  }
-
-  for (const msg of validateNamed("blueprint", blueprint)) {
-    issues.push({ level: "error", gate: "schema:blueprint", msg });
-  }
-  if (issues.length) {
-    return { blueprint, fragments: [], storyboard: null, assets: baseAssets, visualAnchor: blueprint?.visualAnchor ?? null, issues };
-  }
-
-  const visualAnchor = blueprint.visualAnchor ?? null;
+export function loadFragmentPlan(project, options = {}) {
+  const { target } = options;
+  const sources = resolveFragmentSources(project, options);
+  const { blueprint, script, assets, issues } = sources;
+  const visualAnchor = blueprint?.visualAnchor ?? null;
   const allowVividNight = visualAnchor?.allowVividNight === true;
-  const seenFragIds = new Set(blueprint.fragments.map(({ id }) => id));
-  if (target) fragmentSceneIds(blueprint, target);
-  const visited = new Set();
-  const seenSceneIds = new Map();
   const mergedScenes = [];
-  const assetItems = new Map();
-  if (!narrativeOnly) for (const item of baseAssets?.items ?? []) assetItems.set(item.id, item);
-
   const fragments = [];
-  for (const [index, entry] of blueprint.fragments.entries()) {
-    if (target && entry.id !== target) continue;
+  for (const { entry, index, board: sb, localAssetIds } of sources.fragments) {
     const addIssue = (issue) => issues.push({ ...issue, at: { ...issue.at, fragment: entry.id } });
     const fragTag = `fragment "${entry.id}"`;
-    if (visited.has(entry.id)) {
-      addIssue({ level: "error", gate: "fragment", msg: `${fragTag}: duplicate fragment id in blueprint.json` });
-      continue;
-    }
-    visited.add(entry.id);
 
     let pipeDef = null;
     try {
@@ -99,82 +70,7 @@ export function loadFragmentPlan(project, { script = null, baseAssets = null, ta
       }
     }
 
-    if (narrativeOnly) continue;
-    const dir = fragmentDir(project, entry.id);
-    const metaPath = join(dir, "fragment.json");
-    if (existsSync(metaPath)) {
-      try {
-        const meta = readJson(metaPath);
-        for (const msg of validateNamed("fragment", meta)) {
-          addIssue({ level: "error", gate: "schema:fragment", msg: `${fragTag}: ${msg}` });
-        }
-        for (const field of ["id", "pipeline", "style", "beat", "energy"]) {
-          if (meta[field] !== undefined && meta[field] !== entry[field]) {
-            addIssue({
-              level: "error",
-              gate: "fragment",
-              msg: `${fragTag}: fragment.json ${field} (${JSON.stringify(meta[field])}) disagrees with blueprint.json (${JSON.stringify(entry[field])})`,
-            });
-          }
-        }
-      } catch (e) {
-        addIssue({ level: "error", gate: "schema:fragment", msg: `${fragTag}: ${e.message}` });
-      }
-    }
-
-    const sbPath = join(dir, "storyboard.json");
-    if (!existsSync(sbPath)) {
-      addIssue({ level: "error", gate: "files", msg: `${fragTag}: missing plan/fragments/${entry.id}/storyboard.json` });
-      continue;
-    }
-
-    let sb;
-    try {
-      sb = readJson(sbPath);
-    } catch (e) {
-      addIssue({ level: "error", gate: "schema:storyboard", msg: `${fragTag}: ${e.message}` });
-      continue;
-    }
-
-    const sbSchema = loadSchema("storyboard");
-    const sbErrors = validate(sbSchema, sb);
-    if (!sbErrors.length) {
-      (sb.scenes ?? []).forEach((sc, idx) => validate(sbSchema.props?.[sc.type], sc.props ?? {}, sbSchema, `$.scenes[${idx}](${sc.id}).props`, sbErrors));
-    }
-    for (const msg of sbErrors) {
-      addIssue({ level: "error", gate: "schema:storyboard", msg: `${fragTag}: ${msg}` });
-    }
-    if (sbErrors.length) continue;
-
-    const fragAssetsPath = join(dir, "assets.json");
-    const localAssetIds = [];
-    if (existsSync(fragAssetsPath)) {
-      try {
-        const fa = readJson(fragAssetsPath);
-        for (const msg of validateNamed("assets", fa)) {
-          addIssue({ level: "error", gate: "schema:assets", msg: `${fragTag}: ${msg}` });
-        }
-        for (const item of fa.items ?? []) {
-          localAssetIds.push(item.id);
-          if (assetItems.has(item.id)) {
-            addIssue({ level: "error", gate: "fragment-assets", at: { asset: item.id }, msg: `${fragTag}: duplicate asset id "${item.id}" across manifests; declare shared assets once in plan/assets.json` });
-          } else {
-            assetItems.set(item.id, item);
-          }
-        }
-      } catch (e) {
-        addIssue({ level: "error", gate: "schema:assets", msg: `${fragTag}: ${e.message}` });
-      }
-    }
-
-    const sbIds = (sb.scenes ?? []).map((s) => s.id);
-    if (sbIds.length !== entry.sceneIds.length || sbIds.some((id, idx) => id !== entry.sceneIds[idx])) {
-      addIssue({
-        level: "error",
-        gate: "fragment",
-        msg: `${fragTag}: storyboard scene ids [${sbIds.join(", ")}] must match blueprint sceneIds [${entry.sceneIds.join(", ")}]`,
-      });
-    }
+    if (!sb) continue;
 
     const previous = blueprint.fragments[index - 1];
     const predecessor = mergedScenes.at(-1);
@@ -215,17 +111,6 @@ export function loadFragmentPlan(project, { script = null, baseAssets = null, ta
         }
         availableWorlds.add(sc.type);
       }
-      if (seenSceneIds.has(sc.id)) {
-        addIssue({
-          level: "error",
-          gate: "fragment",
-          at: { scene: sc.id },
-          msg: `${fragTag}: scene "${sc.id}" already defined in fragment "${seenSceneIds.get(sc.id)}"`,
-        });
-      } else {
-        seenSceneIds.set(sc.id, entry.id);
-      }
-
       mergedScenes.push(sc);
     }
 
@@ -238,62 +123,15 @@ export function loadFragmentPlan(project, { script = null, baseAssets = null, ta
     });
   }
 
-  if (blueprint.theme?.callback) {
-    const { fromFragment, toFragment } = blueprint.theme.callback;
-    if (!seenFragIds.has(fromFragment)) {
-      issues.push({ level: "error", gate: "fragment", msg: `blueprint callback.fromFragment "${fromFragment}" is not a declared fragment` });
-    }
-    if (!seenFragIds.has(toFragment)) {
-      issues.push({ level: "error", gate: "fragment", msg: `blueprint callback.toFragment "${toFragment}" is not a declared fragment` });
-    }
-  }
-
-  if (narrativeOnly && Array.isArray(script?.scenes)) {
-    for (const entry of blueprint.fragments) for (const id of entry.sceneIds) {
-      if (seenSceneIds.has(id)) issues.push({ level: "error", gate: "fragment", at: { fragment: entry.id, scene: id }, msg: `blueprint scene "${id}" is declared more than once` });
-      seenSceneIds.set(id, entry.id);
-    }
-  }
-  if (Array.isArray(script?.scenes)) {
-    const scriptIds = new Set(script.scenes.map((s) => s.id));
-    const targetIds = new Set(blueprint.fragments.find((entry) => entry.id === target)?.sceneIds);
-    for (const sc of script.scenes) {
-      if (target && !targetIds.has(sc.id) && sc.fragmentId !== target) continue;
-      const owner = seenSceneIds.get(sc.id);
-      if (sc.fragmentId && !seenFragIds.has(sc.fragmentId)) {
-        issues.push({ level: "error", gate: "fragment", at: { fragment: owner ?? sc.fragmentId, scene: sc.id }, msg: `script scene "${sc.id}" references unknown fragmentId "${sc.fragmentId}"` });
-      } else if (sc.fragmentId && owner && sc.fragmentId !== owner) {
-        issues.push({ level: "error", gate: "fragment", at: { fragment: owner, scene: sc.id }, msg: `script scene "${sc.id}" declares fragmentId "${sc.fragmentId}" but belongs to "${owner}" in blueprint.json` });
-      } else if (narrativeOnly && !owner) {
-        issues.push({ level: "error", gate: "fragment", at: { scene: sc.id }, msg: `script scene "${sc.id}" is missing from the blueprint` });
-      }
-    }
-    for (const [sceneId, fragId] of seenSceneIds.entries()) {
-      if (!scriptIds.has(sceneId)) {
-        issues.push({ level: "error", gate: "fragment", at: { fragment: fragId, scene: sceneId }, msg: `fragment "${fragId}" scene "${sceneId}" is missing from plan/script.json` });
-      }
-    }
-  }
-
-  const mergedAssets = assetItems.size > 0 || baseAssets ? { items: [...assetItems.values()] } : null;
   return {
     blueprint,
+    script,
     fragments,
     storyboard: mergedScenes.length ? { scenes: mergedScenes } : null,
-    assets: mergedAssets,
+    assets,
     visualAnchor,
     issues,
   };
-}
-
-export function fragmentSceneIds(timelineOrBlueprint, fragmentId) {
-  const list = timelineOrBlueprint?.fragments ?? [];
-  const hit = list.find((f) => f.id === fragmentId);
-  if (!hit) {
-    const known = list.map((f) => f.id).join(", ");
-    throw new UserError(`unknown fragment "${fragmentId}"${known ? ` (available: ${known})` : ""}`);
-  }
-  return hit.sceneIds;
 }
 
 export function fragmentFrameRange(timeline, fragmentId) {

@@ -31,7 +31,7 @@ import { contrastIssues, contrastReport } from "../lib/review/contrast.mjs";
 import { portraitStillsSamples, previewSamples } from "../lib/review/preview-samples.mjs";
 import { frameLocation, qcEvidence } from "../lib/review/evidence.mjs";
 import { frameRgb } from "../lib/vision/screen.mjs";
-import { assetFileExists, depthTools, ensureClipFrames, fetchProjectAssets, prepareDepth } from "../lib/assets/index.mjs";
+import { assetFileExists, depthTools, ensureClipFrames, fetchProjectAssets, prepareDepth, projectMedia } from "../lib/assets/index.mjs";
 import { IMAGE_DEFAULTS, VIDEO_DEFAULTS } from "../lib/generate/index.mjs";
 import { llmConfig } from "../lib/llm/client.mjs";
 import { effectiveMusicConfig, prepareCutMusic } from "../lib/audio/music.mjs";
@@ -301,6 +301,7 @@ export async function stills(args, { fragment } = {}) {
   if (fragment) {
     plan = loadPlan(project, { target: fragment });
     if (plan.fragments[0]?.continueVisualState) throw new UserError("this fragment inherits the preceding world; use onevideo fragment render for the authoritative appearance");
+    if (!plan.fragmentIssues.some((i) => i.level === "error")) await ensureClipFrames(project, { log, fragment });
   } else {
     await ensureClipFrames(project, { log });
     await ensureVariantTimings(project, { reuseOnly: true });
@@ -774,8 +775,8 @@ async function prepareStems(project, args) {
 // Missing licensed files are fetched, clips get their frame sequences, and depth / luma maps are
 // made when the depth tools exist: subject-aware dives, word dodging and scrims all read them.
 async function prepareMedia(project, context) {
-  if (!existsSync(project.paths.assets)) return;
-  const items = readJson(project.paths.assets).items ?? [];
+  const { assets: { items = [] } } = projectMedia(project);
+  if (!items.length && !existsSync(project.paths.assets)) return;
   if (items.some((a) => !assetFileExists(project.p("public"), a))) {
     const [w, h] = DIMENSIONS[project.config.aspect ?? "16:9"];
     await fetchProjectAssets(project, { aspect: w / h, context }, { log, warn });
