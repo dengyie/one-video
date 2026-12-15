@@ -26,13 +26,15 @@ export async function init(args) {
 
   const base = exampleDir ? readJson(join(exampleDir, CONFIG_FILE)) : {};
   const pipeline = pipelineDef(args.pipeline ?? base.pipeline ?? "data-explainer");
+  const brightStyles = new Set(["playful-collage", "bright-play", "bright-paper"]);
+  const defaultStyle = brightStyles.has(pipeline.defaults?.style) ? pipeline.defaults.style : "playful-collage";
   const config = {
     name: basename(dir),
     title: args.title ?? base.title ?? basename(dir),
     pipeline: pipeline.name,
     ...pipeline.defaults,
     ...(!exampleDir && {
-      style: "playful-collage",
+      style: defaultStyle,
       directorIntent: true,
       soundDirection: true,
       tts: { ...pipeline.defaults.tts, acceptance: true },

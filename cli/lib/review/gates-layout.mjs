@@ -23,7 +23,8 @@ import { STATIC_TYPES, issue } from "./issue.mjs";
 // - an overlay partly out of frame, two stickers on top of each other, a sticker too small to read,
 //   a keyword or sticker over a map pin or a pin, country or route label;
 // - a shot pushed in so far that left-aligned or wide text leaves the frame.
-const BOXED = new Set(["image", "icon", "lottie", "stamp", "sticker"]);
+const BOXED = new Set(["image", "icon", "lottie", "stamp", "sticker", "hud"]);
+const HUD_ASPECT = { "route-tree": 220 / 480, "comment-feed": 220 / 480, "progress-bar": 132 / 480, lock: 132 / 480, "choice-card": 188 / 480, counter: 156 / 480 };
 const LEFT_TEXT = (sc, portrait) => (sc.type === "kinetic" && sc.props?.align === "left") || sc.type === "bullets" || (sc.type === "chapter" && !portrait);
 const TEXT_TYPES = new Set([...STATIC_TYPES, "kinetic"]);
 export const LAYOUT_DEFAULTS = { minSticker: 240, maxTextZoom: 1.25 };
@@ -79,6 +80,12 @@ function overlayBoxes(o, width, height) {
       parts.push(part(sw, sh, h / 4, o.stamp.angle ?? -9));
     }
     return parts;
+  }
+  if (o.type === "hud") {
+    const pxW = (o.size ?? 520) * u;
+    const pxH = pxW * (HUD_ASPECT[o.hud ?? "progress-bar"] ?? (180 / 480));
+    const hw = pxW / (2 * width), hh = pxH / (2 * height);
+    return [[x - hw, y - hh, x + hw, y + hh]];
   }
   // A stamp's box is its text at `size` px per character plus padding; the rest are size×size.
   const w = (o.type === "stamp" ? ((o.size ?? 72) * [...(o.text ?? "")].length + 80) : (o.size ?? 160)) * u / width;

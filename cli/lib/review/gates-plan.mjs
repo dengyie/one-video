@@ -27,16 +27,24 @@ export function assetPaths(v, path = "", out = []) {
 }
 export const assetRefs = (v) => new Set(assetPaths(v).map((r) => r.id));
 
-// A drawn project (config.drawn, pipeline graphics): every frame comes from code. Photos, footage,
-// screen captures and generated media are errors wherever the storyboard names them; Lucide icons,
-// flags, Lottie animations from the local library, maps and procedural sound stay allowed.
+const MEDIA_SCENE_TYPES = new Set(["footage", "media", "parallax", "photo-stack"]);
+const MEDIA_OVERLAY_TYPES = new Set(["sticker", "image"]);
+
+// A drawn project (config.drawn, pipelines graphics / code-world): every frame comes from code.
+// Photos, footage, cutout stickers, screen captures and generated media are errors wherever the
+// storyboard names them; Lucide icons, flags, Lottie animations from the local library, maps,
+// tableau worlds, game-UI HUD panels and procedural sound stay allowed.
 export function drawnGate(storyboard, assets, config) {
   if (!config.drawn) return [];
   const out = [];
   for (const sc of storyboard.scenes ?? []) {
     const refs = assetPaths(sc);
-    if (refs.length) out.push(issue("error", "drawn", `scene "${sc.id}" uses media in a drawn project: ${refs.map((r) => `${r.path} "${r.id}"`).join(", ")} — draw it instead (kinetic, canvas, tableau, charts, unit-grid, scale-compare, map, icons) or switch the pipeline`));
-    if (sc.background === "media") out.push(issue("error", "drawn", `scene "${sc.id}" has background "media" in a drawn project — use aurora, particles, waves, grid or stars`));
+    if (refs.length) out.push(issue("error", "drawn", `scene "${sc.id}" uses media in a drawn project: ${refs.map((r) => `${r.path} "${r.id}"`).join(", ")} — draw it instead (tableau, canvas, kinetic, charts, unit-grid, scale-compare, map, icons) or switch the pipeline`));
+    if (MEDIA_SCENE_TYPES.has(sc.type)) out.push(issue("error", "drawn", `scene "${sc.id}" uses media scene type "${sc.type}" in a drawn project — draw it with code (tableau, canvas, kinetic, charts, unit-grid, scale-compare, map) or switch the pipeline`));
+    if (sc.background === "media") out.push(issue("error", "drawn", `scene "${sc.id}" has background "media" in a drawn project — use plain, aurora, particles, waves, grid or stars`));
+    for (const o of sc.overlays ?? []) {
+      if (MEDIA_OVERLAY_TYPES.has(o.type)) out.push(issue("error", "drawn", `scene "${sc.id}" uses "${o.type}" overlay in a drawn project — cutout stickers and photo overlays belong to code+footage pipelines, not pure-code pipelines`));
+    }
   }
   if (assets?.items?.length) out.push(issue("warn", "drawn", `plan/assets.json lists ${assets.items.length} item(s) a drawn project never shows; remove it`));
   return out;
