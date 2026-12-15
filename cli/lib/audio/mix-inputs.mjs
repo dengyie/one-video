@@ -3,8 +3,9 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { UserError } from "../core/project.mjs";
 import { validateNamed } from "../core/schema.mjs";
-import { hasFragments, requireFragmentSources } from "../core/fragment-inputs.mjs";
-import { preparedMusicPath } from "./music.mjs";
+import { hasFragments, requireFragmentSources, sectionMusicConfig } from "../core/fragment-inputs.mjs";
+import { preparedLocalSection, preparedMusicPath } from "./music.mjs";
+import { beatsFile } from "./beats.mjs";
 
 export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
@@ -18,8 +19,9 @@ function publicFile(root, path) {
 export function mixInputHashes(project, musicEntry) {
   const { paths } = project;
   const sources = hasFragments(project) ? requireFragmentSources(project) : null;
+  const arc = sources?.blueprint.musicArc;
   let music;
-  const prepared = preparedMusicPath(project);
+  const prepared = arc?.mode === "sectioned" ? null : preparedMusicPath(project);
   try {
     if (prepared) music = publicFile(project.root, prepared);
   } catch { /* No readable prepared soundtrack. */ }
@@ -33,9 +35,25 @@ export function mixInputHashes(project, musicEntry) {
       file, existsSync(join(project.root, file)) ? sha256(readFileSync(join(project.root, file))) : null,
     ])));
   }
-  if (musicEntry) {
-    const points = musicEntry.loop_points;
-    hashes.musicLoop = sha256(JSON.stringify(points ? [points.start, points.end] : null));
+  if (arc?.mode === "sectioned") {
+    const tracks = [...new Set(arc.sections.map(({ track }) => track))];
+    hashes.sectionMusic = sha256(JSON.stringify(tracks.map((track) => {
+      const config = sectionMusicConfig(track);
+      try {
+        const authored = publicFile(project.root, config.file ? project.p("public", config.file) : preparedMusicPath(project, config));
+        const prepared = config.file ? preparedLocalSection(project.root, config.file) : null;
+        const input = prepared ? publicFile(project.root, project.p("public", prepared.src)) : authored;
+        const grid = beatsFile(input);
+        return [track, sha256(readFileSync(authored)), prepared ? sha256(readFileSync(input)) : null,
+          existsSync(grid) ? sha256(readFileSync(grid)) : null];
+      } catch { return [track, null]; }
+    })));
+  } else {
+    const entry = typeof musicEntry === "function" ? musicEntry() : musicEntry;
+    if (entry) {
+      const points = entry.loop_points;
+      hashes.musicLoop = sha256(JSON.stringify(points ? [points.start, points.end] : null));
+    }
   }
   return hashes;
 }

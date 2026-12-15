@@ -78,7 +78,7 @@ engine/Video                               只做合成，由 Root 引用
 - `onevideo fragment validate <id>` / `fragment preview <id>` 只处理目标段的分镜；预览图在 `out/stills/<id>/`，不代表全片交界。继承前段世界的成片效果须用 `fragment render <id>` 检查。
 - `onevideo fragment render <id>`（或 `render --fragment <id>`）从全片渲染包含首尾的帧区间。主画幅别名为 `out/<name>.fragment-<id>[.draft].mp4`，版本和音轨依据 `out/renders.json`；指定画幅时文件名另加 `.9x16` 等。它不替换主片或通用 `.part.mp4`，即使全片只有一段。
 - `onevideo fragment list --json` 给出 `rangeStatus`；仅当缓存时间线来源与当前文件（含旁白时间、音乐与节拍）一致时显示帧区间。旧缓存或变更后执行 `onevideo timeline` 刷新。
-- 当前实现 `pure-code` 与 `code-footage` 的混编、连续床乐与桥接音效。多轨音乐段落/交叉淡入淡出、自动章节卡和主题回环自动执行是 Phase 3；`paper-explainer` 的专用开发标为 Phase 4 planned。片段模式不支持 upstream。见[片段架构设计](fragment-architecture-design.md)。
+- 支持 `pure-code` 与 `code-footage` 的混编、连续或分节床乐、桥接转场与音效。分节声源由 `soundtrack/` 准备，`audio/section-music.mjs` 按统一时钟合成单一床乐。视觉轨仅消费场景已编译的交叠和卡片元数据；章节卡留在干净母版，字幕仍独立。主题回环机位检查仍待实现；`paper-explainer` 的专用开发标为 Phase 4 planned。片段模式不支持 upstream。见[片段架构设计](fragment-architecture-design.md)。
 
 ## 依赖方向
 

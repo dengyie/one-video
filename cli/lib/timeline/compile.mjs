@@ -8,10 +8,12 @@ import { readJson, styleDef } from "../core/project.mjs";
 import { collectIcons, resolveIcon } from "../library/icons.mjs";
 import { resolveCountry } from "../library/geo.mjs";
 import { entryPath, isMonoDark, loadCatalog, resolveEntry, tintLottie } from "../library/catalog.mjs";
-import { preparedCatalogMusic, selectedMusicEntry } from "../library/music.mjs";
+import { preparedCatalogMusic, selectedMusicEntry, selectedSectionMusicEntry } from "../library/music.mjs";
 import { resolveNarration } from "../audio/narration.mjs";
 import { collectAssetRefs, compileSceneVisuals, opaqueSceneContent } from "../assets/compile.mjs";
-import { effectiveMusicConfig, resolveMusic } from "../audio/music.mjs";
+import { effectiveMusicConfig, preparedLocalSection, resolveMusic } from "../audio/music.mjs";
+import { resolveSectionMusic } from "../audio/section-music.mjs";
+import { sectionMusicConfig } from "../core/fragment-inputs.mjs";
 import { compileSoundDirection } from "../audio/direction.mjs";
 import { depthAt, dodgeX, hexLuminance, scrimForLuminance, subjectFocus, wordBackgroundLuminance, wordBox } from "../vision/subject.mjs";
 import { compileCaptions, sceneCaptions } from "../captions/compile.mjs";
@@ -69,7 +71,7 @@ export function compileWatermark(wm, { assetById, usedAssets, icons, errors, roo
   return w;
 }
 
-export function compileTimeline({ config, authoredConfig = config, script, storyboard, timings, assets, research, root, musicCatalog, visualOnly = false, fragments = null, blueprint = null }) {
+export function compileTimeline({ config, authoredConfig = config, script, storyboard, timings, assets, research, root, musicCatalog, visualOnly = false, fragments = null, blueprint = null, fragmentTarget }) {
   const errors = [];
   const warnings = [];
   const offscreenCredits = config.pipeline === "code-footage";
@@ -83,6 +85,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
   const fragmentList = Array.isArray(fragments) && fragments.length ? fragments : null;
   const fragmentByScene = new Map();
   const fragmentStartByScene = new Map();
+  const fragmentNumberByScene = new Map();
   const bridgeBeforeScene = new Map();
   if (fragmentList) {
     fragmentList.forEach((frag, idx) => {
@@ -90,6 +93,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       const firstId = frag.sceneIds?.[0];
       if (firstId) {
         fragmentStartByScene.set(firstId, frag);
+        fragmentNumberByScene.set(firstId, idx + 1);
         if (idx > 0 && fragmentList[idx - 1].bridgeOut) bridgeBeforeScene.set(firstId, fragmentList[idx - 1].bridgeOut);
       }
     });
@@ -133,7 +137,8 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     totalFrames += durationInFrames;
   }
   const cutDuration = r3(totalFrames / fps);
-  let musicConfig = effectiveMusicConfig(root, config);
+  const sectionArc = blueprint?.musicArc?.mode === "sectioned" ? blueprint.musicArc : null;
+  let musicConfig = sectionArc ? { enabled: false } : effectiveMusicConfig(root, config);
   if (musicConfig?.offset === undefined && blueprint?.musicArc?.defaultBgmOffset !== undefined) {
     musicConfig = { ...musicConfig, offset: config.music?.offset ?? blueprint.musicArc.defaultBgmOffset };
   }
@@ -150,7 +155,30 @@ export function compileTimeline({ config, authoredConfig = config, script, story
   const snap = config.beats?.snap !== false;
   const snapScenes = snap && (config.beats?.scenes ?? (config.soundDirection === true || config.beats?.bpm > 0));
   let boundaryFrames = new Map();
-  const bgm = resolveMusic(musicConfig, {
+  let sectionMusic;
+  if (sectionArc && !fragmentTarget && root && cut.length && !errors.length) {
+    try {
+      const byId = new Map(fragmentList.map((fragment) => [fragment.id, fragment.sceneIds[0]]));
+      const sources = sectionArc.sections.map(({ track, fragments, id }) => {
+        const choice = sectionMusicConfig(track);
+        const entry = selectedSectionMusicEntry(choice, config.usage, musicCatalog);
+        const source = entry ? preparedCatalogMusic(root, entry) : preparedLocalSection(root, choice.file);
+        if (!source) throw new Error(`section "${id}" track "${track}" is not prepared; run: onevideo bgm`);
+        return { ...source, track, sceneId: byId.get(fragments[0]) };
+      });
+      sectionMusic = resolveSectionMusic(sectionArc, {
+        config: config.music, sources, root, cut, fps, manual: config.beats,
+        align: snapScenes ? (times) => {
+          boundaryFrames = alignSceneBoundaries(cut, { fps }, (scene) => ({
+            beats: times(scene, "beats"), downbeats: times(scene, "downbeats"),
+          }));
+        } : undefined,
+      });
+    } catch (error) {
+      if (!visualOnly) errors.push(error.message);
+    }
+  }
+  const bgm = sectionMusic ?? resolveMusic(musicConfig, {
     root, cut, script, duration: cutDuration, fps, catalogMusic, manual: config.beats,
     alignCut: snapScenes ? ({ beats, downbeats }) => {
       if (beats.length) boundaryFrames = alignSceneBoundaries(cut, { beats, downbeats, fps });
@@ -195,12 +223,14 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     const sceneTheme = sceneThemeOverride ?? theme;
     const playful = sceneTheme.name === "playful-collage";
     const prev = scenes.at(-1);
-    const bridgeEnter = !sb.enter && !prev?.exit && fragBridge?.transition ? fragBridge.transition : sb.enter;
+    const bridgeSpec = !sb.enter && !prev?.exit ? normTransition(fragBridge?.transition) : null;
+    const crossfade = bridgeSpec?.type === "crossfade";
+    const bridgeEnter = crossfade ? { ...bridgeSpec, type: "fade" } : bridgeSpec ? fragBridge.transition : sb.enter;
     const next = { ...sb, ...(bridgeEnter !== undefined && { enter: bridgeEnter }), durationInFrames };
     const boundaryOptions = { chapterTurn: Boolean(chapter || fragStart), consecutiveFades };
     const boundary = prev && boundaryTransition(prev, next, sceneTheme, fps, boundaryOptions);
     const soundBoundary = boundary?.intent ? boundaryTransition(prev, next, sceneTheme, fps, { ...boundaryOptions, useIntent: false }) : boundary;
-    boundaries.push(boundary);
+    boundaries.push(crossfade && boundary ? { ...boundary, solidCrossfade: true } : boundary);
     const bridgeSound = soundBoundary && soundBoundary.sfx === undefined && fragBridge?.sfx;
     soundBoundaries.push(soundBoundary && { ...soundBoundary, sfx: bridgeSound || soundBoundary.sfx, bridgeSound: Boolean(bridgeSound) });
     consecutiveFades = soundBoundary?.type === "fade" ? consecutiveFades + 1 : 0;
@@ -368,6 +398,8 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     scenes.push({
       id: sb.id,
       ...(frag && { fragmentId: frag.id }),
+      ...(fragBridge?.chapterCard && { chapterCard: { title: fragStart.title, number: fragmentNumberByScene.get(sb.id),
+        frames: Math.max(1, Math.min(durationInFrames, Math.round(fps * 1.65))) } }),
       type: sb.type,
       from,
       durationInFrames,
@@ -400,9 +432,10 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     const prev = scenes[i - 1];
     if (!prev) { sc.transitionIn = edge(normTransition(sc.enter)?.type ?? "fade", 0.45); return; }
     const b = boundaries[i];
-    const presentation = { ...(b.easing ? { easing: b.easing } : {}), ...(b.intent ? { intent: b.intent } : {}) };
+    const presentation = { ...(b.easing ? { easing: b.easing } : {}), ...(b.intent ? { intent: b.intent } : {}),
+      ...(b.solidCrossfade && { solidCrossfade: true }) };
     sc.transitionIn = { type: b.type, frames: b.frames, lead: b.lead, direction: b.direction, ...presentation };
-    prev.transitionOut = { type: b.type, frames: b.frames, tail: b.frames - b.lead, direction: b.direction, nextOpaque: sc.opaque || Boolean(prev.theme || sc.theme), ...presentation };
+    prev.transitionOut = { type: b.type, frames: b.frames, tail: b.frames - b.lead, direction: b.direction, nextOpaque: b.solidCrossfade || sc.opaque || Boolean(prev.theme || sc.theme), ...presentation };
     // Through dives at the outgoing subject: an authored [x, y] on screen, else the depth map's.
     if (b.type === "through") {
       const focus = b.focus ? { x: b.focus[0], y: b.focus[1], layer: "screen" } : subjectFocus(root, prev, usedAssets, fps, width, height);
@@ -476,7 +509,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
   const soundDirection = config.soundDirection === true ? compileSoundDirection(cut, scenes, fps, bridgeBeforeScene) : undefined;
   accents.sort((a, b) => a.frame - b.frame);
   const sfx = visualOnly ? [] : sfxPlan.resolve(scenes, { root, errors, catalog, soundDirection, accents });
-  const music = bgm.compile(scenes, warnings);
+  const music = visualOnly && sectionArc ? null : bgm.compile(scenes, warnings);
   if (!visualOnly && root && soundDirection && musicConfig?.enabled !== false && !music) errors.push("sound direction needs background music; run: onevideo render to prepare it or set music.enabled to false");
   const requestedMusicOffset = typeof musicConfig?.offset === "number" ? musicConfig.offset : music?.offset;
   if (music && catalogMusic && Math.round(requestedMusicOffset * fps) / fps >= catalogMusic.duration) {

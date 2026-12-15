@@ -10,6 +10,40 @@ export const blueprintPath = (project) => join(project.root, BLUEPRINT);
 export const fragmentDir = (project, id) => join(project.root, "plan", "fragments", id);
 export const hasFragments = (project) => project.config?.mode === "fragmented" || existsSync(blueprintPath(project));
 
+export function sectionMusicConfig(track) {
+  return track.startsWith("music/") ? { file: track } : { track };
+}
+
+function checkMusicArc(arc, entries, music, report) {
+  const owners = new Map();
+  if (arc?.mode !== "sectioned") {
+    if (arc?.sections) report("fragment-music", "musicArc.sections requires mode: sectioned");
+    return owners;
+  }
+  if (!arc.sections?.length || music?.enabled === false) report("fragment-music", "sectioned music requires musicArc.sections and enabled background music");
+  if (music?.track || music?.file || music?.offset === "auto") {
+    report("fragment-music", "sectioned music uses section tracks and a fixed offset; remove music.track, music.file or offset: auto");
+  }
+  const ids = new Set();
+  const ordered = [];
+  for (const section of arc.sections ?? []) {
+    if (ids.has(section.id)) report("fragment-music", `duplicate music section "${section.id}"`);
+    ids.add(section.id);
+    const { file, track } = sectionMusicConfig(section.track);
+    if (file ? !/^music\/(?:[\w-]+\/)*[\w.-]+\.(?:wav|mp3|m4a|flac|ogg)$/iu.test(file) : !/^[a-z0-9][a-z0-9_-]*$/.test(track)) {
+      report("fragment-music", `invalid track "${section.track}" in section "${section.id}"; use a catalog ID or public/music relative path`);
+    }
+    for (const id of section.fragments) {
+      ordered.push(id);
+      owners.set(id, section.id);
+    }
+  }
+  if (ordered.length !== entries.length || entries.some(({ id }, i) => id !== ordered[i])) {
+    report("fragment-music", "musicArc.sections must cover every fragment exactly once, in blueprint order");
+  }
+  return owners;
+}
+
 export function resolveFragmentSources(project, { target, narrativeOnly = false, allowMissingBoards = false } = {}) {
   const issues = [], files = [], fragments = [], manifests = [];
   const assets = new Map(), assetOwners = new Map(), owners = new Map(), declared = new Set();
@@ -64,7 +98,7 @@ export function resolveFragmentSources(project, { target, narrativeOnly = false,
   if (!narrativeOnly) addManifest("plan/assets.json");
   if (blueprint) {
     const arc = blueprint.musicArc;
-    if (arc?.mode === "sectioned" || arc?.sections) report("fragment-music", "sectioned music and musicArc.sections are not implemented (Phase 3); use continuous music");
+    const musicOwners = checkMusicArc(arc, blueprint.fragments, project.config.music, report);
     if (arc?.pauseBedDbBelowVoice && (arc.pauseBedDbBelowVoice[0] > arc.pauseBedDbBelowVoice[1] || project.config.music?.enabled === false)) {
       report("fragment-music", "pauseBedDbBelowVoice requires an ascending [min, max] dB range and enabled background music");
     }
@@ -73,13 +107,16 @@ export function resolveFragmentSources(project, { target, narrativeOnly = false,
       const at = { fragment: entry.id };
       const bridge = !target || index === targetIndex || index === targetIndex - 1 ? entry.bridgeOut : undefined;
       if (bridge?.sfx && !/^(?:synth:)?[a-z0-9][a-z0-9-]*$/.test(bridge.sfx)) report("fragment-bridge", `invalid bridgeOut.sfx "${bridge.sfx}"`, at);
-      if (bridge?.chapterCard === true) report("fragment-bridge", "bridgeOut.chapterCard is not implemented (Phase 3); use an authored chapter scene", at);
-      if (bridge?.musicCue === "switch-section") report("fragment-music", "bridgeOut.musicCue switch-section is not implemented (Phase 3)", at);
+      if (bridge?.musicCue === "switch-section") {
+        const current = musicOwners.get(entry.id);
+        const next = musicOwners.get(blueprint.fragments[index + 1]?.id);
+        if (!current || !next || next === current) report("fragment-music", "switch-section requires a boundary between two musicArc sections", at);
+      }
       else if (bridge?.musicCue && project.config.music?.enabled !== false && project.config.soundDirection !== true) {
         report("fragment-music", "bridgeOut.musicCue requires soundDirection: true when background music is enabled", at);
       }
-      if (bridge && index === blueprint.fragments.length - 1 && (bridge.transition || bridge.sfx || bridge.musicCue)) {
-        report("fragment-bridge", "the last fragment has no outgoing boundary", at);
+      if (bridge && index === blueprint.fragments.length - 1 && (bridge.transition || bridge.sfx || bridge.musicCue || bridge.chapterCard)) {
+        report("fragment-bridge", `the last fragment has no outgoing boundary${bridge.chapterCard ? " for chapterCard" : ""}`, at);
       }
       if (declared.has(entry.id)) {
         report("fragment", `duplicate fragment id "${entry.id}" in blueprint.json`, at);

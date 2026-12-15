@@ -1,5 +1,6 @@
 // tts / music / timeline / assets / decide
 import { appendFileSync, copyFileSync, mkdirSync, rmSync } from "node:fs";
+import { prepareSectionBed, sectionMusicPlan } from "../lib/audio/section-music.mjs";
 import { join } from "node:path";
 import { UserError, loadProject, readJson, writeJson, log, warn } from "../lib/core/project.mjs";
 import { runTts, ttsConfig } from "../lib/voice/tts.mjs";
@@ -106,6 +107,8 @@ export async function timeline(args) {
   printIssues(res.issues);
   if (res.errors.length && !args.force) throw new UserError(`${res.errors.length} error(s); fix them (or --force to write anyway)`);
   if (!res.timeline) throw new UserError(`${res.errors.length} error(s) before the timeline could compile; fix them first`);
+  const sectionPlan = sectionMusicPlan(res.timeline);
+  if (sectionPlan) prepareSectionBed(project.root, sectionPlan);
   const t = withFragmentRangeProvenance(project, res.timeline);
   writeJson(project.paths.timeline, t);
   await recordAudioManifest(project, t);

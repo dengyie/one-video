@@ -161,7 +161,7 @@ export function checkProject(project, { needTimings = false, staleVariantTimings
     let res;
     if (plan.timings && !(plan.target && plan.fragments[0]?.continueVisualState)) {
       try {
-        res = compileTimeline({ config, authoredConfig: project.main?.config, script: plan.script, storyboard: plan.storyboard, timings: plan.timings, assets: plan.assets, research: plan.research, root: project.root, visualOnly, fragments: plan.fragments, blueprint: plan.blueprint });
+        res = compileTimeline({ config, authoredConfig: project.main?.config, script: plan.script, storyboard: plan.storyboard, timings: plan.timings, assets: plan.assets, research: plan.research, root: project.root, visualOnly, fragments: plan.fragments, blueprint: plan.blueprint, fragmentTarget: plan.target });
       } catch (error) {
         if (!(error instanceof OffscreenSourcesError)) throw error;
         res = { timeline: null, errors: [], warnings: [] };

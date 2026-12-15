@@ -12,8 +12,10 @@ import { ensureClipFrames } from "../cli/lib/assets/project.mjs";
 import { clipFrames, countFrames } from "../cli/lib/assets/media.mjs";
 import { readMixManifest } from "../cli/lib/audio/mix-inputs.mjs";
 import { recordAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
-import { loadMusicCatalog, prepareCatalogMusic } from "../cli/lib/library/music.mjs";
-import { timelineMusicEntry } from "../cli/lib/audio/music.mjs";
+import { loadMusicCatalog, prepareCatalogMusic, selectedMusicEntry } from "../cli/lib/library/music.mjs";
+import { effectiveMusicConfig, timelineMusicEntry } from "../cli/lib/audio/music.mjs";
+import { prepareSectionBed, resolveSectionMusic, sectionMusicPlan } from "../cli/lib/audio/section-music.mjs";
+import { readWav, writeWav } from "../cli/lib/audio/wav.mjs";
 import { withFragmentRangeProvenance } from "../cli/lib/timeline/fragment-provenance.mjs";
 import { prepareSfx } from "../cli/lib/timeline/sfx.mjs";
 import { measurePauseBed } from "../cli/lib/audio/pause-bed.mjs";
@@ -26,6 +28,7 @@ import {
 } from "../cli/lib/fragments/index.mjs";
 import { checkProject, loadPlan } from "../cli/lib/review/check.mjs";
 import { fragmentVideoPath, frameRange, readRenders } from "../cli/lib/publish/renders.mjs";
+import { estimatedTimings } from "./helpers.mjs";
 
 function makeTempProject(files) {
   const dir = mkdtempSync(join(tmpdir(), "onevideo-frag-test-"));
@@ -569,15 +572,164 @@ test("a snapped bridge and opening effect using the same prepared WAV play only 
   assert.deepEqual(timeline.sfx.filter(({ at }) => at === start).map(({ sound }) => sound), ["local-opening-alias"]);
 });
 
-test("unimplemented music sectioning and bridge chapter cards are explicitly rejected", (t) => {
+test("section boundaries must cover the film and switch-section cannot point to a missing section", (t) => {
   const fixture = baseMixedFixture({ blueprint: { musicArc: { mode: "sectioned" } } });
   Object.assign(fixture["plan/blueprint.json"].fragments[0].bridgeOut, { chapterCard: true, musicCue: "switch-section" });
   const root = makeTempProject(fixture);
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const { errors } = checkProject(loadProject(root));
-  for (const field of ["sectioned music", "chapterCard", "switch-section"]) {
-    assert.ok(errors.some(({ msg }) => msg.includes(field) && msg.includes("Phase 3")));
+  for (const field of ["sectioned music", "switch-section"]) {
+    assert.ok(errors.some(({ msg }) => msg.includes(field)));
   }
+  assert.ok(errors.some(({ msg }) => msg.includes("cover every fragment")));
+});
+
+async function sectionedBgmFixture(t) {
+  const track = "music/pulse.wav";
+  const fixture = baseMixedFixture({ config: { music: {} }, blueprint: {
+    musicArc: { mode: "sectioned", sections: [{ id: "pulse", track, fragments: ["f1_world", "f2_evidence"] }] },
+  } });
+  delete fixture["plan/blueprint.json"].fragments[0].bridgeOut.musicCue;
+  const script = fixture["plan/script.json"];
+  script.scenes[0].narration = "A path takes shape.";
+  fixture["plan/timings.json"] = await estimatedTimings(script, fixture["onevideo.json"]);
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const samples = Int16Array.from({ length: 48000 }, (_, i) => Math.round(Math.sin(i * Math.PI / 60) * 10000));
+  for (const file of [track, "audio/s1.wav"]) writeWav(join(root, "public", file), { samples, sampleRate: 48000, channels: 1 });
+  return { root, script, project: loadProject(root) };
+}
+
+test("sectioned BGM keeps the previous audio manifest when narration timings are stale", async (t) => {
+  const { root, script, project } = await sectionedBgmFixture(t);
+  const first = onevideo(root, "bgm");
+  assert.equal(first.status, 0, first.stderr);
+  const file = project.p("plan", "audio", "main.json");
+  const previous = readFileSync(file, "utf8");
+  assert.equal(JSON.parse(previous).tracks.find(({ role }) => role === "voice").assets[0].status, "hashed");
+  script.scenes[0].narration = "The narration has changed.";
+  writeJson(project.paths.script, script);
+  const stale = onevideo(root, "bgm");
+  assert.equal(stale.status, 0, stale.stderr);
+  assert.match(stale.stderr, /need fresh narration timings/);
+  assert.equal(readFileSync(file, "utf8"), previous);
+  assert.throws(() => readMixManifest(project, file, "main"), /manifest is stale/);
+});
+
+test("mix accepts a fresh sectioned manifest despite a previous directed track selection", async (t) => {
+  const { root, project } = await sectionedBgmFixture(t);
+  writeJson(project.paths.config, { ...project.config, soundDirection: true });
+  const previous = { track: "incompetech-stoic-morning" };
+  writeJson(project.p("plan", "music-selection.json"), { authored: "{}", personal: false, music: previous });
+  const recorded = onevideo(root, "bgm");
+  assert.equal(recorded.status, 0, recorded.stderr);
+  const reloaded = loadProject(root);
+  const selected = selectedMusicEntry(effectiveMusicConfig(root, reloaded.config));
+  assert.equal(selected.id, previous.track);
+  const { manifest } = readMixManifest(reloaded, project.p("plan", "audio", "main.json"), "main", null, { musicEntry: () => selected });
+  assert.ok(manifest.musicSections.length);
+  assert.equal(manifest.inputHashes.musicLoop, undefined);
+});
+
+test("sectioned BGM reuses the prepared sources for an alternate aspect", async (t) => {
+  const { root, project } = await sectionedBgmFixture(t);
+  const first = onevideo(root, "bgm");
+  assert.equal(first.status, 0, first.stderr);
+  const current = project.p("plan", "audio", "main.json");
+  const main = readFileSync(current, "utf8");
+  assert.equal(existsSync(project.p("public", "music", "bgm.wav")), false);
+
+  const variant = onevideo(root, "bgm", "--aspect", "9:16");
+  assert.equal(variant.status, 0, variant.stderr);
+  const alternate = readJson(project.p("plan", "audio", "main-9x16.json"));
+  assert.equal(alternate.cutId, "main-9x16");
+  assert.deepEqual(alternate.musicSections, JSON.parse(main).musicSections);
+  assert.equal(readFileSync(current, "utf8"), main);
+});
+
+test("sectioned BGM cannot reuse a personal-use catalog track for a commercial aspect", async (t) => {
+  const { root, project } = await sectionedBgmFixture(t);
+  const bundled = loadMusicCatalog().entries.find(({ id }) => id === "incompetech-stoic-morning");
+  const entry = { ...bundled, id: "fixture-personal-score", license: "CC-BY-NC-4.0", commercial_ok: false };
+  const run = (...args) => spawnSync(process.execPath, [join(ONEVIDEO_ROOT, "cli", "onevideo.mjs"), ...args], {
+    cwd: root, encoding: "utf8",
+    env: { ...process.env, ONEVIDEO_ON_WORKER: "1", ONEVIDEO_WORKER_MUSIC_ENTRY: JSON.stringify(entry), ONEVIDEO_MUSIC_CACHE: project.p("cache") },
+  });
+  const blueprint = readJson(project.p("plan", "blueprint.json"));
+  blueprint.musicArc.sections[0].track = entry.id;
+  writeJson(project.p("plan", "blueprint.json"), blueprint);
+  writeJson(project.paths.config, { ...project.config, usage: "personal" });
+  for (const args of [[], ["--aspect", "9:16"]]) {
+    const result = run("bgm", ...args);
+    assert.equal(result.status, 0, result.stderr);
+  }
+  const file = project.p("plan", "audio", "main-9x16.json");
+  const previous = readFileSync(file, "utf8");
+  writeJson(project.paths.config, project.config);
+  const rejected = run("bgm", "--aspect", "9:16");
+  assert.match(rejected.stderr, /fixture-personal-score" is limited to personal use/);
+  assert.equal(readFileSync(file, "utf8"), previous);
+  assert.match(run("mix", "--aspect", "9:16").stderr, /audio manifest is stale/);
+});
+
+test("crossfades layered fragments and adds a chapter card without shifting the scene clock", (t) => {
+  const fixture = baseMixedFixture();
+  const entry = fixture["plan/blueprint.json"].fragments[0];
+  entry.bridgeOut = { transition: { type: "crossfade", duration: 0.6 }, chapterCard: true };
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const { timeline, errors } = checkProject(project, { visualOnly: true });
+  assert.deepEqual(errors, []);
+  const [outgoing, incoming] = timeline.scenes;
+  assert.deepEqual(incoming.chapterCard, { title: "Field Evidence", number: 2, frames: 50 });
+  assert.deepEqual(incoming.transitionIn, { type: "fade", frames: 18, lead: 9, direction: "left", solidCrossfade: true });
+  assert.equal(outgoing.transitionOut.tail, 9);
+  assert.equal(outgoing.transitionOut.nextOpaque, true);
+  assert.equal(incoming.from, 90);
+  assert.equal(timeline.totalFrames, 270);
+  const local = checkProject(project, { plan: loadPlan(project, { target: "f2_evidence" }), visualOnly: true });
+  assert.equal(local.timeline.scenes[0].chapterCard, undefined);
+  fixture["plan/fragments/f2_evidence/storyboard.json"].scenes[0].enter = "cut";
+  writeJson(project.p("plan/fragments/f2_evidence/storyboard.json"), fixture["plan/fragments/f2_evidence/storyboard.json"]);
+  const overridden = checkProject(project, { visualOnly: true }).timeline.scenes[1];
+  assert.equal(overridden.transitionIn.type, "cut");
+  assert.equal(overridden.chapterCard.title, "Field Evidence");
+});
+
+test("sectioned score uses a single clock and mixes equal-power crossfades sample-accurately", (t) => {
+  const root = makeTempProject({});
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const sources = ["one", "two"].map((id, i) => {
+    const src = `music/${id}.wav`;
+    const path = join(root, "public", src);
+    const samples = new Int16Array(48000 * 4 * 2);
+    for (let s = i; s < samples.length; s += 2) samples[s] = 10000;
+    writeWav(path, { samples, sampleRate: 48000, channels: 2 });
+    writeJson(`${path}.beats.json`, { beats: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5], downbeats: [0, 2] });
+    return { src, duration: 4, sceneId: id, track: src };
+  });
+  const cut = [{ id: "one", from: 0, durationInFrames: 60 }, { id: "two", from: 60, durationInFrames: 60 }];
+  const arc = { mode: "sectioned", sections: [{ id: "intro", crossfadeSec: 1 }, { id: "lift" }] };
+  const score = resolveSectionMusic(arc, { root, cut, fps: 30, sources });
+  const timeline = { music: score.compile() };
+  assert.equal(timeline.music.volume, 0.52);
+  assert.equal(timeline.music.duckTo, 0.35);
+  const authored = resolveSectionMusic(arc, { root, cut, fps: 30, sources, config: { volume: 0.2, duckTo: 0.1 } }).compile();
+  assert.equal(authored.volume, 0.2);
+  assert.equal(authored.duckTo, 0.1);
+  score.recordMetadata(timeline);
+  const bed = sectionMusicPlan(timeline);
+  assert.deepEqual(score.downbeats, [0, 2]);
+  assert.equal(bed.segments[0].crossfadeSamples, 48000);
+  assert.equal(prepareSectionBed(root, bed), true);
+  assert.equal(prepareSectionBed(root, bed), false);
+  const { samples, duration } = readWav(join(root, "public", timeline.music.src));
+  assert.equal(duration, 4);
+  const stereoAt = (seconds) => [...samples.subarray(seconds * 96000, seconds * 96000 + 2)];
+  assert.deepEqual(stereoAt(2), [10000, 0]);
+  assert.deepEqual(stereoAt(2.5), [7071, 7071]);
+  assert.deepEqual(stereoAt(3), [0, 10000]);
 });
 
 test("a target ignores unrelated bridges and validates its incoming and outgoing bridges", (t) => {
