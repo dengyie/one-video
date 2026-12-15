@@ -140,7 +140,10 @@ export const Captions: React.FC = () => {
   const device = tl.scenes.some((s) => s.id === item.scene && s.type === "device");
   const position = captionPosition(item, device, height, u, portrait, preset);
   const { fontSize, lineHeight, padX, padY, letterSpacing, borderRadius, textShadow, plate: presetPlate, highlight } = captionPlateMetrics(u, portrait, preset, tl.captions.gradient === true);
-  const { colors, captionBg } = tl.theme;
+  const { captionBg, captionText, captionHighlight } = tl.theme;
+  const colors = captionText || captionHighlight
+    ? { ...tl.theme.colors, text: captionText ?? tl.theme.colors.text, highlight: captionHighlight ?? tl.theme.colors.highlight }
+    : tl.theme.colors;
   const progress = clamp01((t - item.start) / Math.max(0.1, item.end - item.start));
   const renderStyle = Object.hasOwn(CAPTION_STYLES, style) ? CAPTION_STYLES[style] : CAPTION_STYLES.line;
   const presetInk = presetPlate && highlight ? { color: presetPlate.color, highlight } : undefined;
@@ -149,7 +152,7 @@ export const Captions: React.FC = () => {
   const smartWrap = tl.captions.wrap === "smart";
   const room = width * deviceCaptionSlot(height, u, portrait).width - 2 * padX;
   const rows = smartWrap ? wrapCaption(presentation.text, room, fontSize, letterSpacing, item.externalCue !== undefined) : [{ text: presentation.text, start: 0 }];
-  const rendered = source ? rows.map((row) => renderStyle({ item, t, progress, fadeIn, u, theme: tl.theme, presetInk, presentation, row, readingHighlight })) : [];
+  const rendered = source ? rows.map((row) => renderStyle({ item, t, progress, fadeIn, u, theme: { ...tl.theme, colors }, presetInk, presentation, row, readingHighlight })) : [];
   const content = rendered.length === 1 ? rendered[0].content : rendered.map(({ content }, i) => <div key={i}>{content}</div>);
   const { fontSize: translationSize, lineHeight: translationHeight, gap } = translationMetrics(u, portrait);
   return (

@@ -259,6 +259,9 @@ test("S2 fixed browser frames, preview contrast and independent QC in both aspec
     storyboard.scenes[0].captionTranslations = { [aspect]: [{
       line: 1, source: inputs.timings.scenes.narrated.lines[0].text, text: "NASA recorded the Apollo 11 landing.", origin: "machine",
     }] };
+    storyboard.scenes[0].layers = { fx: { effects: [
+      { id: "brief-glow", kind: "glow", at: 1.5, x: 0.9, y: 0.15, size: 0.1, color: "#ffda7a", duration: 0.15 },
+    ] } };
     json("onevideo.json", {
       name: "captions-s2", title: "S2", pipeline: "documentary", style: "paper-documentary", aspect, fps: 30,
       captions: { style: "word-cards", preset, gradient: true, bilingual },
@@ -275,6 +278,10 @@ test("S2 fixed browser frames, preview contrast and independent QC in both aspec
     assert.ok(sample?.file && existsSync(join(root, sample.file)));
     assert.match(contrast.scenes.find(({ scene }) => scene === "narrated").worst.caption.text, /NASA recorded/);
     assert.ok(contrast.evidence.coverage.some(({ kind, status }) => kind === "caption" && status === "sampled"));
+    const fx = contrast.evidence.samples.find(({ reasons }) => reasons.includes("fx"));
+    assert.ok(fx?.file && fx.frame > 45 && fx.frame < 50);
+    const preview = read("plan/preview.json");
+    assert.ok(preview.scenes.find(({ id }) => id === "narrated").stills.includes(fx.file));
     run("approve", "preview");
     run("render", "--concurrency", "1", "--force");
     const result = run("qc");

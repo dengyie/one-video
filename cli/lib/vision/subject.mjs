@@ -8,6 +8,7 @@ import { mediaColorTransform } from "../../../shared/media-color.mjs";
 import { mediaFillFraming } from "../../../shared/media-framing.mjs";
 import { mediaDimTransmission } from "../../../shared/mediadim.mjs";
 import { footageTime, mediaFrame } from "../../../shared/media-timing.mjs";
+import { backdropMediaMotion, backgroundMotion } from "../../../shared/background-motion.mjs";
 
 // Depth relative to its row median: a floor or water plane (near at the bottom, even across the
 // row) drops out and what stands up from it remains.
@@ -155,11 +156,15 @@ export function wordBackgroundLuminance(root, scene, assets, fps, t, projectGrad
       : lin(boxMean(px, w, h, box, fw, fh));
   }
   const { ox, oy, sx, sy } = coverAxes(fw, fh, w, h);
-  const { scale, xPercent, yPercent } = mediaFillFraming(scene.backdrop.motion, t, scene.duration);
+  const { scale, xPercent, yPercent } = mediaFillFraming(backdropMediaMotion(scene.backdrop.motion, !!scene.layers), t, scene.duration);
   const cropScale = scene.backdrop.blur > 0 ? scale * 1.06 : scale;
   const frameX = (x) => 0.5 + cropScale * ((x / w - ox) / sx - 0.5) + scale * xPercent / 100;
   const frameY = (y) => 0.5 + cropScale * ((y / h - oy) / sy - 0.5) + scale * yPercent / 100;
-  const [left, top, right, bottom] = box.map((v) => Math.max(0, Math.min(1, v)));
+  const plane = scene.layers && backgroundMotion(scene.layers.background?.depth, t, scene.duration);
+  const [left, top, right, bottom] = box.map((v, i) => {
+    const clipped = Math.max(0, Math.min(1, v));
+    return plane ? 0.5 + (clipped - 0.5 - (i % 2 === 0 ? plane.x : 0)) / plane.zoom : clipped;
+  });
   if (right <= left || bottom <= top) return null;
   let sum = 0;
   for (let y = 0; y < h; y++) {

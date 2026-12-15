@@ -14,7 +14,7 @@ import { beatsFile, gridBeats } from "../cli/lib/audio/beats.mjs";
 import { readWav } from "../cli/lib/audio/wav.mjs";
 import { collectAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
 import { validateNamed } from "../cli/lib/core/schema.mjs";
-import { lumaAt, scrimFor, wordBox } from "../cli/lib/vision/subject.mjs";
+import { lumaAt, scrimFor, wordBackgroundLuminance, wordBox } from "../cli/lib/vision/subject.mjs";
 import { srgbDecode } from "../shared/colorspace.mjs";
 import { mediaDimGradient, mediaDimTransmission } from "../shared/mediadim.mjs";
 
@@ -327,6 +327,18 @@ test("automatic word scrims use the MediaFill gradient once, in the output aspec
       }
     }
   }
+});
+
+test("layered word scrims sample the calm backdrop, not the authored media move", () => {
+  const { root, fetchedAssets } = example({ media: ["luts/gray.cube"] });
+  const asset = fetchedAssets.items[0];
+  const luma = asset.file.replace(/\.jpg$/, ".luma.json");
+  writeFileSync(join(root, "public", luma), JSON.stringify({ w: 2, h: 1, frames: [Buffer.of(0, 255).toString("base64")] }));
+  const base = { type: "title", duration: 8, backdrop: { asset: asset.id, motion: "left", dim: 0 } };
+  const sample = (scene) => wordBackgroundLuminance(root, scene, { [asset.id]: { ...asset, luma } }, 30, 8, undefined, [0.499, 0.14, 0.501, 0.18], 320, 160);
+  assert.ok(sample(base) > 0.99);
+  assert.ok(Math.abs(sample({ ...base, layers: { background: { depth: 0 } } }) - 0.5) < 1e-9);
+  assert.equal(sample({ ...base, layers: { background: { depth: 0.15 } } }), 0);
 });
 
 test("automatic backdrop word scrims sample bright rows before averaging contrast", () => {

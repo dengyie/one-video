@@ -81,7 +81,7 @@ export function seenBox(shots, a, b, step = 0.25) {
 
 /** Weaker copy of a view for a layer further away (the backdrop): it zooms and travels `k` as far.
  * @param {View} v @param {number} k @returns {View} */
-export const farther = (v, k) => clampView({ zoom: 1 + (v.zoom - 1) * k, x: 0.5 + (v.x - 0.5) * k, y: 0.5 + (v.y - 0.5) * k, rotate: v.rotate * k });
+export const farther = (v, k) => clampView({ zoom: Math.max(0.25, 1 + (v.zoom - 1) * k), x: 0.5 + (v.x - 0.5) * k, y: 0.5 + (v.y - 0.5) * k, rotate: v.rotate * k });
 
 /** CSS transform (origin at the layer centre) that films a w×h layer through view v.
  * @param {View} v @param {number} w @param {number} h @returns {string | undefined} */

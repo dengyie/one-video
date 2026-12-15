@@ -2,14 +2,13 @@ import React from "react";
 import { AbsoluteFill } from "remotion";
 import type { Timeline } from "./types";
 import { TimelineContext } from "./context";
-import { Watermark } from "../components/Watermark";
 import { FilmLook } from "../components/Overlay";
 import { AudioTracks } from "./Audio";
-import { Captions } from "./Captions";
+import { DeliveryOverlays } from "./DeliveryOverlays";
 import { QcBounds } from "./QcBounds";
 import { VisualTrack } from "./Visuals";
 
-export const Video: React.FC<Timeline> = (timeline) => {
+export const Video: React.FC<Timeline & { cleanMaster?: boolean }> = ({ cleanMaster, ...timeline }) => {
   const { theme } = timeline;
   return (
     <TimelineContext.Provider value={timeline}>
@@ -17,10 +16,7 @@ export const Video: React.FC<Timeline> = (timeline) => {
         <VisualTrack />
         <AudioTracks />
         <FilmLook />
-        <Captions />
-        <div data-probe="skip" style={{ display: "contents" }}>
-          {timeline.watermark && <Watermark mark={timeline.watermark} />}
-        </div>
+        {!cleanMaster && <DeliveryOverlays />}
         <QcBounds />
       </AbsoluteFill>
     </TimelineContext.Provider>

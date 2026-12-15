@@ -24,7 +24,7 @@ export function loadPlan(project) {
 }
 
 // `plan` checks plan files held in memory instead of the ones on disk (onevideo fix tries its changes first).
-export function checkProject(project, { needTimings = false, staleVariantTimings = false, evidence = false, plan = loadPlan(project) } = {}) {
+export function checkProject(project, { needTimings = false, staleVariantTimings = false, evidence = false, visualOnly = false, plan = loadPlan(project) } = {}) {
   const { config } = project;
   const issues = [...schemaGate("project", config)];
   if (config.directorIntent === true) {
@@ -64,7 +64,7 @@ export function checkProject(project, { needTimings = false, staleVariantTimings
       issues.push(...timingsGate(plan.script, plan.timings, config, project.root));
       issues.push(...pronunciationGate(plan.script, plan.timings, config, project.root));
       issues.push(...rateGate(plan.script, plan.timings, config));
-      const res = compileTimeline({ config, authoredConfig: project.main?.config, script: plan.script, storyboard: plan.storyboard, timings: plan.timings, assets: plan.assets, research: plan.research, root: project.root });
+      const res = compileTimeline({ config, authoredConfig: project.main?.config, script: plan.script, storyboard: plan.storyboard, timings: plan.timings, assets: plan.assets, research: plan.research, root: project.root, visualOnly });
       issues.push(...budgetGate(plan.script, config, res.timeline));
       if (plan.assets) issues.push(...assetsGate(plan.assets, config, res.timeline && new Set(Object.keys(res.timeline.assets ?? {}))));
       issues.push(...res.errors.map((msg) => ({ level: "error", gate: "timeline", msg })));

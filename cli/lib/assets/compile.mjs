@@ -10,6 +10,9 @@ const OPAQUE_TYPES = new Set(["media", "focus", "split", "footage", "parallax", 
 const canExposeTableauEdge = (shot) => shot.zoom < 1 || shot.rotate !== 0
   || (shot.zoom === 1 && (shot.x !== 0.5 || shot.y !== 0.5));
 
+export const opaqueSceneContent = (type, shots) => OPAQUE_TYPES.has(type)
+  || (type === "tableau" && !shots.some(canExposeTableauEdge));
+
 export function collectAssetRefs(v, out = new Set()) {
   if (Array.isArray(v)) v.forEach((x) => collectAssetRefs(x, out));
   else if (v && typeof v === "object") {
@@ -26,7 +29,7 @@ export function credit(a) {
   return [a.title, a.author, a.license].filter(Boolean).join(" · ");
 }
 
-export function compileSceneVisuals(scene, props, overlays, { assetById, usedAssets, root, errors, warnings, shots = [] }) {
+export function compileSceneVisuals(scene, props, overlays, { assetById, usedAssets, root, errors, warnings, shots = [], playful }) {
   const refs = collectAssetRefs([props, overlays]);
   if (scene.backdrop) refs.add(scene.backdrop.asset);
   for (const id of refs) {
@@ -42,6 +45,7 @@ export function compileSceneVisuals(scene, props, overlays, { assetById, usedAss
       catch (e) { errors.push(`asset "${id}": ${e.message}`); }
     }
     usedAssets[id] = { src: a.file, kind: a.kind, credit: credit(a), ...(a.license === "generated" && { generated: true }), ...(a.grade !== undefined && { grade: a.grade }), ...(lut && { lut }), ...(!isWorkingSpace(a.colorSpace) && { colorSpace: a.colorSpace }) };
+    if (playful && ["own", "third-party-personal-use"].includes(a.license?.trim().toLowerCase())) usedAssets[id].hideCredit = true;
     // A full-page capture is this many of its viewport tall (what a scrolling screen slides over).
     const vp = a.capture?.full && a.capture.viewport;
     if (vp && a.width && a.height) usedAssets[id].pages = Math.round(a.height / a.width / (vp[1] / vp[0]) * 1000) / 1000;
@@ -63,7 +67,7 @@ export function compileSceneVisuals(scene, props, overlays, { assetById, usedAss
     }
   }
   return {
-    opaque: Boolean(scene.backdrop) || OPAQUE_TYPES.has(scene.type) || (scene.type === "tableau" && !shots.some(canExposeTableauEdge)),
+    opaque: Boolean(scene.backdrop) || opaqueSceneContent(scene.type, shots),
     header: scene.header ?? null,
     background: scene.background ?? null,
     backdrop: scene.backdrop ? { dim: 0.62, blur: 0, motion: "in", startFrom: 0, ...scene.backdrop } : null,

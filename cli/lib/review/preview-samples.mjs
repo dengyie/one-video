@@ -96,6 +96,13 @@ export function previewSamples(timeline, base, { budget = 4, extraEvents = [], e
       ...events.filter((e) => e.scene === id),
       ...(scene.overlays ?? []).filter((o) => o.t >= 0 && o.t <= scene.duration)
         .map((o) => ({ what: "overlay", t: scene.start + o.t, end: scene.start + o.end })),
+      ...((scene.layers?.fx?.opacity ?? 1) === 0 ? [] : (scene.layers?.fx?.effects ?? []).map((fx) => ({
+        what: "fx", t: from / fps + fx.t, end: from / fps + fx.t + fx.duration, delay: 0,
+        matches: (f) => {
+          const elapsed = (f - from) / fps - fx.t;
+          return elapsed > 0 && elapsed < fx.duration;
+        },
+      }))),
     ].sort((a, b) => a.t - b.t);
     for (const event of sceneEvents) {
       const stop = Math.min(event.t + 0.8, event.end ?? Infinity, end / fps);

@@ -19,10 +19,10 @@ test("verified narration onsets drive canvas, tableau and overlay entrances only
     { id: "manual", type: "text", narrationTerm: "掌机", cue: "manual" },
     { id: "estimated", type: "text", narrationTerm: "游戏" },
     { id: "substring", type: "text", narrationTerm: "game" },
-  ] }, overlays: [{ type: "word", text: "Gamepad", narrationTerm: "ＧＡＭＥＰＡＤ" }, { type: "word", text: "manual", narrationTerm: "掌机", at: 2 }] };
+  ] }, overlays: [{ type: "word", text: "Gamepad", narrationTerm: "ＧＡＭＥＰＡＤ", snap: true }, { type: "word", text: "manual", narrationTerm: "掌机", at: 2 }] };
   const tableau = { id: "tableau", type: "tableau", props: { elements: [{ id: "auto", type: "title", text: "掌机", narrationTerm: "掌机" }] } };
   const storyboard = { scenes: [canvas, tableau] };
-  const compile = (enabled, sceneTake = take) => compileTimeline({ config: { ...config, narrationEntries: enabled }, script, storyboard,
+  const compile = (enabled, sceneTake = take, beats) => compileTimeline({ config: { ...config, narrationEntries: enabled, beats }, script, storyboard,
     timings: { scenes: { canvas: sceneTake, tableau: sceneTake } } });
   const enabled = compile(true);
   assert.deepEqual(enabled.errors, []);
@@ -31,6 +31,9 @@ test("verified narration onsets drive canvas, tableau and overlay entrances only
   assert.equal(enabled.timeline.scenes[1].props.elements[0].t, 1.4);
   assert.equal(enabled.warnings.filter(s => s.includes("no measured narration match")).length, 2);
   assert.equal(compile(false).timeline.scenes[0].props.items[0].t, undefined);
+  const beats = { bpm: 120, phase: 0.05 };
+  assert.equal(compile(false, take, beats).timeline.scenes[0].overlays[0].t, 0.067);
+  assert.equal(compile(true, take, beats).timeline.scenes[0].overlays[0].t, 0.3);
   assert.equal(compile(true, { ...take, wordTiming: { ...take.wordTiming, linesKey: "outdated" } }).timeline.scenes[0].overlays[0].t, 0);
 });
 

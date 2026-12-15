@@ -12,8 +12,11 @@ onevideo stills       # 每场景一帧（默认 70% 处）→ out/stills/，逐
 onevideo preview      # 全部场景静帧（默认 30%/70%）铺成 out/qc/preview-*.jpg + plan/preview.json
 onevideo approve preview   # 用户看过联系表并同意之后
 onevideo render --draft   # 半分辨率快速版（可选，不需要 preview 审批）
-onevideo render       # 正式渲染 h264 + aac（需要 preview 已审批且没变）
+onevideo render       # 正式渲染净版 h264 + aac（需要 preview 已审批且没变）
+onevideo render --with-overlays   # 保留净版，额外输出字幕/水印合成版
 ```
+
+主片（包括草稿、片段和其他画幅）保留画面与声音，不烧录字幕或水印。可用 `--with-overlays` 或在 `onevideo.json` 设置 `"render": { "withOverlays": true }`；`build` 出片时也支持此选项。合成版写在净版文件旁，如 `out/versions/v3.with-overlays.mp4` 或 `out/<name>.9x16.with-overlays.mp4`，只叠加已配置的字幕和水印，不替换主片。`publish` 仍可单独输出字幕，Studio、stills 和预览仍显示配置的叠加层。
 
 ## 预览审批（preview）
 

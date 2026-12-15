@@ -1,5 +1,12 @@
 # 声音管线 · 配音、配乐与交付母带
 
+## Rhythm sync
+
+With `soundDirection: true`, render and preview prepare a soundtrack before compiling the cut. An existing or explicitly selected bed takes priority. Otherwise, `music.mood` (or the production preset's mood) selects an available bundled/cached catalog track; procedural music is the offline fallback. The choice is pinned in `plan/music-selection.json`. An absent `sfx` block enables the default palette; explicit cue mutes and `music.enabled: false` are respected.
+
+The compiler uses the playback beat grid after offset and looping. Set `beats: { "bpm": 120, "phase": 0.2 }` to place the first downbeat at 0.2 seconds **in the cut**, followed by a 4/4 grid. This overrides grid analysis, not music playback speed. `beats.scenes` controls boundary/accents, and storyboard scene `snap: false` preserves a deliberate off-beat entrance. Candidates within 250 ms of a downbeat or 120 ms of another beat are accepted only if they preserve complete narration and authored duration floors; total cut length does not change.
+
+The final visual frame and SFX start share one compiled accent. The default for a cut is a whoosh and the default for a reveal is an impact; set an overlay's `snap: true` to opt in or explicitly mute its `sfx`. Speech-window ducking stays in the existing shared envelope: music rises between phrases and effects stay below the narration.
 ## 现状与目标
 
 已有 `tts`、`narration`、独立 `bgm` / `sfx`、`mix`、`stems`；旧 `music` 仍可准备两者。[`voice/tts.mjs`](../../cli/lib/voice/tts.mjs) 编排配音、整片 provider 回退及缓存；`audio/{music,direction,mix,mux,loudness}.mjs` 管音乐/声音导演、PCM 混音与最终 AAC 封装。默认正式交付先尝试外部母带，支持 `render --legacy-audio` 和既有诊断回退，不把 Remotion 预览当外部交付 PCM。B0/B0a 有产线，仍须补 B1–B5 听验和来源/混音核对；不要求先重做声音才开始做视频。

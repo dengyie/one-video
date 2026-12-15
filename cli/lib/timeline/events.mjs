@@ -70,6 +70,7 @@ export function screenEvents(timeline) {
       if (!OVERLAY_EFFECTS.has(o.type) && o.end > o.t && o.end < sc.duration) at(o.end, "overlay-exit");
     }
     propTimes(sc.props, (t) => at(t, "prop"));
+    for (const actor of sc.actors ?? []) for (const action of actor.actions) at(action.t, "prop");
     // A quote read aloud lights up line by line as it is spoken (its caption is dropped for that).
     if (sc.type === "quote" && sc.captions === false) for (const l of sc.lines ?? []) at(l.start, "prop");
     // A cued line chart sets off toward each point well before it lands (same travel as LineChartScene).

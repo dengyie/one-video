@@ -9,8 +9,8 @@ import { resolveCountry } from "../library/geo.mjs";
 import { entryPath, isMonoDark, loadCatalog, resolveEntry, tintLottie } from "../library/catalog.mjs";
 import { preparedCatalogMusic, selectedMusicEntry } from "../library/music.mjs";
 import { resolveNarration } from "../audio/narration.mjs";
-import { collectAssetRefs, compileSceneVisuals } from "../assets/compile.mjs";
-import { resolveMusic } from "../audio/music.mjs";
+import { collectAssetRefs, compileSceneVisuals, opaqueSceneContent } from "../assets/compile.mjs";
+import { effectiveMusicConfig, resolveMusic } from "../audio/music.mjs";
 import { compileSoundDirection } from "../audio/direction.mjs";
 import { depthAt, dodgeX, hexLuminance, scrimForLuminance, subjectFocus, wordBackgroundLuminance, wordBox } from "../vision/subject.mjs";
 import { compileCaptions, sceneCaptions } from "../captions/compile.mjs";
@@ -18,11 +18,14 @@ import { sceneLines } from "../captions/lines.mjs";
 import { resolveAt } from "./cues.mjs";
 import { narrationEntries } from "./narration-entries.mjs";
 import { CAMERA_DEFAULT, boundaryTransition, normTransition } from "./transitions.mjs";
-import { createSfxCuePlan, slamWord } from "./sfx.mjs";
+import { createSfxCuePlan, overlaySound, resolveSfxSettings, slamWord } from "./sfx.mjs";
+import { alignSceneBoundaries, beatFrame } from "./rhythm.mjs";
 import { compileShots, hardCuts, laidOut, rampShots, stillShots } from "./shots.mjs";
 import { MAX_STILL, OVERLAY_EFFECTS, screenEvents } from "./events.mjs";
 import { anchorNames } from "./anchors.mjs";
 import { resolveDeviceRects, resolvePropTimes, settled, settledElement } from "./props.mjs";
+import { compileActors } from "./actors.mjs";
+import { compileLayers } from "./layers.mjs";
 import { resolveTableauRefs } from "./tableau.mjs";
 import { libraryCredit, sourceList } from "./credits.mjs";
 import { clampT, r3 } from "./util.mjs";
@@ -65,7 +68,7 @@ export function compileWatermark(wm, { assetById, usedAssets, icons, errors, roo
   return w;
 }
 
-export function compileTimeline({ config, authoredConfig = config, script, storyboard, timings, assets, research, root, musicCatalog }) {
+export function compileTimeline({ config, authoredConfig = config, script, storyboard, timings, assets, research, root, musicCatalog, visualOnly = false }) {
   const errors = [];
   const warnings = [];
   const fps = config.fps ?? 30;
@@ -85,7 +88,8 @@ export function compileTimeline({ config, authoredConfig = config, script, story
   const soundBoundaries = [];
   let consecutiveFades = 0;
 
-  const sfxPlan = createSfxCuePlan(config.sfx, fps);
+  const { sfx: sfxConfig, automaticLimit } = resolveSfxSettings(config);
+  const sfxPlan = createSfxCuePlan(sfxConfig, fps, { automaticLimit });
   const voiceTake = resolveNarration(timings, root);
   let totalFrames = 0;
   const cut = [];
@@ -108,32 +112,53 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     totalFrames += durationInFrames;
   }
   const cutDuration = r3(totalFrames / fps);
+  const musicConfig = effectiveMusicConfig(root, config);
   let catalogMusic;
   try {
-    const entry = selectedMusicEntry(config.music, musicCatalog);
+    const entry = selectedMusicEntry(musicConfig, musicCatalog);
     if (entry && root) {
       catalogMusic = preparedCatalogMusic(root, entry);
-      if (!catalogMusic) errors.push(`music track "${entry.id}" is not prepared or failed hash verification; run: onevideo bgm`);
+      if (!catalogMusic && !visualOnly) errors.push(`music track "${entry.id}" is not prepared or failed hash verification; run: onevideo bgm`);
     }
   } catch (error) {
     errors.push(error.message);
   }
-  const bgm = resolveMusic(config.music, { root, cut, script, duration: cutDuration, fps, catalogMusic, dryHits: () => {
-    const dry = compileTimeline({ config: { ...config, music: { ...config.music, offset: 0 }, beats: { ...config.beats, snap: false } }, authoredConfig, script, storyboard, timings, assets, research, root, musicCatalog });
-    return dry.timeline ? hardCuts(dry.timeline) : [];
-  } });
-  const { beats, downbeats } = bgm;
   const snap = config.beats?.snap !== false;
+  const snapScenes = snap && (config.beats?.scenes ?? (config.soundDirection === true || config.beats?.bpm > 0));
+  let boundaryFrames = new Map();
+  const bgm = resolveMusic(musicConfig, {
+    root, cut, script, duration: cutDuration, fps, catalogMusic, manual: config.beats,
+    alignCut: snapScenes ? ({ beats, downbeats }) => {
+      if (beats.length) boundaryFrames = alignSceneBoundaries(cut, { beats, downbeats, fps });
+      return boundaryFrames.size > 0;
+    } : undefined,
+    dryHits: () => {
+      const dry = compileTimeline({ config: { ...config, music: { ...musicConfig, offset: 0 }, beats: { ...config.beats, snap: false } }, authoredConfig, script, storyboard, timings, assets, research, root, musicCatalog, visualOnly });
+      return dry.timeline ? hardCuts(dry.timeline) : [];
+    },
+  });
+  const { beats, downbeats } = bgm;
+  const grid = { beats, downbeats, fps };
+  const rhythmic = snapScenes && beats.length > 0;
+  const accents = [];
   let lastCanvas = null;
   let lastTableau = null;
   let chapterTheme;
 
   for (const { sb, sc, tm, lines, duration, durationInFrames, from } of cut) {
     const start = from / fps;
+    const snapFrame = (t, preferBar) => beatFrame(start + t, { ...grid, preferBar, min: from + 1, max: from + durationInFrames - 1 });
+    const align = rhythmic && sb.snap !== false ? (t, kind, sound, volume, preferBar = kind === "cut") => {
+      const frame = snapFrame(t, preferBar);
+      if (frame === undefined) return t;
+      accents.push({ sceneId: sb.id, frame, kind, ...(sound !== undefined && { sound }), ...(volume !== undefined && { volume }) });
+      return (frame - from) / fps;
+    } : null;
     const chapter = sb.chapter ?? sc.chapter;
     if (chapter) chapterTheme = sb.chapterStyle ? styleDef(sb.chapterStyle) : undefined;
     else if (sb.chapterStyle) errors.push(`scene "${sb.id}": chapterStyle needs a chapter marker`);
     const sceneTheme = chapterTheme ?? theme;
+    const playful = sceneTheme.name === "playful-collage";
     const prev = scenes.at(-1);
     const next = { ...sb, durationInFrames };
     const boundaryOptions = { chapterTurn: Boolean(chapter), consecutiveFades };
@@ -159,7 +184,8 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     const overlays = [];
     for (const [k, ov] of (sb.overlays ?? []).entries()) {
       const where = `scene "${sb.id}" overlay ${k} (${ov.type})`;
-      const res = resolveAt(ov.at ?? narrationEntry(ov, `overlay ${k} (${ov.type})`) ?? 0, lines, duration);
+      const wordAt = narrationEntry(ov, `overlay ${k} (${ov.type})`);
+      const res = resolveAt(ov.at ?? wordAt ?? 0, lines, duration);
       if (res.error) { errors.push(`${where}: ${res.error}`); continue; }
       if (ov.on !== undefined) {
         // An inheriting canvas also shows the previous canvas's items.
@@ -168,8 +194,12 @@ export function compileTimeline({ config, authoredConfig = config, script, story
         if (!names) { errors.push(`${where}: on "${ov.on}": ${sb.type} scenes have no anchors (stat-cards, compare, share, bar-compare, bar-race, line-chart, canvas do)`); continue; }
         if (!names.includes(ov.on)) { errors.push(`${where}: on "${ov.on}" is not an element of this ${sb.type} scene (${names.join(", ")})`); continue; }
       }
-      const t = clampT(res.t, duration);
-      const { at, duration: d, sfx: _sfx, aspects, narrationTerm: _term, ...rest } = ov;
+      let t = clampT(res.t, duration);
+      const before = accents.length;
+      const isAccent = align && wordAt === undefined && ov.snap !== false && (ov.snap === true || slamWord(ov) && typeof ov.at === "number");
+      const overlayAudio = ov.sfx !== undefined ? overlaySound(ov, sfxConfig) : undefined;
+      if (isAccent) t = align(t, "reveal", ov.sfx === null ? null : overlayAudio?.sound, overlayAudio?.volume);
+      const { at, duration: d, sfx: _sfx, snap: _snap, aspects, narrationTerm: _term, ...rest } = ov;
       // A frame's own spot (aspects["9:16"]) replaces x/y/size/offset in that cut only.
       const o = { ...structuredClone(rest), ...aspects?.[config.aspect ?? "16:9"], t: r3(t), end: r3(d ? Math.min(duration + 0.5, t + d) : duration + 0.5) };
       if (ov.type === "lottie") {
@@ -192,18 +222,25 @@ export function compileTimeline({ config, authoredConfig = config, script, story
           delete o.tint;
         }
       }
-      sfxPlan.overlay(ov, start, t, sb.id);
+      if (before === accents.length) sfxPlan.overlay(ov, start, t, sb.id);
       overlays.push(o);
     }
 
     const props = structuredClone(sb.props ?? {});
+    if (playful && sb.type === "media" && assetById.get(props.asset)?.kind === "image") props.collage = true;
     if (sb.type === "focus" && height >= width * 1.5) {
       const [w, h] = authoredConfig.width && authoredConfig.height
         ? [authoredConfig.width, authoredConfig.height]
         : DIMENSIONS[authoredConfig.aspect ?? "16:9"] ?? DIMENSIONS["16:9"];
       props.regionAspect = w / h;
     }
-    const ctx = { cues, lines, duration, start, beats, downbeats, snap, narrationEntry };
+    const ctx = { cues, lines, duration, start, beats, downbeats, snap: snap && sb.snap !== false, align, narrationEntry };
+    const snapTime = align ? (t) => {
+      const frame = snapFrame(t, false);
+      return frame === undefined ? t : (frame - from) / fps;
+    } : null;
+    const actors = compileActors(sb.actors ?? [], { ...ctx, snapTime }, errors, `scene "${sb.id}"`);
+    const layers = compileLayers(sb.layers, { ...ctx, snapTime }, errors, `scene "${sb.id}"`, warnings);
     let inheritedCamera = false;
     // A canvas scene with `inherit` continues the previous canvas: same world, camera picks up
     // where it left off (cut into it for a seamless join).
@@ -268,7 +305,15 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       if (icon) icons[name] = icon; else errors.push(`scene "${sb.id}" uses unknown icon "${name}" (Lucide name or flag:<iso2>)`);
     }
     if (sb.type === "unit-grid" && !icons[props.icon ?? "user-round"]) { const icon = resolveIcon(props.icon ?? "user-round"); if (icon) icons[props.icon ?? "user-round"] = icon; }
-    const visual = compileSceneVisuals(sb, props, overlays, { assetById, usedAssets, root, errors, warnings, shots });
+    const visual = compileSceneVisuals(sb, props, overlays, { assetById, usedAssets, root, errors, warnings, shots, playful });
+    if (playful && sceneTheme.background === "plain" && (!sb.background || sb.background === "default")) visual.opaque = true;
+    if (layers) {
+      visual.opaque = (layers.background?.opacity ?? 1) === 1
+        || ((layers.content?.opacity ?? 1) === 1
+          && (sb.type !== "split" || props.mode === "pip")
+          && opaqueSceneContent(sb.type, shots ?? [])
+          && (layers.content?.depth === 0 || !shots?.some((shot) => shot.zoom < 1 || shot.rotate !== 0)));
+    }
 
     for (const l of lines) {
       narration.push([r3(start + l.start), r3(start + l.end)]);
@@ -297,6 +342,8 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       lines: lines.map((l) => ({ text: l.text, start: l.start, end: l.end,
         ...(l.lineTimingSource === "imported-line" && { lineTimingSource: l.lineTimingSource }) })),
       props,
+      ...(actors.length ? { actors } : {}),
+      ...(layers && { layers }),
       ...(overlays.length ? { overlays } : {}),
       ...(shots ? { shots } : {}),
     });
@@ -316,7 +363,9 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       const focus = b.focus ? { x: b.focus[0], y: b.focus[1], layer: "screen" } : subjectFocus(root, prev, usedAssets, fps, width, height);
       if (focus) sc.transitionIn.focus = prev.transitionOut.focus = focus;
     }
-    sfxPlan.boundary(soundBoundaries[i], sc.from, sc.id);
+    if (boundaryFrames.has(sc.id)) {
+      accents.push({ sceneId: sc.id, frame: sc.from, kind: "cut", ...sfxPlan.boundaryAccent(soundBoundaries[i]) });
+    } else sfxPlan.boundary(soundBoundaries[i], sc.from, sc.id);
   });
   // Text over media: a word without an authored x steps aside from the depth subject, and gets a
   // scrim when the background under it leaves less than 4.5:1.
@@ -380,9 +429,11 @@ export function compileTimeline({ config, authoredConfig = config, script, story
   const last = scenes[scenes.length - 1];
   if (last) last.transitionOut = { type: normTransition(last.exit)?.type === "cut" ? "cut" : "fade", frames: normTransition(last.exit)?.type === "cut" ? 0 : Math.round(0.6 * fps), tail: 0, direction: "left", nextOpaque: false };
   const soundDirection = config.soundDirection === true ? compileSoundDirection(cut, scenes, fps) : undefined;
-  const sfx = sfxPlan.resolve(scenes, { root, errors, catalog, soundDirection });
+  accents.sort((a, b) => a.frame - b.frame);
+  const sfx = visualOnly ? [] : sfxPlan.resolve(scenes, { root, errors, catalog, soundDirection, accents });
   const music = bgm.compile(scenes, warnings);
-  const requestedMusicOffset = typeof config.music?.offset === "number" ? config.music.offset : music?.offset;
+  if (!visualOnly && root && soundDirection && musicConfig?.enabled !== false && !music) errors.push("sound direction needs background music; run: onevideo render to prepare it or set music.enabled to false");
+  const requestedMusicOffset = typeof musicConfig?.offset === "number" ? musicConfig.offset : music?.offset;
   if (music && catalogMusic && Math.round(requestedMusicOffset * fps) / fps >= catalogMusic.duration) {
     errors.push(`music.offset ${requestedMusicOffset}s starts at or beyond the end of "${catalogMusic.entry.id}" (${catalogMusic.duration}s)`);
   }
@@ -405,6 +456,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     ...voiceTake.timelineVoice(narration.length > 0),
     music,
     sfx,
+    ...(accents.length && { accents }),
     ...(soundDirection && { soundDirection }),
     chapters,
     assets: usedAssets,
@@ -415,7 +467,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     look: config.look ?? theme.look ?? null,
     ...(config.grade !== undefined && { grade: config.grade }),
     ...(config.render?.colorBackend === "webgl" && { colorBackend: "webgl" }),
-    beats: music ? beats.filter((b) => b <= totalFrames / fps) : [],
+    beats: music || config.beats?.bpm ? beats.filter((b) => b <= totalFrames / fps) : [],
     scenes,
   };
   voiceTake.bind(timeline);
