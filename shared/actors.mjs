@@ -16,6 +16,13 @@ export function mouthAt(track, frame) {
   return track?.[frame] ?? 0;
 }
 
+/** @param {number} smile @param {number} wink @param {number} otherWink */
+export function eyeOpacity(smile, wink, otherWink) {
+  const smilingEye = smile * (1 - otherWink);
+  const open = (1 - smilingEye) * (1 - wink);
+  return { open, arc: 1 - open };
+}
+
 /** @param {number} p */
 export function bounce(p) {
   const x = clamp01(p), d = 2.75, n = d * d;

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { actorsAt, actorPose, bounce, mouthAt } from "../shared/actors.mjs";
+import { actorsAt, actorPose, bounce, eyeOpacity, mouthAt } from "../shared/actors.mjs";
 import { writeWav } from "../cli/lib/audio/wav.mjs";
 import { validateNamed } from "../cli/lib/core/schema.mjs";
 import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
@@ -121,6 +121,23 @@ test("simultaneous left and right waves preserve both arms' lift and wrist motio
   assert.equal(hi.waveLeft.lift, 1);
   assert.equal(hi.waveRight.lift, 1);
   assert.ok(Math.abs(hi.waveRight.wrist) > 0.5 && Math.abs(hi.waveLeft.wrist) > 0.5);
+});
+
+test("a wink stays asymmetric during held delight and eases back to two smiling eyes", () => {
+  const hero = actor({ actions: [
+    { type: "emote", expression: "delight", t: 0, duration: 3 },
+    { type: "emote", expression: "wink", t: 0.8, duration: 1, direction: "left" },
+  ] });
+  const eyesAt = (t) => {
+    const { delight, winkLeft, winkRight } = actorPose(hero, t);
+    assert.equal(delight, 1);
+    return [eyeOpacity(delight, winkLeft, winkRight), eyeOpacity(delight, winkRight, winkLeft)];
+  };
+  const closed = { open: 0, arc: 1 };
+  assert.deepEqual(eyesAt(0.8), [closed, closed]);
+  assert.deepEqual(eyesAt(1.25), [closed, { open: 1, arc: 0 }]);
+  assert.ok(eyesAt(1.7)[1].open > 0 && eyesAt(1.7)[1].open < 1);
+  assert.deepEqual(eyesAt(1.8), [closed, closed]);
 });
 
 test("lip sync uses the selected narration WAV at scene fps and preserves silent frames", (t) => {

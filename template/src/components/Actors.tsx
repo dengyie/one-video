@@ -1,7 +1,7 @@
 import React from "react";
 import { useVideoConfig } from "remotion";
 import { useLayout, useScene, useTheme, useTime } from "../engine/context";
-import { actorsAt, mouthAt } from "../../../shared/actors.mjs";
+import { actorsAt, eyeOpacity, mouthAt } from "../../../shared/actors.mjs";
 import type { Actor } from "../../../shared/actors.mjs";
 
 type Pose = ReturnType<typeof actorsAt>[number]["pose"];
@@ -69,6 +69,7 @@ function RiggedCharacter({ actor, pose, color, mouth }: { actor: Actor; pose: Po
   const arm = (side: number) => side < 0 ? pose.waveLeft : pose.waveRight;
   const lift = (side: number) => Math.min(1, arm(side).lift);
   const wink = (side: number) => side < 0 ? pose.winkLeft : pose.winkRight;
+  const eye = (side: number) => eyeOpacity(smile, wink(side), wink(-side));
   const eyeHeight = (side: number) => eyes * (1 - 0.8 * wink(side)) * (1 - 0.38 * pose.angry - 0.18 * pose.sad);
   const expressive = Math.max(pose.thinking, pose.sad, pose.angry, pose.wink);
   return (
@@ -96,11 +97,11 @@ function RiggedCharacter({ actor, pose, color, mouth }: { actor: Actor; pose: Po
         <path d="M-24 -11 Q-19 -19 -10 -22" stroke={PAPER} fill="none" opacity={0.92} />
         <g transform={`translate(${Math.max(-1, Math.min(1, pose.look + 0.48 * pose.thinking)) * 7} ${-2 * pose.react - 2 * pose.thinking + 2 * pose.nod})`}>
           {[-1, 1].map((side) => <g key={side} transform={`translate(${side * 12} -1)`}>
-            <g opacity={(1 - smile) * (1 - wink(side))}>
+            <g opacity={eye(side).open}>
               <ellipse rx={5.5} ry={7.2 * eyeHeight(side)} fill={INK} stroke="none" />
               <ellipse cx={1.25 + 0.7 * pose.look} cy={-2 * eyeHeight(side)} rx={1.7} ry={1.7 * eyeHeight(side)} fill={PAPER} stroke="none" />
             </g>
-            <path d="M-6 2 Q0 -8 6 2" opacity={Math.max(smile, wink(side))} fill="none" strokeWidth={3} />
+            <path d="M-6 2 Q0 -8 6 2" opacity={eye(side).arc} fill="none" strokeWidth={3} />
             <path d="M-5 -10 Q0 -13 4 -11" transform={`translate(0 ${-3 * pose.react - 4 * pose.surprise + 2 * pose.focus - 3 * side * pose.thinking + 2 * pose.angry}) rotate(${side * (pose.focus * 23 + 29 * pose.sad - 33 * pose.angry)})`} fill="none" strokeWidth={1.8} />
             <ellipse cx={side * 8} cy={9} rx={5.6} ry={3} fill={cheek} stroke="none" />
           </g>)}
