@@ -163,7 +163,14 @@ export function probeIssues(probes, timeline, { variant = null } = {}) {
   return out;
 }
 
-const boardHash = (project) => productsHash(project.root, ["plan/storyboard.json"]);
+const boardHash = (project) => {
+  if (project.paths.blueprint && existsSync(project.paths.blueprint)) {
+    const bp = readJson(project.paths.blueprint, null);
+    const files = ["plan/blueprint.json", ...(bp?.fragments ?? []).map((f) => `plan/fragments/${f.id}/storyboard.json`)];
+    return productsHash(project.root, files);
+  }
+  return productsHash(project.root, ["plan/storyboard.json"]);
+};
 export function saveProbe(project, aspect, issues) {
   writeJson(join(project.paths.out, "qc", `probe.${aspect.replace(":", "x")}.json`), { storyboard: boardHash(project), aspect, issues });
 }
@@ -171,5 +178,6 @@ export function storedProbes(project) {
   const dir = join(project.paths.out, "qc");
   if (!existsSync(dir)) return [];
   const hash = boardHash(project);
+  if (!hash) return [];
   return readdirSync(dir).filter((f) => /^probe\..+\.json$/.test(f)).map((f) => readJson(join(dir, f))).filter((p) => p.storyboard === hash).flatMap((p) => p.issues.map((i) => ({ ...i, aspect: p.aspect })));
 }

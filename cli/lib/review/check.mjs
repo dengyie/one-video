@@ -9,17 +9,33 @@ import { claimEvidenceGate, claimSourceGate } from "./gates-intent.mjs";
 import { portraitMediaGate } from "./gates-layout.mjs";
 import { elementDensityGate } from "./gates-entries.mjs";
 import { portraitMapGate } from "./map-model.mjs";
+import { hasFragments, loadFragmentPlan } from "../fragments/index.mjs";
 
 export function loadPlan(project) {
   const { paths } = project;
   const opt = (p) => (existsSync(p) ? readJson(p) : null);
-  return {
-    research: opt(paths.research),
+  const research = opt(paths.research);
+  const script = opt(paths.script);
+  const baseAssets = opt(paths.assets);
+  const timings = opt(paths.timings);
+  const base = {
+    research,
     ...(project.config.directorIntent === true && { intent: readJson(paths.intent, null) }),
-    script: opt(paths.script),
+    script,
     storyboard: opt(paths.storyboard),
-    assets: opt(paths.assets),
-    timings: opt(paths.timings),
+    assets: baseAssets,
+    timings,
+  };
+  if (!hasFragments(project)) return base;
+  const frag = loadFragmentPlan(project, { script, baseAssets });
+  return {
+    ...base,
+    fragmented: true,
+    blueprint: frag.blueprint,
+    fragments: frag.fragments,
+    fragmentIssues: frag.issues,
+    storyboard: frag.storyboard ?? base.storyboard,
+    assets: frag.assets ?? baseAssets,
   };
 }
 
@@ -34,13 +50,24 @@ export function checkProject(project, { needTimings = false, staleVariantTimings
   if (plan.research) issues.push(...schemaGate("research", plan.research));
   if (!plan.script) issues.push({ level: "error", gate: "files", msg: "missing plan/script.json (stage: script)" });
   else issues.push(...schemaGate("script", plan.script));
-  if (!plan.storyboard) issues.push({ level: "error", gate: "files", msg: "missing plan/storyboard.json (stage: storyboard)" });
-  else issues.push(...schemaGate("storyboard", plan.storyboard));
-  if (plan.assets) issues.push(...schemaGate("assets", plan.assets));
+  if (plan.fragmented) {
+    issues.push(...(plan.fragmentIssues ?? []));
+    if (plan.blueprint?.fragments?.length >= 3) {
+      const energies = new Set(plan.blueprint.fragments.map((f) => f.energy));
+      if (energies.size === 1) {
+        issues.push({ level: "warn", gate: "fragment-rhythm", msg: `all ${plan.blueprint.fragments.length} fragments share the same energy (${[...energies][0]}); vary energy across fragments for macro rhythm progression` });
+      }
+    }
+  } else {
+    if (!plan.storyboard) issues.push({ level: "error", gate: "files", msg: "missing plan/storyboard.json (stage: storyboard)" });
+    else issues.push(...schemaGate("storyboard", plan.storyboard));
+    if (plan.assets) issues.push(...schemaGate("assets", plan.assets));
+  }
   // Content gates need well-formed inputs; a missing later-stage file must not hide script-stage errors.
   const invalid = new Set(issues.filter((i) => i.level === "error" && i.gate.startsWith("schema:")).map((i) => i.gate.slice(7)));
   const scriptOk = plan.script && !invalid.has("script") && !invalid.has("research") && !invalid.has("project");
-  const boardSchemaOk = scriptOk && plan.storyboard && !invalid.has("storyboard");
+  const fragOk = !plan.fragmented || !issues.some((i) => i.level === "error" && (i.gate.startsWith("fragment") || i.gate === "schema:blueprint" || i.gate === "schema:fragment" || i.gate === "files"));
+  const boardSchemaOk = scriptOk && fragOk && plan.storyboard && !invalid.has("storyboard");
   const boardOk = boardSchemaOk && !invalid.has("assets");
 
   let timeline = null;
@@ -64,7 +91,7 @@ export function checkProject(project, { needTimings = false, staleVariantTimings
       issues.push(...timingsGate(plan.script, plan.timings, config, project.root));
       issues.push(...pronunciationGate(plan.script, plan.timings, config, project.root));
       issues.push(...rateGate(plan.script, plan.timings, config));
-      const res = compileTimeline({ config, authoredConfig: project.main?.config, script: plan.script, storyboard: plan.storyboard, timings: plan.timings, assets: plan.assets, research: plan.research, root: project.root, visualOnly });
+      const res = compileTimeline({ config, authoredConfig: project.main?.config, script: plan.script, storyboard: plan.storyboard, timings: plan.timings, assets: plan.assets, research: plan.research, root: project.root, visualOnly, fragments: plan.fragments, blueprint: plan.blueprint });
       issues.push(...budgetGate(plan.script, config, res.timeline));
       if (plan.assets) issues.push(...assetsGate(plan.assets, config, res.timeline && new Set(Object.keys(res.timeline.assets ?? {}))));
       issues.push(...res.errors.map((msg) => ({ level: "error", gate: "timeline", msg })));

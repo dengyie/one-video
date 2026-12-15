@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "name": "code-footage",
+  "title": "代码 + 素材证据板",
+  "description": "短切实拍/图片素材与亮色纸张讲解层交替；素材来源仅记录在离线台账，不上画面。",
+  "defaultStyle": "bright-paper",
+  "allowedStyles": ["bright-paper", "playful-collage", "field-journal", "paper-documentary"],
+  "allowedScenes": [
+    "title", "chapter", "footage", "media", "photo-stack", "focus", "split",
+    "canvas", "timeline", "tableau", "stat-cards", "bar-compare",
+    "line-chart", "compare", "unit-grid", "quote", "headline"
+  ],
+  "assetPolicy": {
+    "mode": "required-mixed",
+    "requireMediaAsset": true,
+    "requireDrawnExplanation": true,
+    "allowOnscreenAttribution": false
+  },
+  "layerDefaults": {
+    "backgroundMaxDepth": 0.12,
+    "requireExplicitLayers": false
+  },
+  "rhythmDefaults": {
+    "targetEventIntervalSec": [1.2, 1.6],
+    "maxStillSec": 3.0,
+    "preferredFootageShotSec": [1.8, 2.6]
+  },
+  "gates": ["code-footage-mix", "no-onscreen-source", "event-density", "layer-calm-bg"],
+  "bridgeHints": {
+    "enter": { "type": "wipe", "duration": 0.45 },
+    "exit": { "type": "cut" }
+  }
+}

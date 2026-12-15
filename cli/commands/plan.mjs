@@ -127,7 +127,24 @@ export async function fix(args) {
   }
   if (!args.apply) {
     log(upstream ? "dry run only: apply a new upstream storyboard candidate to change the storyboard"
+      : plan.fragmented ? "dry run: onevideo fix --apply writes these back to each plan/fragments/<id>/storyboard.json"
       : "dry run: onevideo fix --apply writes these to plan/storyboard.json");
+    return;
+  }
+  if (plan.fragmented) {
+    const byId = new Map((plan.storyboard.scenes ?? []).map((s) => [s.id, s]));
+    const touched = [];
+    for (const frag of plan.fragments ?? []) {
+      const fragPath = join(project.paths.fragmentsDir, frag.id, "storyboard.json");
+      const raw = readJson(fragPath, { scenes: [] });
+      const prevScenes = raw.scenes ?? [];
+      const nextScenes = prevScenes.map((s) => (byId.has(s.id) ? byId.get(s.id) : s));
+      if (JSON.stringify(nextScenes) === JSON.stringify(prevScenes)) continue;
+      writeJson(join(project.paths.out, "qc", `fragment-${frag.id}.storyboard.before-fix.json`), raw);
+      writeJson(fragPath, { ...raw, scenes: nextScenes });
+      touched.push(`plan/fragments/${frag.id}/storyboard.json`);
+    }
+    log(`wrote ${touched.join(", ")}; run onevideo timeline, then preview, and approve storyboard again if it was approved`);
     return;
   }
   writeJson(join(project.paths.out, "qc", "storyboard.before-fix.json"), original);

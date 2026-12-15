@@ -1,0 +1,54 @@
+{
+  "$id": "onevideo/fragment-pipeline",
+  "title": "pipelines/fragments/<type>.json — fragment style pipeline contract",
+  "type": "object",
+  "required": ["version", "name", "title", "description", "defaultStyle", "allowedStyles", "allowedScenes", "assetPolicy"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+    "title": { "type": "string", "minLength": 1 },
+    "description": { "type": "string", "minLength": 1 },
+    "defaultStyle": { "type": "string", "minLength": 1 },
+    "allowedStyles": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+    "vividNightStyles": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "allowedScenes": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
+    "assetPolicy": {
+      "type": "object",
+      "required": ["mode"],
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "enum": ["drawn-only", "required-mixed", "optional-media", "media-led"] },
+        "requireMediaAsset": { "type": "boolean" },
+        "requireDrawnExplanation": { "type": "boolean" },
+        "allowOnscreenAttribution": { "type": "boolean" }
+      }
+    },
+    "layerDefaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "backgroundMaxDepth": { "type": "number", "minimum": 0, "maximum": 1 },
+        "requireExplicitLayers": { "type": "boolean" }
+      }
+    },
+    "rhythmDefaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "targetEventIntervalSec": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0.2 } },
+        "maxStillSec": { "type": "number", "minimum": 0.5 },
+        "preferredFootageShotSec": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0.3 } }
+      }
+    },
+    "gates": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+    "bridgeHints": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enter": { "type": ["string", "object"] },
+        "exit": { "type": ["string", "object"] }
+      }
+    }
+  }
+}

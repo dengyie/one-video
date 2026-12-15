@@ -17,31 +17,63 @@ export function requireProjectMedia({ config }) {
 export async function fetchProjectAssets(project, { aspect, only = [], force, jobs = 3, context }, { log, warn }) {
   requireProjectMedia(project);
   const { paths, config } = project;
-  const manifest = readJson(paths.assets, { items: [] });
+  const manifestPaths = [];
+  if (existsSync(paths.assets)) manifestPaths.push(paths.assets);
+  if (paths.blueprint && existsSync(paths.blueprint)) {
+    const bp = readJson(paths.blueprint, null);
+    for (const f of bp?.fragments ?? []) {
+      const fp = join(paths.fragmentsDir, f.id, "assets.json");
+      if (existsSync(fp)) manifestPaths.push(fp);
+    }
+  }
+  if (!manifestPaths.length) manifestPaths.push(paths.assets);
+  const entries = [];
+  const manifests = new Map();
+  for (const mp of manifestPaths) {
+    const m = readJson(mp, { items: [] });
+    manifests.set(mp, m);
+    (m.items ?? []).forEach((item, idx) => entries.push({ mp, idx, item }));
+  }
   const publicDir = project.p("public");
   let changed = 0, failed = 0;
   const costs = projectCosts(project);
   const gen = { aspect: config.aspect ?? "16:9", image: config.image, video: config.video, llm: config.llm, costs,
-    ask: (opts) => ask({ ...opts, costs }), onWarn: warn, lookup: (id) => manifest.items.find((x) => x.id === id) };
+    ask: (opts) => ask({ ...opts, costs }), onWarn: warn, lookup: (id) => entries.find((e) => e.item.id === id)?.item };
   // Clips animated from generated stills are fetched in a second round, after the stills.
-  const todo = manifest.items.map((_, i) => i).filter((i) => {
-    const item = manifest.items[i];
-    return (!only.length || only.includes(item.id)) && (!assetFileExists(publicDir, item) || force || (!context && item.fallback));
+  const byId = new Map();
+  for (const e of entries) {
+    if (!byId.has(e.item.id)) byId.set(e.item.id, []);
+    byId.get(e.item.id).push(e);
+  }
+  const uniqueIds = [...byId.keys()];
+  const todo = uniqueIds.filter((id) => {
+    const copies = byId.get(id);
+    if (only.length && !only.includes(id)) return false;
+    return copies.length > 1 || !assetFileExists(publicDir, copies[0].item) || force || (!context && copies[0].item.fallback);
   });
-  const one = async (i) => {
-    const item = manifest.items[i];
+  const one = async (id) => {
+    const copies = byId.get(id);
+    if (copies.length > 1) {
+      failed++;
+      warn(`${id}: duplicate asset id across manifests; declare shared assets once in plan/assets.json`);
+      return;
+    }
+    const entry = copies[0];
+    const item = entry.item;
     try {
       const updated = await fetchAsset(item, { publicDir, aspect, gen, context });
-      manifest.items[i] = updated;
       changed++;
       log(`✓ ${item.id}: ${updated.file} · ${updated.license}${updated.author ? ` · ${updated.author.slice(0, 40)}` : ""}`);
-      writeJson(paths.assets, manifest);
+      const m = manifests.get(entry.mp);
+      m.items[entry.idx] = updated;
+      entry.item = updated;
+      writeJson(entry.mp, m);
     } catch (e) {
       failed++;
       warn(`${item.id}: ${e.message}`);
     }
   };
-  for (const round of [false, true]) await pool(todo.filter((i) => Boolean(manifest.items[i].generate?.from) === round), jobs, one);
+  for (const round of [false, true]) await pool(todo.filter((id) => Boolean(byId.get(id)[0].item.generate?.from) === round), jobs, one);
   log(`${changed} fetched, ${failed} failed`);
   if (failed && context) throw new UserError(`${failed} required asset(s) could not be prepared; see asset messages above`);
   return { failed };
