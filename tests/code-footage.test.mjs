@@ -106,6 +106,19 @@ test("a default stat or a title that morphs into a bar explains on canvas", () =
   }
 });
 
+test("canvas links can explain relationships between inherited items", () => {
+  const clip = storyboard.scenes[0];
+  const start = { id: "start", type: "canvas", props: { items: [
+    { id: "left", type: "dot", x: 600, y: 540 }, { id: "right", type: "dot", x: 1320, y: 540 },
+  ] } };
+  const next = { id: "next", type: "canvas", props: { inherit: true, links: [{ from: "left", to: "right" }] } };
+  const scenes = [start, clip, next];
+  assert.deepEqual(schemaGate("storyboard", { scenes }), []);
+  assert.deepEqual(errors(scenes), []);
+  const reset = { id: "reset", type: "canvas", props: {} };
+  assert.match(errors([start, clip, reset, next])[0]?.msg ?? "", /authored explanatory visual/);
+});
+
 test("automatic sources do not bring asset credits back into code-footage picture", async () => {
   const clip = storyboard.scenes[0];
   const sources = { id: "sources", type: "sources", duration: 2, props: {} };

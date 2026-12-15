@@ -23,7 +23,7 @@ import { alignSceneBoundaries, beatFrame } from "./rhythm.mjs";
 import { compileShots, hardCuts, laidOut, rampShots, stillShots } from "./shots.mjs";
 import { MAX_STILL, OVERLAY_EFFECTS, screenEvents } from "./events.mjs";
 import { anchorNames } from "./anchors.mjs";
-import { resolveDeviceRects, resolvePropTimes, settled, settledElement } from "./props.mjs";
+import { inheritCanvasItems, resolveDeviceRects, resolvePropTimes, settledElement } from "./props.mjs";
 import { compileActors } from "./actors.mjs";
 import { compileLayers } from "./layers.mjs";
 import { resolveTableauRefs } from "./tableau.mjs";
@@ -252,12 +252,9 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     if (sb.type === "canvas" && props.inherit) {
       if (!lastCanvas) errors.push(`scene "${sb.id}": canvas inherit needs an earlier canvas scene`);
       else {
-        const own = new Map((props.items ?? []).map((it) => [it.id, it]));
-        const before = new Map(lastCanvas.items.map((it) => [it.id, it]));
         // An own item without a type continues the inherited one of that id: it stays on screen in
         // its final state (its own fields restyle that state) and plays only its new morphs.
-        const carried = (it) => (it.type === undefined && before.has(it.id) ? { ...settled(before.get(it.id)), ...it, morph: it.morph ?? [] } : it);
-        props.items = [...lastCanvas.items.filter((it) => !own.has(it.id)).map(settled), ...(props.items ?? []).map(carried)];
+        props.items = inheritCanvasItems(lastCanvas.items, props.items);
         const end = lastCanvas.path?.[lastCanvas.path.length - 1];
         if (end) props.path = [{ ...end, at: 0, cue: undefined, cut: true }, ...(props.path ?? [])];
       }

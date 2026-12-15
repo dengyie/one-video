@@ -23,6 +23,15 @@ export const settled = (it) => {
   return { ...rest, t: 0, settled: true };
 };
 
+export function inheritCanvasItems(previous, items = []) {
+  const own = new Set(items.map(({ id }) => id));
+  const before = new Map(previous.map((it) => [it.id, it]));
+  const carried = (it) => it.type === undefined && before.has(it.id)
+    ? { ...settled(before.get(it.id)), ...it, morph: it.morph ?? [] }
+    : it;
+  return [...previous.filter((it) => !own.has(it.id)).map(settled), ...items.map(carried)];
+}
+
 // Resolve every `at`/`cue` in a canvas / footage scene's props to `t` (scene seconds).
 export function resolvePropTimes(type, props, ctx, errors, where) {
   const entry = (o, label) => {
