@@ -266,6 +266,10 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     resolvePropTimes(sb.type, props, ctx, errors, `scene "${sb.id}"`);
     if (sb.type === "tableau") {
       const opening = props.inherit ? lastTableau?.opening : undefined;
+      if (opening && !inheritedCamera && props.camera?.[0]?.returnToOpening && props.camera[0].t > 0) {
+        inheritedCamera = true;
+        props.camera.unshift({ ...lastTableau.cameraEnd, t: 0, cut: true });
+      }
       resolveTableauRefs(props, { width, height, duration, inheritedCamera, opening, portraitWarnings: config.aspect === "9:16" ? warnings : undefined }, errors, `scene "${sb.id}"`);
       const cameraEnd = cameraPoseAt(props.camera, duration);
       const cameraStart = cameraPoseAt(props.camera, 0);

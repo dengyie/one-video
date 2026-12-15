@@ -238,6 +238,36 @@ test("an inheriting hard cut starts at its authored tableau framing", () => {
   }
 });
 
+test("a delayed first returnToOpening holds the previous pose across an inherited hard cut", () => {
+  const ex = example();
+  const storyboard = structuredClone(ex.storyboard);
+  storyboard.scenes[0] = { ...storyboard.scenes[0], type: "tableau", exit: "cut", backdrop: undefined, shots: undefined, overlays: [], props: {
+    elements: [{ id: "city", type: "city", x: 0.28 }, { id: "crowd", type: "crowd", x: 0.61 }],
+    camera: [{ on: "city", zoom: 1.2 }, { at: 1, on: "crowd", zoom: 1.6, cut: true }],
+  } };
+  storyboard.scenes[1] = { ...storyboard.scenes[1], type: "tableau", enter: undefined, backdrop: undefined, shots: undefined, overlays: [], props: {
+    inherit: true, camera: [{ at: 1, returnToOpening: true }],
+  } };
+  for (const aspect of ["16:9", "9:16"]) {
+    for (const cut of [true, false]) {
+      Object.assign(storyboard.scenes[1].props.camera[0], { cut, dur: 0.5 });
+      const { errors, timeline } = compileTimeline({ ...ex, config: { ...ex.config, aspect }, storyboard, assets: ex.fetchedAssets });
+      assert.deepEqual(errors, []);
+      const [a, b] = timeline.scenes;
+      const open = cameraPoseAt(a.props.camera, 0);
+      const end = cameraPoseAt(a.props.camera, a.duration);
+      assert.equal(b.transitionIn.type, "cut");
+      assert.notDeepEqual(end, open);
+      assert.deepEqual(cameraPoseAt(b.props.camera, 0.99), end, aspect);
+      if (!cut) {
+        assert.deepEqual(cameraPoseAt(b.props.camera, 1), end);
+        assert.notDeepEqual(cameraPoseAt(b.props.camera, 1.25), open);
+      }
+      assert.deepEqual(cameraPoseAt(b.props.camera, cut ? 1 : 1.5), open);
+    }
+  }
+});
+
 test("an unauthored tableau camera keeps the outgoing held portrait pose on a cut", () => {
   const ex = example();
   const sb = structuredClone(ex.storyboard);
