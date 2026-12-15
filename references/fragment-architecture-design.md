@@ -179,7 +179,10 @@
 ### 5.4 跨片段衔接（Fragment Bridges）
 - 风格切换只发生在 `blueprint.json` 显式声明的 Fragment 边界，不在片段内部乱切。
 - 片段内以蓝图的 `style` 为准；可加章节标签，但 `chapterStyle` 不得与片段风格冲突。Canvas / tableau 默认不继承前片段的状态；仅可通过后一个片段的 `continueVisualState: true`，让首场 `inherit: true` 从相邻片段末场继承同场景类型、同管线、同风格的世界。
-- 每个边界声明一个 `bridge` 对象：`transition`（如 `wipe` / `push` / `fade` / `cut-on-beat`）、`sfx`（可选转场音）、`musicCue`（`hold` / `lift` / `drop` / `switch-section`）、`chapterCard`（是否显示短暂章节条）。
+- 在前一片段写 `bridgeOut`。画面转场的优先级是下一场 `enter` → 上一场 `exit` → `bridgeOut.transition` → 意图、连续性与风格默认值。选定的转场若指定 `sfx`（含 `null` 静音）优先，否则用 `bridgeOut.sfx`，最后才是自动音效；仍遵守全片明确静音的窗口。
+- `soundDirection: true` 且音乐启用时，`musicCue: "hold"` 保留原音量曲线，`lift` / `drop` 在下一场开头约一秒调整床乐增益，不重启音乐，不改节拍网格，也不覆盖语音避让或静音。全片 `music.offset` 优先于蓝图 `musicArc.defaultBgmOffset`。
+- `musicArc.pauseBedDbBelowVoice: [min, max]` 在交付音轨报告 `stems.json` 测量全片暂停段的音乐 RMS 与语音 RMS 差；跳过过短、避让过渡或刻意静音的窗口，无有效语音或窗口标记为未测。不代替人工试听。
+- Phase 3（尚未实现）：`switch-section`、`chapterCard: true`、`sectioned` 或 `sections` 会报错；主题 `callback` 只记录结构，不自动生成机位、素材或音乐。
 
 ### 5.5 干净母版与独立字幕层（Clean Master & Captions）
 - 最终交付严格保持双产物模式：**默认渲染干净母版（无字幕、无水印）**，按需 `--with-overlays` 输出带字幕合成版。
@@ -250,14 +253,9 @@
     "captionPolicy": "unified"
   },
   "musicArc": {
-    "mode": "sectioned",
+    "mode": "continuous",
     "defaultBgmOffset": 0,
-    "pauseBedDbBelowVoice": [15, 23],
-    "sections": [
-      { "id": "sec-1", "track": "bright-pulse-intro", "fragments": ["frag-01-hook", "frag-02-setup"], "crossfadeSec": 1.0 },
-      { "id": "sec-2", "track": "bright-pulse-drive", "fragments": ["frag-03-evidence", "frag-04-climax"], "crossfadeSec": 1.2 },
-      { "id": "sec-3", "track": "bright-pulse-resolve", "fragments": ["frag-05-landing"], "crossfadeSec": 1.0 }
-    ]
+    "pauseBedDbBelowVoice": [15, 23]
   },
   "fragments": [
     {

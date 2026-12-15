@@ -133,7 +133,10 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     totalFrames += durationInFrames;
   }
   const cutDuration = r3(totalFrames / fps);
-  const musicConfig = effectiveMusicConfig(root, config);
+  let musicConfig = effectiveMusicConfig(root, config);
+  if (musicConfig?.offset === undefined && blueprint?.musicArc?.defaultBgmOffset !== undefined) {
+    musicConfig = { ...musicConfig, offset: config.music?.offset ?? blueprint.musicArc.defaultBgmOffset };
+  }
   let catalogMusic;
   try {
     const entry = selectedMusicEntry(musicConfig, musicCatalog);
@@ -198,7 +201,8 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     const boundary = prev && boundaryTransition(prev, next, sceneTheme, fps, boundaryOptions);
     const soundBoundary = boundary?.intent ? boundaryTransition(prev, next, sceneTheme, fps, { ...boundaryOptions, useIntent: false }) : boundary;
     boundaries.push(boundary);
-    soundBoundaries.push(soundBoundary);
+    const bridgeSound = soundBoundary && soundBoundary.sfx === undefined && fragBridge?.sfx;
+    soundBoundaries.push(soundBoundary && { ...soundBoundary, sfx: bridgeSound || soundBoundary.sfx, bridgeSound: Boolean(bridgeSound) });
     consecutiveFades = soundBoundary?.type === "fade" ? consecutiveFades + 1 : 0;
 
     const cues = {};
@@ -469,7 +473,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
   }
   const last = scenes[scenes.length - 1];
   if (last) last.transitionOut = { type: normTransition(last.exit)?.type === "cut" ? "cut" : "fade", frames: normTransition(last.exit)?.type === "cut" ? 0 : Math.round(0.6 * fps), tail: 0, direction: "left", nextOpaque: false };
-  const soundDirection = config.soundDirection === true ? compileSoundDirection(cut, scenes, fps) : undefined;
+  const soundDirection = config.soundDirection === true ? compileSoundDirection(cut, scenes, fps, bridgeBeforeScene) : undefined;
   accents.sort((a, b) => a.frame - b.frame);
   const sfx = visualOnly ? [] : sfxPlan.resolve(scenes, { root, errors, catalog, soundDirection, accents });
   const music = bgm.compile(scenes, warnings);

@@ -10,7 +10,7 @@ import { slideshowRisk } from "./gates-slideshow.mjs";
 import { issueEvidence, qcEvidence } from "./evidence.mjs";
 import { claimEvidenceGate, claimSourceGate } from "./gates-intent.mjs";
 import { portraitMediaGate } from "./gates-layout.mjs";
-import { elementDensityGate } from "./gates-entries.mjs";
+import { elementDensityGate, fragmentPacingGate } from "./gates-entries.mjs";
 import { pipelinePolicyGate } from "./gates-plan.mjs";
 import { portraitMapGate } from "./map-model.mjs";
 import { hasFragments, loadFragmentPlan } from "../fragments/index.mjs";
@@ -173,6 +173,7 @@ export function checkProject(project, { needTimings = false, staleVariantTimings
     issues.push(...slideshowRiskGate(plan.storyboard, plan.assets));
     const policy = plan.fragmented ? fragmentPolicyIssues(plan, config, res?.timeline) : drawnGate(plan.storyboard, plan.assets, config);
     issues.push(...policy);
+    if (plan.fragmented && !plan.target && res?.timeline) issues.push(...fragmentPacingGate(res.timeline));
     if (plan.assets && !plan.timings) issues.push(...assetsGate(plan.assets, config));
     if (plan.timings && res) {
       issues.push(...timingsGate(plan.script, plan.timings, config, project.root));

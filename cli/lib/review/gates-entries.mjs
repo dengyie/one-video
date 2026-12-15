@@ -38,6 +38,38 @@ function entryFrames(scene, prev, timeline) {
     .filter((f) => f >= 0 && f < scene.durationInFrames).map((f) => scene.from + f);
 }
 
+export function fragmentPacingGate(timeline) {
+  if (!(timeline.fragments?.length > 1)) return [];
+  const { fps, scenes } = timeline;
+  const frames = new Map();
+  scenes.forEach((scene, i) => {
+    if (!frames.has(scene.fragmentId)) frames.set(scene.fragmentId, new Set());
+    for (const frame of entryFrames(scene, scenes[i - 1], timeline)) frames.get(scene.fragmentId).add(frame);
+  });
+  const pacing = timeline.fragments.filter((f) => f.durationInFrames > 0 && f.beat !== "credits").map((f) => ({
+    ...f, rate: (frames.get(f.id)?.size ?? 0) * fps / f.durationInFrames,
+  }));
+  const out = [];
+  const warn = (f, msg) => {
+    const finding = issue("warn", "fragment-rhythm", msg, { from: f.from / fps, to: (f.to + 1) / fps });
+    out.push({ ...finding, at: { ...finding.at, fragment: f.id } });
+  };
+  pacing.forEach((f, i) => {
+    const prev = pacing[i - 1];
+    if (prev && f.energy > prev.energy && f.rate <= prev.rate) {
+      warn(f, `energy rises E${prev.energy}→E${f.energy} after "${prev.id}", but visible entries fall or stay flat (${prev.rate.toFixed(2)}→${f.rate.toFixed(2)}/s)`);
+    }
+    if (f.beat === "climax") {
+      const setup = pacing.slice(0, i).find((p) => p.beat === "setup");
+      if (setup && f.rate <= setup.rate) warn(f, `climax entry rate ${f.rate.toFixed(2)}/s does not exceed setup "${setup.id}" (${setup.rate.toFixed(2)}/s)`);
+    }
+  });
+  if (pacing.length >= 3 && pacing.every((f) => f.rate === pacing[0].rate)) {
+    warn(pacing.at(-1), `visual entry rate is flat across all ${pacing.length} fragments (${pacing[0].rate.toFixed(2)}/s)`);
+  }
+  return out;
+}
+
 export function elementDensityGate(timeline, config, { fragment, band = BAND, maxGap = MAX_GAP } = {}) {
   if (config.gates?.elementDensity !== true) return [];
   const { scenes, fps } = timeline;
