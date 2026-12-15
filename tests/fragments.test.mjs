@@ -11,6 +11,9 @@ import { ensureClipFrames } from "../cli/lib/assets/project.mjs";
 import { countFrames } from "../cli/lib/assets/media.mjs";
 import { readMixManifest } from "../cli/lib/audio/mix-inputs.mjs";
 import { recordAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
+import { loadMusicCatalog, prepareCatalogMusic } from "../cli/lib/library/music.mjs";
+import { timelineMusicEntry } from "../cli/lib/audio/music.mjs";
+import { withFragmentRangeProvenance } from "../cli/lib/timeline/fragment-provenance.mjs";
 import { measurePauseBed } from "../cli/lib/audio/pause-bed.mjs";
 import { fragmentPacingGate } from "../cli/lib/review/gates-entries.mjs";
 import {
@@ -467,6 +470,29 @@ test("local video frame cache reads fragment manifests and changes with source b
   await prepare();
   assert.equal(countFrames(frames), 4);
   assert.equal(messages.length, 2);
+});
+
+test("fragment range provenance preserves catalog music metadata for fresh mixes", async (t) => {
+  const entry = loadMusicCatalog().entries.find(({ id }) => id === "incompetech-stoic-morning");
+  const fixture = baseMixedFixture({ config: { music: { track: entry.id } } });
+  delete fixture["plan/blueprint.json"].fragments[0].bridgeOut.musicCue;
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const previousCache = process.env.ONEVIDEO_MUSIC_CACHE;
+  process.env.ONEVIDEO_MUSIC_CACHE = join(root, "cache");
+  t.after(() => {
+    if (previousCache === undefined) delete process.env.ONEVIDEO_MUSIC_CACHE;
+    else process.env.ONEVIDEO_MUSIC_CACHE = previousCache;
+  });
+  await prepareCatalogMusic(project);
+  const { timeline, issues } = checkProject(project);
+  assert.equal(timelineMusicEntry(timeline)?.id, entry.id, JSON.stringify({ music: timeline?.music, issues }));
+  const annotated = withFragmentRangeProvenance(project, timeline);
+  assert.ok(annotated.fragmentRangeSource);
+  await recordAudioManifest(project, annotated);
+  const { manifest } = readMixManifest(project, project.p("plan", "audio", "main.json"), "main", null, { musicEntry: entry });
+  assert.ok(manifest.inputHashes.musicLoop);
 });
 
 test("fragment list only displays cached frame ranges backed by current sources", (t) => {

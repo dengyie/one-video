@@ -8,9 +8,10 @@ const rangeSourceHash = (project) => {
 };
 
 export function withFragmentRangeProvenance(project, timeline) {
-  return timeline.fragments?.length && hasFragments(project)
-    ? { ...timeline, fragmentRangeSource: rangeSourceHash(project) }
-    : timeline;
+  if (timeline.fragments?.length && hasFragments(project)) {
+    timeline.fragmentRangeSource = rangeSourceHash(project);
+  }
+  return timeline;
 }
 
 export function fragmentRangeStatus(project, timeline) {
