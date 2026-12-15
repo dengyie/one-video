@@ -69,23 +69,34 @@ export function createShotSourceResolver({ root, assets, providers, aspect = "16
   async function generate(entry, prompt) {
     if (attempted.has(entry.id)) return attempted.get(entry.id);
     const pending = (async () => {
+      if (byId.has(entry.id)) throw new Error(`generated asset id "${entry.id}" is already declared`);
+      const cached = read(entry);
+      if (cached) return cached;
       const parent = join(publicDir, CACHE);
       mkdirSync(parent, { recursive: true });
       const tmp = mkdtempSync(join(parent, ".prepare-"));
       try {
-        mkdirSync(join(tmp, "assets"));
-        const asset = await entry.provider.generate({ prompt, aspect, dir: tmp, image: async () => {
+        const stale = join(tmp, "stale");
+        try { renameSync(entry.abs, stale); }
+        catch (error) { if (error.code !== "ENOENT") throw error; }
+        function publish(dir) {
+          if (!read(entry)) {
+            try { renameSync(dir, entry.abs); }
+            catch (error) { if (!read(entry)) throw error; }
+          }
+          return read(entry);
+        }
+        if (read({ ...entry, abs: stale })) return publish(stale);
+        const dir = join(tmp, "replacement");
+        mkdirSync(join(dir, "assets"), { recursive: true });
+        const asset = await entry.provider.generate({ prompt, aspect, dir, image: async () => {
           const result = await prepare({ order: ["ai-image"], prompt });
           if (!result.asset) throw new Error(`local animation needs an AI image (${result.failures.join("; ")})`);
           return join(publicDir, result.asset.file);
         } });
-        writeFileSync(join(tmp, "asset.json"), JSON.stringify(asset) + "\n");
-        if (!read({ ...entry, abs: tmp })) throw new Error("provider did not produce usable media");
-        if (!read(entry)) {
-          try { renameSync(tmp, entry.abs); }
-          catch (error) { if (!read(entry)) throw error; }
-        }
-        return read(entry);
+        writeFileSync(join(dir, "asset.json"), JSON.stringify(asset) + "\n");
+        if (!read({ ...entry, abs: dir })) throw new Error("provider did not produce usable media");
+        return publish(dir);
       } finally { rmSync(tmp, { recursive: true, force: true }); }
     })();
     attempted.set(entry.id, pending);

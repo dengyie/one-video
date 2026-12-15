@@ -63,6 +63,22 @@ test("shot sources honor precedence and reuse a provider's on-disk cache without
   assert.equal(makeResolver().lookup(requests[2]).asset.kind, "video");
 });
 
+test("shot source cache replaces missing media and reuses the repaired entry", async (t) => {
+  const root = fixture(t);
+  let calls = 0;
+  const providers = { "ai-image": [{ id: "image-v1", kind: "image", async generate(input) {
+    calls++;
+    return mockMedia("assets/media.jpg", "image-v1")(input);
+  } }] };
+  const resolver = () => createShotSourceResolver({ root, providers });
+  const request = { order: ["ai-image"], prompt: "prism" };
+  const first = await resolver().prepare(request);
+  rmSync(join(root, "public", first.asset.file));
+  assert.deepEqual(await resolver().prepare(request), first);
+  assert.deepEqual(await resolver().prepare(request), first);
+  assert.equal(calls, 2);
+});
+
 test("schema rejects malformed choices and the source gate rejects non-footage and drawn use", () => {
   assert.equal(schemaGate("project", { ...config, visualSources: { order: ["ai-video"] } }).length, 0);
   assert.ok(schemaGate("project", { ...config, visualSources: { order: ["remote"] } }).length);
