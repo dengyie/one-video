@@ -39,7 +39,7 @@ export type Camera = { move: CameraMove; amount?: number };
 export type Background = "default" | "plain" | "grid" | "stars" | "aurora" | "particles" | "waves" | "media";
 
 export type Overlay = {
-  type: "lottie" | "icon" | "burst" | "confetti" | "arrow" | "mark" | "callout" | "stamp" | "lower-third" | "spotlight" | "flash" | "image" | "word";
+  type: "lottie" | "icon" | "burst" | "confetti" | "arrow" | "mark" | "callout" | "stamp" | "lower-third" | "spotlight" | "flash" | "image" | "sticker" | "word";
   t: number; end: number;
   x?: number; y?: number; size?: number; color?: string;
   src?: string; loop?: boolean; speed?: number;
@@ -50,6 +50,12 @@ export type Overlay = {
   on?: string; place?: "center" | "top" | "bottom" | "left" | "right" | "top-left" | "top-right" | "bottom-left" | "bottom-right"; offset?: [number, number];
   text?: string; subtitle?: string; side?: "left" | "right"; rotate?: number;
   asset?: string; shape?: "circle" | "rounded"; style?: "slam" | "rise" | "type";
+  cutout?: { src: string; width: number; height: number };
+  outlineWidth?: number; outlineColor?: string;
+  shadow?: false | { color?: string; blur?: number; x?: number; y?: number };
+  tags?: string[];
+  stamp?: { text: string; color?: string; angle?: number };
+  entry?: "pop" | "slap" | "wobble" | "none";
   // Word only: 0–1 strength of the backing that keeps it legible over bright or busy media.
   scrim?: number;
 };

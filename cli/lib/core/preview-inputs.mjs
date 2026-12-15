@@ -32,7 +32,12 @@ export function previewInputs(root, timeline) {
     media(asset.depth, asset.kind === "video");
     media(asset.luma);
   }
-  for (const scene of timeline.scenes ?? []) media(scene.audio);
+  for (const scene of timeline.scenes ?? []) {
+    media(scene.audio);
+    for (const overlay of scene.overlays ?? []) {
+      if (overlay.type === "sticker") media(overlay.cutout?.src);
+    }
+  }
   media(timeline.music?.src);
   for (const cue of timeline.sfx ?? []) media(cue.src);
   const source = timeline.captions?.source;

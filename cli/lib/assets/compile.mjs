@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { isWorkingSpace } from "../../../shared/colorspace.mjs";
 import { readJson } from "../core/project.mjs";
+import { assetSourceHash } from "./cutout.mjs";
 import { readAssetLut } from "./lut.mjs";
 import { clipClock, countFrames, depthPath, framesDir, lumaPath } from "./media.mjs";
 
@@ -30,6 +31,30 @@ export function credit(a) {
 }
 
 export function compileSceneVisuals(scene, props, overlays, { assetById, usedAssets, root, errors, warnings, shots = [], playful }) {
+  const publicDir = root && join(root, "public");
+  for (const o of overlays) {
+    if (o.type !== "sticker") continue;
+    const asset = assetById.get(o.asset);
+    const cutout = asset?.cutout;
+    const missing = !asset?.file || asset.kind !== "image" || !cutout
+      || !/^assets\/cutouts\/[0-9a-f]{64}\.png$/.test(cutout.file)
+      || !(cutout.width > 0 && cutout.height > 0);
+    if (missing) {
+      errors.push(`scene "${scene.id}" sticker needs a prepared image cutout: onevideo assets cutout ${o.asset ?? "<asset-id>"}`);
+      continue;
+    }
+    if (publicDir) {
+      try {
+        if (!existsSync(join(publicDir, cutout.file)) || assetSourceHash(publicDir, asset.file) !== cutout.sourceHash) {
+          throw new Error("missing or stale cutout");
+        }
+      } catch (e) {
+        errors.push(`scene "${scene.id}" sticker "${o.asset}": ${e.message}; rerun: onevideo assets cutout ${o.asset}`);
+        continue;
+      }
+    }
+    o.cutout = { src: cutout.file, width: cutout.width, height: cutout.height };
+  }
   const refs = collectAssetRefs([props, overlays]);
   if (scene.backdrop) refs.add(scene.backdrop.asset);
   for (const id of refs) {
