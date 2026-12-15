@@ -149,7 +149,7 @@ export function createSfxCuePlan(config, fps, { automaticLimit = Infinity } = {}
     boundaryAccent(b) {
       const sound = b.sfx !== undefined ? b.sfx : cfg.transition === null && config?.transition === null
         ? null : transitionSfx(cfg.transition, b.type) ?? undefined;
-      return { ...(sound !== undefined && { sound }), volume: r3(cfg.volume * 0.7) };
+      return { ...(sound !== undefined && { sound }), ...(b.bridgeSound && { bridgeSound: true }), volume: r3(cfg.volume * 0.7) };
     },
     resolve(scenes, { root, errors, catalog, soundDirection, accents = [] }) {
       const direction = soundDirection && directedSfx(soundDirection, fps);
@@ -158,8 +158,8 @@ export function createSfxCuePlan(config, fps, { automaticLimit = Infinity } = {}
       const scheduled = cues.filter((c) => separate(c) && (!direction || ownership.get(c).authored && direction.apply(c, ownership.get(c))));
       const occupied = new Set(scheduled.map(({ at }) => Math.round(at * fps)));
       for (const { frame, kind, sceneId, sound = kind === "cut" ? "whoosh-soft" : kind === "reveal" ? "impact" : "swish",
-        volume = r3(cfg.volume * 0.65) } of accents) {
-        if (!sound || !volume || occupied.has(frame)) continue;
+        volume = r3(cfg.volume * 0.65), bridgeSound } of accents) {
+        if (!sound || !volume || (occupied.has(frame) && (!bridgeSound || scheduled.some((c) => Math.round(c.at * fps) === frame && c.sound === sound)))) continue;
         const cue = { at: r3(frame / fps), volume, sound, src: sfxFile(sound) };
         if (direction && !direction.apply(cue, { sceneId, authored: true })) continue;
         occupied.add(frame);

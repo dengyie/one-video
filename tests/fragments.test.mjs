@@ -393,6 +393,20 @@ test("bridge sound is independent of the scene transition and honors its explici
   assert.equal(compile().sfx.some(({ sound }) => sound === "synth:tick"), false);
 });
 
+test("a snapped bridge sound coexists with an authored opening effect", (t) => {
+  const fixture = baseMixedFixture({ config: { beats: { bpm: 120, scenes: true } } });
+  fixture["plan/blueprint.json"].fragments[0].bridgeOut.sfx = "synth:tick";
+  const opening = fixture["plan/fragments/f2_evidence/storyboard.json"].scenes[0];
+  opening.enter = "cut";
+  opening.sfx = [{ sound: "synth:pop", at: 0 }];
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { timeline } = checkProject(loadProject(root));
+  const { from, start } = timeline.scenes[1];
+  assert.ok(timeline.accents.some(({ frame, kind, sound }) => frame === from && kind === "cut" && sound === "synth:tick"));
+  assert.deepEqual(timeline.sfx.filter(({ at }) => at === start).map(({ sound }) => sound).sort(), ["synth:pop", "synth:tick"]);
+});
+
 test("unimplemented music sectioning and bridge chapter cards are explicitly rejected", (t) => {
   const fixture = baseMixedFixture({ blueprint: { musicArc: { mode: "sectioned" } } });
   Object.assign(fixture["plan/blueprint.json"].fragments[0].bridgeOut, { chapterCard: true, musicCue: "switch-section" });

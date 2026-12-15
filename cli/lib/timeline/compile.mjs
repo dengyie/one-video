@@ -199,7 +199,8 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     const boundary = prev && boundaryTransition(prev, next, sceneTheme, fps, boundaryOptions);
     const soundBoundary = boundary?.intent ? boundaryTransition(prev, next, sceneTheme, fps, { ...boundaryOptions, useIntent: false }) : boundary;
     boundaries.push(boundary);
-    soundBoundaries.push(soundBoundary && { ...soundBoundary, sfx: soundBoundary.sfx === undefined ? fragBridge?.sfx : soundBoundary.sfx });
+    const bridgeSound = soundBoundary && soundBoundary.sfx === undefined && fragBridge?.sfx;
+    soundBoundaries.push(soundBoundary && { ...soundBoundary, sfx: bridgeSound || soundBoundary.sfx, bridgeSound: Boolean(bridgeSound) });
     consecutiveFades = soundBoundary?.type === "fade" ? consecutiveFades + 1 : 0;
 
     const cues = {};
