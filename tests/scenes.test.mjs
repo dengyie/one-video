@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { anchorNames, compileTimeline, motionCues, overlaySound } from "../cli/lib/timeline/index.mjs";
+import { anchorNames, compileTimeline, motionCues, overlaySound, screenEvents } from "../cli/lib/timeline/index.mjs";
 import { findScreen } from "../cli/lib/vision/screen.mjs";
 import { normRects, parseRects } from "../cli/lib/vision/capture.mjs";
 import { isMonoDark, tintLottie } from "../cli/lib/library/catalog.mjs";
@@ -40,6 +40,60 @@ test("storyboard schema accepts every new scene type and rejects bad props", () 
   assert.ok(badRegion.some((i) => /x/.test(i.msg)));
   const badScale = schemaGate("storyboard", { scenes: [{ id: "x", type: "line-chart", props: { xScale: "log", series: [{ name: "v", points: [[1, 1], [2, 2]] }] } }] });
   assert.ok(badScale.some((i) => /xScale/.test(i.msg)));
+});
+
+const fragments = [
+  { id: "paper", type: "paper-explainer", duration: 8, cues: { next: 3 }, props: {
+    title: "Paper", pieces: [{ label: "Sun", shape: "sun" }, { label: "Cloud", shape: "cloud", cue: "next" }],
+  } },
+  { id: "data", type: "data-animation", duration: 8, props: {
+    title: "Data", unit: "mm", series: [{ label: "Empty", value: 0 }, { label: "Full", value: 20.5 }],
+  } },
+  { id: "images", type: "collage", duration: 8, props: { title: "Collage", pieces: [{ asset: "a" }, { asset: "b" }] } },
+];
+const fragmentAssets = { items: [
+  { id: "a", file: "assets/a.svg", kind: "image", license: "own" },
+  { id: "b", file: "assets/b.mp4", kind: "video", license: "own" },
+] };
+const compileFragments = (scenes, extra = {}) => compileTimeline({
+  config: { style: "bright-paper", music: { enabled: false } },
+  storyboard: { scenes }, script: { scenes: scenes.map(({ id }) => ({ id })) }, assets: fragmentAssets, ...extra,
+});
+
+test("fragment schema enforces distinct paper shapes, collage media and nonnegative data", () => {
+  assert.deepEqual(schemaGate("storyboard", { scenes: fragments }), []);
+  const bad = structuredClone(fragments);
+  bad[0].props.pieces[0].shape = "square";
+  bad[1].props.series[0].value = -1;
+  delete bad[2].props.pieces[0].asset;
+  assert.deepEqual(schemaGate("storyboard", { scenes: bad }).map((i) => i.msg.match(/\((\w+)\)/)?.[1]), ["paper", "data", "images"]);
+});
+
+test("fragment compilation isolates styles, keeps layers and shares its event clock with QC and SFX", () => {
+  const before = structuredClone(fragments);
+  const { timeline, errors } = compileFragments([...fragments, { id: "end", type: "quote", duration: 4, props: { text: "End" } }]);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(fragments, before);
+  const [paper, data, collage, end] = timeline.scenes;
+  assert.deepEqual([paper, data, collage, end].map((s) => s.theme?.name), ["bright-paper", "bright-play", "playful-collage", undefined]);
+  assert.ok([paper, data, collage].every((s) => s.layers.background.depth <= 0.15));
+  assert.deepEqual(paper.props.pieces[1], { label: "Cloud", shape: "cloud", t: 3 });
+  assert.ok(screenEvents(timeline).some(({ scene, t }) => scene === "paper" && t === 3));
+  assert.ok(motionCues(paper).some(({ role, at }) => role === "page" && at === 3));
+  assert.deepEqual(data.props.series.map(({ value }) => value), [0, 20.5]);
+  assert.deepEqual(Object.values(timeline.assets).map(({ kind }) => kind), ["image", "video"]);
+});
+
+test("fragment compiler rejects media in pure-code scenes and validates collage asset kinds and cues", () => {
+  const [paper, data, collage] = structuredClone(fragments);
+  paper.props.pieces[1].cue = "missing";
+  data.backdrop = { asset: "a" };
+  collage.props.pieces[1].asset = "missing";
+  const assets = { items: [{ ...fragmentAssets.items[0], kind: "audio" }] };
+  const { errors } = compileFragments([paper, data, collage], { assets, config: { style: "bright-paper", drawn: true, music: { enabled: false } } });
+  for (const message of [/unknown cue "missing"/, /pure-code fragments cannot use media/, /collage cannot be used in a drawn project/, /must be image or video/, /references unknown asset "missing"/]) {
+    assert.ok(errors.some((e) => message.test(e)), String(message));
+  }
 });
 
 test("resolveCountry: numeric, ISO alpha-2, Chinese and Natural Earth names", () => {

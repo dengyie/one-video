@@ -26,6 +26,7 @@ import { anchorNames } from "./anchors.mjs";
 import { resolveDeviceRects, resolvePropTimes, settled, settledElement } from "./props.mjs";
 import { compileActors } from "./actors.mjs";
 import { compileLayers } from "./layers.mjs";
+import { compileFragment, fragmentDef } from "./fragments.mjs";
 import { resolveTableauRefs } from "./tableau.mjs";
 import { libraryCredit, sourceList } from "./credits.mjs";
 import { clampT, r3 } from "./util.mjs";
@@ -160,7 +161,11 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     const chapter = sb.chapter ?? sc.chapter;
     if (chapter) chapterTheme = sb.chapterStyle ? styleDef(sb.chapterStyle) : undefined;
     else if (sb.chapterStyle) errors.push(`scene "${sb.id}": chapterStyle needs a chapter marker`);
-    const sceneTheme = chapterTheme ?? theme;
+    const fragment = fragmentDef(sb.type);
+    const localTheme = fragment
+      ? (theme.name === fragment.style ? theme : styleDef(fragment.style))
+      : chapterTheme;
+    const sceneTheme = localTheme ?? theme;
     const playful = sceneTheme.name === "playful-collage";
     const prev = scenes.at(-1);
     const next = { ...sb, durationInFrames };
@@ -231,6 +236,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     }
 
     const props = structuredClone(sb.props ?? {});
+    if (fragment) compileFragment(sb, props, { assetById, config, cues, duration, theme: sceneTheme, align, errors });
     if (playful && sb.type === "media" && assetById.get(props.asset)?.kind === "image") props.collage = true;
     if (sb.type === "focus" && height >= width * 1.5) {
       const [w, h] = authoredConfig.width && authoredConfig.height
@@ -244,7 +250,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       return frame === undefined ? t : (frame - from) / fps;
     } : null;
     const actors = compileActors(sb.actors ?? [], { ...ctx, snapTime }, errors, `scene "${sb.id}"`);
-    const layers = compileLayers(sb.layers, { ...ctx, snapTime }, errors, `scene "${sb.id}"`, warnings);
+    const layers = compileLayers(sb.layers ?? (fragment ? {} : undefined), { ...ctx, snapTime }, errors, `scene "${sb.id}"`, warnings);
     let inheritedCamera = false;
     // A canvas scene with `inherit` continues the previous canvas: same world, camera picks up
     // where it left off (cut into it for a seamless join).
@@ -344,7 +350,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       transitionIn: null,
       transitionOut: null,
       camera: { ...CAMERA_DEFAULT, ...(normCamera(sceneTheme.camera) ?? {}), ...(normCamera(sb.camera) ?? {}) },
-      ...(chapterTheme && { theme: chapterTheme }),
+      ...(localTheme && { theme: localTheme }),
       ...visual,
       captions,
       cues,

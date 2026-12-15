@@ -1,5 +1,6 @@
 import { sameWorld } from "../timeline/transitions.mjs";
 import { OVERLAY_EFFECTS } from "../timeline/events.mjs";
+import { fragmentDef } from "../timeline/fragments.mjs";
 import { paceOf, revealAt, TITLE_DETAIL, TITLE_KICKER, TITLE_MAIN } from "../../../shared/reveal.mjs";
 import { issue } from "./issue.mjs";
 
@@ -15,6 +16,8 @@ function entryFrames(scene, prev, timeline) {
   if (!prev || !sameWorld(prev, scene)) times.push(0);
   for (const o of scene.overlays ?? []) if (!OVERLAY_EFFECTS.has(o.type)) times.push(o.t);
   const list = (items) => (items ?? []).forEach((x, i) => times.push(revealAt(scene, pace, i, items.length, x?.cue)));
+  const fragment = fragmentDef(scene.type);
+  if (fragment) for (const item of p[fragment.group] ?? []) times.push(item.t);
   switch (scene.type) {
     case "canvas": for (const item of p.items ?? []) if (!item.settled) times.push(item.t ?? 0); break;
     case "tableau": for (const item of p.elements ?? []) if (!item.settled) times.push(item.t ?? 0); break;

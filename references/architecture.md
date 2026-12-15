@@ -31,6 +31,8 @@ engine/Video                               只做合成，由 Root 引用
 
 `../../../` 只许指向 `shared/`（`demo.ts` 引 `styles/` 例外）。由 `tests/architecture.test.mjs` 守住。
 
+[片段管线](pipelines/README.md)由 `timeline/fragments.mjs` 按 storyboard 场景类型选择风格类别、主题和入场时间。场景内容与专用背景由 `scenes/index.ts` 注册，`Visuals` 沿用现有分层绘制；不另设成片、声音或字幕入口。
+
 抠图在 `cli/lib/assets/cutout.mjs` 生成缓存 PNG；时间轴把源素材的贴纸衍生图解析为叠层的 `cutout`。模板的 `components/CutoutSticker` 只消费这一契约，在既有叠层绘制，不读素材清单，也不访问模型。布局门与模板复用 `shared/sticker.mjs` 的尺寸。
 
 `engine/QcBounds` 是独立的采样层。成片采样在 `data-probe="frame"` 内测量标记为 `data-qc-overlay` 的叠层（字幕和水印）；预览采样由 `engine/ContrastProbe` 测量 DOM 文字，并为仅含背景的静帧隐藏文字墨迹。两者都不读取字幕、音频或画面层的实现。对比度判定在 `cli/lib/review/contrast.mjs`；预览命令负责通过 `vision/screen` 读取背景像素。

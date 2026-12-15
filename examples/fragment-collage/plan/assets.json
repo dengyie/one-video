@@ -1,0 +1,31 @@
+{
+  "items": [
+    {
+      "id": "window",
+      "kind": "image",
+      "file": "assets/window.svg",
+      "license": "own",
+      "source": "media/window.svg",
+      "width": 900,
+      "height": 900
+    },
+    {
+      "id": "leaf",
+      "kind": "image",
+      "file": "assets/leaf.svg",
+      "license": "own",
+      "source": "media/leaf.svg",
+      "width": 900,
+      "height": 900
+    },
+    {
+      "id": "puddle",
+      "kind": "image",
+      "file": "assets/puddle.svg",
+      "license": "own",
+      "source": "media/puddle.svg",
+      "width": 900,
+      "height": 900
+    }
+  ]
+}
