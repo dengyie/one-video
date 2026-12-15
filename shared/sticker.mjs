@@ -15,5 +15,8 @@ export const stampFontSize = (text, labelWidth) => Math.min(40, Math.max(1, labe
 
 export const STICKER_ENTRY_SECONDS = 0.58;
 
+/** @param {string} [entry] */
+export const stickerStampDelay = (entry) => entry === "none" ? 0 : 0.24;
+
 /** @param {number} duration */
 export const stickerMotionScale = (duration) => Math.min(1, Math.max(0.001, duration) / STICKER_ENTRY_SECONDS);

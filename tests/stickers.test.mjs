@@ -74,6 +74,18 @@ test("a caption beside the art and above the tags does not collide with the stic
   assert.equal(layoutGate(tl, {}).some((i) => /caption band/.test(i.msg)), false);
 });
 
+test("a caption beside the art only collides with a stamp after its reveal", () => {
+  const o = { ...sticker, x: 0.58, y: 0.5, size: 360, tags: [], t: 0, end: 2,
+    cutout: { src: cutout.file, width: 50, height: 360 } };
+  const scene = { id: "s", type: "kinetic", start: 0, duration: 2, overlays: [o] };
+  const caption = { scene: "s", text: "字幕", y: 0.56, start: 0, end: 0.2 };
+  const tl = { width: 1920, height: 1080, scenes: [scene], captions: { items: [caption] } };
+  const hit = () => layoutGate(tl, {}).some((i) => /caption band/.test(i.msg));
+  assert.equal(hit(), false);
+  caption.end = 0.3;
+  assert.equal(hit(), true);
+});
+
 test("the stills probe samples a sticker during and after entry", () => {
   const scene = { from: 0, duration: 3, durationInFrames: 90, overlays: [{ ...sticker, t: 1, end: 3 }] };
   assert.deepEqual(overlayProbeFrames(scene, 30, []), [39, 60]);

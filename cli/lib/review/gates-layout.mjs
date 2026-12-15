@@ -10,7 +10,7 @@ import { mediaFitForAspect } from "../../../shared/portrait.mjs";
 import { paceOf } from "../../../shared/reveal.mjs";
 import { authoredCaptionBox, deviceCaptionSlot, hardCaptionBox, lowerThirdBox, presetCaptionBox } from "../../../shared/safe-layout.mjs";
 import { hardCaptionVisible, sourceCaptionVisible, translationCaptionVisible } from "../../../shared/caption-timing.mjs";
-import { stickerGeometry, stampFontSize } from "../../../shared/sticker.mjs";
+import { stickerGeometry, stampFontSize, stickerMotionScale, stickerStampDelay } from "../../../shared/sticker.mjs";
 import { LAID_OUT_ZOOM, laidOut } from "../timeline/shots.mjs";
 import { mapBoxes } from "./map-model.mjs";
 import { assetRefs } from "./gates-plan.mjs";
@@ -119,8 +119,8 @@ export function layoutGate(timeline, config) {
       const at = { scene: sc.id, from: sc.start + o.t, to: sc.start + Math.min(o.end, sc.duration), field: `overlays[${i}]` };
       const name = `scene "${sc.id}" overlay ${i} (${o.type}${o.asset ? ` ${o.asset}` : ""}${o.text ? ` "${o.text}"` : ""})`;
       // The band is checked through the whole overlap: a push-in partway through can carry the overlay into it.
-      const inBand = (c, bx) => {
-        const a = Math.max(o.t, c.start - sc.start), b = Math.min(o.end, c.end - sc.start);
+      const inBand = (c, bx, from) => {
+        const a = Math.max(from, c.start - sc.start), b = Math.min(o.end, c.end - sc.start);
         const fps = timeline.aspect === "9:16" ? timeline.fps : undefined;
         if (fps) {
           for (let f = Math.ceil(a * fps - 1e-6); f < Math.ceil(b * fps - 1e-6); f++) {
@@ -131,7 +131,10 @@ export function layoutGate(timeline, config) {
         }
         return false;
       };
-      const bandHit = (parts) => sc.captions !== false && captions.find((c) => parts.some((b) => inBand(c, b)));
+      const stampFrom = o.type === "sticker" && o.stamp
+        ? o.t + stickerStampDelay(o.entry) * stickerMotionScale(o.end - o.t) : o.t;
+      const bandHit = (parts) => sc.captions !== false && captions.find((c) =>
+        parts.some((b, k) => inBand(c, b, k === parts.length - 1 ? stampFrom : o.t)));
       // The part of the frame on screen through the overlay's whole life: a push-in crops its edges.
       const vis = seenBox(sc.shots, o.t, Math.min(o.end, sc.duration));
       const mapped = [];

@@ -3,7 +3,7 @@ import { Img, spring, staticFile, useVideoConfig } from "remotion";
 import type { Overlay } from "../engine/types";
 import { useLayout } from "../engine/context";
 import { clamp01 } from "../engine/motion";
-import { STICKER_ENTRY_SECONDS, stampFontSize, stickerGeometry, stickerMotionScale } from "../../../shared/sticker.mjs";
+import { STICKER_ENTRY_SECONDS, stampFontSize, stickerGeometry, stickerMotionScale, stickerStampDelay } from "../../../shared/sticker.mjs";
 
 export const CutoutSticker: React.FC<{ o: Overlay; x: number; y: number; local: number; out: number }> = ({ o, x, y, local, out }) => {
   const filterId = useId();
@@ -24,7 +24,7 @@ export const CutoutSticker: React.FC<{ o: Overlay; x: number; y: number; local: 
   const shake = entry === "wobble" || slap ? Math.sin(motionTime * 33) * (1 - clamp01(motionTime / 0.54)) ** 2 : 0;
   const rotation = (o.rotate ?? 0) + (slap ? -9 * (1 - k) + 4 * shake : 11 * shake);
 
-  const stampTime = motionTime - (entry === "none" ? 0 : 0.24);
+  const stampTime = motionTime - stickerStampDelay(entry);
   const hit = clamp01(stampTime / 0.14);
   const bounce = stampTime > 0.14 ? Math.sin((stampTime - 0.14) * 58) * (1 - clamp01((stampTime - 0.14) / 0.19)) ** 2 : 0;
   const stampFont = o.stamp ? stampFontSize(o.stamp.text, labelWidth) * u : 0;
