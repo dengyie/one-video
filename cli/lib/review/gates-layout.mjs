@@ -52,7 +52,7 @@ export function portraitMediaGate(timeline, assets) {
 function overlayBoxes(o, width, height) {
   // A lower-third (source strip, name plate) hangs from its top-left corner, sized from its text.
   if (o.type === "lower-third" && !o.on) return [lowerThirdBox(o, width, height)];
-  if (o.on || (!BOXED.has(o.type) && o.type !== "word") || (o.type !== "sticker" && o.x === undefined && o.y === undefined)) return [];
+  if (o.on || (!BOXED.has(o.type) && o.type !== "word") || (o.type !== "sticker" && o.type !== "hud" && o.x === undefined && o.y === undefined)) return [];
   const u = Math.min(width, height) / 1080;
   const x = o.x ?? 0.5, y = o.y ?? 0.5;
   // A keyword is one line at `size` px (CJK ≈ 1em per character, the rest ≈ 0.6em).
@@ -85,7 +85,8 @@ function overlayBoxes(o, width, height) {
     const pxW = (o.size ?? 520) * u;
     const pxH = pxW * (HUD_ASPECT[o.hud ?? "progress-bar"] ?? (180 / 480));
     const hw = pxW / (2 * width), hh = pxH / (2 * height);
-    return [[x - hw, y - hh, x + hw, y + hh]];
+    const hy = o.y ?? 0.45;
+    return [[x - hw, hy - hh, x + hw, hy + hh]];
   }
   // A stamp's box is its text at `size` px per character plus padding; the rest are size×size.
   const w = (o.type === "stamp" ? ((o.size ?? 72) * [...(o.text ?? "")].length + 80) : (o.size ?? 160)) * u / width;
