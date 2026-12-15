@@ -86,7 +86,7 @@ function commonFlags(project) {
 
 export const h264OutputPath = (file) => basename(file).includes(".") ? file : `${file}.mp4`;
 
-async function renderWithBounds(project, flags, tl, file, range, manifest, { legacy, audioIssue, cleanMaster }) {
+async function renderWithBounds(project, flags, tl, file, range, manifest, { legacy, audioIssue, cleanMaster, fragment }) {
   const id = `qc-${randomUUID()}`;
   const start = range?.[0] ?? 0;
   const end = range?.[1] ?? tl.totalFrames - 1;
@@ -115,7 +115,7 @@ async function renderWithBounds(project, flags, tl, file, range, manifest, { leg
     const mainTimelinePath = project.p("plan/timeline.json");
     const mainTimeline = project.aspect && existsSync(mainTimelinePath) ? fileSha256(mainTimelinePath) : undefined;
     writeQcBounds(video, { step, samples, timeline: timelineHash(tl), mainTimeline, voice: tl.voice, voiceFallback: tl.voiceFallback,
-      aspectCut: project.aspect && { aspect: project.aspect, fps: tl.fps, frames: [start, end], part: start > 0 || end < tl.totalFrames - 1 },
+      aspectCut: (project.aspect || fragment) && { aspect: project.aspect, fps: tl.fps, frames: [start, end], part: fragment || start > 0 || end < tl.totalFrames - 1 },
       usage: project.config.usage,
       sfxRepeats: repeatedSfx(tl, start / tl.fps, (end - start + 1) / tl.fps),
       audioDelivery: stems ? "external" : "remotion",
@@ -192,7 +192,7 @@ async function renderCut(project, tl, args, audioIssue) {
   const manifest = await recordAudioManifest(project, tl, { snapshot: true });
   const renderTo = (target, cleanMaster) => renderWithBounds(project,
     ["render", ENTRY, COMPOSITION, target, ...flags], tl, target, range, manifest,
-    { legacy: Boolean(args.legacyAudio), audioIssue, cleanMaster });
+    { legacy: Boolean(args.legacyAudio), audioIssue, cleanMaster, fragment: Boolean(args.fragment) });
   const removeOutput = (target) => {
     const path = resolve(TEMPLATE_DIR, target);
     removeDeliveryStems(path);
