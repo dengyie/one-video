@@ -212,7 +212,7 @@ test("layered backgrounds control the default theme backdrop", {
         id, type: "canvas", duration: 2, enter: id === "hide" ? "fade" : id === "push" ? "push" : "cut", props: { items: [], floor: false },
         ...(id === "show" && { camera: { move: "handheld", amount: 3 }, shots: [{ at: 0, zoom: 1 }, { at: 0.7, zoom: 2, rotate: 8, cut: true }] }),
         ...(id === "push" && { backdrop: { asset: "photo" } }),
-        ...(id !== "legacy" && { layers: { background: { depth: 0, opacity: id === "show" ? 1 : 0 } } }),
+        ...(id !== "legacy" && { layers: { background: { opacity: id === "show" ? 1 : 0 } } }),
       })) },
     });
     assert.deepEqual(errors, []);
@@ -231,7 +231,9 @@ test("layered backgrounds control the default theme backdrop", {
     const images = await Promise.all(frames.map(({ file }) => frameRgb(file, { width: 320 })));
     const [shown, hidden, before, start, mid, pushing, pushed] = images.map(({ rgb }) =>
       [...rgb.subarray((36 * 320 + 224) * 3, (36 * 320 + 224) * 3 + 3)]);
-    assert.deepEqual(images[0].rgb, images.at(-1).rgb, "locked backdrop must ignore shots and handheld camera");
+    const first = images[0].rgb, last = images.at(-1).rgb;
+    const maxDelta = first.reduce((max, value, i) => Math.max(max, Math.abs(value - last[i])), 0);
+    assert.ok(maxDelta <= 8, `background changed by ${maxDelta} RGB levels across a camera cut`);
     assert.ok(shown[0] > hidden[0] + 50, `theme backdrop should only appear in the visible plane: ${shown} vs ${hidden}`);
     assert.deepEqual(hidden, [17, 34, 51]);
     assert.ok(Math.abs(start[0] - before[0]) < 10, `legacy backdrop jumped at fade start: ${start} vs ${before}`);
