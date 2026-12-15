@@ -1,0 +1,23 @@
+{
+  "name": "mascot-performance",
+  "title": "小芽的表演练习",
+  "pipeline": "graphics",
+  "style": "playful-collage",
+  "aspect": "16:9",
+  "fps": 30,
+  "language": "zh-CN",
+  "drawn": true,
+  "fiction": true,
+  "targetSeconds": 10,
+  "beats": { "bpm": 120, "snap": false },
+  "music": { "preset": "pulse", "volume": 0.22, "duckTo": 0.1 },
+  "captions": { "style": "line", "maxChars": 22 },
+  "tts": {
+    "provider": "fish-s3",
+    "model": "relay/s3-pro",
+    "referenceId": "048222d36be842f199ec8ac71993dce4",
+    "unit": "line",
+    "tempo": 0.94,
+    "pause": { "sentence": 0.58 }
+  }
+}

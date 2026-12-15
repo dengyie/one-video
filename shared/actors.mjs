@@ -1,15 +1,20 @@
 // @ts-check
 import { clamp01, easeInOut, easeOut } from "./ease.mjs";
 
-/** @typedef {"walk" | "hop" | "look" | "point" | "react" | "emote" | "drop" | "throw" | "spin" | "wobble" | "pop" | "draw" | "pulse" | "orbit" | "count"} ActionType */
-/** @typedef {{type: ActionType, t: number, expression?: "focus" | "surprise" | "delight", duration?: number, dx?: number, dy?: number, height?: number, turns?: number, direction?: "left" | "right"}} Action */
-/** @typedef {{id: string, kind: "character" | "prop" | "icon" | "word" | "badge", shape?: "sprout" | "spark" | "orb" | "bolt" | "heart" | "star" | "check", x: number, y: number, size: number, parent?: string, space?: "world" | "screen", color?: string, text?: string, value?: number, idle?: boolean, actions: Action[]}} Actor */
+/** @typedef {"walk" | "hop" | "look" | "point" | "react" | "emote" | "wave" | "nod" | "shrug" | "drop" | "throw" | "spin" | "wobble" | "pop" | "draw" | "pulse" | "orbit" | "count"} ActionType */
+/** @typedef {{type: ActionType, t: number, expression?: "focus" | "surprise" | "delight" | "thinking" | "sad" | "angry" | "wink", duration?: number, dx?: number, dy?: number, height?: number, turns?: number, direction?: "left" | "right"}} Action */
+/** @typedef {{id: string, kind: "character" | "prop" | "icon" | "word" | "badge", shape?: "sprout" | "spark" | "orb" | "bolt" | "heart" | "star" | "check", x: number, y: number, size: number, parent?: string, space?: "world" | "screen", color?: string, text?: string, value?: number, idle?: boolean, lipSync?: boolean, actions: Action[]}} Actor */
 /** @typedef {[number, number, number, number, number, number]} Matrix */
 /** @typedef {{matrix: Matrix, opacity: number, space: "world" | "screen"}} Placement */
 
 const TAU = 2 * Math.PI;
 /** @type {Record<ActionType, number>} */
-const duration = { walk: 1.1, hop: 0.65, look: 0.7, point: 0.9, react: 0.55, emote: 0.9, drop: 0.8, throw: 0.85, spin: 0.7, wobble: 0.6, pop: 0.45, draw: 0.6, pulse: 0.5, orbit: 1.2, count: 0.9 };
+const duration = { walk: 1.1, hop: 0.65, look: 0.7, point: 0.9, react: 0.55, emote: 0.9, wave: 1.2, nod: 0.65, shrug: 1, drop: 0.8, throw: 0.85, spin: 0.7, wobble: 0.6, pop: 0.45, draw: 0.6, pulse: 0.5, orbit: 1.2, count: 0.9 };
+
+/** @param {number[] | undefined} track @param {number} frame */
+export function mouthAt(track, frame) {
+  return track?.[frame] ?? 0;
+}
 
 /** @param {number} p */
 export function bounce(p) {
@@ -32,7 +37,8 @@ export function actorPose(actor, t) {
     eyes: idle ? 1 - 0.91 * Math.max(0, 1 - Math.abs(blinkClock - 2.75) / 0.095) : 1,
     gait: 0, stride: 0, follow: idle ? 0.12 * Math.sin(TAU * clock / 2.4 - 0.75) : 0,
     landing: 0, look: 0, point: 0, react: 0, draw: 1, count: actor.value ?? 0,
-    focus: 0, surprise: 0, delight: 0,
+    focus: 0, surprise: 0, delight: 0, thinking: 0, sad: 0, angry: 0, wink: 0,
+    winkLeft: 0, winkRight: 0, waving: 0, wrist: 0, nod: 0, shrug: 0,
   };
   const entrance = new Set();
   for (const a of actor.actions) {
@@ -80,13 +86,29 @@ export function actorPose(actor, t) {
       }
       case "emote": {
         if (!a.expression) break;
-        const attack = a.expression === "surprise" ? 0.12 : a.expression === "focus" ? 0.33 : 0.21;
+        const attack = a.expression === "surprise" ? 0.12 : a.expression === "focus" || a.expression === "thinking" ? 0.33 : 0.21;
         const hold = easeOut(clamp01(p / attack)) * easeInOut(clamp01((1 - p) / 0.36));
         pose[a.expression] = Math.max(pose[a.expression], hold);
+        if (a.expression === "wink") {
+          const eye = dir < 0 ? "winkLeft" : "winkRight";
+          pose[eye] = Math.max(pose[eye], hold);
+        }
         pose.look += a.direction ? dir * hold * (a.expression === "focus" ? 0.8 : 0.34) : 0;
         pose.follow += Math.sin(Math.PI * 2 * p - 0.6) * hold * (a.expression === "delight" ? 0.55 : 0.25);
         break;
       }
+      case "wave": {
+        const lift = easeInOut(clamp01(p * 4)) * easeInOut(clamp01((1 - p) * 4));
+        pose.waving += dir * lift;
+        pose.wrist += dir * lift * Math.sin(TAU * 3 * p);
+        break;
+      }
+      case "nod":
+        pose.nod += Math.sin(TAU * 1.5 * p) * wave;
+        break;
+      case "shrug":
+        pose.shrug = Math.max(pose.shrug, easeInOut(clamp01(p * 4)) * easeInOut(clamp01((1 - p) * 4)));
+        break;
       case "drop":
         pose.y -= (a.height ?? 0.35) * (1 - bounce(p));
         break;

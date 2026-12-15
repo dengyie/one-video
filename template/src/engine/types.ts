@@ -99,6 +99,7 @@ export type Scene = {
   lines: Line[];
   props: Record<string, any>;
   actors?: Actor[];
+  mouthTrack?: number[];
   layers?: SceneLayers;
   overlays?: Overlay[];
   shots?: Shot[];

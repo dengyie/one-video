@@ -1,12 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { actorsAt, actorPose, bounce } from "../shared/actors.mjs";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { actorsAt, actorPose, bounce, mouthAt } from "../shared/actors.mjs";
+import { writeWav } from "../cli/lib/audio/wav.mjs";
 import { validateNamed } from "../cli/lib/core/schema.mjs";
 import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
 import { screenEvents } from "../cli/lib/timeline/events.mjs";
 
 const actor = (extra) => ({ id: "hero", kind: "character", x: 0.5, y: 0.5, size: 0.2, idle: false, actions: [], ...extra });
-const compile = (actors, extra) => {
+const compile = (actors, extra, inputs) => {
   const storyboard = { scenes: [{
     id: "intro", type: "title", duration: 4, props: { title: "Motion" }, cues: { hit: 1.07 }, actors, ...extra,
   }] };
@@ -14,6 +18,7 @@ const compile = (actors, extra) => {
     config: { fps: 30, beats: { bpm: 120, phase: 0 } },
     script: { scenes: [{ id: "intro", narration: "A step forward." }] }, storyboard,
     timings: { scenes: { intro: { duration: 1.5, lines: [{ text: "A step forward.", start: 0, end: 1.5 }] } } },
+    ...inputs,
   });
   return { ...result, storyboard };
 };
@@ -77,6 +82,61 @@ test("moving actors settle and children inherit placement regardless of draw ord
   assert.deepEqual(states, actorsAt([child, root], 1, 1200, 800));
   const hidden = actor({ actions: [{ type: "pop", t: 1, duration: 0.5 }] });
   assert.equal(actorsAt([child, hidden], 0, 1200, 800)[0].opacity, 0);
+});
+
+test("actor performance supports new emotes and beat-timed gestures that ease back to rest", () => {
+  const expressions = ["thinking", "sad", "angry", "wink"];
+  const actions = [
+    { type: "wave", at: { beat: 1 }, direction: "left", duration: 1 },
+    { type: "nod", at: 0.5, duration: 1 },
+    { type: "shrug", at: 0.5, duration: 1 },
+    ...expressions.map((expression) => ({ type: "emote", expression, direction: "left", at: 0.5, duration: 1 })),
+  ];
+  const { storyboard, timeline, errors } = compile([actor({ lipSync: true, actions })]);
+  assert.deepEqual(validateNamed("storyboard", storyboard), []);
+  assert.deepEqual(errors, []);
+  const [hero] = timeline.scenes[0].actors;
+  assert.ok(hero.actions.every(({ t }) => t === 0.5));
+  const rest = actorPose(hero, 0.5), held = actorPose(hero, 0.95);
+  assert.deepEqual(rest, actorPose(hero, 1.5));
+  for (const expression of expressions) assert.equal(held[expression], 1);
+  assert.equal(held.winkLeft, 1);
+  assert.equal(held.winkRight, 0);
+  assert.equal(held.waving, -1);
+  assert.equal(held.shrug, 1);
+  assert.ok(Math.abs(held.nod) > 0.5);
+  assert.ok(actorPose(hero, 0.6).shrug < 0.5);
+  assert.ok(compile([actor({ kind: "prop", lipSync: true, actions: [{ type: "wave" }] })]).errors
+    .some((entry) => entry.includes("lipSync requires a character")));
+  assert.ok(validateNamed("storyboard", compile([actor({ actions: [{ type: "emote", expression: "unknown" }] })]).storyboard).length);
+});
+
+test("lip sync uses the selected narration WAV at scene fps and preserves silent frames", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "onevideo-mouth-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const samples = new Int16Array(3000 * 2);
+  for (let i = 300; i < 2700; i++) {
+    const level = i < 1200 ? 2000 : i < 1800 ? 0 : 8000;
+    samples[2 * i] = level;
+    samples[2 * i + 1] = -level;
+  }
+  writeWav(join(root, "public", "audio", "take.wav"), { samples, sampleRate: 3000, channels: 2 });
+  const lines = [{ text: "First.", start: 0.1, end: 0.4 }, { text: "Second.", start: 0.6, end: 0.9 }];
+  const timings = { scenes: { intro: { file: "audio/take.wav", duration: 1, lines } } };
+  const inputs = { root, timings };
+  const sceneWith = (actors, inputs) => compile(actors, {}, inputs).timeline.scenes[0];
+  const speakers = [actor({ lipSync: true }), actor({ id: "listener" })];
+  const track = sceneWith(speakers, inputs).mouthTrack;
+  assert.equal(track.length, 30);
+  assert.ok(mouthAt(track, 8) > 0);
+  assert.ok(mouthAt(track, 22) > mouthAt(track, 8));
+  for (const f of [-1, 0, 12, 17, 27, 46]) assert.equal(mouthAt(track, f), 0);
+  assert.equal(sceneWith([actor({ lipSync: false })], inputs).mouthTrack, undefined);
+
+  const estimated = sceneWith(speakers, { timings }).mouthTrack;
+  assert.ok(estimated.slice(4, 12).some((opening) => opening > 0));
+  assert.ok(estimated.slice(12, 18).every((opening) => opening === 0));
+  assert.equal(mouthAt(estimated, 27), 0);
 });
 
 test("walk, hop, drop, reaction, icon draw and count sample stable frame states", () => {
