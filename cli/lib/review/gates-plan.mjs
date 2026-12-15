@@ -12,6 +12,7 @@ import { named, sameWorld, soundDirectionCue } from "../timeline/index.mjs";
 import { GATE_DEFAULTS, STATIC_TYPES, issue } from "./issue.mjs";
 
 const DEFAULT_HOLD_EST = 0.5;
+const EXPLANATORY_TYPES = new Set(["canvas", "tableau", "timeline", "map", "line-chart", "bar-race", "bar-compare", "price-chart", "unit-grid", "scale-compare", "stat-cards", "compare", "share"]);
 
 // Media a plan points at: every `asset`, `avatar` or `logo` id anywhere under v (scene props,
 // backdrops, overlays, device screens, split sides), with the path it was found at.
@@ -119,6 +120,14 @@ export function storyboardGate(storyboard, script, config, assets) {
   }
 
   const assetIds = new Set((assets?.items ?? []).map((a) => a.id));
+  if (config.pipeline === "code-footage") {
+    const materials = new Set((assets?.items ?? []).filter((a) => a.kind === "image" || a.kind === "video").map((a) => a.id));
+    const scenes = storyboard.scenes;
+    const pictured = scenes.some((s) => assetPaths([s.props, s.backdrop, (s.overlays ?? []).filter((o) => ["image", "sticker"].includes(o.type))])
+      .some(({ id, path }) => path.endsWith(".asset") && materials.has(id)));
+    if (!pictured) out.push(issue("error", "code-footage", "show at least one declared image or video as scene material; a logo or unused asset does not count"));
+    if (!scenes.some((s) => EXPLANATORY_TYPES.has(s.type))) out.push(issue("error", "code-footage", "add an authored explanatory visual (for example a linked canvas, paper timeline or chart); footage with titles alone does not count"));
+  }
   for (const sb of storyboard.scenes) {
     const sc = script.scenes.find((s) => s.id === sb.id);
     if (!sc) continue;

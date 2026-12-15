@@ -1,4 +1,5 @@
 // init / status / validate / approve
+import { randomUUID } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve, basename } from "node:path";
 import { ONEVIDEO_ROOT, CONFIG_FILE, UserError, loadProject, pipelineDef, styleDef, writeJson, readJson, log } from "../lib/core/project.mjs";
@@ -32,10 +33,11 @@ export async function init(args) {
     pipeline: pipeline.name,
     ...pipeline.defaults,
     ...(!exampleDir && {
-      style: "playful-collage",
+      style: pipeline.initStyle ?? "playful-collage",
       directorIntent: true,
       soundDirection: true,
       tts: { ...pipeline.defaults.tts, acceptance: true },
+      ...(pipeline.initUpstream && { upstream: { version: 1, projectId: randomUUID() } }),
     }),
     ...base,
     ...(args.style ? { style: args.style } : {}),

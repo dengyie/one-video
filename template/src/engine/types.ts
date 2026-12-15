@@ -91,7 +91,7 @@ export type Scene = {
   transitionOut: TransitionOut | null;
   camera: Camera;
   opaque: boolean;
-  header: { title: string; subtitle?: string } | null;
+  header: { title: string; subtitle?: string; variant?: "field-note" } | null;
   background: Background | null;
   backdrop: { asset: string; dim: number; blur: number; motion: "in" | "out" | "left" | "right" | "up" | "none"; startFrom: number; grade?: GradeSpec | false } | null;
   captions: boolean;
