@@ -245,7 +245,7 @@ export function fitOverlays(timeline, config) {
 // and clips alike) per minute, and text-only scenes held with nothing to look at.
 // Charts, maps and timelines are their own evidence and are not flagged.
 export const DENSITY_DEFAULTS = { minAssetsPerMinute: 4, goodAssetsPerMinute: 8, bareTextMax: 6 };
-export function densityGate(timeline, assets, config) {
+export function densityGate(timeline, assets, config, { wholeCut = true } = {}) {
   const g = { ...DENSITY_DEFAULTS, ...(config.gates ?? {}) };
   // A drawn project has no media by design (the drawn gate holds it to that).
   if (config.drawn) return [];
@@ -260,9 +260,9 @@ export function densityGate(timeline, assets, config) {
   const ai = refs.filter((r) => generated.has(r)).length;
   const msg = measured ? `${refs.length} assets${ai ? ` (${ai} AI-generated)` : ""} in ${Math.round(timeline.duration)}s (${rate.toFixed(1)}/min)`
     : "0 assets referenced (0.0/min)";
-  if (g.minAssetsPerMinute && rate < g.minAssetsPerMinute) out.push(issue("error", "density", `${msg}; min ${g.minAssetsPerMinute}/min — run onevideo assets suggest and put photos/footage behind the talk (gates.minAssetsPerMinute, 0 disables)`));
+  if (wholeCut && g.minAssetsPerMinute && rate < g.minAssetsPerMinute) out.push(issue("error", "density", `${msg}; min ${g.minAssetsPerMinute}/min — run onevideo assets suggest and put photos/footage behind the talk (gates.minAssetsPerMinute, 0 disables)`));
   if (!measured) return out;
-  if (!out.length && g.goodAssetsPerMinute && rate < g.goodAssetsPerMinute) out.push(issue("warn", "density", `${msg}; ${g.goodAssetsPerMinute}/min reads as well-sourced — onevideo assets suggest finds more (gates.goodAssetsPerMinute)`));
+  if (wholeCut && !out.length && g.goodAssetsPerMinute && rate < g.goodAssetsPerMinute) out.push(issue("warn", "density", `${msg}; ${g.goodAssetsPerMinute}/min reads as well-sourced — onevideo assets suggest finds more (gates.goodAssetsPerMinute)`));
   for (const sc of timeline.scenes) {
     if (!TEXT_TYPES.has(sc.type) || sc.type === "sources" || sc.duration <= g.bareTextMax) continue;
     if (!assetRefs(sc).size) out.push(issue("warn", "density", `scene "${sc.id}" is ${sc.duration.toFixed(1)}s of ${sc.type} text with no photo, footage or logo — add a backdrop, photo-stack or image overlay`));

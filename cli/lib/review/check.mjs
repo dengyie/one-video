@@ -136,7 +136,7 @@ export function checkProject(project, { needTimings = false, staleVariantTimings
     } else if (plan.timings) {
       issues.push({ level: "warn", gate: "fragment-continuity", at: { fragment: plan.target }, msg: "timed checks require the preceding world state; use the full-cut render" });
     }
-    issues.push(...storyboardGate(plan.storyboard, plan.script, config, plan.assets, { timeline: res?.timeline, fragmented: plan.fragmented }));
+    issues.push(...storyboardGate(plan.storyboard, plan.script, config, plan.assets, { timeline: res?.timeline, fragmented: plan.fragmented, wholeCut: !plan.target }));
     issues.push(...slideshowRiskGate(plan.storyboard, plan.assets));
     const policy = plan.fragmented ? fragmentPolicyIssues(plan, config, res?.timeline) : drawnGate(plan.storyboard, plan.assets, config);
     issues.push(...policy);
@@ -160,7 +160,7 @@ export function checkProject(project, { needTimings = false, staleVariantTimings
         const rhythm = rhythmGate(res.timeline, config);
         if (!plan.fragmented) issues.push(...elementDensityGate(res.timeline, config));
         const covered = new Set(rhythm.filter((i) => i.fix?.with && i.fix.path[0] === "cues").map((i) => i.fix.scene));
-        issues.push(...revealGate(res.timeline).filter((i) => !covered.has(i.at.scene)), ...rhythm, ...openingGate(res.timeline, config), ...echoGate(res.timeline, config), ...deviceGate(res.timeline, config), ...layoutGate(res.timeline, config), ...framingGate(res.timeline, config), ...groundingGate(res.timeline, config, plan.storyboard), ...densityGate(res.timeline, plan.assets, config));
+        issues.push(...revealGate(res.timeline).filter((i) => !covered.has(i.at.scene)), ...rhythm, ...openingGate(res.timeline, config), ...echoGate(res.timeline, config), ...deviceGate(res.timeline, config), ...layoutGate(res.timeline, config), ...framingGate(res.timeline, config), ...groundingGate(res.timeline, config, plan.storyboard), ...densityGate(res.timeline, plan.assets, config, { wholeCut: !plan.target }));
       }
       if (!plan.fragmented || !policy.some((i) => i.level === "error")) timeline = res.timeline;
     } else if (staleVariantTimings) {
