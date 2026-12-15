@@ -444,6 +444,21 @@ test("a target can inherit a valid canvas after an unrelated invalid predecessor
   assert.deepEqual(checkProject(project, { plan, visualOnly: true }).errors, []);
 });
 
+test("an unlisted predecessor canvas cannot supply inherited artwork", (t) => {
+  const fixture = carriedCanvasFixture();
+  const prior = fixture["plan/fragments/f1_world/storyboard.json"].scenes;
+  fixture["plan/blueprint.json"].fragments[0].sceneIds.unshift("declared_canvas");
+  fixture["plan/script.json"].scenes.unshift({ id: "declared_canvas", fragmentId: "f1_world", narration: "" });
+  prior.unshift({ ...prior[0], id: "renamed_canvas" });
+  prior[1].props = { inherit: true, items: [] };
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const plan = loadPlan(project, { target: "f2_evidence" });
+  assert.ok(checkProject(project, { plan }).errors.some(({ gate }) => gate === "fragment-continuity"));
+  assert.equal(plan.assets.items.some(({ id }) => id === "sample_photo"), false);
+});
+
 test("fragment storyboard approval estimates visually paced duration after blueprint approval", (t) => {
   const fixture = baseMixedFixture({ config: { targetSeconds: 10 } });
   const root = makeTempProject(fixture);

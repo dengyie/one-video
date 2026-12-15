@@ -20,11 +20,13 @@ function continuityContext(project, blueprint, target, first) {
       if (!Array.isArray(board?.scenes)
         || board.scenes.length !== previous.sceneIds.length
         || board.scenes.at(-1)?.id !== previous.sceneIds.at(-1) || board.scenes.at(-1)?.type !== first.type) break;
-      const world = board.scenes.filter((scene) => scene?.type === first.type);
-      const reset = world.findLastIndex((scene) => scene.props?.inherit !== true);
-      const scenes = world.slice(Math.max(0, reset));
-      if (scenes.some((scene) => validate(schema.$defs.scene, scene, schema).length
+      const world = board.scenes.map((scene, index) => ({ scene, index })).filter(({ scene }) => scene?.type === first.type);
+      const reset = world.findLastIndex(({ scene }) => scene.props?.inherit !== true);
+      const carried = world.slice(Math.max(0, reset));
+      if (carried.some(({ scene, index }) => scene.id !== previous.sceneIds[index]
+        || validate(schema.$defs.scene, scene, schema).length
         || validate(schema.props[scene.type], scene.props ?? {}, schema).length)) break;
+      const scenes = carried.map(({ scene }) => scene);
       const continues = reset < 0 && board.scenes[0] === scenes[0] && previous.continueVisualState;
       context.unshift({ ...previous, continueVisualState: continues, scenes });
       first = continues ? scenes[0] : null;
