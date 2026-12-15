@@ -1,7 +1,7 @@
 // fragment list | pipelines | validate | preview | render
 import { existsSync } from "node:fs";
 import { UserError, loadProject, readJson, log } from "../lib/core/project.mjs";
-import { hasFragments, listFragmentPipelines, loadBlueprint, fragmentSceneIds } from "../lib/fragments/index.mjs";
+import { hasFragments, listFragmentPipelines, loadBlueprint, collectSceneAssetIds, fragmentSceneIds } from "../lib/fragments/index.mjs";
 import { checkProject, printIssues } from "../lib/review/check.mjs";
 
 export async function fragment(args, actions = {}) {
@@ -47,7 +47,16 @@ export async function fragment(args, actions = {}) {
     if (target) {
       const bp = res.plan.blueprint ?? loadBlueprint(project);
       const ids = new Set(fragmentSceneIds(bp, target));
-      issues = issues.filter((i) => i.msg.includes(`"${target}"`) || [...ids].some((sid) => i.msg.includes(`"${sid}"`)) || i.gate === "schema:blueprint");
+      const assetIds = new Set();
+      for (const sc of res.plan.storyboard?.scenes ?? []) {
+        if (ids.has(sc.id)) collectSceneAssetIds(sc, assetIds);
+      }
+      const globalGates = new Set(["schema:blueprint", "schema:project", "files"]);
+      issues = issues.filter((i) =>
+        globalGates.has(i.gate)
+        || i.msg.includes(`"${target}"`)
+        || [...ids].some((sid) => i.msg.includes(`"${sid}"`))
+        || [...assetIds].some((aid) => i.msg.includes(`"${aid}"`)));
     }
     if (args.json) {
       console.log(JSON.stringify({ ok: !issues.some((i) => i.level === "error"), issues }, null, 2));
