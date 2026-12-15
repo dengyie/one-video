@@ -3,7 +3,7 @@
 // runs live in the timeline, caption, audio, and asset domains.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { readJson, styleDef, UserError } from "../core/project.mjs";
+import { readJson, styleDef } from "../core/project.mjs";
 import { collectIcons, resolveIcon } from "../library/icons.mjs";
 import { resolveCountry } from "../library/geo.mjs";
 import { entryPath, isMonoDark, loadCatalog, resolveEntry, tintLottie } from "../library/catalog.mjs";
@@ -27,7 +27,7 @@ import { inheritCanvasItems, resolveDeviceRects, resolvePropTimes, settledElemen
 import { compileActors } from "./actors.mjs";
 import { compileLayers } from "./layers.mjs";
 import { resolveTableauRefs } from "./tableau.mjs";
-import { isAutoSources, libraryCredit, offscreenSourcesMessage, sourceList } from "./credits.mjs";
+import { isAutoSources, libraryCredit, OffscreenSourcesError, sourceList } from "./credits.mjs";
 import { clampT, r3 } from "./util.mjs";
 import { cameraPoseAt } from "../../../shared/tableau.mjs";
 import { clearBilingualLowerThirds, hardCaptionBox } from "../../../shared/safe-layout.mjs";
@@ -74,7 +74,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
   const offscreenCredits = config.pipeline === "code-footage";
   if (offscreenCredits) {
     const automatic = storyboard.scenes.find(isAutoSources);
-    if (automatic) throw new UserError(offscreenSourcesMessage(automatic.id));
+    if (automatic) throw new OffscreenSourcesError(automatic.id);
   }
   const fps = config.fps ?? 30;
   const [width, height] = config.width && config.height ? [config.width, config.height] : DIMENSIONS[config.aspect ?? "16:9"] ?? DIMENSIONS["16:9"];

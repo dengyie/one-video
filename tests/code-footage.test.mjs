@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadProject, pipelineDef, readJson } from "../cli/lib/core/project.mjs";
+import { prepareCutTimeline } from "../cli/commands/render.mjs";
+import { loadProject, pipelineDef, readJson, writeJson } from "../cli/lib/core/project.mjs";
 import { upstreamConfigIssue } from "../cli/lib/core/upstream-state.mjs";
 import { schemaGate, storyboardGate } from "../cli/lib/review/gates-plan.mjs";
 import { materializeStoryboard } from "../cli/lib/shotplan/materialize.mjs";
@@ -193,4 +194,22 @@ test("code-footage rejects automatic sources in the storyboard gate and direct c
     assert.ok(automatic.audio);
     assert.deepEqual(manual.props.items, authored.props.items);
   }
+});
+
+test("validate --json reports automatic sources without allowing a forced preview timeline", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ov-code-footage-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  cpSync(fixture, root, { recursive: true });
+  const project = loadProject(root);
+  const withSources = { ...script, scenes: [...script.scenes, { id: "sources", lines: ["资料来源。"] }] };
+  writeJson(project.paths.script, withSources);
+  writeJson(project.paths.storyboard, { scenes: [...storyboard.scenes, { id: "sources", type: "sources", props: {} }] });
+  writeJson(project.paths.timings, await estimatedTimings(withSources, config));
+  const result = spawnSync(process.execPath, [join(ROOT, "cli", "onevideo.mjs"), "validate", "--json"], { cwd: root, encoding: "utf8" });
+  assert.equal(result.status, 1);
+  assert.notEqual(result.stdout, "", result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.ok(report.errors.some(({ gate, msg }) => gate === "code-footage" && /scene "sources".*automatic sources.*offscreen/.test(msg)));
+  assert.throws(() => prepareCutTimeline(project, { force: true }), /automatic sources/);
+  assert.equal(existsSync(project.paths.timeline), false);
 });

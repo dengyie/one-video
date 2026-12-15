@@ -66,6 +66,7 @@ function freshTimeline(project, { force = false, onCheck, prepareSounds = false,
     res = checkProject(project, { needTimings: true, plan: res.plan });
   }
   printIssues(res.issues);
+  if (!res.timeline) throw new UserError(res.errors[0]?.msg ?? "no timeline could be compiled");
   if (res.errors.length && !force) throw new UserError(`${res.errors.length} pre-compose error(s); fix them before rendering (or --force)`);
   onCheck?.(res);
   if (!visualOnly) writeJson(project.paths.timeline, res.timeline);
