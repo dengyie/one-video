@@ -20,7 +20,10 @@ export function useScene(): Scene {
   return s;
 }
 
-export const useTheme = (): Theme => useTimeline().theme;
+export function useTheme(): Theme {
+  const timeline = useTimeline();
+  return useContext(SceneContext)?.theme ?? timeline.theme;
+}
 
 // Scene-relative time in seconds. A scene's visuals start `lead` frames before its own start so
 // the incoming transition can overlap the previous scene; t is negative during that lead-in.

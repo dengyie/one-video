@@ -25,6 +25,12 @@
         "minLength": 1
       }
     },
+    "narrationTerm": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "[\\p{L}\\p{N}]",
+      "description": "Narrated noun or phrase for an automatic measured entrance; explicit at/cue wins"
+    },
     "plane": {
       "type": "object",
       "additionalProperties": false,
@@ -419,6 +425,10 @@
         "chapter": {
           "type": "string"
         },
+        "chapterStyle": {
+          "enum": ["bright-paper", "bright-play"],
+          "description": "Visual style for this chapter until the next chapter marker; requires chapter"
+        },
         "cues": {
           "type": "object",
           "additionalProperties": {
@@ -695,9 +705,11 @@
             "spotlight",
             "flash",
             "image",
+            "sticker",
             "word"
           ]
         },
+        "narrationTerm": { "$ref": "#/$defs/narrationTerm" },
         "at": {
           "$ref": "#/$defs/at"
         },
@@ -897,6 +909,40 @@
           "type": "string",
           "minLength": 1
         },
+        "outlineWidth": { "type": "number", "minimum": 0, "maximum": 24 },
+        "outlineColor": { "$ref": "#/$defs/stickerColor" },
+        "shadow": {
+          "description": "sticker shadow: false disables it; blur and offsets are layout units",
+          "oneOf": [
+            { "const": false },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "color": { "$ref": "#/$defs/stickerColor" },
+                "blur": { "type": "number", "minimum": 0, "maximum": 40 },
+                "x": { "type": "number", "minimum": -32, "maximum": 32 },
+                "y": { "type": "number", "minimum": -32, "maximum": 32 }
+              }
+            }
+          ]
+        },
+        "tags": {
+          "type": "array",
+          "maxItems": 3,
+          "items": { "type": "string", "maxLength": 16, "pattern": "\\S" }
+        },
+        "stamp": {
+          "type": "object",
+          "required": ["text"],
+          "additionalProperties": false,
+          "properties": {
+            "text": { "type": "string", "maxLength": 18, "pattern": "\\S" },
+            "color": { "$ref": "#/$defs/stickerColor" },
+            "angle": { "type": "number", "minimum": -30, "maximum": 30 }
+          }
+        },
+        "entry": { "enum": ["pop", "slap", "wobble", "none"] },
         "shape": {
           "enum": [
             "circle",
@@ -911,7 +957,15 @@
           ],
           "description": "word overlay entrance"
         }
-      }
+      },
+      "oneOf": [
+        { "properties": { "type": { "const": "sticker" } }, "required": ["asset"] },
+        { "properties": { "type": { "enum": ["lottie", "icon", "burst", "confetti", "arrow", "mark", "callout", "stamp", "lower-third", "spotlight", "flash", "image", "word"] } } }
+      ]
+    },
+    "stickerColor": {
+      "type": "string",
+      "pattern": "^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$"
     },
     "when": {
       "description": "like `at`, plus {beat: n} = the nth music beat counted from the scene start",
@@ -2921,6 +2975,7 @@
             "additionalProperties": false,
             "description": "world item; x/y = centre, w/h = size, in layout units (1u = 1px at 1080 short edge; the first screen spans 0–1920 × 0–1080 in 16:9)",
             "properties": {
+              "narrationTerm": { "$ref": "#/$defs/narrationTerm" },
               "id": {
                 "type": "string",
                 "minLength": 1
@@ -3255,6 +3310,7 @@
                   "snow"
                 ]
               },
+              "narrationTerm": { "$ref": "#/$defs/narrationTerm" },
               "at": {
                 "$ref": "#/$defs/when"
               },

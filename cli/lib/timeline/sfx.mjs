@@ -34,7 +34,7 @@ export function transitionSfx(cfg, type) {
 
 // Overlay sounds: an overlay's `sfx` names one, "auto" picks by type, null mutes; with
 // config.sfx.overlays = "auto" every overlay without its own `sfx` gets the auto sound.
-export const OVERLAY_SFX = { word: "ui-pop", icon: "ui-pop", burst: "ui-pop", confetti: "success-sting", arrow: "swish", mark: "marker", callout: "click", stamp: "impact", "lower-third": "whoosh-soft", spotlight: "swell", flash: "boom", image: "ui-pop", lottie: "ui-pop" };
+export const OVERLAY_SFX = { word: "ui-pop", icon: "ui-pop", burst: "ui-pop", confetti: "success-sting", arrow: "swish", mark: "marker", callout: "click", stamp: "impact", "lower-third": "whoosh-soft", spotlight: "swell", flash: "boom", image: "ui-pop", sticker: "ui-pop", lottie: "ui-pop" };
 export function overlaySound(ov, cfg) {
   const s = ov.sfx === undefined ? (cfg?.overlays === "auto" ? "auto" : null) : ov.sfx;
   if (!s) return null;

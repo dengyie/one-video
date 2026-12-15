@@ -10,7 +10,7 @@ import { area, meets, overlap as cut } from "../../../shared/boxes.mjs";
 // A sticker counts as covering a line once it hides about a third of one character (a glyph is
 // roughly line-height square); a graze along an edge reads fine.
 export const COVER_GLYPH = 0.35;
-const STICKERS = new Set(["image", "icon", "lottie", "stamp", "word"]);
+const STICKERS = new Set(["image", "icon", "lottie", "stamp", "sticker", "word"]);
 
 export function overlayProbeFrames(scene, fps, existing) {
   const frames = new Set(existing);

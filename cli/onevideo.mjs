@@ -33,7 +33,7 @@ const COMMANDS = {
   bgm: [bgm, "bgm [--preset ambient|pulse|documentary|bright|story] [--duration SEC] [--aspect 9:16] [--force]   prepare background music without preparing sound effects"],
   sfx: [sfx, "sfx [name,…] [--aspect 9:16] [--force]   prepare sound effects without preparing BGM"],
   timeline: [media.timeline, "timeline [--force]           compile plan/timeline.json"],
-  assets: [media.assets, "assets search <query> [--provider …] [--kind video] | assets suggest [--scene id,…] [--per 3] [--kind both|image|video] [--write [--no-generate]] [--no-llm] | assets fetch [--only id] [--force] [--jobs 3]   (suggest: licensed footage + photos per scene before the storyboard, an AI still where nothing fits; generate: AI image / video)"],
+  assets: [media.assets, "assets search <query> [--provider …] [--kind video] | assets suggest [--scene id,…] [--per 3] [--kind both|image|video] [--write [--no-generate]] [--no-llm] | assets fetch [--only id] [--force] [--jobs 3] | assets cutout <asset-id> [--model local-u2net.onnx] [--tolerance 24] [--force]"],
   capture: [media.capture, "capture <url> --id <asset> [--device phone|tablet|desktop] [--wait ms] [--click sel,…] [--rects name=sel,…] [--full] [--dark]   real UI screenshot → public/assets/<id>.png (+ named rects)"],
   screen: [media.screen, "screen <asset> [--at s] [--threshold 40]   corners of a dark device screen in footage → footage.props.screen"],
   depth: [media.depth, "depth [asset ids] [--step N] [--force]   depth maps for parallax / text-behind-subject (VM python + ONNX)"],
@@ -89,7 +89,7 @@ else if (!COMMANDS[cmd]) {
     const needsIntent = ["timeline", "preview", "render", "stills", "video-handoff"].includes(cmd)
       || (cmd === "build" && !args.plan)
       || (cmd === "tts" && (!args.dry || args.sample || args.audition))
-      || (cmd === "assets" && ["suggest", "fetch"].includes(args._[0]));
+      || (cmd === "assets" && ["suggest", "fetch", "cutout"].includes(args._[0]));
     if (!(cmd === "build" && args.plan) && upstreamCommandStage(cmd, args)) requireUpstreamCommand(loadProject(), cmd, args);
     if (needsIntent) requireDirectorIntentApproval(loadProject());
     const localBuild = cmd === "build" && (args.plan || productionProfile(loadProject().config, args).spendPolicy === "free-only");

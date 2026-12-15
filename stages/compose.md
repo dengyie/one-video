@@ -22,6 +22,8 @@ onevideo render --with-overlays   # 保留净版，额外输出字幕/水印合�
 
 整片渲染之前，先让用户看画面：`onevideo preview` 记录当前时间线、引用媒体和审片证据的内容哈希。时间线改动、同路径替换素材或审片图、删除引用文件都会使预览过期，正式渲染被拦，需重新 preview 并审批；旧预览也必须重做。`render --draft`、`--scenes`、`--from/--to` 和其他画幅不受限制，用来迭代。`plan/preview.json` 里的 `layout` 列出当时的 layout / rhythm 问题，给用户看之前先处理掉。
 
+可在项目里开启 `gates.elementDensity`；`onevideo validate` / `timeline` 会报告每场与全片的新元素入场间隔，对中位数超出 1.2–1.6 秒或超过 3 秒没有新元素的区段告警。镜头移动与背景微动不抵消这类告警。
+
 ## 水印（`watermark`）
 
 `onevideo.json` 的 `watermark` 可以写一个字符串（旧写法），也可以写对象：

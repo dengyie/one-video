@@ -31,7 +31,7 @@ export function portraitStillsSamples(timeline, base, only) {
     }
     if (sc.type === "focus") {
       const regions = sc.props.regions ?? [];
-      const starts = regions.map((r, i) => revealAt(sc, paceOf(timeline.theme?.motion?.pace), i, regions.length, r.cue));
+      const starts = regions.map((r, i) => revealAt(sc, paceOf((sc.theme ?? timeline.theme)?.motion?.pace), i, regions.length, r.cue));
       const origin = sc.from / fps;
       const sceneEnd = (sc.from + sc.durationInFrames) / fps;
       let reachable = -Infinity;

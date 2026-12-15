@@ -14,28 +14,39 @@ export function narrationLineKey(lines) {
 export function resolveNarration(timings, root) {
   const voice = timings?.voice;
   const verified = new Map();
+  const alignmentStatus = (scene, alignment) => {
+    const report = alignment?.wordTiming;
+    if (!report) return "no-asr-analysis";
+    if (!verified.has(alignment)) {
+      let valid = Boolean(report.wavSha256 && Array.isArray(alignment.lines) && report.linesKey === narrationLineKey(alignment.lines));
+      if (valid && root) {
+        try {
+          const wav = readFileSync(join(root, "public", scene.audio));
+          valid = scene.audio === timings?.scenes?.[scene.id]?.file && report.wavSha256 === createHash("sha256").update(wav).digest("hex");
+        } catch { valid = false; }
+      }
+      verified.set(alignment, valid);
+    }
+    if (!verified.get(alignment)) return report.wavSha256 ? "stale-asr-analysis" : "provider-unavailable";
+  };
   return {
     take: (id) => timings?.scenes?.[id],
     spokenWords(scene, lineIndex) {
       const words = timings?.scenes?.[scene.id]?.lines?.[lineIndex]?.words;
       return Array.isArray(words) && words.length ? words : null;
     },
+    entryAlignment(scene) {
+      const take = timings?.scenes?.[scene.id];
+      for (const alignment of [take, take?.entryAlignment]) {
+        if (!alignmentStatus(scene, alignment)) return alignment;
+      }
+    },
     spokenWordTiming(scene, lineIndex) {
       const take = timings?.scenes?.[scene.id];
-      const report = take?.wordTiming;
       const uncovered = (reason) => ({ status: "not-covered", coverage: 0, reason });
-      if (!report) return uncovered("no-asr-analysis");
-      if (!verified.has(scene.id)) {
-        let valid = Boolean(report.wavSha256 && report.linesKey === narrationLineKey(take.lines));
-        if (valid && root) {
-          try {
-            const wav = readFileSync(join(root, "public", scene.audio));
-            valid = scene.audio === take.file && report.wavSha256 === createHash("sha256").update(wav).digest("hex");
-          } catch { valid = false; }
-        }
-        verified.set(scene.id, valid);
-      }
-      if (!verified.get(scene.id)) return uncovered(report.wavSha256 ? "stale-asr-analysis" : "provider-unavailable");
+      const reason = alignmentStatus(scene, take);
+      if (reason) return uncovered(reason);
+      const report = take.wordTiming;
       return report.lines?.[lineIndex] ?? uncovered("no-asr-analysis");
     },
     speechPauses(scene) {

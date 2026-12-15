@@ -8,6 +8,7 @@ import { sceneLines } from "../lib/captions/index.mjs";
 import { prepareSoundtrack } from "../lib/soundtrack/index.mjs";
 import { checkProject, printIssues } from "../lib/review/check.mjs";
 import { search, fetchProjectAssets, requireProjectMedia, scoreCandidate, sceneQueries, sceneCandidates, candidateItems, generatedItem, captureItem, prepareDepth } from "../lib/assets/index.mjs";
+import { prepareCutout } from "../lib/assets/cutout.mjs";
 import { ask } from "../lib/llm/client.mjs";
 import { projectCosts } from "../lib/core/costs.mjs";
 import { DIMENSIONS } from "../lib/timeline/index.mjs";
@@ -114,6 +115,26 @@ export async function assets(args) {
   const sub = args._[0];
   const project = loadProject();
   const { paths, config } = project;
+  if (sub === "cutout") {
+    requireProjectMedia(project);
+    const id = args._[1];
+    if (!id || args._.length !== 2) throw new UserError("usage: onevideo assets cutout <asset-id> [--model local-u2net.onnx] [--tolerance 24] [--force]");
+    if (args.model === true || args.tolerance === true) throw new UserError("--model and --tolerance require a value");
+    const manifest = readJson(paths.assets);
+    const item = manifest.items.find((a) => a.id === id);
+    if (!item) throw new UserError(`unknown asset "${id}"`);
+    const { cutout, cached } = await prepareCutout(item, {
+      publicDir: project.p("public"), model: args.model,
+      tolerance: args.tolerance === undefined ? undefined : Number(args.tolerance), force: args.force,
+    });
+    if (item.cutout?.file !== cutout.file || item.cutout?.sourceHash !== cutout.sourceHash
+        || item.cutout?.width !== cutout.width || item.cutout?.height !== cutout.height) {
+      item.cutout = cutout;
+      writeJson(paths.assets, manifest);
+    }
+    log(`✓ ${id}: public/${cutout.file} (${cutout.width}×${cutout.height}${cached ? ", cached" : ""})`);
+    return;
+  }
   const [w, h] = DIMENSIONS[config.aspect ?? "16:9"];
   if (sub === "search") {
     const query = args._.slice(1).join(" ");
@@ -174,7 +195,7 @@ export async function assets(args) {
     } else log("\n→ plan/asset-suggestions.json; add them with --write (or copy single ones into plan/assets.json)");
     return;
   }
-  throw new UserError("usage: onevideo assets <search|suggest|fetch> …");
+  throw new UserError("usage: onevideo assets <search|suggest|fetch|cutout> …");
 }
 
 // Real UI for a promo: open the page in our own headless Chrome at a device viewport, screenshot

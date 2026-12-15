@@ -5,6 +5,8 @@
 
 /** Motion pace multipliers (theme.motion.pace): slower pace, later and longer reveals. */
 export const PACE = /** @type {const} */ ({ slow: 1.35, medium: 1, fast: 0.7 });
+export const TITLE_KICKER = /** @type {const} */ ([0.1, 0.5]);
+export const TITLE_MAIN = /** @type {const} */ ([0.3, 0.8]);
 export const TITLE_DETAIL = /** @type {const} */ ([0.9, 0.7]);
 
 /** @param {string | undefined} pace @returns {number} */
