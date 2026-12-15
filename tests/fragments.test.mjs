@@ -9,7 +9,7 @@ import { requireFragmentApproval } from "../cli/lib/core/state.mjs";
 import { previewInputs } from "../cli/lib/core/preview-inputs.mjs";
 import { run } from "../cli/lib/core/ffmpeg.mjs";
 import { ensureClipFrames } from "../cli/lib/assets/project.mjs";
-import { countFrames } from "../cli/lib/assets/media.mjs";
+import { clipFrames, countFrames } from "../cli/lib/assets/media.mjs";
 import { readMixManifest } from "../cli/lib/audio/mix-inputs.mjs";
 import { recordAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
 import {
@@ -531,6 +531,27 @@ test("local video frame cache reads fragment manifests and changes with source b
   assert.equal(messages.length, 2);
   assert.equal(existsSync(depth), false);
   assert.equal(existsSync(luma), false);
+});
+
+test("the first cache stamp preserves fetched frames and their depth and luma", async (t) => {
+  const fixture = baseMixedFixture();
+  Object.assign(fixture["plan/fragments/f2_evidence/assets.json"].items[0], { kind: "video", file: "assets/sample.mp4" });
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const source = project.p("public", "assets", "sample.mp4");
+  const frames = project.p("public", "assets", "sample.frames");
+  await run("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=cyan:s=64x64:r=10:d=0.2", "-c:v", "libx264", source]);
+  await clipFrames(source, frames);
+  const depth = project.p("public", "assets", "sample.depth");
+  const luma = project.p("public", "assets", "sample.luma.json");
+  mkdirSync(depth);
+  writeJson(luma, {});
+  const messages = [];
+  await ensureClipFrames(project, { log: (msg) => messages.push(msg) });
+  assert.ok(existsSync(depth) && existsSync(luma));
+  assert.ok(existsSync(join(frames, ".source.json")));
+  assert.deepEqual(messages, []);
 });
 
 test("unmuted fragment media does not use a JPEG sequence", async (t) => {

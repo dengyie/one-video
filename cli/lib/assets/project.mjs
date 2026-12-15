@@ -91,9 +91,13 @@ export async function ensureClipFrames(project, { log, fragment }) {
     if (!existsSync(mp4)) continue;
     const cache = join(dir, ".source.json");
     const sha256 = fragmented ? fileSha256(mp4) : null;
-    const fresh = !fragmented || readJson(cache, null)?.sha256 === sha256;
-    if (countFrames(dir) && fresh) continue;
-    if (!fresh) {
+    const previous = fragmented ? readJson(cache, null)?.sha256 : undefined;
+    const changed = previous !== undefined && previous !== sha256;
+    if (countFrames(dir) && !changed) {
+      if (fragmented && previous === undefined) writeJson(cache, { sha256 });
+      continue;
+    }
+    if (changed) {
       rmSync(project.p("public", depthPath(a)), { recursive: true, force: true });
       rmSync(project.p("public", lumaPath(a)), { force: true });
     }
