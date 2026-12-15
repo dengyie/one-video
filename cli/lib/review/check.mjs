@@ -93,7 +93,7 @@ export function loadPlan(project, { target, narrativeOnly = false } = {}) {
 }
 
 // `plan` checks plan files held in memory instead of the ones on disk (onevideo fix tries its changes first).
-export function checkProject(project, { needTimings = false, staleVariantTimings = false, evidence = false, visualOnly = false, plan = loadPlan(project) } = {}) {
+export function checkProject(project, { needTimings = false, staleVariantTimings = false, evidence = false, visualOnly = false, plan = loadPlan(project), fragmentApproval } = {}) {
   const { config } = project;
   const issues = [...schemaGate("project", config)];
   if (config.directorIntent === true) {
@@ -134,10 +134,11 @@ export function checkProject(project, { needTimings = false, staleVariantTimings
     issues.push(...numbersGate(plan.script, plan.research, config));
     issues.push(...captionGate(plan.script, config));
     // Measured on the timeline when it compiles (below); estimated from the script until then.
-    if (!plan.target && !(boardOk && plan.timings)) issues.push(...budgetGate(plan.script, config));
+    if (!plan.target && !fragmentApproval && !(boardOk && plan.timings)) issues.push(...budgetGate(plan.script, config));
     issues.push(...questionGate(plan.script));
   }
   if (boardOk) {
+    if (fragmentApproval === "storyboard") issues.push(...budgetGate(plan.script, config, null, plan.storyboard));
     let res;
     if (plan.timings && !(plan.target && plan.fragments[0]?.continueVisualState)) {
       try {

@@ -368,6 +368,22 @@ test("fragment approval and target validation count carried canvas explanations"
   }
 });
 
+test("fragment storyboard approval estimates visually paced duration after blueprint approval", (t) => {
+  const fixture = baseMixedFixture({ config: { targetSeconds: 10 } });
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const stage of ["blueprint", "storyboard"]) {
+    const result = onevideo(root, "approve", stage);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  }
+  const board = "plan/fragments/f2_evidence/storyboard.json";
+  fixture[board].scenes[0].duration = 9;
+  writeJson(join(root, board), fixture[board]);
+  const result = onevideo(root, "approve", "storyboard");
+  assert.equal(result.status, 1);
+  assert.match(result.stdout + result.stderr, /estimated 15s vs target 10s/);
+});
+
 test("upstream explicitly rejects a project with a blueprint even without mode", (t) => {
   const fixture = baseMixedFixture({ config: { mode: undefined, upstream: { version: 1, projectId: "neutral" } } });
   const root = makeTempProject(fixture);
