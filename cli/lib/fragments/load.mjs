@@ -191,7 +191,7 @@ export function loadFragmentPlan(project, { script = null, baseAssets = null } =
         }
         for (const item of fa.items ?? []) {
           const prev = assetItems.get(item.id);
-          if (prev && (prev.file !== item.file || prev.source !== item.source)) {
+          if (prev && JSON.stringify(prev) !== JSON.stringify(item)) {
             issues.push({ level: "error", gate: "fragment-assets", msg: `${fragTag}: asset "${item.id}" conflicts with an existing asset of the same id` });
           } else {
             assetItems.set(item.id, item);

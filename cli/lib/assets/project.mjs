@@ -40,6 +40,10 @@ export async function fetchProjectAssets(project, { aspect, only = [], force, jo
   const gen = { aspect: config.aspect ?? "16:9", image: config.image, video: config.video, llm: config.llm, costs,
     ask: (opts) => ask({ ...opts, costs }), onWarn: warn, lookup: (id) => entries.find((e) => e.item.id === id)?.item };
   // Clips animated from generated stills are fetched in a second round, after the stills.
+  const itemSpec = (it) => {
+    const { file: _f, license: _l, author: _a, fallback: _fb, ...rest } = it;
+    return JSON.stringify(rest);
+  };
   const byId = new Map();
   for (const e of entries) {
     if (!byId.has(e.item.id)) byId.set(e.item.id, []);
@@ -47,11 +51,29 @@ export async function fetchProjectAssets(project, { aspect, only = [], force, jo
   }
   const uniqueIds = [...byId.keys()];
   const todo = uniqueIds.filter((id) => {
-    const { item } = byId.get(id)[0];
-    return (!only.length || only.includes(item.id)) && (!assetFileExists(publicDir, item) || force || (!context && item.fallback));
+    const copies = byId.get(id);
+    if (only.length && !only.includes(id)) return false;
+    return copies.some((c) => !assetFileExists(publicDir, c.item) || force || (!context && c.item.fallback));
   });
   const one = async (id) => {
     const copies = byId.get(id);
+    const baseSpec = itemSpec(copies[0].item);
+    if (copies.some((c) => itemSpec(c.item) !== baseSpec)) {
+      failed++;
+      warn(`${id}: conflicting declarations across manifests; give each distinct asset/clip its own id`);
+      return;
+    }
+    const ready = !force && copies.find((c) => assetFileExists(publicDir, c.item) && (context || !c.item.fallback));
+    if (ready) {
+      for (const c of copies) {
+        if (c === ready || assetFileExists(publicDir, c.item)) continue;
+        const m = manifests.get(c.mp);
+        m.items[c.idx] = structuredClone(ready.item);
+        c.item = m.items[c.idx];
+        writeJson(c.mp, m);
+      }
+      return;
+    }
     const item = copies[0].item;
     try {
       const updated = await fetchAsset(item, { publicDir, aspect, gen, context });
@@ -59,8 +81,8 @@ export async function fetchProjectAssets(project, { aspect, only = [], force, jo
       log(`✓ ${item.id}: ${updated.file} · ${updated.license}${updated.author ? ` · ${updated.author.slice(0, 40)}` : ""}`);
       for (const c of copies) {
         const m = manifests.get(c.mp);
-        m.items[c.idx] = updated;
-        c.item = updated;
+        m.items[c.idx] = structuredClone(updated);
+        c.item = m.items[c.idx];
         writeJson(c.mp, m);
       }
     } catch (e) {
