@@ -89,6 +89,7 @@ else if (!COMMANDS[cmd]) {
     // render / build / depth / stills / preview / publish --formats go to a worker when ONEVIDEO_WORKERS is set (--local: run here).
     const args = parseArgs(rest, { booleans: ["force", "dry", "sample", "draft", "strict", "json", "stems", "full", "dark", "local", "write", "noLlm", "prune", "noArchive", "noWeb", "webOnly", "all", "noGenerate", "legacyAudio", "plan", "acceptVariant", "verify", "allowNetwork", "keyFrames", "withOverlays"] });
     const needsIntent = ["timeline", "preview", "render", "stills", "video-handoff"].includes(cmd)
+      || (cmd === "fragment" && ["preview", "render"].includes(args._[0]))
       || (cmd === "build" && !args.plan)
       || (cmd === "tts" && (!args.dry || args.sample || args.audition))
       || (cmd === "assets" && ["suggest", "fetch", "cutout"].includes(args._[0]));
