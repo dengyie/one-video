@@ -414,6 +414,10 @@
           ],
           "additionalProperties": false,
           "properties": {
+            "variant": {
+              "const": "field-note",
+              "description": "Compact frame-fixed place/date note for material-led shots."
+            },
             "title": {
               "type": "string"
             },

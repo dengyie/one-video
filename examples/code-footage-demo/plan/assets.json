@@ -1,0 +1,19 @@
+{
+  "items": [
+    {
+      "id": "intersection", "kind": "video", "file": "assets/intersection.mp4", "width": 1920, "height": 1080,
+      "title": "Intersection Pie-IX–Sherbrooke", "author": "Thomas1313", "license": "CC BY-SA 4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:Intersection_Pie-IX-Sherbrooke.webm",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/1/18/Intersection_Pie-IX-Sherbrooke.webm"
+    },
+    {
+      "id": "chiang-mai", "kind": "video", "file": "assets/chiang-mai.mp4", "width": 1920, "height": 1080,
+      "title": "An intersection with traffic in Chiang Mai", "author": "Amada44", "license": "CC BY-SA 4.0",
+      "source": "https://commons.wikimedia.org/wiki/File:A_intersection_with_traffic_in_Chiang_Mai,_Thailand.ogv",
+      "url": "https://upload.wikimedia.org/wikipedia/commons/2/21/A_intersection_with_traffic_in_Chiang_Mai%2C_Thailand.ogv"
+    },
+    {
+      "id": "light-cutout", "kind": "image", "file": "assets/light-cutout.svg", "title": "Traffic signal illustration", "license": "own"
+    }
+  ]
+}

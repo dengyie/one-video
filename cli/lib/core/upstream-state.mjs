@@ -58,8 +58,8 @@ export function upstreamConfigIssue(config) {
   if (!Object.hasOwn(config, "upstream")) return null;
   if (config.upstream?.version !== 1) return issue("unsupported-version", "onevideo.json upstream");
   if (validateNamed("project", config).length) return issue("invalid-config", "onevideo.json");
-  if (!["documentary", "data-explainer"].includes(config.pipeline) || config.directorIntent !== true || config.fiction === true) {
-    return issue("unsupported-project", "upstream requires a nonfiction documentary/data-explainer with directorIntent");
+  if (!["documentary", "data-explainer", "code-footage"].includes(config.pipeline) || config.directorIntent !== true || config.fiction === true) {
+    return issue("unsupported-project", "upstream requires a nonfiction documentary, data-explainer or code-footage project with directorIntent");
   }
   return null;
 }

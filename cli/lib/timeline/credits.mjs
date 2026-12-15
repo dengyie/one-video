@@ -1,6 +1,14 @@
 import { credit } from "../assets/compile.mjs";
+import { UserError } from "../core/project.mjs";
 
 export { credit } from "../assets/compile.mjs";
+
+export const isAutoSources = ({ type, props }) => type === "sources" && !props?.items?.length && props?.auto !== false;
+export const offscreenSourcesMessage = (id) => `scene "${id}" uses automatic sources; keep attribution offscreen in metadata. Remove this scene or change it to an editorial scene if it has narration.`;
+
+export class OffscreenSourcesError extends UserError {
+  constructor(id) { super(offscreenSourcesMessage(id)); }
+}
 
 // Attribution: research sources, asset credits and library licence lines.
 // One line per distinct source: "publisher · title · date". Facts first, then extra research.sources.

@@ -8,10 +8,44 @@ import { extractNumbers, parseNumber, spokenLength, zhFactText } from "../core/t
 import { timingHashes, timingLinesMatch, timingVoice } from "../voice/tts.mjs";
 import { acceptanceConfig, fileSha256 } from "../voice/pronunciation.mjs";
 import { sceneLines } from "../captions/lines.mjs";
-import { named, sameWorld, soundDirectionCue } from "../timeline/index.mjs";
+import { inheritCanvasItems, isAutoSources, named, offscreenSourcesMessage, resolveAt, resolveWhen, sameWorld, SILENT_SCENE_DEFAULT, soundDirectionCue } from "../timeline/index.mjs";
 import { GATE_DEFAULTS, STATIC_TYPES, issue } from "./issue.mjs";
 
 const DEFAULT_HOLD_EST = 0.5;
+const EXPLANATORY_TYPES = new Set(["bullets", "canvas", "tableau", "timeline", "map", "line-chart", "bar-race", "bar-compare", "price-chart", "unit-grid", "scale-compare", "stat-cards", "compare", "share"]);
+const explainsOnCanvas = (type) => type !== undefined && !["text", "dot", "image"].includes(type);
+
+function hasAuthoredExplanation(storyboard, script, config, timeline) {
+  const fps = timeline?.fps ?? config.fps ?? 30;
+  const written = new Map(script.scenes.map((scene) => [scene.id, scene]));
+  let items = [];
+  const scenes = timeline?.scenes ?? storyboard.scenes;
+  return scenes.some((scene, index) => {
+    const { type, props } = scene;
+    if (type !== "canvas") return EXPLANATORY_TYPES.has(type);
+    items = !timeline && props?.inherit ? inheritCanvasItems(items, props.items) : props?.items ?? [];
+    const ids = new Set(items.map(({ id }) => id));
+    const labels = new Set(items.filter(({ type }) => type === "text").map(({ text }) => text?.trim()).filter(Boolean));
+    const sc = written.get(scene.id);
+    const frames = timeline ? scene.durationInFrames : sc && !sceneLines(sc, config).length
+      ? Math.ceil(Math.max(scene.duration ?? SILENT_SCENE_DEFAULT, scene.minDuration ?? 0) * fps)
+      : undefined;
+    const tail = scene.transitionOut?.tail ?? 0;
+    const lastFrame = frames === undefined ? Infinity : (frames + tail - 1) / fps;
+    const morphStartsInTime = (state) => {
+      if (timeline) return (state.t ?? 0) < lastFrame;
+      if (frames === undefined || index < scenes.length - 1) return true;
+      const duration = frames / fps;
+      const cue = state.cue !== undefined && resolveAt(scene.cues?.[state.cue], [], duration).t;
+      const cues = typeof cue === "number" ? { [state.cue]: Math.max(0, Math.min(duration, cue)) } : {};
+      const { t } = resolveWhen(state, { cues, lines: [], duration });
+      return t === undefined || Math.max(0, t) < lastFrame;
+    };
+    return labels.size > 1
+      || items.some(({ type, morph }) => explainsOnCanvas(type ?? "stat") || morph?.some((state) => explainsOnCanvas(state.type) && morphStartsInTime(state)))
+      || (props?.links ?? []).some(({ from, to }) => from !== to && ids.has(from) && ids.has(to));
+  });
+}
 
 // Media a plan points at: every `asset`, `avatar` or `logo` id anywhere under v (scene props,
 // backdrops, overlays, device screens, split sides), with the path it was found at.
@@ -102,7 +136,7 @@ export function numbersGate(script, research, config = {}) {
   return out;
 }
 
-export function storyboardGate(storyboard, script, config, assets) {
+export function storyboardGate(storyboard, script, config, assets, { timeline } = {}) {
   const g = { ...GATE_DEFAULTS, ...(config.gates ?? {}) };
   const out = [];
   const ids = script.scenes.map((s) => s.id);
@@ -127,6 +161,15 @@ export function storyboardGate(storyboard, script, config, assets) {
   }
 
   const assetIds = new Set((assets?.items ?? []).map((a) => a.id));
+  if (config.pipeline === "code-footage") {
+    const materials = new Set((assets?.items ?? []).filter((a) => a.kind === "image" || a.kind === "video").map((a) => a.id));
+    const scenes = storyboard.scenes;
+    for (const { id } of scenes.filter(isAutoSources)) out.push({ ...issue("error", "code-footage", offscreenSourcesMessage(id)), code: "automatic-sources" });
+    const pictured = scenes.some((s) => assetPaths([s.props, s.backdrop, (s.overlays ?? []).filter((o) => ["image", "sticker"].includes(o.type))])
+      .some(({ id, path }) => path.endsWith(".asset") && materials.has(id)));
+    if (!pictured) out.push(issue("error", "code-footage", "show at least one declared image or video as scene material; a logo or unused asset does not count"));
+    if (!hasAuthoredExplanation(storyboard, script, config, timeline)) out.push(issue("error", "code-footage", "add an authored explanatory visual (for example a linked canvas, paper timeline or chart); footage with titles alone does not count"));
+  }
   for (const sb of storyboard.scenes) {
     const sc = script.scenes.find((s) => s.id === sb.id);
     if (!sc) continue;

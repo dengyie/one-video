@@ -1,0 +1,17 @@
+{
+  "topic": "交通信号灯如何给交叉车流排顺序",
+  "asOf": "2026-01",
+  "facts": [
+    {
+      "id": "yellow-phase",
+      "claim": "稳亮黄灯警告当前绿灯放行阶段即将结束。",
+      "scope": "常亮圆形路口车辆信号灯；不指闪烁黄灯或箭头信号。",
+      "source": {
+        "title": "Manual on Uniform Traffic Control Devices",
+        "publisher": "Federal Highway Administration",
+        "url": "https://mutcd.fhwa.dot.gov/pdfs/11th_Edition/part4.pdf",
+        "locator": "Part 4, Meaning of Vehicular Signal Indications, Steady Yellow Indication"
+      }
+    }
+  ]
+}

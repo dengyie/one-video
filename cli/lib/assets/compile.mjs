@@ -30,7 +30,7 @@ export function credit(a) {
   return [a.title, a.author, a.license].filter(Boolean).join(" · ");
 }
 
-export function compileSceneVisuals(scene, props, overlays, { assetById, usedAssets, root, errors, warnings, shots = [], playful }) {
+export function compileSceneVisuals(scene, props, overlays, { assetById, usedAssets, root, errors, warnings, shots = [], playful, offscreenCredits }) {
   const publicDir = root && join(root, "public");
   for (const o of overlays) {
     if (o.type !== "sticker") continue;
@@ -70,7 +70,7 @@ export function compileSceneVisuals(scene, props, overlays, { assetById, usedAss
       catch (e) { errors.push(`asset "${id}": ${e.message}`); }
     }
     usedAssets[id] = { src: a.file, kind: a.kind, credit: credit(a), ...(a.license === "generated" && { generated: true }), ...(a.grade !== undefined && { grade: a.grade }), ...(lut && { lut }), ...(!isWorkingSpace(a.colorSpace) && { colorSpace: a.colorSpace }) };
-    if (playful && ["own", "third-party-personal-use"].includes(a.license?.trim().toLowerCase())) usedAssets[id].hideCredit = true;
+    if (offscreenCredits || (playful && ["own", "third-party-personal-use"].includes(a.license?.trim().toLowerCase()))) usedAssets[id].hideCredit = true;
     // A full-page capture is this many of its viewport tall (what a scrolling screen slides over).
     const vp = a.capture?.full && a.capture.viewport;
     if (vp && a.width && a.height) usedAssets[id].pages = Math.round(a.height / a.width / (vp[1] / vp[0]) * 1000) / 1000;

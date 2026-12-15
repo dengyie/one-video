@@ -23,11 +23,11 @@ import { alignSceneBoundaries, beatFrame } from "./rhythm.mjs";
 import { compileShots, hardCuts, laidOut, rampShots, stillShots } from "./shots.mjs";
 import { MAX_STILL, OVERLAY_EFFECTS, screenEvents } from "./events.mjs";
 import { anchorNames } from "./anchors.mjs";
-import { resolveDeviceRects, resolvePropTimes, settled, settledElement } from "./props.mjs";
+import { inheritCanvasItems, resolveDeviceRects, resolvePropTimes, settledElement } from "./props.mjs";
 import { compileActors } from "./actors.mjs";
 import { compileLayers } from "./layers.mjs";
 import { resolveTableauRefs } from "./tableau.mjs";
-import { libraryCredit, sourceList } from "./credits.mjs";
+import { isAutoSources, libraryCredit, OffscreenSourcesError, sourceList } from "./credits.mjs";
 import { clampT, r3 } from "./util.mjs";
 import { cameraPoseAt } from "../../../shared/tableau.mjs";
 import { clearBilingualLowerThirds, hardCaptionBox } from "../../../shared/safe-layout.mjs";
@@ -71,6 +71,11 @@ export function compileWatermark(wm, { assetById, usedAssets, icons, errors, roo
 export function compileTimeline({ config, authoredConfig = config, script, storyboard, timings, assets, research, root, musicCatalog, visualOnly = false, fragments = null, blueprint = null }) {
   const errors = [];
   const warnings = [];
+  const offscreenCredits = config.pipeline === "code-footage";
+  if (offscreenCredits) {
+    const automatic = storyboard.scenes.find(isAutoSources);
+    if (automatic) throw new OffscreenSourcesError(automatic.id);
+  }
   const fps = config.fps ?? 30;
   const [width, height] = config.width && config.height ? [config.width, config.height] : DIMENSIONS[config.aspect ?? "16:9"] ?? DIMENSIONS["16:9"];
   const theme = mergeTheme(styleDef(config.style ?? "midnight-data"), config.theme);
@@ -270,12 +275,9 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     if (sb.type === "canvas" && props.inherit) {
       if (!lastCanvas) errors.push(`scene "${sb.id}": canvas inherit needs an earlier canvas scene`);
       else {
-        const own = new Map((props.items ?? []).map((it) => [it.id, it]));
-        const before = new Map(lastCanvas.items.map((it) => [it.id, it]));
         // An own item without a type continues the inherited one of that id: it stays on screen in
         // its final state (its own fields restyle that state) and plays only its new morphs.
-        const carried = (it) => (it.type === undefined && before.has(it.id) ? { ...settled(before.get(it.id)), ...it, morph: it.morph ?? [] } : it);
-        props.items = [...lastCanvas.items.filter((it) => !own.has(it.id)).map(settled), ...(props.items ?? []).map(carried)];
+        props.items = inheritCanvasItems(lastCanvas.items, props.items);
         const end = lastCanvas.path?.[lastCanvas.path.length - 1];
         if (end) props.path = [{ ...end, at: 0, cue: undefined, cut: true }, ...(props.path ?? [])];
       }
@@ -322,7 +324,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       const s2 = rampShots(props.ramp, shots, duration);
       if (s2.length) shots = s2;
     }
-    if (sb.type === "sources" && !props.items?.length && props.auto !== false) props.items = sourceList(research, assets, libraryCredits, collectAssetRefs(storyboard.scenes));
+    if (isAutoSources(sb)) props.items = sourceList(research, assets, libraryCredits, collectAssetRefs(storyboard.scenes));
     if (sb.type === "map") for (const h of props.highlight ?? []) {
       const id = resolveCountry(h.id);
       if (id) h.id = id; else errors.push(`scene "${sb.id}" map highlight: unknown country "${h.id}" (use a Natural Earth numeric id, ISO alpha-2 or English name)`);
@@ -333,7 +335,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       if (icon) icons[name] = icon; else errors.push(`scene "${sb.id}" uses unknown icon "${name}" (Lucide name or flag:<iso2>)`);
     }
     if (sb.type === "unit-grid" && !icons[props.icon ?? "user-round"]) { const icon = resolveIcon(props.icon ?? "user-round"); if (icon) icons[props.icon ?? "user-round"] = icon; }
-    const visual = compileSceneVisuals(sb, props, overlays, { assetById, usedAssets, root, errors, warnings, shots, playful });
+    const visual = compileSceneVisuals(sb, props, overlays, { assetById, usedAssets, root, errors, warnings, shots, playful, offscreenCredits });
     if (frag?.pipelineDef?.assetPolicy?.allowOnscreenAttribution === false) {
       for (const ref of collectAssetRefs([sb])) if (usedAssets[ref]) usedAssets[ref].hideCredit = true;
     }

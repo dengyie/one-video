@@ -1,4 +1,5 @@
 // init / status / validate / approve
+import { randomUUID } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve, basename } from "node:path";
 import { ONEVIDEO_ROOT, CONFIG_FILE, UserError, loadProject, pipelineDef, styleDef, writeJson, readJson, log } from "../lib/core/project.mjs";
@@ -38,6 +39,7 @@ export async function init(args) {
       directorIntent: true,
       soundDirection: true,
       tts: { ...pipeline.defaults.tts, acceptance: true },
+      ...(pipeline.initUpstream && { upstream: { version: 1, projectId: randomUUID() } }),
     }),
     ...base,
     ...(args.style ? { style: args.style } : {}),
@@ -231,6 +233,7 @@ function validateApproval(project, pipeline, id, context) {
     const relevant = errors.filter((e) => e.gate.startsWith(`schema:${stage.schema}`)
       || ((id === "script" || (tracked && id === "storyboard")) && e.gate === "facts")
       || (trackedClaims && ["schema:research", "schema:intent", "claim-source"].includes(e.gate))
+      || (id === "storyboard" && e.gate === "code-footage" && e.code === "automatic-sources")
       || (tracked && id === "storyboard" && ["schema:script", "claim-evidence"].includes(e.gate)));
     if (relevant.length) {
       printIssues(relevant);

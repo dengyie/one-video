@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 import { readJson } from "../core/project.mjs";
 import { schemaGate, numbersGate, captionGate, storyboardGate, rateGate, assetsGate, budgetGate, drawnGate, timingsGate, pronunciationGate, rhythmGate, revealGate, openingGate, questionGate, echoGate, deviceGate, layoutGate, fitOverlays, densityGate, footageUpscaleGate, framingGate, groundingGate, slideshowRiskGate, summarize } from "./gates.mjs";
-import { compileTimeline } from "../timeline/index.mjs";
+import { compileTimeline, OffscreenSourcesError } from "../timeline/index.mjs";
 import { slideshowRisk } from "./gates-slideshow.mjs";
 import { issueEvidence, qcEvidence } from "./evidence.mjs";
 import { claimEvidenceGate, claimSourceGate } from "./gates-intent.mjs";
@@ -83,7 +83,16 @@ export function checkProject(project, { needTimings = false, staleVariantTimings
     issues.push(...questionGate(plan.script));
   }
   if (boardOk) {
-    issues.push(...storyboardGate(plan.storyboard, plan.script, config, plan.assets));
+    let res;
+    if (plan.timings) {
+      try {
+        res = compileTimeline({ config, authoredConfig: project.main?.config, script: plan.script, storyboard: plan.storyboard, timings: plan.timings, assets: plan.assets, research: plan.research, root: project.root, visualOnly, fragments: plan.fragments, blueprint: plan.blueprint });
+      } catch (error) {
+        if (!(error instanceof OffscreenSourcesError)) throw error;
+        res = { timeline: null, errors: [], warnings: [] };
+      }
+    }
+    issues.push(...storyboardGate(plan.storyboard, plan.script, config, plan.assets, { timeline: res?.timeline }));
     issues.push(...slideshowRiskGate(plan.storyboard, plan.assets));
     issues.push(...drawnGate(plan.storyboard, plan.assets, config));
     if (plan.assets && !plan.timings) issues.push(...assetsGate(plan.assets, config));
@@ -91,7 +100,6 @@ export function checkProject(project, { needTimings = false, staleVariantTimings
       issues.push(...timingsGate(plan.script, plan.timings, config, project.root));
       issues.push(...pronunciationGate(plan.script, plan.timings, config, project.root));
       issues.push(...rateGate(plan.script, plan.timings, config));
-      const res = compileTimeline({ config, authoredConfig: project.main?.config, script: plan.script, storyboard: plan.storyboard, timings: plan.timings, assets: plan.assets, research: plan.research, root: project.root, visualOnly, fragments: plan.fragments, blueprint: plan.blueprint });
       issues.push(...budgetGate(plan.script, config, res.timeline));
       if (plan.assets) issues.push(...assetsGate(plan.assets, config, res.timeline && new Set(Object.keys(res.timeline.assets ?? {}))));
       issues.push(...res.errors.map((msg) => ({ level: "error", gate: "timeline", msg })));

@@ -259,7 +259,7 @@ const SceneVisual: React.FC<{ scene: Scene; theme: Theme; ownBackdrop: boolean }
           length={length}
           base={(scene.layers || !ownBackdrop) && <AbsoluteFill style={{ backgroundColor: theme.colors.bg }}>{!scene.layers && <Backdrop variant={theme.background} />}</AbsoluteFill>}
           content={<Comp {...scene.props} />}
-          header={scene.header && <Header title={scene.header.title} subtitle={scene.header.subtitle} />}
+          header={scene.header && <Header {...scene.header} />}
         >
           {scene.backdrop
             ? <><MediaFill asset={scene.backdrop.asset} motion={backdropMediaMotion(scene.backdrop.motion, !!scene.layers)} dim={scene.backdrop.dim} blur={scene.backdrop.blur} startFrom={scene.backdrop.startFrom} grade={scene.backdrop.grade} /><Credit asset={scene.backdrop.asset} corner="bottom-right" /></>
