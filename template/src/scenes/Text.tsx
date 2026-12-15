@@ -10,6 +10,7 @@ export const TitleScene: React.FC<{ kicker?: string; title: string; subtitle?: s
   const theme = useTheme();
   const { u, portrait, width, pad } = useLayout();
   const editorial = theme.titleLayout === "editorial";
+  const collage = theme.name === "playful-collage";
   const k = useReveal(0.1, 0.5);
   const tt = useReveal(0.3, 0.8);
   // A long unbreakable word (a URL, a ticker run) cannot wrap: shrink it to one line of the frame.
@@ -39,7 +40,9 @@ export const TitleScene: React.FC<{ kicker?: string; title: string; subtitle?: s
   }
   return (
     <Stage center style={{ alignItems: "center", textAlign: "center" }}>
-      {kicker && <div style={{ opacity: k, fontSize: (portrait ? 34 : 28) * u, letterSpacing: 6 * u, color: theme.colors.accent, marginBottom: 28 * u, fontWeight: 600 }}>{kicker}</div>}
+      {kicker && <div style={{ opacity: k, fontSize: (portrait ? 34 : 28) * u, letterSpacing: 6 * u, color: theme.colors.accent, marginBottom: 28 * u, fontWeight: 600,
+        ...(collage && { transform: "rotate(-5deg)", background: theme.colors.surface, border: `${3 * u}px solid currentColor`, borderRadius: 18 * u, padding: `${10 * u}px ${20 * u}px` }),
+      }}>{kicker}</div>}
       <div
         style={{
           opacity: tt,

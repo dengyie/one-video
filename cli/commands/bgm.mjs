@@ -1,4 +1,5 @@
-import { hasPendingStoryScore, prepareCutMusic, prepareMusic, preparedMusicSourceIssue } from "../lib/audio/music.mjs";
+import { rmSync } from "node:fs";
+import { effectiveMusicConfig, hasPendingStoryScore, MUSIC_SELECTION, prepareCutMusic, prepareMusic, preparedMusicSourceIssue } from "../lib/audio/music.mjs";
 import { sceneLines } from "../lib/captions/lines.mjs";
 import { loadProject, readJson, warn } from "../lib/core/project.mjs";
 import { prepareCatalogMusic, preparedCatalogMusic, selectedMusicEntry } from "../lib/library/music.mjs";
@@ -11,7 +12,7 @@ import { ensureVariantTimings } from "../lib/voice/variant.mjs";
 export async function bgm(args) {
   const main = loadProject();
   const project = withAspect(main, args.aspect);
-  const music = project.config.music;
+  const music = project.aspect ? effectiveMusicConfig(project.root, project.config) : project.config.music;
   if (project.aspect) {
     if (args.preset !== undefined || args.duration !== undefined || args.force) {
       return warn("bgm: alternate aspects reuse prepared music; run onevideo bgm without --aspect to change it");
@@ -62,6 +63,7 @@ export async function bgm(args) {
     return warn("bgm: need fresh timings to size the music; run: onevideo tts (or pass --duration <sec>)");
   }
   if (!useCatalog) await prepareMusic(project, args, pre);
+  if (music?.enabled !== false) rmSync(project.p(MUSIC_SELECTION), { force: true });
   if (!ready || !pre.timeline) return;
   let { timeline } = checkProject(project, { plan: pre.plan });
   if (prepareCutMusic(project.root, music, timeline, pre.plan.script)) {

@@ -127,8 +127,9 @@ export const Credit: React.FC<{ asset: string; corner?: "top-left" | "bottom-rig
   const tl = useTimeline();
   const label = resolveSurface(tl.theme.colors, "credit");
   const { u, pad, portrait } = useLayout();
-  const c = tl.assets[asset]?.credit;
-  if (!c) return null;
+  const a = tl.assets[asset];
+  const c = a?.credit;
+  if (!c || a.hideCredit) return null;
   // bottom-right sits under the caption band, clear of the header and the watermark.
   const place: React.CSSProperties = corner === "bottom-right"
     ? { right: pad, bottom: (portrait ? 40 : 12) * u, fontSize: 14 * u, textAlign: "right" }

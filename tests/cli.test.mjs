@@ -77,6 +77,37 @@ function exampleProject() {
   return dir;
 }
 
+test("only new unstyled projects default to playful collage", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ov-playful-style-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  for (const [name, flags, expected] of [
+    ["new", [], "playful-collage"],
+    ["explicit", ["--style", "paper-documentary"], "paper-documentary"],
+    ["example", ["--example", "field-journal"], "field-journal"],
+  ]) {
+    const run = ov(dir, "init", name, ...flags);
+    assert.equal(run.status, 0, run.stderr);
+    assert.equal(json(join(dir, name, "onevideo.json")).style, expected);
+  }
+});
+
+test("playful image treatments preserve authored framing and attribution metadata", () => {
+  const items = ["own", "CC BY"].map((license, i) => ({ id: `photo-${i}`, kind: "image", file: `photo-${i}.jpg`, title: "Photo", license }));
+  const storyboard = { scenes: items.map(({ id }) => ({ id, type: "media", props: { asset: id, portraitFit: "contain" }, duration: 2 })) };
+  const script = { scenes: items.map(({ id }) => ({ id })) };
+  const run = (style) => compileTimeline({ config: { style, aspect: "9:16" }, storyboard, script, assets: { items } });
+  const { timeline, errors } = run("playful-collage");
+  assert.deepEqual(errors, []);
+  assert.ok(timeline.scenes.every((s) => s.props.collage && s.props.portraitFit === "contain"));
+  assert.equal(timeline.assets["photo-0"].hideCredit, true);
+  assert.equal(timeline.assets["photo-0"].credit, "Photo · own");
+  assert.equal(timeline.assets["photo-1"].hideCredit, undefined);
+  assert.equal(timeline.assets["photo-1"].credit, "Photo · CC BY");
+  const legacy = run("paper-documentary").timeline;
+  assert.equal(legacy.scenes[0].props.collage, undefined);
+  assert.equal(legacy.assets["photo-0"].hideCredit, undefined);
+});
+
 test("Promo Demo keeps its URL readable after the short CTA narration", async () => {
   const dir = join(ROOT, "examples", "promo-demo");
   const config = json(join(dir, "onevideo.json"));
@@ -1613,7 +1644,7 @@ test("Postman stays in frame while he delivers the letters at dawn", async () =>
 
 test("init --pipeline graphics carries the drawn defaults", () => {
   const dir = join(mkdtempSync(join(tmpdir(), "ov-cli-")), "g");
-  assert.equal(ov(ROOT, "init", dir, "--pipeline", "graphics").status, 0);
+  assert.equal(ov(ROOT, "init", dir, "--pipeline", "graphics", "--style", "vector-flow").status, 0);
   const c = json(join(dir, "onevideo.json"));
   assert.equal(c.drawn, true);
   assert.equal(c.style, "vector-flow");

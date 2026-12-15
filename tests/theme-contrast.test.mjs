@@ -41,7 +41,7 @@ test("existing styles and old timelines retain the original surface, ink, and in
     mediaCard: "rgba(6,10,24,0.58)", header: "transparent", lowerThird: "rgba(6,10,24,0.78)",
     stamp: "rgba(0,0,0,0.25)", mediaNote: "rgba(0,0,0,0.45)", credit: "transparent", tag: "rgba(6,10,24,0.8)",
   };
-  for (const file of readdirSync(join(ROOT, "styles")).filter((file) => file !== "print-archive.json")) {
+  for (const file of readdirSync(join(ROOT, "styles")).filter((file) => !["print-archive.json", "playful-collage.json"].includes(file))) {
     const preset = JSON.parse(readFileSync(join(ROOT, "styles", file), "utf8"));
     for (const theme of [preset, mergeTheme(preset, { colors: { text: "#DDD", muted: "#999", surface: "#222" }, fonts: { body: "serif" } })]) {
       for (const [role, background] of Object.entries({ ...defaults, card: theme.colors.surface })) {
@@ -52,6 +52,25 @@ test("existing styles and old timelines retain the original surface, ink, and in
       assert.equal(resolveLabelFont(theme.fonts), theme.fonts.body, file);
     }
   }
+});
+
+test("playful collage preserves light ink on dark attribution plates and captions", () => {
+  const { colors, captionText, captionHighlight } = JSON.parse(readFileSync(join(ROOT, "styles", "playful-collage.json"), "utf8"));
+  for (const role of ["lowerThird", "credit"]) {
+    const plate = resolveSurface(colors, role);
+    assert.equal(plate.background, "rgba(36,24,48,0.92)");
+    assert.ok(contrastRatio(plate.color, "#36303f") >= 4.5, role);
+  }
+  assert.ok(contrastRatio(captionText, "#241830") >= 4.5);
+  assert.ok(contrastRatio(captionHighlight, "#241830") >= 4.5);
+});
+
+test("playful collage header ink clears contrast over black media", () => {
+  const { colors } = JSON.parse(readFileSync(join(ROOT, "styles", "playful-collage.json"), "utf8"));
+  const { background, color, muted } = resolveSurface(colors, "header");
+  const plate = background === "transparent" ? "#000000" : background;
+  assert.ok(contrastRatio(color, plate) >= 3, `title: ${color} on ${plate}`);
+  assert.ok(contrastRatio(muted, plate) >= 4.5, `subtitle: ${muted} on ${plate}`);
 });
 
 test("opt-in surface pairs resolve independently and project overrides win", () => {
