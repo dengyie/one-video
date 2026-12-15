@@ -133,15 +133,15 @@ export async function fix(args) {
   }
   if (plan.fragmented) {
     const byId = new Map((plan.storyboard.scenes ?? []).map((s) => [s.id, s]));
-    const origById = new Map((original.scenes ?? []).map((s) => [s.id, s]));
     const touched = [];
     for (const frag of plan.fragments ?? []) {
-      const nextScenes = frag.sceneIds.map((id) => byId.get(id)).filter(Boolean);
-      const prevScenes = frag.sceneIds.map((id) => origById.get(id)).filter(Boolean);
-      if (JSON.stringify(nextScenes) === JSON.stringify(prevScenes)) continue;
       const fragPath = join(project.paths.fragmentsDir, frag.id, "storyboard.json");
-      writeJson(join(project.paths.out, "qc", `fragment-${frag.id}.storyboard.before-fix.json`), { scenes: prevScenes });
-      writeJson(fragPath, { scenes: nextScenes });
+      const raw = readJson(fragPath, { scenes: [] });
+      const prevScenes = raw.scenes ?? [];
+      const nextScenes = prevScenes.map((s) => (byId.has(s.id) ? byId.get(s.id) : s));
+      if (JSON.stringify(nextScenes) === JSON.stringify(prevScenes)) continue;
+      writeJson(join(project.paths.out, "qc", `fragment-${frag.id}.storyboard.before-fix.json`), raw);
+      writeJson(fragPath, { ...raw, scenes: nextScenes });
       touched.push(`plan/fragments/${frag.id}/storyboard.json`);
     }
     log(`wrote ${touched.join(", ")}; run onevideo timeline, then preview, and approve storyboard again if it was approved`);
