@@ -54,21 +54,34 @@ function fragmentPolicyIssues(plan, config, timeline) {
 export function loadPlan(project, { target, narrativeOnly = false } = {}) {
   const { paths } = project;
   const opt = (p) => (existsSync(p) ? readJson(p) : null);
-  const research = opt(paths.research);
-  const script = opt(paths.script);
-  const baseAssets = narrativeOnly ? null : opt(paths.assets);
-  const timings = narrativeOnly ? null : opt(paths.timings);
+  const fragmented = hasFragments(project);
+  const ioIssues = [];
+  const read = (p, name) => {
+    if (!fragmented) return opt(p);
+    try { return opt(p); }
+    catch (e) {
+      ioIssues.push({ level: "error", gate: `schema:${name}`, msg: e.message });
+      return null;
+    }
+  };
+  const research = read(paths.research, "research");
+  let timings = narrativeOnly ? null : read(paths.timings, "timings");
+  if (fragmented && timings && (!timings.scenes || typeof timings.scenes !== "object"
+    || Object.values(timings.scenes).some((take) => !take || typeof take !== "object" || !Array.isArray(take.lines)
+      || take.lines.some((line) => !line || typeof line !== "object" || typeof line.text !== "string"
+        || !Number.isFinite(line.start) || !Number.isFinite(line.end))))) {
+    ioIssues.push({ level: "error", gate: "schema:timings", msg: "timings scenes must contain valid narration line arrays" });
+    timings = null;
+  }
   const base = {
     research,
-    ...(project.config.directorIntent === true && { intent: readJson(paths.intent, null) }),
-    script,
-    storyboard: target || narrativeOnly ? null : opt(paths.storyboard),
-    assets: baseAssets,
+    ...(project.config.directorIntent === true && { intent: read(paths.intent, "intent") }),
     timings,
   };
-  if (!hasFragments(project)) return base;
-  const frag = loadFragmentPlan(project, { script, baseAssets, target, narrativeOnly });
-  const scopedScript = target && !schemaGate("script", script).length
+  if (!fragmented) return { ...base, script: opt(paths.script), storyboard: opt(paths.storyboard), assets: opt(paths.assets) };
+  const frag = loadFragmentPlan(project, { target, narrativeOnly });
+  const { script } = frag;
+  const scopedScript = target && script && frag.fragments.length
     ? { ...script, scenes: script.scenes.filter((scene) => frag.fragments[0]?.sceneIds.includes(scene.id)) }
     : script;
   const scopedTimings = target && timings
@@ -89,10 +102,10 @@ export function loadPlan(project, { target, narrativeOnly = false } = {}) {
       ? { scenes: {} } : null),
     blueprint: frag.blueprint,
     fragments: frag.fragments,
-    fragmentIssues: frag.issues,
+    fragmentIssues: [...ioIssues, ...frag.issues],
     continuityContext: frag.continuityContext,
-    storyboard: frag.storyboard ?? base.storyboard,
-    assets: target && frag.assets ? { items: frag.assets.items.filter(({ id }) => scopedAssets.has(id)) } : frag.assets ?? baseAssets,
+    storyboard: frag.storyboard,
+    assets: target ? { items: frag.assets.items.filter(({ id }) => scopedAssets.has(id)) } : frag.assets,
   };
 }
 
@@ -105,8 +118,10 @@ export function checkProject(project, { needTimings = false, staleVariantTimings
     else issues.push(...schemaGate("intent", plan.intent));
   }
   if (plan.research) issues.push(...schemaGate("research", plan.research));
-  if (!plan.script) issues.push({ level: "error", gate: "files", msg: "missing plan/script.json (stage: script)" });
-  else issues.push(...schemaGate("script", plan.script));
+  if (!plan.fragmented) {
+    if (!plan.script) issues.push({ level: "error", gate: "files", msg: "missing plan/script.json (stage: script)" });
+    else issues.push(...schemaGate("script", plan.script));
+  }
   if (plan.fragmented) {
     const upstream = fragmentUpstreamIssue(project);
     if (upstream) issues.push({ level: "error", gate: "fragment-upstream", msg: upstream });
@@ -127,7 +142,7 @@ export function checkProject(project, { needTimings = false, staleVariantTimings
   const scriptOk = plan.script && !invalid.has("script") && !invalid.has("research") && !invalid.has("project");
   const fragOk = !plan.fragmented || !issues.some((i) => i.level === "error" && (i.gate.startsWith("fragment") || i.gate === "schema:blueprint" || i.gate === "schema:fragment" || i.gate === "files"));
   const boardSchemaOk = scriptOk && fragOk && plan.storyboard && !invalid.has("storyboard");
-  const boardOk = boardSchemaOk && !invalid.has("assets");
+  const boardOk = boardSchemaOk && !invalid.has("assets") && !invalid.has("timings");
 
   let timeline = null;
   if (config.directorIntent === true && !invalid.has("intent")) {

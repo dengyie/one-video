@@ -2,7 +2,7 @@
 // storyboard ids and cues, timings freshness, speech rate, asset licensing and the length budget.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { loadSchema, validate } from "../core/schema.mjs";
+import { validateNamed, validateStoryboard } from "../core/schema.mjs";
 import { normalizeLicense } from "../core/license.mjs";
 import { classifySceneMaterial } from "../core/asset-references.mjs";
 import { extractNumbers, parseNumber, spokenLength, zhFactText } from "../core/text.mjs";
@@ -99,12 +99,7 @@ export function pipelinePolicyGate(storyboard, script, config, assets, { mode, f
 }
 
 export function schemaGate(name, value) {
-  const schema = loadSchema(name);
-  const errors = validate(schema, value);
-  // Storyboard props are checked per scene type against schema.props[type].
-  if (name === "storyboard" && !errors.length) {
-    value.scenes.forEach((sc, i) => validate(schema.props[sc.type], sc.props ?? {}, schema, `$.scenes[${i}](${sc.id}).props`, errors));
-  }
+  const errors = name === "storyboard" ? validateStoryboard(value) : validateNamed(name, value);
   return errors.map((m) => issue("error", `schema:${name}`, m));
 }
 

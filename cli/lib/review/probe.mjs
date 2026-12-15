@@ -6,6 +6,7 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { readJson, writeJson } from "../core/project.mjs";
 import { productsHash } from "../core/state.mjs";
+import { hasFragments, resolveFragmentSources } from "../core/fragment-inputs.mjs";
 import { area, meets, overlap as cut } from "../../../shared/boxes.mjs";
 // A sticker counts as covering a line once it hides about a third of one character (a glyph is
 // roughly line-height square); a graze along an edge reads fine.
@@ -164,12 +165,9 @@ export function probeIssues(probes, timeline, { variant = null } = {}) {
 }
 
 const boardHash = (project) => {
-  if (project.paths.blueprint && existsSync(project.paths.blueprint)) {
-    const bp = readJson(project.paths.blueprint, null);
-    const files = ["plan/blueprint.json", ...(bp?.fragments ?? []).map((f) => `plan/fragments/${f.id}/storyboard.json`)];
-    return productsHash(project.root, files);
-  }
-  return productsHash(project.root, ["plan/storyboard.json"]);
+  if (!hasFragments(project)) return productsHash(project.root, ["plan/storyboard.json"]);
+  const { files, mediaFiles, issues } = resolveFragmentSources(project);
+  return issues.length ? null : productsHash(project.root, [...files, ...mediaFiles]);
 };
 export function saveProbe(project, aspect, issues) {
   writeJson(join(project.paths.out, "qc", `probe.${aspect.replace(":", "x")}.json`), { storyboard: boardHash(project), aspect, issues });

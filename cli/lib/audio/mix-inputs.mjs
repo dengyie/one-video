@@ -3,6 +3,7 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { UserError } from "../core/project.mjs";
 import { validateNamed } from "../core/schema.mjs";
+import { hasFragments, requireFragmentSources } from "../core/fragment-inputs.mjs";
 import { preparedMusicPath } from "./music.mjs";
 
 export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -16,15 +17,22 @@ function publicFile(root, path) {
 
 export function mixInputHashes(project, musicEntry) {
   const { paths } = project;
+  const sources = hasFragments(project) ? requireFragmentSources(project) : null;
   let music;
   const prepared = preparedMusicPath(project);
   try {
     if (prepared) music = publicFile(project.root, prepared);
   } catch { /* No readable prepared soundtrack. */ }
   const hashes = Object.fromEntries(Object.entries({
-    config: paths.config, script: paths.script, storyboard: paths.storyboard, assets: paths.assets,
+    config: paths.config, script: paths.script,
+    storyboard: sources ? null : paths.storyboard, assets: sources ? null : paths.assets,
     research: paths.research, timings: paths.timings, mainTimings: project.main?.timings, music,
   }).map(([key, file]) => [key, file && existsSync(file) ? sha256(readFileSync(file)) : null]));
+  if (sources) {
+    hashes.fragments = sha256(JSON.stringify([...sources.files, ...sources.mediaFiles].map((file) => [
+      file, existsSync(join(project.root, file)) ? sha256(readFileSync(join(project.root, file))) : null,
+    ])));
+  }
   if (musicEntry) {
     const points = musicEntry.loop_points;
     hashes.musicLoop = sha256(JSON.stringify(points ? [points.start, points.end] : null));

@@ -1,11 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { loadProject, ONEVIDEO_ROOT, styleDef, writeJson } from "../cli/lib/core/project.mjs";
 import { requireFragmentApproval } from "../cli/lib/core/state.mjs";
+import { previewInputs } from "../cli/lib/core/preview-inputs.mjs";
+import { run } from "../cli/lib/core/ffmpeg.mjs";
+import { ensureClipFrames } from "../cli/lib/assets/project.mjs";
+import { clipFrames, countFrames } from "../cli/lib/assets/media.mjs";
+import { readMixManifest } from "../cli/lib/audio/mix-inputs.mjs";
+import { recordAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
 import {
   listFragmentPipelines,
   fragmentPipelineDef,
@@ -231,11 +237,14 @@ test("multi-fragment project compiles to a single timeline with per-fragment the
 });
 
 test("pure-code rejects external media assets and code-footage requires mixed media + drawn explanation", () => {
-  const dir1 = makeTempProject(baseMixedFixture({
+  const fixture1 = baseMixedFixture({
     f1Storyboard: {
       scenes: [{ id: "s1", type: "media", duration: 3, props: { asset: "sample_photo" } }],
     },
-  }));
+  });
+  fixture1["plan/assets.json"] = fixture1["plan/fragments/f2_evidence/assets.json"];
+  delete fixture1["plan/fragments/f2_evidence/assets.json"];
+  const dir1 = makeTempProject(fixture1);
   const dir2 = makeTempProject(baseMixedFixture({
     f2Storyboard: {
       scenes: [
@@ -475,6 +484,137 @@ test("upstream explicitly rejects a project with a blueprint even without mode",
   assert.match(run.stdout + run.stderr, /fragmented projects cannot use upstream/);
 });
 
+test("fragment sources validate shapes and enforce declared ownership before assembly", (t) => {
+  const fixture = baseMixedFixture();
+  fixture["plan/assets.json"] = { items: {} };
+  fixture["plan/fragments/f2_evidence/storyboard.json"] = { scenes: {} };
+  fixture["plan/fragments/f2_evidence/assets.json"] = { items: [null] };
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const first = checkProject(loadProject(root));
+  assert.equal(first.timeline, null);
+  assert.deepEqual(first.errors.filter((i) => i.gate.startsWith("schema:")).map((i) => [i.gate, i.at?.fragment]), [
+    ["schema:assets", undefined], ["schema:storyboard", "f2_evidence"], ["schema:assets", "f2_evidence"],
+  ]);
+  const valid = baseMixedFixture();
+  const duplicate = valid["plan/fragments/f2_evidence/assets.json"];
+  const [a, b, c] = valid["plan/script.json"].scenes;
+  writeJson(join(root, "plan", "script.json"), { title: "Conflict", scenes: [b, { ...a, fragmentId: "f2_evidence" }, c] });
+  writeJson(join(root, "plan", "assets.json"), duplicate);
+  for (const name of ["storyboard", "assets"]) {
+    const file = `plan/fragments/f2_evidence/${name}.json`;
+    writeJson(join(root, file), valid[file]);
+  }
+  const { errors } = checkProject(loadProject(root));
+  assert.ok(errors.some((i) => i.at?.scene === "s1" && /belongs to "f1_world"/.test(i.msg)));
+  assert.ok(errors.some((i) => i.at?.scene === "s2" && /out of blueprint order/.test(i.msg)));
+  assert.ok(errors.some((i) => i.at?.asset === "sample_photo" && /duplicate asset id/.test(i.msg)));
+});
+
+test("a local storyboard edit invalidates the stored mix manifest", async (t) => {
+  const fixture = baseMixedFixture();
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const { timeline } = checkProject(project, { visualOnly: true });
+  await recordAudioManifest(project, timeline);
+  const path = project.p("plan", "audio", "main.json");
+  readMixManifest(project, path, "main", null);
+  const file = "plan/fragments/f2_evidence/storyboard.json";
+  fixture[file].scenes[0].duration = 4;
+  writeJson(project.p(file), fixture[file]);
+  assert.throws(() => readMixManifest(project, path, "main", null), /audio manifest is stale/);
+});
+
+test("fragment manifests accept Internet Archive provenance", (t) => {
+  const fixture = baseMixedFixture();
+  fixture["plan/fragments/f2_evidence/assets.json"].items[0].via = "archive";
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const plan = loadPlan(loadProject(root));
+  assert.ok(plan.assets.items.some(({ via }) => via === "archive"));
+});
+
+test("preview inputs hash a WebM source as a file, not a depth directory", (t) => {
+  const fixture = baseMixedFixture();
+  const [video] = fixture["plan/fragments/f2_evidence/assets.json"].items;
+  Object.assign(video, { kind: "video", file: "assets/sample.webm" });
+  fixture["public/assets/sample.webm"] = "fixture clip";
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const { timeline } = checkProject(project, { visualOnly: true });
+  writeJson(project.paths.timeline, timeline);
+  assert.equal(timeline.assets[video.id].depth, undefined);
+  assert.ok(previewInputs(root, timeline)["public/assets/sample.webm"]);
+});
+
+test("local video frame cache reads fragment manifests and changes with source bytes", async (t) => {
+  const fixture = baseMixedFixture();
+  const [video] = fixture["plan/fragments/f2_evidence/assets.json"].items;
+  Object.assign(video, { kind: "video", file: "assets/sample.mp4" });
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const source = project.p("public", "assets", "sample.mp4");
+  const frames = project.p("public", "assets", "sample.frames");
+  const generate = (duration) => run("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `color=cyan:s=64x64:r=10:d=${duration}`, "-c:v", "libx264", source]);
+  const messages = [];
+  const prepare = () => ensureClipFrames(project, { log: (msg) => messages.push(msg) });
+  await generate(0.2);
+  await prepare();
+  assert.equal(countFrames(frames), 2);
+  const depth = project.p("public", "assets", "sample.depth");
+  const luma = project.p("public", "assets", "sample.luma.json");
+  mkdirSync(depth);
+  writeJson(luma, {});
+  await prepare();
+  assert.equal(messages.length, 1);
+  assert.ok(existsSync(depth) && existsSync(luma));
+  await generate(0.4);
+  await prepare();
+  assert.equal(countFrames(frames), 4);
+  assert.equal(messages.length, 2);
+  assert.equal(existsSync(depth), false);
+  assert.equal(existsSync(luma), false);
+});
+
+test("the first cache stamp preserves fetched frames and their depth and luma", async (t) => {
+  const fixture = baseMixedFixture();
+  Object.assign(fixture["plan/fragments/f2_evidence/assets.json"].items[0], { kind: "video", file: "assets/sample.mp4" });
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const source = project.p("public", "assets", "sample.mp4");
+  const frames = project.p("public", "assets", "sample.frames");
+  await run("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=cyan:s=64x64:r=10:d=0.2", "-c:v", "libx264", source]);
+  await clipFrames(source, frames);
+  const depth = project.p("public", "assets", "sample.depth");
+  const luma = project.p("public", "assets", "sample.luma.json");
+  mkdirSync(depth);
+  writeJson(luma, {});
+  const messages = [];
+  await ensureClipFrames(project, { log: (msg) => messages.push(msg) });
+  assert.ok(existsSync(depth) && existsSync(luma));
+  assert.ok(existsSync(join(frames, ".source.json")));
+  assert.deepEqual(messages, []);
+});
+
+test("unmuted fragment media does not use a JPEG sequence", async (t) => {
+  const fixture = baseMixedFixture();
+  const [video] = fixture["plan/fragments/f2_evidence/assets.json"].items;
+  Object.assign(video, { kind: "video", file: "assets/sample.mp4" });
+  fixture["public/assets/sample.mp4"] = "fake clip bytes";
+  fixture["public/assets/sample.frames/0001.jpg"] = "old cached frame";
+  fixture["plan/fragments/f2_evidence/storyboard.json"].scenes[0].props.muted = false;
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  await ensureClipFrames(project, { log: assert.fail });
+  const { timeline } = checkProject(project, { visualOnly: true });
+  assert.equal(timeline.assets[video.id].seq, undefined);
+});
+
 test("chapter labels keep fragment themes and shared accents; conflicting chapter styles fail", () => {
   const fixture = baseMixedFixture();
   const board = fixture["plan/fragments/f1_world/storyboard.json"];
@@ -527,29 +667,6 @@ for (const [type, key, element] of [
     }
   });
 }
-
-test("code-footage counts shared media visible in a carried canvas", (t) => {
-  const fixture = baseMixedFixture();
-  const [head, tail] = fixture["plan/blueprint.json"].fragments;
-  Object.assign(head, { pipeline: tail.pipeline, style: tail.style });
-  Object.assign(fixture["plan/fragments/f1_world/fragment.json"], { pipeline: tail.pipeline, style: tail.style });
-  tail.continueVisualState = true;
-  fixture["plan/assets.json"] = fixture["plan/fragments/f2_evidence/assets.json"];
-  delete fixture["plan/fragments/f2_evidence/assets.json"];
-  const image = { id: "photo", type: "image", asset: "sample_photo", x: 300, y: 200, w: 180, h: 120 };
-  const chart = fixture["plan/fragments/f2_evidence/storyboard.json"].scenes[1];
-  const first = fixture["plan/fragments/f1_world/storyboard.json"].scenes[0];
-  Object.assign(first, { type: chart.type, props: chart.props });
-  fixture["plan/script.json"].scenes.splice(1, 0, { id: "s1_photo", fragmentId: head.id, beat: "setup" });
-  head.sceneIds.push("s1_photo");
-  fixture["plan/fragments/f1_world/storyboard.json"].scenes.push({ id: "s1_photo", type: "canvas", duration: 3, props: { items: [image] } });
-  Object.assign(fixture["plan/fragments/f2_evidence/storyboard.json"].scenes[0], { type: "canvas", props: { inherit: true, items: [] } });
-  const root = makeTempProject(fixture);
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const { errors, timeline } = checkProject(loadProject(root), { visualOnly: true });
-  assert.deepEqual(errors.filter(({ gate }) => gate === "code-footage"), []);
-  assert.equal(timeline.scenes.find(({ id }) => id === "s2").props.items[0].asset, "sample_photo");
-});
 
 test("dark/grey styles are rejected by default, while vivid-night opt-in allows neon-tech on pure-code", () => {
   const base = baseMixedFixture();

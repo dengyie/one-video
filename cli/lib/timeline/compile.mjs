@@ -2,6 +2,7 @@
 // The Remotion template reads only this file, so every timing decision lives here. The passes it
 // runs live in the timeline, caption, audio, and asset domains.
 import { existsSync } from "node:fs";
+import { unmutedVideoRefs } from "../core/asset-references.mjs";
 import { join } from "node:path";
 import { readJson, styleDef } from "../core/project.mjs";
 import { collectIcons, resolveIcon } from "../library/icons.mjs";
@@ -95,6 +96,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
   }
   const scriptById = new Map(script.scenes.map((s) => [s.id, s]));
   const assetById = new Map((assets?.items ?? []).map((a) => [a.id, a]));
+  const unmuted = fragments?.length ? unmutedVideoRefs(storyboard) : undefined;
   const usedAssets = {};
   const icons = {};
   const lottie = {};
@@ -339,7 +341,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       if (icon) icons[name] = icon; else errors.push(`scene "${sb.id}" uses unknown icon "${name}" (Lucide name or flag:<iso2>)`);
     }
     if (sb.type === "unit-grid" && !icons[props.icon ?? "user-round"]) { const icon = resolveIcon(props.icon ?? "user-round"); if (icon) icons[props.icon ?? "user-round"] = icon; }
-    const visual = compileSceneVisuals(sb, props, overlays, { assetById, usedAssets, root, errors, warnings, shots, playful, offscreenCredits });
+    const visual = compileSceneVisuals(sb, props, overlays, { assetById, usedAssets, root, errors, warnings, shots, playful, offscreenCredits, unmuted });
     if (frag?.pipelineDef?.assetPolicy?.allowOnscreenAttribution === false) {
       for (const ref of collectAssetRefs([sb])) if (usedAssets[ref]) usedAssets[ref].hideCredit = true;
     }
