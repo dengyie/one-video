@@ -16,6 +16,11 @@ export const settled = (it) => {
 
 // Resolve every `at`/`cue` in a canvas / footage scene's props to `t` (scene seconds).
 export function resolvePropTimes(type, props, ctx, errors, where) {
+  const entry = (o, label) => {
+    const t = ctx.narrationEntry?.(o, label);
+    if (t !== undefined) o.t = r3(t);
+    delete o.narrationTerm;
+  };
   // `beat`: camera moves snap like shots ("beat", or "bar" for cuts and speed-ups).
   const fix = (o, label, beat) => {
     if (!o || (o.at === undefined && o.cue === undefined)) return;
@@ -29,13 +34,19 @@ export function resolvePropTimes(type, props, ctx, errors, where) {
     o.t = r3(clampT(t, ctx.duration));
   };
   if (type === "canvas") {
-    for (const [i, it] of (props.items ?? []).entries()) { fix(it, `item ${it.id ?? i}`); for (const [j, m] of (it.morph ?? []).entries()) fix(m, `item ${it.id ?? i} morph ${j}`); }
+    for (const [i, it] of (props.items ?? []).entries()) {
+      const name = `item ${it.id ?? i}`;
+      entry(it, name);
+      fix(it, name);
+      for (const [j, m] of (it.morph ?? []).entries()) fix(m, `${name} morph ${j}`);
+    }
     for (const [i, v] of (props.path ?? []).entries()) fix(v, `path ${i}`, i === 0 ? null : v.cut ? "bar" : "beat");
     for (const [i, l] of (props.links ?? []).entries()) fix(l, `link ${i}`);
   }
   if (type === "tableau") {
     for (const [i, el] of (props.elements ?? []).entries()) {
       const name = `element ${el.id ?? i}`;
+      entry(el, name);
       fix(el, name);
       for (const [j, k] of (el.to ?? []).entries()) { fix(k, `${name} to ${j}`); k.t ??= 0; }
       el.to?.sort((a, b) => a.t - b.t);

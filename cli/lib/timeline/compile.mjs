@@ -16,6 +16,7 @@ import { depthAt, dodgeX, hexLuminance, scrimForLuminance, subjectFocus, wordBac
 import { compileCaptions, sceneCaptions } from "../captions/compile.mjs";
 import { sceneLines } from "../captions/lines.mjs";
 import { resolveAt } from "./cues.mjs";
+import { narrationEntries } from "./narration-entries.mjs";
 import { CAMERA_DEFAULT, boundaryTransition, normTransition } from "./transitions.mjs";
 import { createSfxCuePlan, slamWord } from "./sfx.mjs";
 import { compileShots, hardCuts, laidOut, rampShots, stillShots } from "./shots.mjs";
@@ -125,15 +126,19 @@ export function compileTimeline({ config, authoredConfig = config, script, story
   const snap = config.beats?.snap !== false;
   let lastCanvas = null;
   let lastTableau = null;
+  let chapterTheme;
 
   for (const { sb, sc, tm, lines, duration, durationInFrames, from } of cut) {
     const start = from / fps;
     const chapter = sb.chapter ?? sc.chapter;
+    if (chapter) chapterTheme = sb.chapterStyle ? styleDef(sb.chapterStyle) : undefined;
+    else if (sb.chapterStyle) errors.push(`scene "${sb.id}": chapterStyle needs a chapter marker`);
+    const sceneTheme = chapterTheme ?? theme;
     const prev = scenes.at(-1);
     const next = { ...sb, durationInFrames };
     const boundaryOptions = { chapterTurn: Boolean(chapter), consecutiveFades };
-    const boundary = prev && boundaryTransition(prev, next, theme, fps, boundaryOptions);
-    const soundBoundary = boundary?.intent ? boundaryTransition(prev, next, theme, fps, { ...boundaryOptions, useIntent: false }) : boundary;
+    const boundary = prev && boundaryTransition(prev, next, sceneTheme, fps, boundaryOptions);
+    const soundBoundary = boundary?.intent ? boundaryTransition(prev, next, sceneTheme, fps, { ...boundaryOptions, useIntent: false }) : boundary;
     boundaries.push(boundary);
     soundBoundaries.push(soundBoundary);
     consecutiveFades = soundBoundary?.type === "fade" ? consecutiveFades + 1 : 0;
@@ -145,11 +150,16 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       cues[name] = r3(clampT(res.t, duration));
     }
     sfxPlan.scene(sb, lines, duration, start, errors);
+    const narrationEntry = narrationEntries({
+      enabled: config.narrationEntries === true,
+      lines, duration, scene: sb.id, warnings,
+      timing: (i) => voiceTake.spokenWordTiming({ id: sb.id, audio: tm?.file }, i),
+    });
 
     const overlays = [];
     for (const [k, ov] of (sb.overlays ?? []).entries()) {
       const where = `scene "${sb.id}" overlay ${k} (${ov.type})`;
-      const res = resolveAt(ov.at ?? 0, lines, duration);
+      const res = resolveAt(ov.at ?? narrationEntry(ov, `overlay ${k} (${ov.type})`) ?? 0, lines, duration);
       if (res.error) { errors.push(`${where}: ${res.error}`); continue; }
       if (ov.on !== undefined) {
         // An inheriting canvas also shows the previous canvas's items.
@@ -159,7 +169,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
         if (!names.includes(ov.on)) { errors.push(`${where}: on "${ov.on}" is not an element of this ${sb.type} scene (${names.join(", ")})`); continue; }
       }
       const t = clampT(res.t, duration);
-      const { at, duration: d, sfx: _sfx, aspects, ...rest } = ov;
+      const { at, duration: d, sfx: _sfx, aspects, narrationTerm: _term, ...rest } = ov;
       // A frame's own spot (aspects["9:16"]) replaces x/y/size/offset in that cut only.
       const o = { ...structuredClone(rest), ...aspects?.[config.aspect ?? "16:9"], t: r3(t), end: r3(d ? Math.min(duration + 0.5, t + d) : duration + 0.5) };
       if (ov.type === "lottie") {
@@ -174,7 +184,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
           if (line && !libraryCredits.includes(line)) libraryCredits.push(line);
         }
         // Explicit tint, or black line icons tinted to the theme's text colour so they read on dark backgrounds.
-        const tint = ov.tint ?? (isMonoDark(lottie[src]) ? theme.colors?.text : null);
+        const tint = ov.tint ?? (isMonoDark(lottie[src]) ? sceneTheme.colors?.text : null);
         if (tint) {
           const key = `${src}#${tint}`;
           try { lottie[key] ??= tintLottie(lottie[src], tint); } catch (e) { errors.push(`${where}: ${e.message}`); continue; }
@@ -193,7 +203,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
         : DIMENSIONS[authoredConfig.aspect ?? "16:9"] ?? DIMENSIONS["16:9"];
       props.regionAspect = w / h;
     }
-    const ctx = { cues, lines, duration, start, beats, downbeats, snap };
+    const ctx = { cues, lines, duration, start, beats, downbeats, snap, narrationEntry };
     let inheritedCamera = false;
     // A canvas scene with `inherit` continues the previous canvas: same world, camera picks up
     // where it left off (cut into it for a seamless join).
@@ -279,7 +289,8 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       ...(prev && sb.transitionIntent ? { transitionIntent: sb.transitionIntent } : {}),
       transitionIn: null,
       transitionOut: null,
-      camera: { ...CAMERA_DEFAULT, ...(normCamera(theme.camera) ?? {}), ...(normCamera(sb.camera) ?? {}) },
+      camera: { ...CAMERA_DEFAULT, ...(normCamera(sceneTheme.camera) ?? {}), ...(normCamera(sb.camera) ?? {}) },
+      ...(chapterTheme && { theme: chapterTheme }),
       ...visual,
       captions,
       cues,
@@ -299,7 +310,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     const b = boundaries[i];
     const presentation = { ...(b.easing ? { easing: b.easing } : {}), ...(b.intent ? { intent: b.intent } : {}) };
     sc.transitionIn = { type: b.type, frames: b.frames, lead: b.lead, direction: b.direction, ...presentation };
-    prev.transitionOut = { type: b.type, frames: b.frames, tail: b.frames - b.lead, direction: b.direction, nextOpaque: sc.opaque, ...presentation };
+    prev.transitionOut = { type: b.type, frames: b.frames, tail: b.frames - b.lead, direction: b.direction, nextOpaque: sc.opaque || Boolean(prev.theme || sc.theme), ...presentation };
     // Through dives at the outgoing subject: an authored [x, y] on screen, else the depth map's.
     if (b.type === "through") {
       const focus = b.focus ? { x: b.focus[0], y: b.focus[1], layer: "screen" } : subjectFocus(root, prev, usedAssets, fps, width, height);
@@ -319,7 +330,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       const box = wordBox(o, width, height);
       const bg = wordBackgroundLuminance(root, sc, usedAssets, fps, at, config.grade, box, width, height);
       if (bg !== null) {
-        const text = hexLuminance(o.color ?? theme.colors?.text);
+        const text = hexLuminance(o.color ?? (sc.theme ?? theme).colors?.text);
         const k = scrimForLuminance(text, bg);
         if (k) o.scrim = k;
       }

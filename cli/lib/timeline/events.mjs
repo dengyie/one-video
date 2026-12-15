@@ -56,7 +56,7 @@ export function screenEvents(timeline) {
   for (const sc of timeline?.scenes ?? []) {
     const at = (t, what, weak = false) => { if (t >= 0 && t <= sc.duration) events.push({ t: sc.start + t, scene: sc.id, what, ...(weak && { weak }) }); };
     at(0, "scene");
-    if (sc.type === "title" && sc.props?.title) at(TITLE_DETAIL[0] + TITLE_DETAIL[1] * paceOf(timeline.theme?.motion?.pace), "prop");
+    if (sc.type === "title" && sc.props?.title) at(TITLE_DETAIL[0] + TITLE_DETAIL[1] * paceOf((sc.theme ?? timeline.theme)?.motion?.pace), "prop");
     const used = named([sc.props, sc.overlays, sc.shots]);
     for (const [name, t] of Object.entries(sc.cues ?? {})) if (used.has(name)) at(t, "cue");
     let prev = null;

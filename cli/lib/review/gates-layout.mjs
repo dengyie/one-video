@@ -70,12 +70,12 @@ export function layoutGate(timeline, config) {
   const g = { ...LAYOUT_DEFAULTS, ...(config.gates ?? {}) };
   const { width, height } = timeline;
   const portrait = height >= width * 1.5;
-  const pace = paceOf(timeline.theme?.motion?.pace);
   const out = [];
   const { captions: captionConfig } = timeline;
   const spoken = captionConfig?.bilingual ? captionConfig.items.filter((c) => hardCaptionVisible(captionConfig, c))
     : captionConfig?.enabled !== false && captionConfig?.style !== "none" ? captionConfig?.items ?? [] : [];
   for (const sc of timeline.scenes) {
+    const pace = paceOf((sc.theme ?? timeline.theme)?.motion?.pace);
     const slot = sc.type === "device" ? { ...deviceCaptionSlot(height, Math.min(width, height) / 1080, portrait), height } : undefined;
     const captions = spoken.filter((c) => c.scene === sc.id).flatMap((c) => {
       const preset = c.preset ?? captionConfig.preset;
