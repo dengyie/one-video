@@ -14,7 +14,10 @@ export async function bgm(args) {
   const main = loadProject();
   const project = withAspect(main, args.aspect);
   if (!project.aspect && await prepareArcMusic(project, args)) {
-    const { timeline } = checkProject(project);
+    const { timeline, errors } = checkProject(project);
+    if (errors.some(({ gate }) => gate === "timings")) {
+      return warn("bgm: need fresh narration timings; run: onevideo tts");
+    }
     if (timeline?.music) {
       prepareCutMusic(project.root, project.config.music, timeline);
       await recordAudioManifest(project, timeline);

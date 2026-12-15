@@ -28,6 +28,7 @@ import {
 } from "../cli/lib/fragments/index.mjs";
 import { checkProject, loadPlan } from "../cli/lib/review/check.mjs";
 import { fragmentVideoPath, frameRange, readRenders } from "../cli/lib/publish/renders.mjs";
+import { estimatedTimings } from "./helpers.mjs";
 
 function makeTempProject(files) {
   const dir = mkdtempSync(join(tmpdir(), "onevideo-frag-test-"));
@@ -581,6 +582,38 @@ test("section boundaries must cover the film and switch-section cannot point to 
     assert.ok(errors.some(({ msg }) => msg.includes(field)));
   }
   assert.ok(errors.some(({ msg }) => msg.includes("cover every fragment")));
+});
+
+async function sectionedBgmFixture(t) {
+  const track = "music/pulse.wav";
+  const fixture = baseMixedFixture({ config: { music: {} }, blueprint: {
+    musicArc: { mode: "sectioned", sections: [{ id: "pulse", track, fragments: ["f1_world", "f2_evidence"] }] },
+  } });
+  delete fixture["plan/blueprint.json"].fragments[0].bridgeOut.musicCue;
+  const script = fixture["plan/script.json"];
+  script.scenes[0].narration = "A path takes shape.";
+  fixture["plan/timings.json"] = await estimatedTimings(script, fixture["onevideo.json"]);
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const samples = Int16Array.from({ length: 48000 }, (_, i) => Math.round(Math.sin(i * Math.PI / 60) * 10000));
+  for (const file of [track, "audio/s1.wav"]) writeWav(join(root, "public", file), { samples, sampleRate: 48000, channels: 1 });
+  return { root, script, project: loadProject(root) };
+}
+
+test("sectioned BGM keeps the previous audio manifest when narration timings are stale", async (t) => {
+  const { root, script, project } = await sectionedBgmFixture(t);
+  const first = onevideo(root, "bgm");
+  assert.equal(first.status, 0, first.stderr);
+  const file = project.p("plan", "audio", "main.json");
+  const previous = readFileSync(file, "utf8");
+  assert.equal(JSON.parse(previous).tracks.find(({ role }) => role === "voice").assets[0].status, "hashed");
+  script.scenes[0].narration = "The narration has changed.";
+  writeJson(project.paths.script, script);
+  const stale = onevideo(root, "bgm");
+  assert.equal(stale.status, 0, stale.stderr);
+  assert.match(stale.stderr, /need fresh narration timings/);
+  assert.equal(readFileSync(file, "utf8"), previous);
+  assert.throws(() => readMixManifest(project, file, "main"), /manifest is stale/);
 });
 
 test("crossfades layered fragments and adds a chapter card without shifting the scene clock", (t) => {
