@@ -520,6 +520,28 @@ test("fragment list only displays cached frame ranges backed by current sources"
   assert.equal(Object.hasOwn(stale.fragments[1], "from"), false);
 });
 
+test("changing only the selected catalog loop marks cached fragment ranges stale", (t) => {
+  const entry = loadMusicCatalog().entries.find(({ id }) => id === "incompetech-stoic-morning");
+  const fixture = baseMixedFixture({ config: { music: { track: entry.id } } });
+  delete fixture["plan/blueprint.json"].fragments[0].bridgeOut.musicCue;
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const timeline = withFragmentRangeProvenance(project, { fragments: [{ id: "f1_world", from: 0, to: 89 }] });
+  writeJson(project.paths.timeline, timeline);
+  const list = (selected) => {
+    const result = spawnSync(process.execPath, [join(ONEVIDEO_ROOT, "cli", "onevideo.mjs"), "fragment", "list", "--json"], {
+      cwd: root, encoding: "utf8", env: { ...process.env, ONEVIDEO_ON_WORKER: "1", ONEVIDEO_WORKER_MUSIC_ENTRY: JSON.stringify(selected) },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  assert.equal(list(entry).rangeStatus, "current");
+  const stale = list({ ...entry, loop_points: { start: 0.5, end: 1.5 } });
+  assert.equal(stale.rangeStatus, "stale");
+  assert.equal(stale.fragments[0].from, undefined);
+});
+
 test("fragment output names keep fragments, drafts, and aspects distinct", (t) => {
   const root = makeTempProject(baseMixedFixture());
   t.after(() => rmSync(root, { recursive: true, force: true }));

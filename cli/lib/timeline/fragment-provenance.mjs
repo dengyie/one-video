@@ -1,10 +1,11 @@
 import { mixInputHashes, sha256 } from "../audio/mix-inputs.mjs";
 import { effectiveMusicConfig, loadMusicGrid } from "../audio/music.mjs";
 import { hasFragments } from "../core/fragment-inputs.mjs";
+import { selectedMusicEntry } from "../library/music.mjs";
 
 const rangeSourceHash = (project) => {
   const music = effectiveMusicConfig(project.root, project.config);
-  return sha256(JSON.stringify([mixInputHashes(project), music, loadMusicGrid(project.root, music)]));
+  return sha256(JSON.stringify([mixInputHashes(project, selectedMusicEntry(music)), music, loadMusicGrid(project.root, music)]));
 };
 
 export function withFragmentRangeProvenance(project, timeline) {
