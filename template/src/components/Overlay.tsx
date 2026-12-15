@@ -6,6 +6,7 @@ import { colorAt, useLayout, useScene, useTheme, useTime, useTimeline } from "..
 import { clamp01, easeInOut, easeOut, easeOutBack, lerp } from "../engine/motion";
 import type { Overlay } from "../engine/types";
 import { Icon } from "./Icon";
+import { CutoutSticker } from "./CutoutSticker";
 import { cameraMoving } from "../engine/camera";
 import { logProbe, probeBoxes } from "../engine/probe";
 import { resolveLabelFont, resolveSurface } from "../../../shared/theme.mjs";
@@ -125,6 +126,7 @@ const OverlayView: React.FC<{ o: Overlay; i: number; local: number; out: number 
     <div style={{ position: "absolute", left: x, top: y, transform: `translate(-50%, -50%) scale(${s})`, opacity: out, ...extra }}>{node}</div>
   );
   switch (o.type) {
+    case "sticker": return <CutoutSticker o={o} x={x} y={y} local={local} out={out} />;
     case "lottie": return <LottieView o={o} x={x} y={y} size={size} out={out} />;
     case "icon": {
       const p = easeOutBack(local / 0.45);

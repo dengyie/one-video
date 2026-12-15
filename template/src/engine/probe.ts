@@ -13,7 +13,7 @@ export const logProbe = (rec: object) => console.log(`${PROBE_TAG}${JSON.stringi
 // `covers` is how much of each line's box the sticker's drawn shape hides, found by hit tests on a
 // grid over their overlap: a tilted stamp's bounding box has empty corners. Only the middle of a
 // line counts, where its glyphs are inked; the line box runs above and below them.
-const PROBED = new Set(["image", "icon", "lottie", "stamp", "word"]);
+const PROBED = new Set(["image", "icon", "lottie", "stamp", "sticker", "word"]);
 type Frac = [number, number, number, number];
 // Boxes are taken relative to the composition's root, which the renderer may place and scale off-page.
 export function probeBoxes(layer: HTMLElement, list: Overlay[], heldLabels?: HTMLElement | null) {

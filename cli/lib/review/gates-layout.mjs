@@ -10,6 +10,7 @@ import { mediaFitForAspect } from "../../../shared/portrait.mjs";
 import { paceOf } from "../../../shared/reveal.mjs";
 import { authoredCaptionBox, deviceCaptionSlot, hardCaptionBox, lowerThirdBox, presetCaptionBox } from "../../../shared/safe-layout.mjs";
 import { hardCaptionVisible, sourceCaptionVisible, translationCaptionVisible } from "../../../shared/caption-timing.mjs";
+import { stickerGeometry } from "../../../shared/sticker.mjs";
 import { LAID_OUT_ZOOM, laidOut } from "../timeline/shots.mjs";
 import { mapBoxes } from "./map-model.mjs";
 import { assetRefs } from "./gates-plan.mjs";
@@ -22,7 +23,7 @@ import { STATIC_TYPES, issue } from "./issue.mjs";
 // - an overlay partly out of frame, two stickers on top of each other, a sticker too small to read,
 //   a keyword or sticker over a map pin or a pin, country or route label;
 // - a shot pushed in so far that left-aligned or wide text leaves the frame.
-const BOXED = new Set(["image", "icon", "lottie", "stamp"]);
+const BOXED = new Set(["image", "icon", "lottie", "stamp", "sticker"]);
 const LEFT_TEXT = (sc, portrait) => (sc.type === "kinetic" && sc.props?.align === "left") || sc.type === "bullets" || (sc.type === "chapter" && !portrait);
 const TEXT_TYPES = new Set([...STATIC_TYPES, "kinetic"]);
 export const LAYOUT_DEFAULTS = { minSticker: 240, maxTextZoom: 1.25 };
@@ -50,7 +51,7 @@ export function portraitMediaGate(timeline, assets) {
 function overlayBox(o, width, height) {
   // A lower-third (source strip, name plate) hangs from its top-left corner, sized from its text.
   if (o.type === "lower-third" && !o.on) return lowerThirdBox(o, width, height);
-  if (o.on || (!BOXED.has(o.type) && o.type !== "word") || (o.x === undefined && o.y === undefined)) return null;
+  if (o.on || (!BOXED.has(o.type) && o.type !== "word") || (o.type !== "sticker" && o.x === undefined && o.y === undefined)) return null;
   const u = Math.min(width, height) / 1080;
   const x = o.x ?? 0.5, y = o.y ?? 0.5;
   // A keyword is one line at `size` px (CJK ≈ 1em per character, the rest ≈ 0.6em).
@@ -58,6 +59,14 @@ function overlayBox(o, width, height) {
     const size = (o.size ?? 150) * u;
     const w = textEms(o.text ?? "") * size / width, h = size / height;
     return [x - w / 2, y - h / 2, x + w / 2, y + h / 2];
+  }
+  if (o.type === "sticker") {
+    if (!o.cutout) return null;
+    const { w, h, outlineWidth, labelWidth, tagGap, tagHeight } = stickerGeometry(o.cutout, o.size, o.outlineWidth);
+    const halfW = Math.max(w / 2 + outlineWidth, o.tags?.length || o.stamp ? labelWidth / 2 : 0) * u / width;
+    const halfH = (h / 2 + outlineWidth) * u / height;
+    const below = o.tags?.length ? (tagGap + tagHeight - outlineWidth) * u / height : 0;
+    return [x - halfW, y - halfH, x + halfW, y + halfH + below];
   }
   // A stamp's box is its text at `size` px per character plus padding; the rest are size×size.
   const w = (o.type === "stamp" ? ((o.size ?? 72) * [...(o.text ?? "")].length + 80) : (o.size ?? 160)) * u / width;
@@ -149,7 +158,7 @@ export function layoutGate(timeline, config) {
       const moved = spot();
       const cropped = box[0] < vis[0] - 0.01 || box[1] < vis[1] - 0.01 || box[2] > vis[2] + 0.01 || box[3] > vis[3] + 0.01;
       if (cropped) out.push(issue("warn", "layout", `${name} runs off the frame at x ${o.x ?? (o.type === "lower-third" ? 0.06 : 0.5)}, y ${o.y ?? (o.type === "lower-third" ? 0.72 : 0.5)}${box[0] < -0.01 || box[1] < -0.01 || box[2] > 1.01 || box[3] > 1.01 ? "" : " once the shot pushes in"} — ${moved?.text ?? "move it inward"}`, at, moved?.fix));
-      if (o.type === "image" && (o.size ?? 160) < g.minSticker) out.push(issue("warn", "layout", `${name}: size ${o.size ?? 160} reads as a thumbnail — use ${g.minSticker}+ or make it a backdrop / photo-stack (gates.minSticker)`, at));
+      if ((o.type === "image" || o.type === "sticker") && (o.size ?? (o.type === "sticker" ? 360 : 160)) < g.minSticker) out.push(issue("warn", "layout", `${name}: size ${o.size ?? (o.type === "sticker" ? 360 : 160)} reads as a thumbnail — use ${g.minSticker}+ or make it a backdrop / photo-stack (gates.minSticker)`, at));
       const hit = bandHit(box);
       if (hit) out.push(issue("error", "layout", `${name} sits in the caption band while "${hit.text}" is spoken — ${moved?.text ?? (hit.box ? "move it clear vertically" : `move it above y ${portrait ? 0.7 : 0.8}`)} or to a side`, at, moved?.fix));
       for (const p of placed) if (p.o.t < o.end && o.t < p.o.end && meets(p.box, box)) out.push(issue("warn", "layout", `${name} overlaps overlay ${p.i} (${p.o.type}) — space them out or stagger their times`, at));

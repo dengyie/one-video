@@ -56,7 +56,11 @@ onevideo assets suggest --scene hook,ipo --per 5 --kind image --write  # 指定�
 onevideo assets search "falcon heavy" --provider nasa,wikimedia   # 单个检索词看候选
 onevideo assets fetch                                              # 下载缺失项 → public/assets/（默认 3 个并发，--jobs 调）
 onevideo assets fetch --only launch --force                        # 重取单个
+onevideo assets cutout launch                                     # 平色背景 / 自带透明度 → 透明贴纸 PNG
+onevideo assets cutout launch --model ~/models/u2netp.onnx          # 照片 → 本地 CPU 抠图
 ```
+
+抠图是可选步骤，原图和普通 `image` 叠层不变。用 `type: "sticker"` 引用同一个素材 ID；先看透明边缘、主体和留白，再确认素材。安装方法、样式和分镜示例见[抠图贴纸](../references/cutout-stickers.md)。
 
 ## 真实界面（promo）
 
