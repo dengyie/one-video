@@ -14,4 +14,4 @@ onevideo render --with-overlays --out "$PWD/out/fragment-phase3.mp4"
 onevideo qc --video "$PWD/out/fragment-phase3.mp4"
 ```
 
-The creator script writes the small neutral project and generates the original source WAV tracks locally; no media download is required. The AAC and per-stem WAV checks are in the render's `.mp4.stems/stems.json`, including the 15–23 dB pause-bed target. Review cut boundaries at the fragment `from` frames in `plan/timeline.json`; the chapter card starts at the turn's boundary.
+The creator script writes the small neutral project and generates the original source WAV tracks locally; no media download is required. The AAC and per-stem WAV checks are in the render's `.mp4.stems/stems.json`, including the 7–12 dB pause-bed target. Review cut boundaries at the fragment `from` frames in `plan/timeline.json`; the chapter card starts at the turn's boundary.

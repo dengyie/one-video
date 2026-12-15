@@ -7,6 +7,8 @@ import { musicBytesHash, musicHash } from "./music-ingest.mjs";
 import { readWav, writeWav } from "./wav.mjs";
 
 const RATE = 48000;
+const DEFAULT_BED_GAIN = 0.52;
+const DEFAULT_SPEECH_GAIN = 0.35;
 const sampleAt = (seconds) => Math.round(seconds * RATE);
 const digest = (value) => musicBytesHash(Buffer.from(JSON.stringify(value)));
 const planByTimeline = new WeakMap();
@@ -65,10 +67,11 @@ export function resolveSectionMusic(arc, { config, sources, root, cut, fps, manu
   const credit = [...new Set(sources.map((source) => source.entry
     ? `${source.entry.attribution} · ${source.entry.source_url} · loudness adjusted`
     : source.track))].join(" / ");
-  const volume = config?.volume ?? 0.22;
+  const volume = config?.volume ?? DEFAULT_BED_GAIN;
   return {
     beats, downbeats,
-    compile: () => ({ src, offset: 0, volume, duckTo: Math.min(volume, config?.duckTo ?? 0.07), fade: 1.2, credit }),
+    compile: () => ({ src, offset: 0, volume,
+      duckTo: Math.min(volume, config?.duckTo ?? volume * (DEFAULT_SPEECH_GAIN / DEFAULT_BED_GAIN)), fade: 1.2, credit }),
     recordMetadata(timeline) { planByTimeline.set(timeline, { src, segments, beats, downbeats }); },
   };
 }

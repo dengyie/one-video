@@ -27,13 +27,13 @@ writeJson(join(root, "onevideo.json"), {
   aspect: "16:9", fps: 30, width: 1280, height: 720, usage: "personal", soundDirection: true,
   gates: { minAssetsPerMinute: 0 },
   tts: { provider: "fish-s3", model: "relay/s3-pro", referenceId: "048222d36be842f199ec8ac71993dce4", tempo: "auto" },
-  music: { volume: 0.22, duckTo: 0.09, credit: "Original procedural score · Fragment Phase 3 fixture" },
+  music: { credit: "Original procedural score · Fragment Phase 3 fixture" },
   beats: { bpm: 120, snap: true }, captions: { style: "line" },
 });
 writeJson(join(root, "plan", "blueprint.json"), {
   version: 1, theme: { coreQuestion: title, thesis: "雨水可以沿地表流动，也能渗入土壤。" },
   visualAnchor: { brightness: "bright-only", captionPolicy: "unified" },
-  musicArc: { mode: "sectioned", defaultBgmOffset: 0, pauseBedDbBelowVoice: [15, 23],
+  musicArc: { mode: "sectioned", defaultBgmOffset: 0, pauseBedDbBelowVoice: [7, 12],
     sections: fragments.map(({ id }, i) => ({
       id, track: `music/${id}.wav`, fragments: [id], ...(i < 3 && { crossfadeSec: 1 }),
     })) },
@@ -63,15 +63,27 @@ for (const [i, f] of fragments.entries()) {
     id: `drop-${j}`, type: "stat", x: route[j][0], y: route[j][1], w: 300, h: 145,
     label, value: j + 1, color: f.color, ...(j === 1 ? { cue: "first-move" } : { at: f.times[j] }),
   }));
-  const bead = {
-    id: "rain-bead", type: "dot", x: route[0][0], y: route[0][1] - 95, w: 22, h: 22, color: f.color,
-    morph: route.slice(1).map(([x, y], j) => ({ at: f.times[j + 1], x, y: y - 95, dur: 0.5 })),
-  };
+  const droplets = [54, 34, 20].map((size, index) => {
+    const delay = index * 0.16;
+    const offset = index * 24;
+    return {
+      id: `rain-bead-${index}`, type: "dot", x: route[0][0] - offset, y: route[0][1] - 114 - offset,
+      w: size, h: size, color: f.color, opacity: 1 - index * 0.22,
+      morph: route.slice(1).map(([x, y], j) => ({
+        at: f.times[j] + delay, x: x - offset, y: y - 114 - offset, dur: f.times[j + 1] - f.times[j] - delay,
+      })),
+    };
+  });
+  const camera = [
+    { at: 0, focus: { x: 870, y: 525 }, zoom: 0.96 },
+    { at: 0.5, focus: { x: 1045, y: 565 }, zoom: 1.06, fly: f.times.at(-1) / 2 },
+    { at: f.times.at(-1) / 2 + 0.5, focus: { x: 960, y: 540 }, zoom: 1, fly: f.times.at(-1) / 2 },
+  ];
   writeJson(join(root, "plan", "fragments", f.id, "storyboard.json"), { scenes: [{
     id: f.sceneIds[0], type: "canvas", minDuration: 7, hold: 1.65, header: { title: f.title },
     cues: { "first-move": f.times[1] },
     layers: { background: { depth: 0.06 }, content: {}, animation: {}, fx: {} },
-    props: { items: [...items, bead], links: items.slice(1).map((item, j) => ({
+    props: { items: [...droplets, ...items], path: camera, links: items.slice(1).map((item, j) => ({
       from: items[i === 3 ? 0 : j].id, to: item.id, at: f.times[j + 1],
     })) },
   }] });

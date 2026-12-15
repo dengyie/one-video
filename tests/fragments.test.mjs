@@ -624,6 +624,11 @@ test("sectioned score uses a single clock and mixes equal-power crossfades sampl
   const arc = { mode: "sectioned", sections: [{ id: "intro", crossfadeSec: 1 }, { id: "lift" }] };
   const score = resolveSectionMusic(arc, { root, cut, fps: 30, sources });
   const timeline = { music: score.compile() };
+  assert.equal(timeline.music.volume, 0.52);
+  assert.equal(timeline.music.duckTo, 0.35);
+  const authored = resolveSectionMusic(arc, { root, cut, fps: 30, sources, config: { volume: 0.2, duckTo: 0.1 } }).compile();
+  assert.equal(authored.volume, 0.2);
+  assert.equal(authored.duckTo, 0.1);
   score.recordMetadata(timeline);
   const bed = sectionMusicPlan(timeline);
   assert.deepEqual(score.downbeats, [0, 2]);
