@@ -157,10 +157,20 @@ export function createSfxCuePlan(config, fps, { automaticLimit = Infinity } = {}
       const separate = (c) => ownership.get(c).authored || !accentFrames.has(Math.round(c.at * fps));
       const scheduled = cues.filter((c) => separate(c) && (!direction || ownership.get(c).authored && direction.apply(c, ownership.get(c))));
       const occupied = new Set(scheduled.map(({ at }) => Math.round(at * fps)));
+      const recordings = new Map();
+      const recording = ({ src }) => {
+        if (!recordings.has(src)) {
+          const file = root && join(root, "public", src);
+          recordings.set(src, file && existsSync(file) ? sha256(file) : src);
+        }
+        return recordings.get(src);
+      };
       for (const { frame, kind, sceneId, sound = kind === "cut" ? "whoosh-soft" : kind === "reveal" ? "impact" : "swish",
         volume = r3(cfg.volume * 0.65), bridgeSound } of accents) {
-        if (!sound || !volume || (occupied.has(frame) && (!bridgeSound || scheduled.some((c) => Math.round(c.at * fps) === frame && c.sound === sound)))) continue;
+        if (!sound || !volume || (occupied.has(frame) && !bridgeSound)) continue;
         const cue = { at: r3(frame / fps), volume, sound, src: sfxFile(sound) };
+        if (bridgeSound && occupied.has(frame) && scheduled.some((c) =>
+          c.volume && Math.round(c.at * fps) === frame && recording(c) === recording(cue))) continue;
         if (direction && !direction.apply(cue, { sceneId, authored: true })) continue;
         occupied.add(frame);
         scheduled.push(cue);

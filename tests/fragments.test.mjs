@@ -1,16 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { loadProject, ONEVIDEO_ROOT, styleDef, writeJson } from "../cli/lib/core/project.mjs";
+import { loadProject, ONEVIDEO_ROOT, readJson, styleDef, writeJson } from "../cli/lib/core/project.mjs";
 import { requireFragmentApproval } from "../cli/lib/core/state.mjs";
 import { run } from "../cli/lib/core/ffmpeg.mjs";
 import { ensureClipFrames } from "../cli/lib/assets/project.mjs";
 import { countFrames } from "../cli/lib/assets/media.mjs";
 import { readMixManifest } from "../cli/lib/audio/mix-inputs.mjs";
 import { recordAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
+import { prepareSfx } from "../cli/lib/timeline/sfx.mjs";
 import { measurePauseBed } from "../cli/lib/audio/pause-bed.mjs";
 import { fragmentPacingGate } from "../cli/lib/review/gates-entries.mjs";
 import {
@@ -405,6 +406,26 @@ test("a snapped bridge sound coexists with an authored opening effect", (t) => {
   const { from, start } = timeline.scenes[1];
   assert.ok(timeline.accents.some(({ frame, kind, sound }) => frame === from && kind === "cut" && sound === "synth:tick"));
   assert.deepEqual(timeline.sfx.filter(({ at }) => at === start).map(({ sound }) => sound).sort(), ["synth:pop", "synth:tick"]);
+});
+
+test("a snapped bridge and opening effect using the same prepared WAV play only once", (t) => {
+  const fixture = baseMixedFixture({ config: { beats: { bpm: 120, scenes: true } } });
+  fixture["plan/blueprint.json"].fragments[0].bridgeOut.sfx = "synth:tick";
+  const opening = fixture["plan/fragments/f2_evidence/storyboard.json"].scenes[0];
+  opening.enter = "cut";
+  opening.sfx = [{ sound: "local-opening-alias", at: 0 }];
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const initial = checkProject(project);
+  prepareSfx(project, { names: "synth:tick" }, { plan: initial.plan, timeline: { sfx: [] } });
+  copyFileSync(project.p("public", "sfx", "synth-tick.wav"), project.p("public", "sfx", "local-opening-alias.wav"));
+  prepareSfx(project, { allowLocal: true }, initial);
+  const { sounds } = readJson(project.p("plan", "sfx-lock.json"));
+  assert.equal(sounds["local-opening-alias"].sha256, sounds["synth:tick"].sha256);
+  const { timeline } = checkProject(project);
+  const { start } = timeline.scenes[1];
+  assert.deepEqual(timeline.sfx.filter(({ at }) => at === start).map(({ sound }) => sound), ["local-opening-alias"]);
 });
 
 test("unimplemented music sectioning and bridge chapter cards are explicitly rejected", (t) => {
