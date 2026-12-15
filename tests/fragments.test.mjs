@@ -388,6 +388,15 @@ test("a local storyboard edit invalidates the stored mix manifest", async (t) =>
   assert.throws(() => readMixManifest(project, path, "main", null), /audio manifest is stale/);
 });
 
+test("fragment manifests accept Internet Archive provenance", (t) => {
+  const fixture = baseMixedFixture();
+  fixture["plan/fragments/f2_evidence/assets.json"].items[0].via = "archive";
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const plan = loadPlan(loadProject(root));
+  assert.ok(plan.assets.items.some(({ via }) => via === "archive"));
+});
+
 test("local video frame cache reads fragment manifests and changes with source bytes", async (t) => {
   const fixture = baseMixedFixture();
   const [video] = fixture["plan/fragments/f2_evidence/assets.json"].items;
