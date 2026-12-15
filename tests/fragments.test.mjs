@@ -1,17 +1,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { loadProject, ONEVIDEO_ROOT, readJson, styleDef, writeJson } from "../cli/lib/core/project.mjs";
 import { requireFragmentApproval } from "../cli/lib/core/state.mjs";
 import { previewInputs } from "../cli/lib/core/preview-inputs.mjs";
-import { run } from "../cli/lib/core/ffmpeg.mjs";
+import { ffprobe, run } from "../cli/lib/core/ffmpeg.mjs";
 import { ensureClipFrames } from "../cli/lib/assets/project.mjs";
 import { clipFrames, countFrames } from "../cli/lib/assets/media.mjs";
 import { readMixManifest } from "../cli/lib/audio/mix-inputs.mjs";
 import { recordAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
+import { loadMusicCatalog, prepareCatalogMusic } from "../cli/lib/library/music.mjs";
+import { timelineMusicEntry } from "../cli/lib/audio/music.mjs";
+import { withFragmentRangeProvenance } from "../cli/lib/timeline/fragment-provenance.mjs";
 import { prepareSfx } from "../cli/lib/timeline/sfx.mjs";
 import { measurePauseBed } from "../cli/lib/audio/pause-bed.mjs";
 import { fragmentPacingGate } from "../cli/lib/review/gates-entries.mjs";
@@ -20,10 +23,9 @@ import {
   fragmentPipelineDef,
   isBrightStyle,
   loadFragmentPlan,
-  fragmentFrameRange,
 } from "../cli/lib/fragments/index.mjs";
 import { checkProject, loadPlan } from "../cli/lib/review/check.mjs";
-import { frameRange } from "../cli/lib/publish/renders.mjs";
+import { fragmentVideoPath, frameRange, readRenders } from "../cli/lib/publish/renders.mjs";
 
 function makeTempProject(files) {
   const dir = mkdtempSync(join(tmpdir(), "onevideo-frag-test-"));
@@ -184,6 +186,7 @@ test("fragment pipeline registry loads built-in manifests and checks bright styl
   assert.ok(names.includes("pure-code"));
   assert.ok(names.includes("code-footage"));
   assert.ok(names.includes("paper-explainer"));
+  assert.equal(fragmentPipelineDef("paper-explainer").status, "planned");
 
   assert.equal(fragmentPipelineDef("pure-code").assetPolicy.mode, "drawn-only");
   assert.equal(fragmentPipelineDef("code-footage").assetPolicy.mode, "required-mixed");
@@ -232,7 +235,7 @@ test("multi-fragment project compiles to a single timeline with per-fragment the
     // --fragment range resolution matches timeline.fragments
     assert.deepEqual(frameRange(tl, { fragment: "f1_world" }), [tl.fragments[0].from, tl.fragments[0].to]);
     assert.deepEqual(frameRange(tl, { fragment: "f2_evidence" }), [tl.fragments[1].from, tl.fragments[1].to]);
-    assert.deepEqual(fragmentFrameRange(tl, "f2_evidence"), [tl.fragments[1].from, tl.fragments[1].to]);
+    assert.deepEqual(frameRange(tl, { fragment: " f2_evidence " }), [tl.fragments[1].from, tl.fragments[1].to]);
     assert.throws(() => frameRange(tl, { fragment: "nope" }), /unknown fragment/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -722,6 +725,130 @@ test("unmuted fragment media does not use a JPEG sequence", async (t) => {
   await ensureClipFrames(project, { log: assert.fail });
   const { timeline } = checkProject(project, { visualOnly: true });
   assert.equal(timeline.assets[video.id].seq, undefined);
+});
+
+test("fragment range provenance preserves catalog music metadata for fresh mixes", async (t) => {
+  const entry = loadMusicCatalog().entries.find(({ id }) => id === "incompetech-stoic-morning");
+  const fixture = baseMixedFixture({ config: { music: { track: entry.id } } });
+  delete fixture["plan/blueprint.json"].fragments[0].bridgeOut.musicCue;
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const previousCache = process.env.ONEVIDEO_MUSIC_CACHE;
+  process.env.ONEVIDEO_MUSIC_CACHE = join(root, "cache");
+  t.after(() => {
+    if (previousCache === undefined) delete process.env.ONEVIDEO_MUSIC_CACHE;
+    else process.env.ONEVIDEO_MUSIC_CACHE = previousCache;
+  });
+  await prepareCatalogMusic(project);
+  const { timeline, issues } = checkProject(project);
+  assert.equal(timelineMusicEntry(timeline)?.id, entry.id, JSON.stringify({ music: timeline?.music, issues }));
+  const annotated = withFragmentRangeProvenance(project, timeline);
+  assert.ok(annotated.fragmentRangeSource);
+  await recordAudioManifest(project, annotated);
+  const { manifest } = readMixManifest(project, project.p("plan", "audio", "main.json"), "main", null, { musicEntry: entry });
+  assert.ok(manifest.inputHashes.musicLoop);
+});
+
+test("fragment list only displays cached frame ranges backed by current sources", (t) => {
+  const fixture = baseMixedFixture();
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const list = () => {
+    const result = onevideo(root, "fragment", "list", "--json");
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  assert.equal(list().rangeStatus, "missing");
+  writeJson(join(root, "plan", "timeline.json"), { fragments: [{ id: "f1_world", from: 100, to: 200 }] });
+  assert.equal(list().rangeStatus, "unverified");
+  const compiled = onevideo(root, "timeline");
+  assert.equal(compiled.status, 0, compiled.stdout + compiled.stderr);
+  const current = list();
+  assert.equal(current.rangeStatus, "current");
+  assert.equal(current.fragments[1].from, 90);
+  const board = "plan/fragments/f2_evidence/storyboard.json";
+  fixture[board].scenes[0].duration = 4;
+  writeJson(join(root, board), fixture[board]);
+  const stale = list();
+  assert.equal(stale.rangeStatus, "stale");
+  assert.equal(Object.hasOwn(stale.fragments[1], "from"), false);
+});
+
+test("timeline --force writes without verified fragment ranges when its catalog track is unknown", (t) => {
+  const fixture = baseMixedFixture({ config: { music: { track: "missing-fragment-fixture-track" } } });
+  delete fixture["plan/blueprint.json"].fragments[0].bridgeOut.musicCue;
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const normal = onevideo(root, "timeline");
+  assert.equal(normal.status, 1);
+  assert.match(normal.stdout + normal.stderr, /\[timeline\] unknown music track "missing-fragment-fixture-track"/);
+  const forced = onevideo(root, "timeline", "--force");
+  assert.equal(forced.status, 0, forced.stdout + forced.stderr);
+  const timeline = JSON.parse(readFileSync(join(root, "plan", "timeline.json"), "utf8"));
+  assert.equal(timeline.fragments.length, 2);
+  assert.equal(timeline.fragmentRangeSource, undefined);
+  const listed = onevideo(root, "fragment", "list", "--json");
+  assert.equal(listed.status, 0, listed.stderr);
+  const list = JSON.parse(listed.stdout);
+  assert.equal(list.rangeStatus, "unverified");
+  assert.equal(list.fragments[0].from, undefined);
+});
+
+test("changing only the selected catalog loop marks cached fragment ranges stale", (t) => {
+  const entry = loadMusicCatalog().entries.find(({ id }) => id === "incompetech-stoic-morning");
+  const fixture = baseMixedFixture({ config: { music: { track: entry.id } } });
+  delete fixture["plan/blueprint.json"].fragments[0].bridgeOut.musicCue;
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const timeline = withFragmentRangeProvenance(project, { fragments: [{ id: "f1_world", from: 0, to: 89 }] });
+  writeJson(project.paths.timeline, timeline);
+  const list = (selected) => {
+    const result = spawnSync(process.execPath, [join(ONEVIDEO_ROOT, "cli", "onevideo.mjs"), "fragment", "list", "--json"], {
+      cwd: root, encoding: "utf8", env: { ...process.env, ONEVIDEO_ON_WORKER: "1", ONEVIDEO_WORKER_MUSIC_ENTRY: JSON.stringify(selected) },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return JSON.parse(result.stdout);
+  };
+  assert.equal(list(entry).rangeStatus, "current");
+  const stale = list({ ...entry, loop_points: { start: 0.5, end: 1.5 } });
+  assert.equal(stale.rangeStatus, "stale");
+  assert.equal(stale.fragments[0].from, undefined);
+});
+
+test("fragment output names keep fragments, drafts, and aspects distinct", (t) => {
+  const root = makeTempProject(baseMixedFixture());
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  assert.equal(fragmentVideoPath(project, "f1_world"), project.p("out", "frag-test.fragment-f1_world.mp4"));
+  assert.equal(fragmentVideoPath(project, "f2_evidence", { aspect: "9x16", draft: true }), project.p("out", "frag-test.fragment-f2_evidence.9x16.draft.mp4"));
+});
+
+test("neutral mixed pipelines render a global-frame fragment and aligned audio stems", {
+  skip: process.env.ONEVIDEO_RENDER_REGRESSION !== "1" && "requires Remotion and Chromium; set ONEVIDEO_RENDER_REGRESSION=1",
+}, async (t) => {
+  const fixture = baseMixedFixture({ config: { width: 320, height: 180, fps: 24 } });
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const photo = "public/assets/sample_photo.png";
+  writeFileSync(project.p(photo), Buffer.from(fixture[photo], "binary"));
+  for (const args of [["approve", "blueprint"], ["approve", "storyboard"], ["fragment", "render", "f2_evidence", "--concurrency", "1"]]) {
+    const result = onevideo(root, ...args);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  }
+  const alias = fragmentVideoPath(project, "f2_evidence");
+  const measured = await ffprobe(alias);
+  assert.equal(Number(measured.streams.find((s) => s.codec_type === "video").nb_frames), 144);
+  assert.equal(Number(measured.streams.find((s) => s.codec_type === "audio").duration_ts), 288000);
+  const [render] = readRenders(project);
+  assert.equal(render.alias, "out/frag-test.fragment-f2_evidence.mp4");
+  assert.deepEqual(render.frames, [72, 215]);
+  assert.equal(render.part, true);
+  const stems = JSON.parse(readFileSync(project.p(render.file + ".stems", "stems.json"), "utf8"));
+  assert.equal(stems.startSample, 144000);
+  assert.equal(stems.sampleCount, 288000);
 });
 
 test("chapter labels keep fragment themes and shared accents; conflicting chapter styles fail", () => {

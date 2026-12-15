@@ -167,13 +167,3 @@ export function loadFragmentPlan(project, options = {}) {
     issues,
   };
 }
-
-export function fragmentFrameRange(timeline, fragmentId) {
-  const list = timeline?.fragments ?? [];
-  const hit = list.find((f) => f.id === fragmentId);
-  if (!hit) {
-    const known = list.map((f) => f.id).join(", ");
-    throw new UserError(`unknown fragment "${fragmentId}"${known ? ` (available: ${known})` : ""}`);
-  }
-  return [hit.from, hit.to];
-}
