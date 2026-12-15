@@ -422,6 +422,19 @@ test("a target cannot inherit across a predecessor ending on a title", (t) => {
   }
 });
 
+test("a target can inherit a valid canvas after an unrelated invalid predecessor title", (t) => {
+  const fixture = carriedCanvasFixture();
+  fixture["plan/blueprint.json"].fragments[0].sceneIds.unshift("s1_title");
+  fixture["plan/fragments/f1_world/storyboard.json"].scenes.unshift({ id: "s1_title", type: "title", props: {} });
+  fixture["plan/script.json"].scenes.unshift({ id: "s1_title", fragmentId: "f1_world", narration: "" });
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  assert.ok(loadPlan(project).fragmentIssues.some(({ gate }) => gate === "schema:storyboard"));
+  const plan = loadPlan(project, { target: "f2_evidence" });
+  assert.deepEqual(checkProject(project, { plan, visualOnly: true }).errors, []);
+});
+
 test("fragment storyboard approval estimates visually paced duration after blueprint approval", (t) => {
   const fixture = baseMixedFixture({ config: { targetSeconds: 10 } });
   const root = makeTempProject(fixture);

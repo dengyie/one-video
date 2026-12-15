@@ -17,13 +17,17 @@ function continuityContext(project, blueprint, target, first) {
     try {
       const board = readJson(join(fragmentDir(project, previous.id), "storyboard.json"));
       const schema = loadSchema("storyboard");
-      if (validate(schema, board).length
-        || board.scenes.some((scene) => validate(schema.props?.[scene.type], scene.props ?? {}, schema).length)
+      if (!Array.isArray(board?.scenes)
         || board.scenes.length !== previous.sceneIds.length
-        || board.scenes.some((scene, index) => scene.id !== previous.sceneIds[index])
-        || board.scenes.at(-1)?.type !== first.type) break;
-      context.unshift({ ...previous, scenes: board.scenes });
-      first = board.scenes[0];
+        || board.scenes.at(-1)?.id !== previous.sceneIds.at(-1) || board.scenes.at(-1)?.type !== first.type) break;
+      const world = board.scenes.filter((scene) => scene?.type === first.type);
+      const reset = world.findLastIndex((scene) => scene.props?.inherit !== true);
+      const scenes = world.slice(Math.max(0, reset));
+      if (scenes.some((scene) => validate(schema.$defs.scene, scene, schema).length
+        || validate(schema.props[scene.type], scene.props ?? {}, schema).length)) break;
+      const continues = reset < 0 && board.scenes[0] === scenes[0] && previous.continueVisualState;
+      context.unshift({ ...previous, continueVisualState: continues, scenes });
+      first = continues ? scenes[0] : null;
     } catch {
       break;
     }
