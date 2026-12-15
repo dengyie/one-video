@@ -15,7 +15,7 @@ import { pipelinePolicyGate } from "./gates-plan.mjs";
 import { portraitMapGate } from "./map-model.mjs";
 import { hasFragments, loadFragmentPlan } from "../fragments/index.mjs";
 
-function fragmentPolicyIssues(plan, config, timeline) {
+function fragmentPolicyIssues(plan, config, timeline, assets, selectedSources) {
   let items = [];
   function inheritForPolicy(fragment, scenes) {
     if (!fragment.continueVisualState || scenes[0]?.type !== "canvas") items = [];
@@ -35,8 +35,11 @@ function fragmentPolicyIssues(plan, config, timeline) {
     const slice = timeline && { ...timeline, scenes: timeline.scenes.filter((scene) => ids.has(scene.id)) };
     const refs = assetRefs([storyboard.scenes, slice?.scenes]);
     for (const id of fragment.localAssetIds ?? []) refs.add(id);
-    const assets = { items: (plan.assets?.items ?? []).filter((asset) => refs.has(asset.id)) };
-    const issues = pipelinePolicyGate(storyboard, script, config, assets, { fragment, timeline: slice });
+    for (const scene of scenes) {
+      for (const { asset } of selectedSources.get(scene.id)?.values() ?? []) refs.add(asset.id);
+    }
+    const scopedAssets = { items: (assets?.items ?? []).filter((asset) => refs.has(asset.id)) };
+    const issues = pipelinePolicyGate(storyboard, script, config, scopedAssets, { fragment, timeline: slice, selectedSources });
     if (slice && (fragment.pipelineDef.gates?.includes("event-density") || config.gates?.elementDensity === true)) {
       const { targetEventIntervalSec, maxStillSec } = fragment.pipelineDef.rhythmDefaults ?? {};
       issues.push(...elementDensityGate(slice, { gates: { elementDensity: true } }, {
@@ -178,9 +181,9 @@ export function checkProject(project, { needTimings = false, staleVariantTimings
     } else if (plan.timings && needsContinuity) {
       issues.push({ level: "warn", gate: "fragment-continuity", at: { fragment: plan.target }, msg: "timed checks require the preceding world state; use the full-cut render" });
     }
-    issues.push(...storyboardGate(plan.storyboard, plan.script, config, plan.assets, { timeline: res?.timeline, fragmented: plan.fragmented, wholeCut: !plan.target }));
+    issues.push(...storyboardGate(plan.storyboard, plan.script, config, assets, { timeline: res?.timeline, fragmented: plan.fragmented, wholeCut: !plan.target, selectedSources }));
     issues.push(...slideshowRiskGate(plan.storyboard, plan.assets));
-    const policy = plan.fragmented ? fragmentPolicyIssues(plan, config, res?.timeline) : drawnGate(plan.storyboard, plan.assets, config);
+    const policy = plan.fragmented ? fragmentPolicyIssues(plan, config, res?.timeline, assets, selectedSources) : drawnGate(plan.storyboard, plan.assets, config);
     issues.push(...policy);
     if (plan.fragmented && !plan.target && res?.timeline) issues.push(...fragmentPacingGate(res.timeline));
     if (assets && !plan.timings) issues.push(...assetsGate(gatedAssets(assetRefs(plan.storyboard)), config));

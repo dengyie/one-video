@@ -392,6 +392,23 @@ test("fragment approval and target validation count carried canvas explanations"
   }
 });
 
+test("a code-footage fragment with only a resolved shot picture passes untimed and timed policy", (t) => {
+  const fixture = baseMixedFixture();
+  const [scene] = fixture["plan/fragments/f2_evidence/storyboard.json"].scenes;
+  scene.type = "footage";
+  delete scene.props;
+  scene.shots = [{ at: 0, visualSource: { footage: "sample_photo" } }];
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const plan = loadPlan(project);
+  for (const timings of [null, plan.timings]) {
+    const result = checkProject(project, { plan: { ...plan, timings } });
+    assert.deepEqual(result.errors, []);
+    if (timings) assert.equal(result.timeline.scenes[1].props.sourceShots[0].asset, "sample_photo");
+  }
+});
+
 test("untimed target validation does not require a predecessor canvas backdrop", (t) => {
   const fixture = carriedCanvasFixture();
   delete fixture["plan/timings.json"];
