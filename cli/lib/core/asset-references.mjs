@@ -2,6 +2,7 @@ export function assetPaths(v, path = "", out = []) {
   if (Array.isArray(v)) v.forEach((x, i) => assetPaths(x, `${path}[${i}]`, out));
   else if (v && typeof v === "object") {
     for (const [key, x] of Object.entries(v)) {
+      if (key === "cues") continue;
       const at = path ? `${path}.${key}` : key;
       if ((key === "asset" || key === "avatar" || key === "logo") && typeof x === "string") out.push({ id: x, path: at, key });
       else assetPaths(x, at, out);

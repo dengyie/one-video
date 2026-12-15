@@ -136,6 +136,24 @@ test("data numbers and bars complete by the last visible frame of a short reveal
   assert.equal(dataReveal(2, 1, last), 1);
 });
 
+test("phrase cue names are not asset references in drawn fragment validation or compilation", () => {
+  for (const seed of fragments.slice(0, 2)) for (const name of ["asset", "logo", "avatar"]) {
+    const scene = structuredClone(seed);
+    scene.cues = { [name]: "Next" };
+    const items = scene.props.pieces ?? scene.props.series;
+    items[1].cue = name;
+    const config = { drawn: true, music: { enabled: false } };
+    const script = { scenes: [{ id: scene.id, lines: ["Next"] }] };
+    const timings = { scenes: { [scene.id]: { duration: 2, lines: [{ text: "Next", start: 1, end: 2 }] } } };
+    const { errors } = compileFragments([scene], { config, script, timings, assets: null });
+    assert.deepEqual(errors, [], `${scene.type} cue ${name}`);
+    assert.deepEqual(pipelinePolicyGate({ scenes: [scene] }, script, config, null, { mode: "drawn-only" }), []);
+    scene.backdrop = { asset: "photo" };
+    assert.ok(pipelinePolicyGate({ scenes: [scene] }, script, config, null, { mode: "drawn-only" })
+      .some(({ msg }) => msg.includes('backdrop.asset "photo"')));
+  }
+});
+
 test("fragment compiler rejects media in pure-code scenes and validates collage asset kinds and cues", () => {
   const [paper, data, collage] = structuredClone(fragments);
   paper.props.pieces[1].cue = "missing";
