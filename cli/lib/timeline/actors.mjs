@@ -2,7 +2,7 @@ import { resolveWhen } from "./cues.mjs";
 import { clampT, r3 } from "./util.mjs";
 
 const kinds = {
-  walk: "character", hop: "character", look: "character", point: "character", react: "character",
+  walk: "character", hop: "character", look: "character", point: "character", react: "character", emote: "character",
   draw: "icon", count: "badge",
 };
 const shapes = { character: ["sprout", "spark"], prop: ["orb", "heart", "star"], icon: ["bolt", "heart", "star", "check"] };
@@ -26,6 +26,8 @@ export function compileActors(actors, ctx, errors, where) {
     const actions = (a.actions ?? []).map(({ at, cue, offset, snap, ...action }, i) => {
       const name = `${label} action ${i + 1} (${action.type})`;
       if (kinds[action.type] && a.kind !== kinds[action.type]) errors.push(`${name}: requires a ${kinds[action.type]} actor`);
+      if (action.type === "emote" && !action.expression) errors.push(`${name}: requires an expression`);
+      if (action.type !== "emote" && action.expression !== undefined) errors.push(`${name}: expression requires emote`);
       if (at !== undefined && cue !== undefined) errors.push(`${name}: use either at or cue, not both`);
       const result = resolveWhen({ at, cue, offset }, ctx);
       if (result.error) { errors.push(`${name}: ${result.error}`); return { ...action, t: 0 }; }

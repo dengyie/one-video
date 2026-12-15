@@ -1,7 +1,7 @@
 import React, { useRef } from "react";
-import { AbsoluteFill, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Freeze, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
 import { noise2D } from "@remotion/noise";
-import type { Camera, Direction, Focus, Scene, Shot, Theme, Transition } from "./types";
+import type { Camera, Direction, Focus, Scene, Theme, Transition } from "./types";
 import { SceneContext, useLayout, useTimeline } from "./context";
 import { clamp01, easeInOut } from "./motion";
 import { cutBetween, farther, viewAt, viewTransform, viewVelocity } from "./camera";
@@ -17,6 +17,7 @@ import { isFrameLowerThird, Overlays } from "../components/Overlay";
 import { SCENES } from "../scenes";
 import { canvasBackdrop } from "../scenes/Canvas";
 import { closingFade, dipOpacity, throughScale, transitionProgress, whipBlur, wipeMask, zoomScale } from "../../../shared/transition.mjs";
+import { backdropMediaMotion, backgroundDepth, backgroundMotion } from "../../../shared/background-motion.mjs";
 
 // Unit vector the incoming scene travels along: "left" means it enters from the right.
 const DIR: Record<Direction, [number, number]> = { left: [1, 0], right: [-1, 0], up: [0, 1], down: [0, -1] };
@@ -98,11 +99,15 @@ const SOLID: Transition[] = ["push", "whip", "iris", "clock", "wipe", "through",
 
 // Screen point a through transition dives at: the outgoing subject filmed through that scene's
 // shot track at time t (the backdrop layer through its weaker copy), as a CSS transform-origin.
-function throughOrigin(f: Focus | undefined, shots: Shot[] | undefined, t: number): string | undefined {
+function throughOrigin(f: Focus | undefined, scene: Scene, t: number): string | undefined {
   if (!f) return undefined;
   let { x, y } = f;
-  if (f.layer !== "screen") {
-    const v0 = viewAt(shots?.length ? shots : undefined, t);
+  if (f.layer === "backdrop" && scene.layers) {
+    const motion = backgroundMotion(backgroundDepth(scene.layers.background?.depth), t, scene.duration);
+    x = 0.5 + (x - 0.5) * motion.zoom + motion.x;
+    y = 0.5 + (y - 0.5) * motion.zoom;
+  } else if (f.layer !== "screen") {
+    const v0 = viewAt(scene.shots, t);
     const v = f.layer === "backdrop" ? farther(v0, 0.55) : v0;
     x = 0.5 + v.zoom * (x - v.x);
     y = 0.5 + v.zoom * (y - v.y);
@@ -148,7 +153,7 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
     const prev = out ? scene : tl.scenes[tl.scenes.findIndex((s) => s.id === scene.id) - 1];
     const f = out ? tout?.focus : tin?.focus;
     // The incoming side surfaces from the same screen point, read on the outgoing scene's clock.
-    const origin = prev && throughOrigin(f, prev.shots, out ? t : (frame - (tin?.lead ?? 0) + scene.from - prev.from) / fps);
+    const origin = prev && throughOrigin(f, prev, out ? t : (frame - (tin?.lead ?? 0) + scene.from - prev.from) / fps);
     if (origin) look = { ...look, style: { ...look.style, transformOrigin: origin } };
   }
   const cam = cameraTransform(scene.camera ?? { move: "drift" }, clamp01(t / Math.max(0.1, scene.duration)), t, width, scene.id);
@@ -214,10 +219,12 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
         ) : null}
         {solid && base}
         {scene.layers ? <LayerStack layers={scene.layers}
-          background={(depth) => <><AbsoluteFill style={{ backgroundColor: tl.theme.colors.bg }} />{warp(backdropMotion, depth === 0 ? children : shots
-            ? <AbsoluteFill style={{ transform: viewTransform(viewOf(depth), width, height) }}>{children}</AbsoluteFill>
-            : scene.type === "canvas" && scene.backdrop && scene.layers?.background?.depth === undefined ? backdrop
-              : picturePlane(depth, "background", children))}</>}
+          background={(depth) => {
+            const { x, zoom } = backgroundMotion(depth, t, scene.duration);
+            return <AbsoluteFill style={{ backgroundColor: tl.theme.colors.bg, overflow: "hidden" }}>
+              <AbsoluteFill style={{ transform: depth ? `translateX(${x * 100}%) scale(${zoom})` : undefined }}>{children}</AbsoluteFill>
+            </AbsoluteFill>;
+          }}
           content={(depth) => warp(foregroundMotion, picturePlane(depth, "content", content, true))}
           animation={(depth) => <>{scene.actors && <>{warp(foregroundMotion, picturePlane(depth, "animation", <Actors space="world" />))}<Actors space="screen" /></>}</>}
           fx={(depth) => depth === 0 ? <SceneEffects /> : warp(foregroundMotion, picturePlane(depth, "fx", <SceneEffects />))} />
@@ -255,9 +262,9 @@ const SceneVisual: React.FC<{ scene: Scene; theme: Theme }> = ({ scene, theme })
           header={scene.header && <Header title={scene.header.title} subtitle={scene.header.subtitle} />}
         >
           {scene.backdrop
-            ? <><MediaFill asset={scene.backdrop.asset} motion={scene.backdrop.motion} dim={scene.backdrop.dim} blur={scene.backdrop.blur} startFrom={scene.backdrop.startFrom} grade={scene.backdrop.grade} /><Credit asset={scene.backdrop.asset} corner="bottom-right" /></>
+            ? <><MediaFill asset={scene.backdrop.asset} motion={backdropMediaMotion(scene.backdrop.motion, !!scene.layers)} dim={scene.backdrop.dim} blur={scene.backdrop.blur} startFrom={scene.backdrop.startFrom} grade={scene.backdrop.grade} /><Credit asset={scene.backdrop.asset} corner="bottom-right" /></>
             : collage ? <CollageBackdrop />
-              : scene.layers ? <Backdrop variant={scene.background ?? "default"} />
+              : scene.layers ? <Freeze frame={0}><Backdrop variant={scene.background ?? "default"} /></Freeze>
                 : scene.background && scene.background !== "default" && scene.background !== theme.background && <Backdrop variant={scene.background} />}
         </SceneFrame>
       </SceneContext.Provider>

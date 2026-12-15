@@ -44,7 +44,9 @@ function Character({ actor, pose, color }: { actor: Actor; pose: Pose; color: st
 
 function RiggedCharacter({ actor, pose, color }: { actor: Actor; pose: Pose; color: string }) {
   const spark = actor.shape === "spark";
-  const tilt = 9 * pose.follow + 4 * pose.look;
+  const tilt = 9 * pose.follow + 4 * pose.look + 5 * pose.focus * pose.look;
+  const eyes = pose.eyes * (1 - 0.42 * pose.focus) + 0.36 * pose.surprise;
+  const smile = pose.delight;
   const leaf = spark ? "#ffb56b" : "#8fe2a3";
   const cheek = spark ? "#f27286" : "#ffb29f";
   const step = (side: number) => side * pose.gait;
@@ -74,13 +76,16 @@ function RiggedCharacter({ actor, pose, color }: { actor: Actor; pose: Pose; col
         <path d="M-24 -11 Q-19 -19 -10 -22" stroke={PAPER} fill="none" opacity={0.92} />
         <g transform={`translate(${Math.max(-1, Math.min(1, pose.look)) * 7} ${-2 * pose.react})`}>
           {[-1, 1].map((side) => <g key={side} transform={`translate(${side * 12} -1)`}>
-            <ellipse rx={5.5} ry={7.2 * pose.eyes} fill={INK} stroke="none" />
-            <ellipse cx={1.25} cy={-2 * pose.eyes} rx={1.7} ry={1.7 * pose.eyes} fill={PAPER} stroke="none" />
-            <path d="M-5 -10 Q0 -13 4 -11" transform={`translate(0 ${-3 * pose.react})`} fill="none" strokeWidth={1.8} />
+            <g opacity={1 - smile}>
+              <ellipse rx={5.5} ry={7.2 * eyes} fill={INK} stroke="none" />
+              <ellipse cx={1.25 + 0.7 * pose.look} cy={-2 * eyes} rx={1.7} ry={1.7 * eyes} fill={PAPER} stroke="none" />
+            </g>
+            <path d="M-6 2 Q0 -8 6 2" opacity={smile} fill="none" strokeWidth={3} />
+            <path d="M-5 -10 Q0 -13 4 -11" transform={`translate(0 ${-3 * pose.react - 4 * pose.surprise + 2 * pose.focus}) rotate(${side * pose.focus * 23})`} fill="none" strokeWidth={1.8} />
             <ellipse cx={side * 8} cy={9} rx={5.6} ry={3} fill={cheek} stroke="none" />
           </g>)}
-          {pose.react > 0.21 ? <ellipse cy={12} rx={4 + pose.react} ry={2 + 5 * pose.react} fill={INK} />
-            : <path d="M-6 10 Q0 18 6 9 Q0 13 -6 10Z" fill={INK} strokeWidth={1.6} />}
+          {pose.react + pose.surprise > 0.21 ? <ellipse cy={12} rx={4 + pose.react + 2 * pose.surprise} ry={2 + 5 * pose.react + 4 * pose.surprise} fill={INK} />
+            : <path d={`M${-6 - 3 * smile} 10 Q0 ${18 + 8 * smile} ${6 + 3 * smile} 9 Q0 ${13 + 2 * pose.focus} ${-6 - 3 * smile} 10Z`} fill={INK} strokeWidth={1.6} />}
         </g>
       </g>
     </g>
@@ -134,7 +139,7 @@ export const Actors: React.FC<{ space: "world" | "screen" }> = ({ space }) => {
     <svg width={width} height={height} aria-hidden style={{ position: "absolute", inset: 0, pointerEvents: "none", overflow: space === "world" ? "visible" : undefined }}>
       {states.map(({ actor, pose, matrix, opacity }, i) => (
         <g key={actor.id} transform={`matrix(${matrix.join(" ")}) scale(${actor.size * Math.min(width, height) / 100})`} opacity={opacity}>
-          <Sticker actor={actor} pose={pose} color={actor.color ?? colors[i % colors.length] ?? STICKERS[0]} rigged={layers !== undefined} />
+          <Sticker actor={actor} pose={pose} color={actor.color ?? colors[i % colors.length] ?? STICKERS[0]} rigged={layers !== undefined || actor.actions.some(({ type }) => type === "emote")} />
         </g>
       ))}
     </svg>

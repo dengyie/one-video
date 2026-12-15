@@ -1,15 +1,15 @@
 // @ts-check
 import { clamp01, easeInOut, easeOut } from "./ease.mjs";
 
-/** @typedef {"walk" | "hop" | "look" | "point" | "react" | "drop" | "throw" | "spin" | "wobble" | "pop" | "draw" | "pulse" | "orbit" | "count"} ActionType */
-/** @typedef {{type: ActionType, t: number, duration?: number, dx?: number, dy?: number, height?: number, turns?: number, direction?: "left" | "right"}} Action */
+/** @typedef {"walk" | "hop" | "look" | "point" | "react" | "emote" | "drop" | "throw" | "spin" | "wobble" | "pop" | "draw" | "pulse" | "orbit" | "count"} ActionType */
+/** @typedef {{type: ActionType, t: number, expression?: "focus" | "surprise" | "delight", duration?: number, dx?: number, dy?: number, height?: number, turns?: number, direction?: "left" | "right"}} Action */
 /** @typedef {{id: string, kind: "character" | "prop" | "icon" | "word" | "badge", shape?: "sprout" | "spark" | "orb" | "bolt" | "heart" | "star" | "check", x: number, y: number, size: number, parent?: string, space?: "world" | "screen", color?: string, text?: string, value?: number, idle?: boolean, actions: Action[]}} Actor */
 /** @typedef {[number, number, number, number, number, number]} Matrix */
 /** @typedef {{matrix: Matrix, opacity: number, space: "world" | "screen"}} Placement */
 
 const TAU = 2 * Math.PI;
 /** @type {Record<ActionType, number>} */
-const duration = { walk: 1.1, hop: 0.65, look: 0.7, point: 0.9, react: 0.55, drop: 0.8, throw: 0.85, spin: 0.7, wobble: 0.6, pop: 0.45, draw: 0.6, pulse: 0.5, orbit: 1.2, count: 0.9 };
+const duration = { walk: 1.1, hop: 0.65, look: 0.7, point: 0.9, react: 0.55, emote: 0.9, drop: 0.8, throw: 0.85, spin: 0.7, wobble: 0.6, pop: 0.45, draw: 0.6, pulse: 0.5, orbit: 1.2, count: 0.9 };
 
 /** @param {number} p */
 export function bounce(p) {
@@ -32,6 +32,7 @@ export function actorPose(actor, t) {
     eyes: idle ? 1 - 0.91 * Math.max(0, 1 - Math.abs(blinkClock - 2.75) / 0.095) : 1,
     gait: 0, stride: 0, follow: idle ? 0.12 * Math.sin(TAU * clock / 2.4 - 0.75) : 0,
     landing: 0, look: 0, point: 0, react: 0, draw: 1, count: actor.value ?? 0,
+    focus: 0, surprise: 0, delight: 0,
   };
   const entrance = new Set();
   for (const a of actor.actions) {
@@ -75,6 +76,15 @@ export function actorPose(actor, t) {
         pose.y -= 0.07 * wave;
         pose.react = Math.max(pose.react, wave);
         pose.follow += Math.sin(TAU * p - 0.5) * wave * 0.8;
+        break;
+      }
+      case "emote": {
+        if (!a.expression) break;
+        const attack = a.expression === "surprise" ? 0.12 : a.expression === "focus" ? 0.33 : 0.21;
+        const hold = easeOut(clamp01(p / attack)) * easeInOut(clamp01((1 - p) / 0.36));
+        pose[a.expression] = Math.max(pose[a.expression], hold);
+        pose.look += a.direction ? dir * hold * (a.expression === "focus" ? 0.8 : 0.34) : 0;
+        pose.follow += Math.sin(Math.PI * 2 * p - 0.6) * hold * (a.expression === "delight" ? 0.55 : 0.25);
         break;
       }
       case "drop":

@@ -50,6 +50,23 @@ test("malformed actor declarations and unresolved references are rejected", () =
   }
 });
 
+test("narration-cued emotes layer gaze and follow-through over the character's held position", () => {
+  const emote = { type: "emote", expression: "focus", direction: "left", at: "forward", snap: false, duration: 1 };
+  const { storyboard, timeline, errors } = compile([actor({ actions: [emote] })]);
+  assert.deepEqual(validateNamed("storyboard", storyboard), []);
+  assert.deepEqual(errors, []);
+  const [hero] = timeline.scenes[0].actors;
+  assert.equal(hero.actions[0].t, 0.425);
+  assert.equal(actorPose(hero, 0.4).focus, 0);
+  const held = actorPose(hero, 0.85);
+  assert.equal(held.focus, 1);
+  assert.ok(held.look < 0 && held.follow !== 0);
+  assert.equal(held.x, hero.x);
+  assert.equal(actorPose(hero, 1.5).focus, 0);
+  assert.ok(compile([actor({ actions: [{ type: "emote" }] })]).errors.some((x) => x.includes("requires an expression")));
+  assert.ok(compile([actor({ kind: "prop", actions: [emote] })]).errors.some((x) => x.includes("requires a character")));
+});
+
 test("moving actors settle and children inherit placement regardless of draw order", () => {
   const root = actor({ x: 0.4, y: 0.5, space: "screen", actions: [{ type: "spin", t: 0, duration: 2 }] });
   const child = actor({ id: "tag", parent: "hero", x: 0.1, y: 0, kind: "word", text: "Go" });
