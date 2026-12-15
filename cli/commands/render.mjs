@@ -6,9 +6,9 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { UserError, loadProject, pipelineDef, readJson, writeJson, log, warn, ONEVIDEO_ROOT } from "../lib/core/project.mjs";
 import { archiveProject, driveConfig, forgetArchivedFiles, sha256File } from "../lib/archive/index.mjs";
-import { aspectReviewPath, aspectReviewStatus, aspectReviewSubject, aspectTimelinePath, aspectVideoPath, productsHash, requireDirectorIntentApproval, reviewSubject, stageStatus } from "../lib/core/state.mjs";
+import { aspectReviewPath, aspectReviewStatus, aspectReviewSubject, aspectTimelinePath, aspectVideoPath, productsHash, requireDirectorIntentApproval, requireFragmentApproval, reviewSubject, stageStatus } from "../lib/core/state.mjs";
 import { fileSha256 } from "../lib/core/content-hash.mjs";
-import { checkProject, printIssues } from "../lib/review/check.mjs";
+import { checkProject, loadPlan, printIssues } from "../lib/review/check.mjs";
 import { REMOTION_BIN, TEMPLATE_DIR, requireRemotion, run, ffmpeg, ffprobe } from "../lib/core/ffmpeg.mjs";
 import { qcSampleStep, repeatedSfx, runQc } from "../lib/vision/qc.mjs";
 import { qcBoundsPath, readQcBounds, writeQcBounds } from "../lib/core/qc-bounds.mjs";
@@ -56,8 +56,8 @@ export const autoConcurrency = (cpus = availableParallelism(), mem = totalmem())
   Math.max(1, Math.min(4, cpus, Math.floor(mem / 1.5e9)));
 
 // Compile + gate the timeline; renders never start from a stale or failing plan.
-function freshTimeline(project, { force = false, onCheck, prepareSounds = false, visualOnly = false } = {}) {
-  let res = checkProject(project, { needTimings: true, visualOnly });
+function freshTimeline(project, { force = false, onCheck, prepareSounds = false, visualOnly = false, plan } = {}) {
+  let res = checkProject(project, { needTimings: true, visualOnly, plan });
   if (prepareSounds && res.timeline?.sfx.length) {
     prepareSfx(project, { allowLocal: true }, res);
     res = checkProject(project, { needTimings: true, plan: res.plan });
@@ -129,6 +129,8 @@ export async function render(args) {
 
 async function renderProject(project, args) {
   requireDirectorIntentApproval(project);
+  requireFragmentApproval(project);
+  requireFragmentApproval(project, "storyboard");
   requireProjectRenderer(project);
   await ensureClipFrames(project, { log });
   await prepareRenderBeats(project, { log });
@@ -244,7 +246,7 @@ export async function versions(args) {
 }
 
 // One JPEG per scene and fraction of it (--at 0.7 or a list 0.3,0.6,0.9; a list adds the fraction to the name).
-async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeOverlays = false, probeContrast = false, keyFrames = false, visualOnly = false }) {
+async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeOverlays = false, probeContrast = false, keyFrames = false, visualOnly = false, saveLayoutProbe = true }) {
   if (ats.some((a) => !Number.isFinite(a) || a < 0 || a > 1)) throw new UserError(`--at takes fractions 0–1, got "${ats.join(",")}"`);
   mkdirSync(dir, { recursive: true });
   const shots = [], extras = [];
@@ -283,7 +285,7 @@ async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeO
       for (const shot of shots) shot.file = files.get(shot.frame);
     }
     const probe = probeIssues(records, tl, { variant: project.aspect ?? null });
-    saveProbe(project, tl.aspect, probe);
+    if (saveLayoutProbe) saveProbe(project, tl.aspect, probe);
     const contrast = probeContrast && await contrastReport(tl, records.map((r) => ({ ...r, file: relative(project.root, r.file) })), frameRgb, samplePlan);
     return { shots, probe, contrast, coverage: samplePlan?.coverage };
   } finally {
@@ -291,14 +293,21 @@ async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeO
   }
 }
 
-export async function stills(args) {
+export async function stills(args, { fragment } = {}) {
   const project = withAspect(loadProject(), args.aspect);
+  if (fragment) requireFragmentApproval(project);
   requireProjectRenderer(project);
-  await ensureClipFrames(project, { log });
-  await ensureVariantTimings(project, { reuseOnly: true });
-  const tl = freshTimeline(project, { force: Boolean(args.force), visualOnly: true });
-  const dir = join(project.paths.out, "stills", ...(project.aspect ? [aspectTag(project.aspect)] : []));
-  const { probe, coverage } = await renderStills(project, tl, { dir, only: typeof args.scene === "string" ? args.scene.split(",") : null, ats: args.at !== undefined ? String(args.at).split(",").map(Number) : [0.7], probeOverlays: args.at === undefined, keyFrames: tl.aspect === "9:16" && Boolean(args.keyFrames), visualOnly: true });
+  let plan;
+  if (fragment) {
+    plan = loadPlan(project, { target: fragment });
+    if (plan.fragments[0]?.continueVisualState) throw new UserError("this fragment inherits the preceding world; use onevideo fragment render for the authoritative appearance");
+  } else {
+    await ensureClipFrames(project, { log });
+    await ensureVariantTimings(project, { reuseOnly: true });
+  }
+  const tl = freshTimeline(project, { force: Boolean(args.force), visualOnly: true, plan });
+  const dir = join(project.paths.out, "stills", ...(fragment ? [fragment] : []), ...(project.aspect ? [aspectTag(project.aspect)] : []));
+  const { probe, coverage } = await renderStills(project, tl, { dir, only: !fragment && typeof args.scene === "string" ? args.scene.split(",") : null, ats: args.at !== undefined ? String(args.at).split(",").map(Number) : [0.7], probeOverlays: args.at === undefined, keyFrames: tl.aspect === "9:16" && Boolean(args.keyFrames), visualOnly: true, saveLayoutProbe: !fragment });
   for (const c of coverage ?? []) {
     if (c.status !== "sampled") warn(`[portrait-coverage] scene "${c.scene}" ${c.kind} at ${c.start.toFixed(2)}–${c.end.toFixed(2)}s: no stable sample after reveal`);
   }
@@ -333,6 +342,8 @@ async function saveContrastCrops(project, report) {
 
 export async function preview(args) {
   const project = loadProject();
+  requireFragmentApproval(project);
+  requireFragmentApproval(project, "storyboard");
   requireProjectRenderer(project);
   await ensureClipFrames(project, { log });
   await prepareRenderBeats(project, { log });
@@ -797,6 +808,8 @@ export async function build(args) {
     }
     return;
   }
+  requireFragmentApproval(project);
+  requireFragmentApproval(project, "storyboard");
   requireProjectRenderer(project);
   await prepareNarration(project, readJson(project.paths.script), { force: Boolean(args.forceTts), context: profile }, { log, warn });
   await prepareSoundtrack(loadProject(), { context: profile });
