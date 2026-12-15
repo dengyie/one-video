@@ -213,3 +213,24 @@ test("validate --json reports automatic sources without allowing a forced previe
   assert.throws(() => prepareCutTimeline(project, { force: true }), /automatic sources/);
   assert.equal(existsSync(project.paths.timeline), false);
 });
+
+test("approve storyboard rejects automatic sources before timing but permits editorial sources", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ov-code-footage-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  cpSync(fixture, root, { recursive: true });
+  const project = loadProject(root);
+  writeJson(project.paths.config, { ...project.config, directorIntent: false });
+  writeJson(project.paths.script, { ...script, scenes: [...script.scenes, { id: "sources", lines: ["资料来源。"] }] });
+  const sources = { id: "sources", type: "sources", props: {} };
+  const approve = () => spawnSync(process.execPath, [join(ROOT, "cli", "onevideo.mjs"), "approve", "storyboard"], { cwd: root, encoding: "utf8" });
+  writeJson(project.paths.storyboard, { scenes: [...storyboard.scenes, sources] });
+  const blocked = approve();
+  assert.equal(blocked.status, 1, blocked.stdout + blocked.stderr);
+  assert.match(blocked.stdout + blocked.stderr, /scene "sources".*automatic sources.*offscreen/);
+  assert.equal(existsSync(project.paths.state), false);
+
+  writeJson(project.paths.storyboard, { scenes: [...storyboard.scenes, { ...sources, props: { auto: false } }] });
+  const allowed = approve();
+  assert.equal(allowed.status, 0, allowed.stdout + allowed.stderr);
+  assert.ok(readJson(project.paths.state).stages.storyboard.hash);
+});

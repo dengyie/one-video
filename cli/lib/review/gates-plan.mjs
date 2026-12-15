@@ -156,7 +156,7 @@ export function storyboardGate(storyboard, script, config, assets, { timeline } 
   if (config.pipeline === "code-footage") {
     const materials = new Set((assets?.items ?? []).filter((a) => a.kind === "image" || a.kind === "video").map((a) => a.id));
     const scenes = storyboard.scenes;
-    for (const { id } of scenes.filter(isAutoSources)) out.push(issue("error", "code-footage", offscreenSourcesMessage(id)));
+    for (const { id } of scenes.filter(isAutoSources)) out.push({ ...issue("error", "code-footage", offscreenSourcesMessage(id)), code: "automatic-sources" });
     const pictured = scenes.some((s) => assetPaths([s.props, s.backdrop, (s.overlays ?? []).filter((o) => ["image", "sticker"].includes(o.type))])
       .some(({ id, path }) => path.endsWith(".asset") && materials.has(id)));
     if (!pictured) out.push(issue("error", "code-footage", "show at least one declared image or video as scene material; a logo or unused asset does not count"));

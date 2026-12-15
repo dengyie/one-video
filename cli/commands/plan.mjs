@@ -214,6 +214,7 @@ function validateApproval(project, pipeline, id, context) {
     const relevant = errors.filter((e) => e.gate.startsWith(`schema:${stage.schema}`)
       || ((id === "script" || (tracked && id === "storyboard")) && e.gate === "facts")
       || (trackedClaims && ["schema:research", "schema:intent", "claim-source"].includes(e.gate))
+      || (id === "storyboard" && e.gate === "code-footage" && e.code === "automatic-sources")
       || (tracked && id === "storyboard" && ["schema:script", "claim-evidence"].includes(e.gate)));
     if (relevant.length) {
       printIssues(relevant);
