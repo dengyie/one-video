@@ -1,8 +1,8 @@
 import React from "react";
-import { AbsoluteFill } from "remotion";
+import { AbsoluteFill, useVideoConfig } from "remotion";
 import { FragmentFrame, FragmentTexture } from "../components/FragmentFrame";
-import { fitFont, useLayout, useTheme, useTime } from "../engine/context";
-import { progress } from "../engine/motion";
+import { fitFont, useLayout, useScene, useTheme, useTime } from "../engine/context";
+import { dataReveal } from "./data-reveal.mjs";
 
 type Point = { label: string; value: number; t: number };
 const numberText = new Intl.NumberFormat("zh-CN", { maximumSignificantDigits: 15 });
@@ -14,6 +14,9 @@ export const DataAnimationScene: React.FC<{ title: string; unit: string; series:
   const { colors, palette, fonts } = useTheme();
   const { u, narrow, width, pad } = useLayout();
   const time = useTime();
+  const { durationInFrames, transitionOut } = useScene();
+  const { fps } = useVideoConfig();
+  const lastFrameTime = (durationInFrames + (transitionOut?.tail ?? 0) - 1) / fps;
   const max = Math.max(...series.map(({ value }) => value));
   const room = width - 2 * pad;
   const labelWidth = room * (narrow ? 0.29 : 0.21);
@@ -22,7 +25,7 @@ export const DataAnimationScene: React.FC<{ title: string; unit: string; series:
     <AbsoluteFill style={{ background: colors.surface, border: `2px solid ${colors.border}`, borderRadius: 24 * u,
       padding: 28 * u, display: "grid", gridTemplateRows: `repeat(${series.length}, minmax(0, 1fr))`, gap: 10 * u }}>
       {series.map(({ label, value, t }, i) => {
-        const p = progress(time, t, 1);
+        const p = dataReveal(time, t, lastFrameTime);
         const maxText = numberText.format(value);
         const text = p === 1 ? maxText : countingText.format(value * p);
         return <div key={i} style={{ display: "grid", gridTemplateColumns: `${labelWidth}px minmax(0, 1fr) ${numberWidth}px`,

@@ -11,6 +11,7 @@ import { deviceGate, schemaGate } from "../cli/lib/review/gates.mjs";
 import { resolveCountry } from "../cli/lib/library/geo.mjs";
 import { collectIcons, resolveIcon } from "../cli/lib/library/icons.mjs";
 import { phoneEarpiece } from "../template/src/scenes/device-chrome.mjs";
+import { dataReveal } from "../template/src/scenes/data-reveal.mjs";
 import { example } from "./helpers.mjs";
 
 test("phone chrome stays in the bezel, clear of the captured page", () => {
@@ -123,6 +124,16 @@ test("mixed pipeline counts a paper or data scene as the explanation alongside c
     assert.deepEqual(pipelinePolicyGate({ scenes }, script, config, fragmentAssets), []);
     assert.deepEqual(pipelinePolicyGate({ scenes }, script, config, fragmentAssets, { timeline }), []);
   }
+});
+
+test("data numbers and bars complete by the last visible frame of a short reveal", () => {
+  const last = 239 / 30;
+  assert.equal(dataReveal(236 / 30, 7.9, last), 0);
+  assert.ok(dataReveal(238 / 30, 7.9, last) < 1);
+  assert.equal(dataReveal(last, 7.9, last), 1);
+  assert.equal(dataReveal(last, last, last), 1);
+  assert.equal(dataReveal(1.5, 1, last), 0.875);
+  assert.equal(dataReveal(2, 1, last), 1);
 });
 
 test("fragment compiler rejects media in pure-code scenes and validates collage asset kinds and cues", () => {
