@@ -194,7 +194,10 @@ export function storyboardGate(storyboard, script, config, assets, { timeline, f
       const own = sb.props?.[name] && typeof sb.props[name] === "object" && !Array.isArray(sb.props[name]) && !sb.props[name].cue;
       out.push(issue("warn", "cues", `scene "${sb.id}": cue "${name}" is not used by props, overlays, shots or sfx — nothing changes on screen there${own ? ` (set "cue": "${name}" on props.${name})` : ""}`, null, own ? { scene: sb.id, path: ["props", name, "cue"], value: name, add: true } : null));
     }
-    if (sb.type === "media" && sb.props?.asset && !assetIds.has(sb.props.asset)) out.push(issue("error", "assets", `scene "${sb.id}" uses unknown asset "${sb.props.asset}"`));
+    if (sb.type === "media" && sb.props?.asset && !assetIds.has(sb.props.asset)) out.push({
+      ...issue("error", "assets", `scene "${sb.id}" uses unknown asset "${sb.props.asset}"`),
+      ...(fragmented && { at: { scene: sb.id, asset: sb.props.asset } }),
+    });
     if (!chars && !sb.duration) out.push(issue("warn", "pacing", `scene "${sb.id}" has no narration and no duration; defaults to 4s`));
   }
   return out;
