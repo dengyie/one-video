@@ -113,6 +113,18 @@ test("blueprint policies admit the new scene types without allowing collage in d
   }
 });
 
+test("mixed pipeline counts a paper or data scene as the explanation alongside collage material", () => {
+  const config = { pipeline: "code-footage", style: "bright-paper", music: { enabled: false } };
+  for (const explanation of fragments.slice(0, 2)) {
+    const scenes = [fragments[2], explanation];
+    const script = { scenes: scenes.map(({ id }) => ({ id })) };
+    const { timeline, errors } = compileFragments(scenes, { config, script });
+    assert.deepEqual(errors, []);
+    assert.deepEqual(pipelinePolicyGate({ scenes }, script, config, fragmentAssets), []);
+    assert.deepEqual(pipelinePolicyGate({ scenes }, script, config, fragmentAssets, { timeline }), []);
+  }
+});
+
 test("fragment compiler rejects media in pure-code scenes and validates collage asset kinds and cues", () => {
   const [paper, data, collage] = structuredClone(fragments);
   paper.props.pieces[1].cue = "missing";
