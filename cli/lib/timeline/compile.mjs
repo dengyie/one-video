@@ -180,9 +180,13 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     const frag = fragmentByScene.get(sb.id);
     const fragStart = fragmentStartByScene.get(sb.id);
     const fragBridge = bridgeBeforeScene.get(sb.id);
-    if (chapter) chapterTheme = sb.chapterStyle ? styleDef(sb.chapterStyle) : undefined;
-    else if (sb.chapterStyle) errors.push(`scene "${sb.id}": chapterStyle needs a chapter marker`);
-    const sceneThemeOverride = chapterTheme ?? frag?.theme;
+    if (fragStart) {
+      if (!fragStart.continueVisualState || sb.type !== "canvas") lastCanvas = null;
+      if (!fragStart.continueVisualState || sb.type !== "tableau") lastTableau = null;
+    }
+    if (sb.chapterStyle && !chapter) errors.push(`scene "${sb.id}": chapterStyle needs a chapter marker`);
+    if (!frag && chapter) chapterTheme = sb.chapterStyle ? styleDef(sb.chapterStyle) : undefined;
+    const sceneThemeOverride = frag ? frag.theme : chapterTheme;
     const sceneTheme = sceneThemeOverride ?? theme;
     const playful = sceneTheme.name === "playful-collage";
     const prev = scenes.at(-1);
