@@ -56,6 +56,7 @@ engine/Video                               只做合成，由 Root 引用
 | `script/` | 中文旁白编排、逐句 U2 证据绑定与节奏估算；不合成、不签核 | `index.mjs` |
 | `generate/` | 生图（多 take + 视觉挑选）、生视频（提交 / 轮询 / 质检截取）、共用配置与模型回退 | `index.mjs` |
 | `assets/` | 素材来源（NASA / Wikimedia / Openverse / Pexels 搜索与排序）、按场景推荐候选（`suggest.mjs`：检索词 → 检索 → 排序 → 清单条目）、取素材（`fetchAsset`）、媒体文件（剪片、帧序列、深度 / 亮度图路径） | `index.mjs` |
+| `fragments/` | 片段管线注册表、样式和跨段世界连续性验证，组装分镜；输入的 schema、场次归属与顺序、资产归属由 `core/fragment-inputs.mjs` 验证，供审批、媒体准备和缓存共用 | `registry.mjs` `load.mjs` |
 | `vision/` | 画面分析：深度主体与对比度、屏幕检测、UI 截图（自起 Chrome）、联系表、成片 QC | `subject` `screen` `capture` `sheet` `qc` |
 | `timeline/` | 时间线编译：`compile.mjs` 编排，各道工序分文件——`cues`（短语 / 节拍定时）、`transitions`（同一世界 inherit 默认溶解，`REFRAMING` 供 rhythm 门控）、`tableau`（`on` 引用：元素站到锚点、镜头对准元素，在 inherit 和定时之后解析；`on` 一片 `hills` 时 `onRidge` 把元素立在第 k 道脊线上并写 `follow: {id,k,dy}`；窄画幅时 `reframe` 把手写 x 的镜头键横移到主体上：落定时刻选保留集合，到下一键走到一半为止逐点采样取交集，再在区间内挑切掉别的实体最少的位置；`props` 把镜头键按时间排序）、`sfx`、`shots`（镜头轨、硬切、音乐偏移）、`props`（画布 / 设备等的内部时间）、`anchors`（叠层锚点）、`credits`、`events`（画面变化时刻，rhythm 门控与 look 复核共用）、`aspect`（`withAspect`：同一剪辑透过另一画幅看的项目——独立的 timeline / timings / 配音目录） | `index.mjs` |
 | `review/` | 门禁与 `checkProject` 汇总，`fixPlan` 套用门控自带修法。`gates.mjs` 只是汇总出口，门禁按关注点分文件：`issue`（问题结构、阈值默认值）、`gates-plan`（schema、数字、分镜、drawn（纯代码项目不得引用素材）、cue、timings、语速（偏离时点名最偏的一句和 `tts.style` 修法）、素材、时长预算（timeline 编译后按实测时长，之前按音节估算））、`gates-pacing`（开场、节奏、设备停留、问题、回声）、`gates-layout`（贴纸 / 大字排版、密度）、`gates-tableau`（framing：镜头静止时实体被画框切掉（窄画幅按舞台窗口 `kx` 量）；grounding：灯塔 / 小屋 / 人 / 火的底边与悬崖顶同高同景深却越过崖边，悬在海上，修法改分镜里定义它的那一场的 x）、`map-model`（地图钉、标签的预测框，基于 `shared/labels`） | `gates.mjs` `check.mjs` `fixes.mjs` `reveals.mjs`（旁白数字 → 图表元素 cue）`probe.mjs`（stills 实测：贴纸挡字、文字出画——镜头运动中的帧不报出画） |
@@ -69,6 +70,15 @@ engine/Video                               只做合成，由 Root 引用
 开启 `soundDirection` 时，`soundtrack/` 负责准备 BGM：优先使用已选音轨，否则从本地可用的音乐库按情绪选择，再回退到程序化音乐。选择记录在 `plan/music-selection.json`，供审片和混音复用。`timeline/rhythm.mjs` 在实测旁白和分镜时长约束内匹配节拍。编译画面事件时同步产出帧精度的 `accents`，SFX 从同一事件取时间，不另行吸附。字幕和配音只读取编译后的场景时间，不读取声音计划。
 
 声音方向还以脚本 beat、证据字段、场景类型、cue 帧和实测旁白调用 `audio/direction.mjs`。SFX 放置先使用计划筛选、压低和截断候选，之后才解析库音；Remotion 声音层和外部混音分别从时间线、音轨快照读取同一计划，经 `shared/music-envelope.mjs` 应用 BGM 包络。
+
+### 片段模式
+
+有 `plan/blueprint.json` 或显式 `mode: "fragmented"` 才启用；旧项目继续读取根分镜与资产清单。蓝图和脚本一起审批；分镜审批绑定各段分镜、元数据和共享/局部资产清单。片段的样式、素材策略和背景状态由各段负责，编译后共用一条帧/采样时间轴、节拍网格、字幕和干净母版交付流程。模板不读蓝图，不拼接片段 MP4。
+
+- `onevideo fragment validate <id>` / `fragment preview <id>` 只处理目标段的分镜；预览图在 `out/stills/<id>/`，不代表全片交界。继承前段世界的成片效果须用 `fragment render <id>` 检查。
+- `onevideo fragment render <id>`（或 `render --fragment <id>`）从全片渲染包含首尾的帧区间。主画幅别名为 `out/<name>.fragment-<id>[.draft].mp4`，版本和音轨依据 `out/renders.json`；指定画幅时文件名另加 `.9x16` 等。它不替换主片或通用 `.part.mp4`，即使全片只有一段。
+- `onevideo fragment list --json` 给出 `rangeStatus`；仅当缓存时间线来源与当前文件（含旁白时间、音乐与节拍）一致时显示帧区间。旧缓存或变更后执行 `onevideo timeline` 刷新。
+- 当前实现 `pure-code` 与 `code-footage` 的混编、连续床乐与桥接音效。多轨音乐段落/交叉淡入淡出、自动章节卡和主题回环自动执行是 Phase 3；`paper-explainer` 的专用开发标为 Phase 4 planned。片段模式不支持 upstream。见[片段架构设计](fragment-architecture-design.md)。
 
 ## 依赖方向
 
@@ -89,8 +99,9 @@ captions                     → vision, core
 voice                        → captions, audio, core
 generate                     → prompts, llm, vision, assets/media, core
 assets                       → generate, llm, prompts, vision, core
-timeline                     → captions, vision, library, audio, assets, core
-review                       → timeline, captions, voice, library, core
+fragments                    → core
+timeline                     → captions, vision, library, audio, assets, fragments, core
+review                       → timeline, captions, voice, library, fragments, core
 publish                      → review, timeline, captions, voice, core
 soundtrack                   → audio, core, library, review, timeline
 archive                      → core

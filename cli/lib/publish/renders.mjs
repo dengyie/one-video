@@ -10,6 +10,7 @@ import { moveDeliveryStems, removeDeliveryStems } from "../core/render-stems.mjs
 
 export const KEEP_VERSIONS = 8;
 export const videoPath = (project) => join(project.paths.out, `${project.config.name}.mp4`);
+export const fragmentVideoPath = (project, id, { draft, aspect } = {}) => join(project.paths.out, `${project.config.name}.fragment-${id}${aspect ? `.${aspect}` : ""}${draft ? ".draft" : ""}.mp4`);
 const logPath = (project) => join(project.paths.out, "renders.json");
 const renderPath = (project, file) => relative(project.root, file).split(sep).join("/");
 export const readRenders = (project) => (readJson(logPath(project), { renders: [] }).renders ?? []).map((entry) => {
@@ -39,7 +40,11 @@ export function frameRange(timeline, { scenes, from, to, frames, fragment } = {}
       const known = list.map((f) => f.id).join(", ");
       throw new UserError(`unknown fragment "${id}"${known ? ` (have: ${known})` : " (this project has no fragments)"}`);
     }
-    return [hit.from, Math.min(hit.to, last)];
+    const end = Math.min(hit.to, last);
+    if (!Number.isSafeInteger(hit.from) || !Number.isSafeInteger(end) || hit.from < 0 || end < hit.from) {
+      throw new UserError(`fragment "${id}" has no valid frame range`);
+    }
+    return [hit.from, end];
   }
   if (scenes) {
     const ids = String(scenes).split(",").map((x) => x.trim()).filter(Boolean);

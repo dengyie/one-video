@@ -1,8 +1,8 @@
 // fragment list | pipelines | validate | preview | render
-import { existsSync } from "node:fs";
 import { UserError, loadProject, readJson, log } from "../lib/core/project.mjs";
 import { hasFragments, listFragmentPipelines, loadBlueprint } from "../lib/fragments/index.mjs";
 import { checkProject, loadPlan, printIssues } from "../lib/review/check.mjs";
+import { fragmentRangeStatus } from "../lib/timeline/fragment-provenance.mjs";
 
 export async function fragment(args, actions = {}) {
   const [sub, target] = args._;
@@ -10,7 +10,7 @@ export async function fragment(args, actions = {}) {
     const pipes = listFragmentPipelines();
     if (args.json) { console.log(JSON.stringify(pipes, null, 2)); return; }
     for (const p of pipes) {
-      log(`${p.name.padEnd(18)} ${p.title} (default: ${p.defaultStyle}, policy: ${p.assetPolicy.mode})`);
+      log(`${p.name.padEnd(18)} ${p.title}${p.status === "planned" ? " [planned]" : ""} (default: ${p.defaultStyle}, policy: ${p.assetPolicy.mode})`);
     }
     return;
   }
@@ -23,8 +23,11 @@ export async function fragment(args, actions = {}) {
   if (sub === "list") {
     const bp = loadBlueprint(project);
     if (!bp) throw new UserError("missing plan/blueprint.json");
-    const tl = existsSync(project.paths.timeline) ? readJson(project.paths.timeline) : null;
-    const tlById = new Map((tl?.fragments ?? []).map((f) => [f.id, f]));
+    let tl;
+    try { tl = readJson(project.paths.timeline, null); }
+    catch { tl = {}; }
+    const rangeStatus = fragmentRangeStatus(project, tl);
+    const tlById = new Map((rangeStatus === "current" ? tl.fragments : []).map((f) => [f.id, f]));
     const rows = (bp.fragments ?? []).map((f) => {
       const tf = tlById.get(f.id);
       return {
@@ -32,8 +35,9 @@ export async function fragment(args, actions = {}) {
         ...(tf && { from: tf.from, to: tf.to, start: tf.start, duration: tf.duration }),
       };
     });
-    if (args.json) { console.log(JSON.stringify({ theme: bp.theme, fragments: rows }, null, 2)); return; }
+    if (args.json) { console.log(JSON.stringify({ theme: bp.theme, rangeStatus, fragments: rows }, null, 2)); return; }
     log(`theme: ${bp.theme.coreQuestion}`);
+    if (rangeStatus !== "current") log(`frame ranges: ${rangeStatus}; run onevideo timeline to refresh`);
     for (const r of rows) {
       const span = r.duration !== undefined ? `  ${r.start}s +${r.duration}s [${r.from}-${r.to}]` : "";
       log(`  ${r.id.padEnd(16)} ${r.pipeline.padEnd(16)} ${r.style.padEnd(16)} ${r.beat.padEnd(8)} E${r.energy}  scenes=${r.sceneIds.join(",")}${span}`);

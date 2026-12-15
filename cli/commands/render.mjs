@@ -17,6 +17,7 @@ import { DELIVERY_AUDIO_BITRATE, muxDeliveryAudio, readDeliveryStems, regenerate
 import { readWav } from "../lib/audio/wav.mjs";
 import { aspectTag, DIMENSIONS, withAspect } from "../lib/timeline/index.mjs";
 import { recordAudioManifest } from "../lib/timeline/audio-manifest.mjs";
+import { withFragmentRangeProvenance } from "../lib/timeline/fragment-provenance.mjs";
 import { prepareSfx } from "../lib/timeline/sfx.mjs";
 import { buildPublishKit, captionFileHashes, posterTime, stemGroups } from "../lib/publish/kit.mjs";
 import { webRenditions } from "../lib/publish/web.mjs";
@@ -40,7 +41,7 @@ import { writeImageSheets } from "../lib/vision/sheet.mjs";
 import { workerHosts } from "../lib/core/worker.mjs";
 import { buildPlan, lockedRenderRuntime, productionProfile, reusablePreview } from "../lib/core/production.mjs";
 import { previewEvidence, previewInputs } from "../lib/core/preview-inputs.mjs";
-import { adoptLegacy, frameRange, localStamp, mainVersion, readRenders, recordRender, resolveVideo, sameFile, timelineHash, versionFile, videoPath } from "../lib/publish/renders.mjs";
+import { adoptLegacy, fragmentVideoPath, frameRange, localStamp, mainVersion, readRenders, recordRender, resolveVideo, sameFile, timelineHash, versionFile, videoPath } from "../lib/publish/renders.mjs";
 
 const ENTRY = "src/index.ts";
 const COMPOSITION = "OneVideo";
@@ -69,8 +70,10 @@ function freshTimeline(project, { force = false, onCheck, prepareSounds = false,
   if (!res.timeline) throw new UserError(res.errors[0]?.msg ?? "no timeline could be compiled");
   if (res.errors.length && !force) throw new UserError(`${res.errors.length} pre-compose error(s); fix them before rendering (or --force)`);
   onCheck?.(res);
-  if (!visualOnly) writeJson(project.paths.timeline, res.timeline);
-  return res.timeline;
+  if (visualOnly) return res.timeline;
+  const timeline = withFragmentRangeProvenance(project, res.timeline);
+  writeJson(project.paths.timeline, timeline);
+  return timeline;
 }
 
 export function prepareCutTimeline(project, options) {
@@ -145,10 +148,13 @@ async function renderProject(project, args) {
 async function renderCut(project, tl, args, audioIssue) {
   mkdirSync(join(project.paths.out, "versions"), { recursive: true });
   const draft = Boolean(args.draft);
+  if (args.fragment !== undefined && [args.frames, args.scenes, args.from, args.to].some((v) => v !== undefined)) {
+    throw new UserError("--fragment cannot be combined with --frames, --scenes, --from, or --to");
+  }
   // A part (--scenes / --from / --to / --frames) is the 15-second sample: iterate on one stretch
   // without paying for the whole cut.
   const range = frameRange(tl, { scenes: args.scenes, from: args.from, to: args.to, frames: args.frames, fragment: args.fragment });
-  const part = Boolean(range) && !(range[0] === 0 && range[1] >= Math.round(tl.duration * tl.fps) - 1);
+  const part = Boolean(args.fragment) || Boolean(range) && !(range[0] === 0 && range[1] >= Math.round(tl.duration * tl.fps) - 1);
   // The full cut renders only what the user has seen and signed off as stills; drafts, parts and
   // other frame sizes are how the preview gets there, so they are not held back.
   const needsApproval = !draft && !part && !project.aspect && !args.out;
@@ -158,8 +164,9 @@ async function renderCut(project, tl, args, audioIssue) {
     const gate = previewGate(project);
     if (gate) throw new UserError(gate);
   }
-  const variant = project.aspect && !args.out ? join(project.paths.out, `${project.config.name}.${aspectTag(project.aspect)}${draft ? ".draft" : ""}${part ? ".part" : ""}.mp4`) : null;
-  const alias = args.out || variant ? null : part ? join(project.paths.out, `${project.config.name}.part.mp4`) : draft ? join(project.paths.out, `${project.config.name}.draft.mp4`) : videoPath(project);
+  const fragmentFile = args.fragment && fragmentVideoPath(project, String(args.fragment).trim(), { draft, aspect: project.aspect && aspectTag(project.aspect) });
+  const variant = project.aspect && !args.out ? fragmentFile || join(project.paths.out, `${project.config.name}.${aspectTag(project.aspect)}${draft ? ".draft" : ""}${part ? ".part" : ""}.mp4`) : null;
+  const alias = args.out || variant ? null : fragmentFile || (part ? join(project.paths.out, `${project.config.name}.part.mp4`) : draft ? join(project.paths.out, `${project.config.name}.draft.mp4`) : videoPath(project));
   if (alias) {
     const old = adoptLegacy(project, alias, { draft, part });
     if (old) log(`kept the unversioned ${relative(project.root, alias)} as v${old.v} (${old.file})`);

@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "status": "planned",
   "name": "paper-explainer",
   "title": "纸张机理与时间轴讲解",
   "description": "纯矢量纸张/白板：逐步生长的因果流程图、时间轴与场景内嵌数据对比，无实拍干扰。",
