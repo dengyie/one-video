@@ -9,6 +9,7 @@ const DRAWN_SCENES = new Set([
   "tableau", "canvas", "timeline", "stat-cards", "bar-compare", "bar-race",
   "line-chart", "share", "compare", "unit-grid", "scale-compare", "map",
 ]);
+const INHERITABLE_SCENES = new Set(["canvas", "tableau"]);
 
 export function blueprintPath(project) {
   return join(project.root, "plan", "blueprint.json");
@@ -97,7 +98,7 @@ export function loadFragmentPlan(project, { script = null, baseAssets = null } =
   for (const item of baseAssets?.items ?? []) assetItems.set(item.id, item);
 
   const fragments = [];
-  for (const entry of blueprint.fragments) {
+  for (const [index, entry] of blueprint.fragments.entries()) {
     const fragTag = `fragment "${entry.id}"`;
     if (seenFragIds.has(entry.id)) {
       issues.push({ level: "error", gate: "fragment", msg: `${fragTag}: duplicate fragment id in blueprint.json` });
@@ -210,9 +211,44 @@ export function loadFragmentPlan(project, { script = null, baseAssets = null } =
       });
     }
 
+    const previous = blueprint.fragments[index - 1];
+    const predecessor = mergedScenes.at(-1);
+    const first = sb.scenes?.[0];
+    const availableWorlds = new Set();
+    if (entry.continueVisualState) {
+      if (previous?.pipeline === entry.pipeline && previous?.style === entry.style
+        && predecessor?.id === previous.sceneIds.at(-1) && predecessor?.type === first?.type
+        && INHERITABLE_SCENES.has(first?.type) && first.props?.inherit === true) {
+        availableWorlds.add(first.type);
+      } else {
+        issues.push({
+          level: "error",
+          gate: "fragment-continuity",
+          msg: `${fragTag}: continueVisualState requires the first scene to inherit from the preceding fragment's last scene of the same canvas or tableau type, pipeline and style`,
+        });
+      }
+    }
+
     let hasMedia = false;
     let hasDrawn = false;
     for (const sc of sb.scenes ?? []) {
+      if (sc.chapterStyle && sc.chapterStyle !== entry.style) {
+        issues.push({
+          level: "error",
+          gate: "fragment-style",
+          msg: `${fragTag} scene "${sc.id}": chapterStyle "${sc.chapterStyle}" conflicts with fragment style "${entry.style}"`,
+        });
+      }
+      if (INHERITABLE_SCENES.has(sc.type)) {
+        if (sc.props?.inherit && !availableWorlds.has(sc.type)) {
+          issues.push({
+            level: "error",
+            gate: "fragment-continuity",
+            msg: `${fragTag} scene "${sc.id}": ${sc.type} inherit needs an earlier ${sc.type} within this fragment or an explicit continueVisualState bridge`,
+          });
+        }
+        availableWorlds.add(sc.type);
+      }
       if (seenSceneIds.has(sc.id)) {
         issues.push({
           level: "error",

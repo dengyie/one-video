@@ -175,6 +175,7 @@
 
 ### 5.4 跨片段衔接（Fragment Bridges）
 - 风格切换只发生在 `blueprint.json` 显式声明的 Fragment 边界，不在片段内部乱切。
+- 片段内以蓝图的 `style` 为准；可加章节标签，但 `chapterStyle` 不得与片段风格冲突。Canvas / tableau 默认不继承前片段的状态；仅可通过后一个片段的 `continueVisualState: true`，让首场 `inherit: true` 从相邻片段末场继承同场景类型、同管线、同风格的世界。
 - 每个边界声明一个 `bridge` 对象：`transition`（如 `wipe` / `push` / `fade` / `cut-on-beat`）、`sfx`（可选转场音）、`musicCue`（`hold` / `lift` / `drop` / `switch-section`）、`chapterCard`（是否显示短暂章节条）。
 
 ### 5.5 干净母版与独立字幕层（Clean Master & Captions）

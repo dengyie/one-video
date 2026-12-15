@@ -250,6 +250,59 @@ test("pure-code rejects external media assets and code-footage requires mixed me
   }
 });
 
+test("chapter labels keep fragment themes and shared accents; conflicting chapter styles fail", () => {
+  const fixture = baseMixedFixture();
+  const board = fixture["plan/fragments/f1_world/storyboard.json"];
+  Object.assign(board.scenes[0], { chapter: "Opening world", chapterStyle: "bright-play" });
+  const compatible = makeTempProject(fixture);
+  board.scenes[0].chapterStyle = "bright-paper";
+  const conflicting = makeTempProject(fixture);
+  try {
+    const approvedStyle = checkProject(loadProject(compatible), { needTimings: true, visualOnly: true });
+    assert.deepEqual(approvedStyle.timeline.scenes.map((sc) => [sc.theme.name, sc.theme.colors.accent]), [
+      ["bright-play", "#E85D04"], ["bright-paper", "#E85D04"], ["bright-paper", "#E85D04"],
+    ]);
+    assert.equal(approvedStyle.timeline.chapters[0].title, "Opening world");
+    const wrongStyle = checkProject(loadProject(conflicting), { needTimings: true, visualOnly: true });
+    assert.ok(wrongStyle.errors.some((i) => i.gate === "fragment-style" && /chapterStyle .* conflicts/.test(i.msg)));
+    assert.equal(wrongStyle.timeline, null);
+  } finally {
+    rmSync(compatible, { recursive: true, force: true });
+    rmSync(conflicting, { recursive: true, force: true });
+  }
+});
+
+for (const [type, key, element] of [
+  ["canvas", "items", { id: "base", type: "dot", x: 500, y: 500 }],
+  ["tableau", "elements", { id: "base", type: "sky", tone: "bright" }],
+]) {
+  test(`fragment ${type} inheritance requires explicit same-style, same-pipeline continuity`, () => {
+    const fixture = baseMixedFixture();
+    const first = fixture["plan/fragments/f1_world/storyboard.json"].scenes[0];
+    const second = fixture["plan/fragments/f2_evidence/storyboard.json"].scenes[0];
+    const secondMeta = fixture["plan/fragments/f2_evidence/fragment.json"];
+    const [head, tail] = fixture["plan/blueprint.json"].fragments;
+    Object.assign(first, { type, props: { [key]: [element] } });
+    Object.assign(second, { type, props: { inherit: true, [key]: [] } });
+    delete fixture["plan/fragments/f2_evidence/assets.json"];
+    Object.assign(tail, { pipeline: head.pipeline, style: head.style });
+    Object.assign(secondMeta, { pipeline: head.pipeline, style: head.style });
+    const isolated = makeTempProject(fixture);
+    tail.continueVisualState = true;
+    const joined = makeTempProject(fixture);
+    tail.style = secondMeta.style = "bright-paper";
+    const mismatched = makeTempProject(fixture);
+    try {
+      const run = (dir) => checkProject(loadProject(dir), { visualOnly: true, needTimings: true });
+      assert.ok(run(isolated).errors.some((i) => i.gate === "fragment-continuity" && i.msg.includes("within this fragment")));
+      assert.deepEqual(run(joined).timeline.scenes[1].props[key].map((el) => el.id), ["base"]);
+      assert.ok(run(mismatched).errors.some((i) => i.gate === "fragment-continuity" && i.msg.includes("same canvas or tableau type, pipeline and style")));
+    } finally {
+      for (const dir of [isolated, joined, mismatched]) rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
 test("dark/grey styles are rejected by default, while vivid-night opt-in allows neon-tech on pure-code", () => {
   const base = baseMixedFixture();
   base["plan/blueprint.json"].fragments[0].style = "neon-tech";
