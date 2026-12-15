@@ -8,6 +8,9 @@ import { cutBetween, farther, viewAt, viewTransform, viewVelocity } from "./came
 import { MotionBlur } from "../components/MotionBlur";
 import { Backdrop } from "../components/Backdrop";
 import { CollageBackdrop } from "../components/Collage";
+import { Actors } from "../components/Actors";
+import { SceneEffects } from "../components/SceneEffects";
+import { LayerStack } from "./LayerStack";
 import { Credit, MediaFill } from "../components/Media";
 import { Header } from "../components/Header";
 import { isFrameLowerThird, Overlays } from "../components/Overlay";
@@ -179,10 +182,26 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
     : children;
   const foreground = (
     <MotionBlur id={scene.id} vx={vel.vx} vy={vel.vy} radial={vel.radial} style={{ transform: viewTransform(view, width, height) }}>
-      <AbsoluteFill style={{ transform: cam || undefined }}>{content}</AbsoluteFill>
+      <AbsoluteFill style={{ transform: cam || undefined }}>
+        {content}
+        {scene.actors && <Actors space="world" />}
+      </AbsoluteFill>
       <Overlays heldLabels={holdLabels ? frameLabelsRoot : undefined} />
     </MotionBlur>
   );
+  const viewOf = (depth: number) => depth === 1 ? view : farther(view, depth);
+  const picturePlane = (depth: number, id: string, body: React.ReactNode, overlays = false) => {
+    const velocity = shots && !cutBetween(shots, t - 1 / fps, t)
+      ? viewVelocity(farther(viewAt(shots, t - 1 / fps), depth), viewOf(depth), width, height)
+      : { vx: 0, vy: 0, radial: 0 };
+    const motion = cameraTransform({ ...scene.camera, amount: (scene.camera.amount ?? 1) * depth }, clamp01(t / Math.max(0.1, scene.duration)), t, width, scene.id);
+    return <MotionBlur id={`${scene.id}-${id}`} {...velocity} style={{ transform: viewTransform(viewOf(depth), width, height) }}>
+      <AbsoluteFill style={{ transform: motion || undefined }}>{body}</AbsoluteFill>
+      {overlays && <Overlays heldLabels={holdLabels ? frameLabelsRoot : undefined} />}
+    </MotionBlur>;
+  };
+  const warp = (motion: React.CSSProperties | undefined, node: React.ReactNode) =>
+    motion ? <AbsoluteFill style={motion}>{node}</AbsoluteFill> : node;
   return (
     <>
       <AbsoluteFill style={{ ...style, ...shadow }}>
@@ -194,8 +213,19 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
           </svg>
         ) : null}
         {solid && base}
-        {backdropMotion ? <AbsoluteFill style={backdropMotion}>{backdrop}</AbsoluteFill> : backdrop}
-        {foregroundMotion ? <AbsoluteFill style={foregroundMotion}>{foreground}</AbsoluteFill> : foreground}
+        {scene.layers ? <LayerStack layers={scene.layers}
+          background={(depth) => <><AbsoluteFill style={{ backgroundColor: tl.theme.colors.bg }} />{warp(backdropMotion, depth === 0 ? children : shots
+            ? <AbsoluteFill style={{ transform: viewTransform(viewOf(depth), width, height) }}>{children}</AbsoluteFill>
+            : scene.type === "canvas" && scene.backdrop && scene.layers?.background?.depth === undefined ? backdrop
+              : picturePlane(depth, "background", children))}</>}
+          content={(depth) => warp(foregroundMotion, picturePlane(depth, "content", content, true))}
+          animation={(depth) => <>{scene.actors && <>{warp(foregroundMotion, picturePlane(depth, "animation", <Actors space="world" />))}<Actors space="screen" /></>}</>}
+          fx={(depth) => depth === 0 ? <SceneEffects /> : warp(foregroundMotion, picturePlane(depth, "fx", <SceneEffects />))} />
+          : <>
+            {warp(backdropMotion, backdrop)}
+            {warp(foregroundMotion, foreground)}
+            {scene.actors && <Actors space="screen" />}
+          </>}
         {/* The header is frame chrome: it rides the transition but not the camera, so a push-in cannot crop it. */}
         {header}
       </AbsoluteFill>
@@ -220,14 +250,15 @@ const SceneVisual: React.FC<{ scene: Scene; theme: Theme }> = ({ scene, theme })
         <SceneFrame
           scene={scene}
           length={length}
-          base={<AbsoluteFill style={{ backgroundColor: theme.colors.bg }}><Backdrop variant={theme.background} /></AbsoluteFill>}
+          base={<AbsoluteFill style={{ backgroundColor: theme.colors.bg }}>{!scene.layers && <Backdrop variant={theme.background} />}</AbsoluteFill>}
           content={<Comp {...scene.props} />}
           header={scene.header && <Header title={scene.header.title} subtitle={scene.header.subtitle} />}
         >
           {scene.backdrop
             ? <><MediaFill asset={scene.backdrop.asset} motion={scene.backdrop.motion} dim={scene.backdrop.dim} blur={scene.backdrop.blur} startFrom={scene.backdrop.startFrom} grade={scene.backdrop.grade} /><Credit asset={scene.backdrop.asset} corner="bottom-right" /></>
             : collage ? <CollageBackdrop />
-              : scene.background && scene.background !== "default" && scene.background !== theme.background && <Backdrop variant={scene.background} />}
+              : scene.layers ? <Backdrop variant={scene.background ?? "default"} />
+                : scene.background && scene.background !== "default" && scene.background !== theme.background && <Backdrop variant={scene.background} />}
         </SceneFrame>
       </SceneContext.Provider>
     </Sequence>
@@ -244,6 +275,27 @@ function dipTrackOpacity(scenes: Scene[], frame: number): number | undefined {
   }
 }
 
+function themeBackdropOpacity(scenes: Scene[], frame: number) {
+  let alpha = 0;
+  for (const [i, scene] of scenes.entries()) {
+    if (scene.layers) continue;
+    const tin = scene.transitionIn;
+    const tout = scene.transitionOut;
+    const first = scene.from - (tin?.lead ?? 0);
+    const last = scene.from + scene.durationInFrames + (tout?.tail ?? 0);
+    if (frame < first || frame >= last) continue;
+    const entering = frame - first;
+    const leaving = frame - (last - (tout?.frames ?? 0));
+    const opacity = scenes[i - 1]?.layers && tin?.type === "fade" && entering < tin.frames
+      ? transitionProgress(entering, tin.frames, tin.easing)
+      : scenes[i + 1]?.layers && tout?.type === "fade" && !tout.nextOpaque && leaving >= 0
+        ? 1 - transitionProgress(leaving, tout.frames, tout.easing)
+        : 1;
+    alpha = Math.max(alpha, opacity);
+  }
+  return alpha;
+}
+
 export const VisualTrack: React.FC = () => {
   const { scenes, theme, totalFrames } = useTimeline();
   const frame = useCurrentFrame();
@@ -254,11 +306,13 @@ export const VisualTrack: React.FC = () => {
   // Fade the complete side of a dip, including any theme backdrop exposed by that scene.
   const dip = dipTrackOpacity(scenes, frame);
   const opacity = closing === undefined && dip === undefined ? undefined : (closing ?? 1) * (dip ?? 1);
+  const backdropOpacity = themeBackdropOpacity(scenes, frame);
   return (
     <>
       {opacity !== undefined && <AbsoluteFill style={{ backgroundColor: "#000" }} />}
       <AbsoluteFill style={{ opacity, isolation: "isolate" }}>
-        <Backdrop variant={theme.background} />
+        <AbsoluteFill style={{ backgroundColor: theme.colors.bg }} />
+        {backdropOpacity > 0 && <AbsoluteFill style={{ opacity: backdropOpacity }}><Backdrop variant={theme.background} /></AbsoluteFill>}
         {scenes.map((scene) => <SceneVisual key={scene.id} scene={scene} theme={theme} />)}
       </AbsoluteFill>
     </>

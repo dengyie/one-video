@@ -1,5 +1,6 @@
 import type { TransitionEasing, TransitionIntent } from "../../../shared/transition.mjs";
 import type { SurfaceColors } from "../../../shared/theme.mjs";
+import type { Actor } from "../../../shared/actors.mjs";
 
 export type Format = { prefix?: string; suffix?: string; decimals?: number; compact?: "none" | "zh" | "en" };
 
@@ -56,6 +57,12 @@ export type Look = { grain?: number; vignette?: number; leak?: number };
 
 export type Line = { text: string; start: number; end: number };
 
+export type Plane = { depth?: number; opacity?: number; blend?: "normal" | "multiply" | "screen" | "overlay" };
+export type SceneLayers = {
+  background?: Plane; content?: Plane; animation?: Plane;
+  fx?: Plane & { effects?: import("../../../shared/effects.mjs").Effect[] };
+};
+
 // One framing of a scene's shot track: the camera is centred on (x, y) (0–1 of the frame) at
 // `zoom`, reached at scene time `t` either by a hard cut or an `ease`-second move.
 export type Shot = { t: number; zoom: number; x: number; y: number; rotate: number; cut: boolean; ease: number };
@@ -84,6 +91,8 @@ export type Scene = {
   cues: Record<string, number>;
   lines: Line[];
   props: Record<string, any>;
+  actors?: Actor[];
+  layers?: SceneLayers;
   overlays?: Overlay[];
   shots?: Shot[];
 };

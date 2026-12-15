@@ -349,22 +349,29 @@ async function writePreview(project, tl, args = {}) {
   const inputs = previewInputs(project.root, tl);
   const ats = args.at !== undefined ? String(args.at).split(",").map(Number) : PREVIEW_AT;
   const { shots, probe, contrast } = await renderStills(project, tl, { dir, ats, probeOverlays: true, probeContrast: true });
-  const sheets = await writeImageSheets(shots, join(project.paths.out, "qc"), { prefix: "preview", cols: ats.length * 2 });
+  const defaultFrames = new Set(shots.map(({ frame }) => frame));
+  const fxShots = (contrast.evidence?.samples ?? []).filter(({ frame, reasons }) => !defaultFrames.has(frame) && reasons.includes("fx"))
+    .map(({ frame, scene, file }) => ({ frame, scene, file: join(project.root, file), t: +(frame / tl.fps).toFixed(2) }));
+  const cells = [...shots, ...fxShots].sort((a, b) => a.frame - b.frame);
+  const sheets = await writeImageSheets(cells, join(project.paths.out, "qc"), { prefix: "preview", cols: ats.length * 2 });
   const { issues } = checkProject(project, { needTimings: true });
   printIssues(probe);
   const layout = [...issues.filter((i) => i.gate === "layout" || i.gate === "rhythm"), ...probe].map((i) => `${i.level}: ${i.msg}`);
   await saveContrastCrops(project, contrast);
   writeJson(contrastPath, { timeline: productsHash(project.root, ["plan/timeline.json"]), ...contrast });
   printIssues(contrastIssues(contrast, tl.fps));
-  for (const item of (contrast.evidence?.findings ?? []).filter((f) => f.status === "warn")) warn(`[preview-coverage] ${item.scene} at frame ${item.fromFrame}: ${item.hint}`);
-  for (const s of sheets) log(`✓ ${relative(project.root, s.file)}  ${s.cols}×${s.rows}, ${ats.length} cell(s) per scene, in scene order`);
+  for (const item of (contrast.evidence?.findings ?? [])) {
+    if (item.id !== "preview-coverage" || !(item.status === "warn" || item.hint.startsWith("fx: "))) continue;
+    warn(`[preview-coverage] ${item.scene}${item.fromFrame === undefined ? "" : ` at frame ${item.fromFrame}`}: ${item.hint}`);
+  }
+  for (const s of sheets) log(`✓ ${relative(project.root, s.file)}  ${s.cols}×${s.rows}, ${ats.length} default cell(s) per scene${fxShots.length ? " plus FX samples" : ""}, in scene order`);
   log(`contrast: ${relative(project.root, contrastPath)}`);
   if (!contrast.pass) throw new UserError("preview text contrast failed; fix the findings above and run onevideo preview again");
   const preview = {
     timeline: productsHash(project.root, ["plan/timeline.json"]),
     at: new Date().toISOString(),
     sheets: sheets.map((s) => relative(project.root, s.file)),
-    scenes: tl.scenes.map((s) => ({ id: s.id, type: s.type, start: s.start, stills: shots.filter((x) => x.scene === s.id).map((x) => relative(project.root, x.file)) })),
+    scenes: tl.scenes.map((s) => ({ id: s.id, type: s.type, start: s.start, stills: cells.filter((x) => x.scene === s.id).map((x) => relative(project.root, x.file)) })),
     reports: [
       relative(project.root, contrastPath),
       ...(contrast.evidence?.findings ?? []).flatMap((finding) => (finding.evidence ?? []).map(({ file }) => file)),

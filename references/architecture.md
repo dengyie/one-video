@@ -9,6 +9,8 @@
 | 文件 | 内容 | 谁在用 |
 |---|---|---|
 | `ease.mjs` | `clamp01` `lerp` `easeOut` `easeInOut` | 全部 |
+| `actors.mjs` | 手绘动作采样、落地回弹、父子矩阵 | 模板 `components/Actors.tsx`；[分镜契约](pipelines/motion.md) |
+| `effects.mjs` | 定时粒子的纯帧采样 | 模板 `components/SceneEffects.tsx`；[分层画面](pipelines/layers.md) |
 | `camera.mjs` | 镜头轨：`viewAt`（含不出画钳制）、`cameraMoving`、`seenSpan` / `seenBox`（整段窗口里一直在画面内的部分）、`captionBand`、`viewTransform` `viewVelocity` `cutBetween` `farther` | 模板 `engine/camera.ts`、字幕带、layout / rhythm 门控 |
 | `boxes.mjs` | 矩形：`meets` `area` `overlap` `shift` | 模板探针、`review/probe` `gates-layout` |
 | `labels.mjs` | 地图标签排布：`textEms` `labelWidth` `inFrame` `clearOf` `placePinLabels` `visibleOnGlobe` `mapViewAt` | 模板 `scenes/Map.tsx`、`review/map-model` |

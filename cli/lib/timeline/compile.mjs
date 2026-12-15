@@ -9,7 +9,7 @@ import { resolveCountry } from "../library/geo.mjs";
 import { entryPath, isMonoDark, loadCatalog, resolveEntry, tintLottie } from "../library/catalog.mjs";
 import { preparedCatalogMusic, selectedMusicEntry } from "../library/music.mjs";
 import { resolveNarration } from "../audio/narration.mjs";
-import { collectAssetRefs, compileSceneVisuals } from "../assets/compile.mjs";
+import { collectAssetRefs, compileSceneVisuals, opaqueSceneContent } from "../assets/compile.mjs";
 import { effectiveMusicConfig, resolveMusic } from "../audio/music.mjs";
 import { compileSoundDirection } from "../audio/direction.mjs";
 import { depthAt, dodgeX, hexLuminance, scrimForLuminance, subjectFocus, wordBackgroundLuminance, wordBox } from "../vision/subject.mjs";
@@ -23,6 +23,8 @@ import { compileShots, hardCuts, laidOut, rampShots, stillShots } from "./shots.
 import { MAX_STILL, OVERLAY_EFFECTS, screenEvents } from "./events.mjs";
 import { anchorNames } from "./anchors.mjs";
 import { resolveDeviceRects, resolvePropTimes, settled, settledElement } from "./props.mjs";
+import { compileActors } from "./actors.mjs";
+import { compileLayers } from "./layers.mjs";
 import { resolveTableauRefs } from "./tableau.mjs";
 import { libraryCredit, sourceList } from "./credits.mjs";
 import { clampT, r3 } from "./util.mjs";
@@ -144,8 +146,9 @@ export function compileTimeline({ config, authoredConfig = config, script, story
 
   for (const { sb, sc, tm, lines, duration, durationInFrames, from } of cut) {
     const start = from / fps;
+    const snapFrame = (t, preferBar) => beatFrame(start + t, { ...grid, preferBar, min: from + 1, max: from + durationInFrames - 1 });
     const align = rhythmic && sb.snap !== false ? (t, kind, sound, volume, preferBar = kind === "cut") => {
-      const frame = beatFrame(start + t, { ...grid, preferBar, min: from + 1, max: from + durationInFrames - 1 });
+      const frame = snapFrame(t, preferBar);
       if (frame === undefined) return t;
       accents.push({ sceneId: sb.id, frame, kind, ...(sound !== undefined && { sound }), ...(volume !== undefined && { volume }) });
       return (frame - from) / fps;
@@ -221,6 +224,12 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       props.regionAspect = w / h;
     }
     const ctx = { cues, lines, duration, start, beats, downbeats, snap: snap && sb.snap !== false, align };
+    const snapTime = align ? (t) => {
+      const frame = snapFrame(t, false);
+      return frame === undefined ? t : (frame - from) / fps;
+    } : null;
+    const actors = compileActors(sb.actors ?? [], { ...ctx, snapTime }, errors, `scene "${sb.id}"`);
+    const layers = compileLayers(sb.layers, { ...ctx, snapTime }, errors, `scene "${sb.id}"`);
     let inheritedCamera = false;
     // A canvas scene with `inherit` continues the previous canvas: same world, camera picks up
     // where it left off (cut into it for a seamless join).
@@ -287,6 +296,13 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     if (sb.type === "unit-grid" && !icons[props.icon ?? "user-round"]) { const icon = resolveIcon(props.icon ?? "user-round"); if (icon) icons[props.icon ?? "user-round"] = icon; }
     const visual = compileSceneVisuals(sb, props, overlays, { assetById, usedAssets, root, errors, warnings, shots, playful });
     if (playful && theme.background === "plain" && (!sb.background || sb.background === "default")) visual.opaque = true;
+    if (layers) {
+      visual.opaque = (layers.background?.opacity ?? 1) === 1
+        || ((layers.content?.opacity ?? 1) === 1
+          && (sb.type !== "split" || props.mode === "pip")
+          && opaqueSceneContent(sb.type, shots ?? [])
+          && (layers.content?.depth === 0 || !shots?.some((shot) => shot.zoom < 1 || shot.rotate !== 0)));
+    }
 
     for (const l of lines) {
       narration.push([r3(start + l.start), r3(start + l.end)]);
@@ -314,6 +330,8 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       lines: lines.map((l) => ({ text: l.text, start: l.start, end: l.end,
         ...(l.lineTimingSource === "imported-line" && { lineTimingSource: l.lineTimingSource }) })),
       props,
+      ...(actors.length ? { actors } : {}),
+      ...(layers && { layers }),
       ...(overlays.length ? { overlays } : {}),
       ...(shots ? { shots } : {}),
     });
