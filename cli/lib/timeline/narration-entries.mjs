@@ -1,7 +1,7 @@
-const latin = /[\p{Script=Latin}\p{N}\p{M}]/u;
-const separator = (left, right) => latin.test(left.at(-1) ?? "") && latin.test(right[0] ?? "") ? " " : "";
-const key = (text) => text.normalize("NFKC").toLowerCase().split(/\s+/u)
-  .map((part) => part.replace(/[^\p{L}\p{N}\p{M}]/gu, "")).filter(Boolean)
+const latinEnd = /[\p{Script=Latin}\p{N}\p{M}]$/u;
+const latinStart = /^[\p{Script=Latin}\p{N}\p{M}]/u;
+const separator = (left, right) => latinEnd.test(left) && latinStart.test(right) ? " " : "";
+const key = (text) => (text.normalize("NFKC").toLowerCase().match(/[\p{L}\p{N}\p{M}]+/gu) ?? [])
   .reduce((joined, part) => joined + separator(joined, part) + part, "");
 
 export function narrationEntries({ enabled, lines, timing, duration, scene, warnings }) {
@@ -33,7 +33,7 @@ export function narrationEntries({ enabled, lines, timing, duration, scene, warn
       for (const [i, start] of run.starts) {
         if (!run.text.startsWith(needle, i) || start >= duration) continue;
         const end = i + needle.length;
-        if (end < run.text.length && !run.starts.has(end) && latin.test(needle.at(-1)) && latin.test(run.text[end])) continue;
+        if (separator(needle, run.text.slice(end))) continue;
         return start;
       }
     }

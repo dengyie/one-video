@@ -63,6 +63,20 @@ test("narration terms distinguish Latin words and still join Chinese tokens", ()
   assert.equal(entry({ narrationTerm: "掌机" }, "word"), 2);
 });
 
+test("punctuation marks Latin word boundaries in terms and measured tokens", () => {
+  for (const mark of ["、", "，", "。"]) {
+    for (const tokens of [["AI", "VR"], [`AI${mark}`, "VR"], [`AI${mark}VR`]]) {
+      const words = tokens.map((text, i) => ({ text, start: 1 + i, end: 1.5 + i, timingSource: "measured-asr" }));
+      const entry = narrationEntries({ enabled: true, lines: [{ start: 0, end: 3 }],
+        timing: () => ({ words }), duration: 3, scene: "test", warnings: [] });
+      const at = (narrationTerm) => entry({ narrationTerm }, "word");
+      for (const term of ["AI", "AI VR", `AI${mark}VR`]) assert.equal(at(term), 1);
+      assert.equal(at("AIVR"), undefined);
+      assert.equal(at("VR"), tokens.length === 2 ? 2 : undefined);
+    }
+  }
+});
+
 test("title animation completion cannot hide a long element-entry gap", () => {
   const tl = { fps: 30, totalFrames: 120, scenes: [
     { id: "title", type: "title", from: 0, durationInFrames: 120, props: { title: "Title" } },
