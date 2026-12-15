@@ -19,8 +19,9 @@ function publicFile(root, path) {
 export function mixInputHashes(project, musicEntry) {
   const { paths } = project;
   const sources = hasFragments(project) ? requireFragmentSources(project) : null;
+  const arc = sources?.blueprint.musicArc;
   let music;
-  const prepared = preparedMusicPath(project);
+  const prepared = arc?.mode === "sectioned" ? null : preparedMusicPath(project);
   try {
     if (prepared) music = publicFile(project.root, prepared);
   } catch { /* No readable prepared soundtrack. */ }
@@ -34,9 +35,7 @@ export function mixInputHashes(project, musicEntry) {
       file, existsSync(join(project.root, file)) ? sha256(readFileSync(join(project.root, file))) : null,
     ])));
   }
-  const arc = sources?.blueprint.musicArc;
   if (arc?.mode === "sectioned") {
-    hashes.music = null;
     const tracks = [...new Set(arc.sections.map(({ track }) => track))];
     hashes.sectionMusic = sha256(JSON.stringify(tracks.map((track) => {
       const config = sectionMusicConfig(track);
@@ -49,10 +48,12 @@ export function mixInputHashes(project, musicEntry) {
           existsSync(grid) ? sha256(readFileSync(grid)) : null];
       } catch { return [track, null]; }
     })));
-  }
-  if (musicEntry) {
-    const points = musicEntry.loop_points;
-    hashes.musicLoop = sha256(JSON.stringify(points ? [points.start, points.end] : null));
+  } else {
+    const entry = typeof musicEntry === "function" ? musicEntry() : musicEntry;
+    if (entry) {
+      const points = entry.loop_points;
+      hashes.musicLoop = sha256(JSON.stringify(points ? [points.start, points.end] : null));
+    }
   }
   return hashes;
 }

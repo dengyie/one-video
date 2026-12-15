@@ -12,8 +12,8 @@ import { ensureClipFrames } from "../cli/lib/assets/project.mjs";
 import { clipFrames, countFrames } from "../cli/lib/assets/media.mjs";
 import { readMixManifest } from "../cli/lib/audio/mix-inputs.mjs";
 import { recordAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
-import { loadMusicCatalog, prepareCatalogMusic } from "../cli/lib/library/music.mjs";
-import { timelineMusicEntry } from "../cli/lib/audio/music.mjs";
+import { loadMusicCatalog, prepareCatalogMusic, selectedMusicEntry } from "../cli/lib/library/music.mjs";
+import { effectiveMusicConfig, timelineMusicEntry } from "../cli/lib/audio/music.mjs";
 import { prepareSectionBed, resolveSectionMusic, sectionMusicPlan } from "../cli/lib/audio/section-music.mjs";
 import { readWav, writeWav } from "../cli/lib/audio/wav.mjs";
 import { withFragmentRangeProvenance } from "../cli/lib/timeline/fragment-provenance.mjs";
@@ -614,6 +614,21 @@ test("sectioned BGM keeps the previous audio manifest when narration timings are
   assert.match(stale.stderr, /need fresh narration timings/);
   assert.equal(readFileSync(file, "utf8"), previous);
   assert.throws(() => readMixManifest(project, file, "main"), /manifest is stale/);
+});
+
+test("mix accepts a fresh sectioned manifest despite a previous directed track selection", async (t) => {
+  const { root, project } = await sectionedBgmFixture(t);
+  writeJson(project.paths.config, { ...project.config, soundDirection: true });
+  const previous = { track: "incompetech-stoic-morning" };
+  writeJson(project.p("plan", "music-selection.json"), { authored: "{}", personal: false, music: previous });
+  const recorded = onevideo(root, "bgm");
+  assert.equal(recorded.status, 0, recorded.stderr);
+  const reloaded = loadProject(root);
+  const selected = selectedMusicEntry(effectiveMusicConfig(root, reloaded.config));
+  assert.equal(selected.id, previous.track);
+  const { manifest } = readMixManifest(reloaded, project.p("plan", "audio", "main.json"), "main", null, { musicEntry: () => selected });
+  assert.ok(manifest.musicSections.length);
+  assert.equal(manifest.inputHashes.musicLoop, undefined);
 });
 
 test("crossfades layered fragments and adds a chapter card without shifting the scene clock", (t) => {
