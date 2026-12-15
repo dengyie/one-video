@@ -389,6 +389,24 @@ test("untimed target validation does not require a predecessor canvas backdrop",
   assert.ok(!checkProject(project, { plan }).errors.some(({ msg }) => msg.includes("previous_backdrop")));
 });
 
+test("target validation reports missing, unreadable and invalid blueprints", (t) => {
+  const fixture = baseMixedFixture();
+  const blueprint = "plan/blueprint.json";
+  for (const [input, diagnostic] of [
+    [undefined, /missing plan\/blueprint\.json/],
+    ["{", /schema:blueprint/],
+    [{ version: 1 }, /schema:blueprint/],
+  ]) {
+    if (input === undefined) delete fixture[blueprint];
+    else fixture[blueprint] = input;
+    const root = makeTempProject(fixture);
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const project = loadProject(root);
+    const plan = loadPlan(project, { target: "f2_evidence" });
+    assert.match(checkProject(project, { plan }).errors.map(({ gate, msg }) => `${gate}: ${msg}`).join("\n"), diagnostic);
+  }
+});
+
 test("a target cannot inherit across a predecessor ending on a title", (t) => {
   const fixture = carriedCanvasFixture();
   fixture["plan/blueprint.json"].fragments[0].sceneIds.push("s1_title");
