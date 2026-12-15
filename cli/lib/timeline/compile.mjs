@@ -175,10 +175,11 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       cues[name] = r3(clampT(res.t, duration));
     }
     sfxPlan.scene(sb, lines, duration, start, errors);
+    const entryAlignment = config.narrationEntries === true && voiceTake.entryAlignment({ id: sb.id, audio: tm?.file });
     const narrationEntry = narrationEntries({
       enabled: config.narrationEntries === true,
-      lines, duration, scene: sb.id, warnings,
-      timing: (i) => voiceTake.spokenWordTiming({ id: sb.id, audio: tm?.file }, i),
+      lines: entryAlignment?.lines ?? [], duration, scene: sb.id, warnings,
+      timing: (i) => entryAlignment?.wordTiming.lines?.[i],
     });
 
     const overlays = [];
