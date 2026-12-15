@@ -8,7 +8,8 @@ prepare word timings. Set `narrationTerm` on a canvas item, tableau element, or
 overlay to bind that visual to the first matching measured onset in its scene.
 Use the term as written in the narration, e.g. `"narrationTerm": "联机线"`.
 The compiler matches across adjacent measured tokens on the same line, ignoring
-case, punctuation and width differences. It cannot place a term that starts in
+case, punctuation and width differences while keeping Latin word boundaries.
+It cannot place a term that starts in
 the middle of a measured token. There is no lead or music beat snap.
 
 An explicit `at` or `cue` wins. Already-present inherited items do not re-enter.

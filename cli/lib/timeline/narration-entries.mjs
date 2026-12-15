@@ -1,5 +1,8 @@
-const key = (text) => text.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}\p{M}]/gu, "");
-const latin = /[\p{Script=Latin}\p{N}]/u;
+const latin = /[\p{Script=Latin}\p{N}\p{M}]/u;
+const separator = (left, right) => latin.test(left.at(-1) ?? "") && latin.test(right[0] ?? "") ? " " : "";
+const key = (text) => text.normalize("NFKC").toLowerCase().split(/\s+/u)
+  .map((part) => part.replace(/[^\p{L}\p{N}\p{M}]/gu, "")).filter(Boolean)
+  .reduce((joined, part) => joined + separator(joined, part) + part, "");
 
 export function narrationEntries({ enabled, lines, timing, duration, scene, warnings }) {
   if (!enabled) return () => undefined;
@@ -18,6 +21,7 @@ export function narrationEntries({ enabled, lines, timing, duration, scene, warn
         const text = key(w.text);
         if (!text) continue;
         if (!run) found.push(run = { text: "", starts: new Map() });
+        run.text += separator(run.text, text);
         run.starts.set(run.text.length, w.start);
         run.text += text;
       }

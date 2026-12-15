@@ -4,6 +4,7 @@ import { narrationLineKey } from "../cli/lib/audio/narration.mjs";
 import { checkProject } from "../cli/lib/review/check.mjs";
 import { elementDensityGate } from "../cli/lib/review/gates-entries.mjs";
 import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
+import { narrationEntries } from "../cli/lib/timeline/narration-entries.mjs";
 
 const config = { name: "entry-test", title: "Entry test", pipeline: "documentary", style: "midnight-data", aspect: "16:9", music: { enabled: false } };
 
@@ -50,6 +51,16 @@ test("entry density deduplicates frames and ignores motion, inherited objects an
   assert.match(findings[1].msg, /1 entry moment\(s\), median n\/a/);
   assert.deepEqual(findings[2].at, { scene: "b", from: 6.4, to: 10 });
   assert.match(findings.find(i => i.msg.startsWith("film: 4")).msg, /median 1.50s/);
+});
+
+test("narration terms distinguish Latin words and still join Chinese tokens", () => {
+  const words = [["a", 0.3], ["part", 0.6], ["apart", 1.3], ["掌", 2], ["机", 2.3]]
+    .map(([text, start]) => ({ text, start, end: start + 0.1, timingSource: "measured-asr" }));
+  const entry = narrationEntries({ enabled: true, lines: [{ start: 0, end: 3 }],
+    timing: () => ({ words }), duration: 3, scene: "test", warnings: [] });
+  assert.equal(entry({ narrationTerm: "apart" }, "word"), 1.3);
+  assert.equal(entry({ narrationTerm: "a part" }, "phrase"), 0.3);
+  assert.equal(entry({ narrationTerm: "掌机" }, "word"), 2);
 });
 
 test("pre-compose applies a bright chapter style until the next chapter and emits density findings", () => {
