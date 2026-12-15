@@ -56,7 +56,8 @@ export function checkProject(project, { needTimings = false, staleVariantTimings
     issues.push(...questionGate(plan.script));
   }
   if (boardOk) {
-    issues.push(...storyboardGate(plan.storyboard, plan.script, config, plan.assets));
+    const res = plan.timings && compileTimeline({ config, authoredConfig: project.main?.config, script: plan.script, storyboard: plan.storyboard, timings: plan.timings, assets: plan.assets, research: plan.research, root: project.root, visualOnly });
+    issues.push(...storyboardGate(plan.storyboard, plan.script, config, plan.assets, { timeline: res?.timeline }));
     issues.push(...slideshowRiskGate(plan.storyboard, plan.assets));
     issues.push(...drawnGate(plan.storyboard, plan.assets, config));
     if (plan.assets && !plan.timings) issues.push(...assetsGate(plan.assets, config));
@@ -64,7 +65,6 @@ export function checkProject(project, { needTimings = false, staleVariantTimings
       issues.push(...timingsGate(plan.script, plan.timings, config, project.root));
       issues.push(...pronunciationGate(plan.script, plan.timings, config, project.root));
       issues.push(...rateGate(plan.script, plan.timings, config));
-      const res = compileTimeline({ config, authoredConfig: project.main?.config, script: plan.script, storyboard: plan.storyboard, timings: plan.timings, assets: plan.assets, research: plan.research, root: project.root, visualOnly });
       issues.push(...budgetGate(plan.script, config, res.timeline));
       if (plan.assets) issues.push(...assetsGate(plan.assets, config, res.timeline && new Set(Object.keys(res.timeline.assets ?? {}))));
       issues.push(...res.errors.map((msg) => ({ level: "error", gate: "timeline", msg })));

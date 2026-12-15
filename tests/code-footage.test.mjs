@@ -106,6 +106,27 @@ test("a default stat or a title that morphs into a bar explains on canvas", () =
   }
 });
 
+test("a title morph at or after the last rendered frame cannot supply the explanation", async () => {
+  const clip = storyboard.scenes[0];
+  const morph = { type: "bar", value: 3 };
+  const canvas = (at) => ({ id: "chart", type: "canvas", duration: 2, props: { items: [
+    { id: "sequence", type: "text", text: "信号阶段", x: 960, y: 540, morph: [{ ...morph, at }] },
+  ] } });
+  assert.deepEqual(errors([clip, canvas(1)]), []);
+  for (const at of [2, 3]) {
+    assert.match(errors([clip, canvas(at)])[0]?.msg ?? "", /authored explanatory visual/);
+  }
+
+  const cutScript = { scenes: [script.scenes[0], { id: "chart", narration: "信号灯。" }] };
+  const timings = await estimatedTimings(cutScript, config);
+  const cueBoard = { scenes: [clip, canvas({ phrase: "信号灯", offset: 5 })] };
+  assert.deepEqual(storyboardGate(cueBoard, cutScript, config, assets).filter(({ gate }) => gate === "code-footage"), []);
+  const { timeline, errors: compileErrors } = compileTimeline({ config, script: cutScript, storyboard: cueBoard, timings, assets });
+  assert.deepEqual(compileErrors, []);
+  assert.ok(storyboardGate(cueBoard, cutScript, config, assets, { timeline })
+    .some(({ gate, msg }) => gate === "code-footage" && /authored explanatory visual/.test(msg)));
+});
+
 test("canvas links can explain relationships between inherited items", () => {
   const clip = storyboard.scenes[0];
   const start = { id: "start", type: "canvas", props: { items: [
