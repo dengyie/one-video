@@ -123,18 +123,26 @@ test("automatic sources do not bring asset credits back into code-footage pictur
   const clip = storyboard.scenes[0];
   const sources = { id: "sources", type: "sources", duration: 2, props: {} };
   const authored = { ...sources, id: "reading", props: { items: ["道路安全指南"] } };
-  const cutScript = { scenes: [script.scenes[0], { id: sources.id }, { id: authored.id }] };
+  const cutScript = { scenes: [script.scenes[0], { id: sources.id }, { id: authored.id, narration: "下一轮开始。" }] };
   const timings = await estimatedTimings(cutScript, config);
   for (const pipeline of ["documentary", "code-footage"]) {
-    const result = compileTimeline({
+    const input = {
       config: { ...config, pipeline }, script: cutScript, storyboard: { scenes: [clip, sources, authored] }, timings, assets,
       research: { sources: [{ title: "信号手册" }] },
-    });
+    };
+    const result = compileTimeline(input);
     assert.deepEqual(result.errors, []);
     const credit = result.timeline.assets.intersection.credit;
     assert.match(credit, /Thomas1313/);
-    const [, automatic, manual] = result.timeline.scenes;
-    assert.deepEqual(automatic.props.items ?? [], pipeline === "documentary" ? ["信号手册", `视频：${credit}`] : []);
+    const [, second, third] = result.timeline.scenes;
+    if (pipeline === "documentary") {
+      assert.deepEqual(second.props.items, ["信号手册", `视频：${credit}`]);
+    } else {
+      assert.deepEqual(result.timeline.scenes.map(({ id }) => id), [clip.id, authored.id]);
+      const withoutSources = compileTimeline({ ...input, storyboard: { scenes: [clip, authored] } });
+      assert.deepEqual(result.timeline, withoutSources.timeline);
+    }
+    const manual = pipeline === "documentary" ? third : second;
     assert.deepEqual(manual.props.items, authored.props.items);
   }
 });

@@ -72,6 +72,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
   const errors = [];
   const warnings = [];
   const offscreenCredits = config.pipeline === "code-footage";
+  const isAutoSources = ({ type, props }) => type === "sources" && !props?.items?.length && props?.auto !== false;
   const fps = config.fps ?? 30;
   const [width, height] = config.width && config.height ? [config.width, config.height] : DIMENSIONS[config.aspect ?? "16:9"] ?? DIMENSIONS["16:9"];
   const theme = mergeTheme(styleDef(config.style ?? "midnight-data"), config.theme);
@@ -97,6 +98,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
   for (const sb of storyboard.scenes) {
     const sc = scriptById.get(sb.id);
     if (!sc) { errors.push(`storyboard scene "${sb.id}" has no script entry`); continue; }
+    if (offscreenCredits && isAutoSources(sb)) continue;
     const tm = voiceTake.take(sb.id);
     if (!tm && sceneLines(sc, config).length) { errors.push(`scene "${sb.id}" has narration but no audio; run: onevideo tts`); continue; }
     const lines = tm?.lines ?? [];
@@ -301,7 +303,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       const s2 = rampShots(props.ramp, shots, duration);
       if (s2.length) shots = s2;
     }
-    if (sb.type === "sources" && !offscreenCredits && !props.items?.length && props.auto !== false) props.items = sourceList(research, assets, libraryCredits, collectAssetRefs(storyboard.scenes));
+    if (isAutoSources(sb)) props.items = sourceList(research, assets, libraryCredits, collectAssetRefs(storyboard.scenes));
     if (sb.type === "map") for (const h of props.highlight ?? []) {
       const id = resolveCountry(h.id);
       if (id) h.id = id; else errors.push(`scene "${sb.id}" map highlight: unknown country "${h.id}" (use a Natural Earth numeric id, ISO alpha-2 or English name)`);
