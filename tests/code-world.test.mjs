@@ -11,6 +11,7 @@ import { narrationLineKey } from "../cli/lib/audio/narration.mjs";
 import { drawnGate, layoutGate, schemaGate } from "../cli/lib/review/gates.mjs";
 import { elementDensityGate } from "../cli/lib/review/gates-entries.mjs";
 import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
+import { settled } from "../cli/lib/timeline/props.mjs";
 import { OVERLAY_SFX } from "../cli/lib/timeline/sfx.mjs";
 import { KINDS, PALETTES, elementAt, paletteAt } from "../shared/tableau.mjs";
 
@@ -152,10 +153,30 @@ test("GameHud renders choice-card and counter panels", {
   assert.match(choiceHtml, /骑行/);
   const counterHtml = renderToStaticMarkup(h(GameHud, {
     kind: "counter",
-    state: { label: "扫描中", value: 12, text: "小时", scan: true },
+    state: { label: "扫描中", value: 1.5, text: "小时", scan: true },
     age: 2, accent: "#783581", font: "sans-serif",
   }));
   assert.match(counterHtml, /扫描中/);
-  assert.match(counterHtml, />12</);
+  assert.match(counterHtml, />1\.5</);
   assert.match(counterHtml, /小时/);
+});
+
+test("settled preserves earlier morphs on choice-card/counter and layoutGate checks centered hud overlays", () => {
+  const inherited = settled({
+    id: "c1", type: "counter", value: 1, x: 0.3, y: 0.3,
+    morph: [{ at: 1, value: 2.5 }, { at: 2, x: 0.7 }],
+  });
+  assert.equal(inherited.value, 2.5);
+  assert.equal(inherited.x, 0.7);
+  const issues = layoutGate({
+    width: 1920, height: 1080, fps: 30, captions: { enabled: false },
+    scenes: [{
+      id: "s1", type: "tableau", start: 0, end: 4, duration: 4, props: {},
+      overlays: [
+        { type: "hud", hud: "counter", t: 0, end: 4, size: 520 },
+        { type: "hud", hud: "lock", t: 0, end: 4, size: 520 },
+      ],
+    }],
+  }, { aspect: "16:9" });
+  assert.ok(issues.some((i) => /overlap|cover|collide/i.test(i.msg)), issues.map((i) => i.msg).join("\n"));
 });
