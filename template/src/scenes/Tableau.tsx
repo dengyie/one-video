@@ -1,6 +1,7 @@
 import React from "react";
 import { AbsoluteFill } from "remotion";
 import { useLayout, useScene, useTheme, useTime } from "../engine/context";
+import { City, Crowd, SteppedCliff } from "../components/TableauProps";
 import {
   SEA_BANDS, bandBase, bandDepth, bandFor, boltPath, cameraAt, cameraMoving, elementAt, flashAt, flashTotal, hash, lampLevel,
   layerView, mixHex, noise, paletteAt, ridgeDepth, stateAt, stageOf, ridgeTop, townBlocks, treeRow, waveY, windowOn,
@@ -544,6 +545,9 @@ export const TableauScene: React.FC<Props> = ({ elements = [], camera = [] }) =>
         case "lightning": return <Bolts c={c} s={{ ...s, strikes: el.strikes }} />;
         case "fog": return <Fog c={c} s={s} />;
         case "town": return <Town c={c} s={s} />;
+        case "city": return <City W={SW} H={H} s={s} />;
+        case "stepped-cliff": return <SteppedCliff W={SW} H={H} s={s} />;
+        case "crowd": return <Crowd W={SW} H={H} s={s} t={scene.start + t} />;
         case "trees": return <Trees c={c} s={s} />;
         case "birds": return <Birds c={c} s={s} />;
         case "hills": {

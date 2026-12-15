@@ -35,6 +35,27 @@
 | `device` | 产品演示：真实界面装进一台手机/浏览器/笔记本，同一台设备跨场景不离场 | `screens[{id,asset}]`（`onevideo capture` 截的图） | `device`（phone/browser/laptop，默认竖屏 phone、横屏 browser）、`steps[{at,tap,expand{rect,to,asset},collapse,screen,scroll,focus,camera}]`、`url`（地址栏）、`zoom`、`caption`。`tap`/`rect`/`focus` 可以写坐标，也可以写 capture 时 `--rects` 量出的名字；点按出涟漪，`expand` 让卡片从原位弹开、背后压暗，`collapse` 或换页时收回；镜头自动接力：点按前 0.6s 推到页面，展开时推到结果，收回拉回整机。相邻两个同种设备场景默认硬切、不重复入场。点按吸附拍点，没写时间的步骤在 0.6s 到 75% 时长间均匀排开；结果停留不足 1s 时 deviceGate 警告（`gates.deviceHold`） |
 | `match-cut` | 剪影/轮廓匹配剪辑：几张图在同一位置按拍点硬切 | `items[{asset}]`（≥2） | `every`（秒、`"beat"`、`"bar"`，从 `from` 起算；拍点不够会报错）、各项 `t`/`x`/`y`/`scale`/`label`、`size`（默认 0.62）、`background`、`flash`（每切一下白闪）、`title`（收尾标题）；每次切换有 1.06 倍冲击 |
 
+## 游戏 HUD 与明亮世界
+
+`canvas.props.items` 可选游戏面板（沿用画布的 `id/x/y/w/h`、`at` / `cue`、`morph` 和镜头定位）：
+
+| `type` | 面板字段 |
+|---|---|
+| `route-tree` | `label` 标题、`text` 起点、`entries` 1–4 条分支，连线依次展开 |
+| `comment-feed` | `label` 标题、`entries` 1–4 条评论，逐行出现 |
+| `progress-bar` | `label` 标题、`text` 说明、`value` 当前值、`max` 总值（默认 100），按百分比填充 |
+| `lock` | `label` 标题、`text` 状态文字、`locked: false` 开锁（默认上锁） |
+
+面板使用明亮底板，强调色取条目的 `color` 或影片的主题色；文字过长时截断。横竖版都可用，换构图时可用画布镜头对准面板 `id`。
+
+`tableau.props.elements` 可选三种有独立景深的道具。建议搭配 `{ "id": "sky", "type": "sky", "tone": "day" }`：
+
+- `city`：彩色城市天际线，`y` 是地面，`spread` 是宽度，`size` 是最大楼高（短边比例），`count` 是楼栋数。
+- `stepped-cliff`：分层台地，`y` 是底边，`h` 是高度，`spread` 是宽度，`count` 控制台阶数（限制为 2–8），`side` 指定高处在左或右。可用 `anchor: "ledge"` 瞄准最高台阶。
+- `crowd`：两排手绘人物，`count` 是人数，`spread` 控制间距，`size` 控制人高，`seed` 改变颜色、发型、肤色与动作相位；`speed: 0` 静止，默认 1。用 `at` / `cue` 让整组进场。
+
+首尾呼应：在开场关键帧后添加 `{ "at": 8, "returnToOpening": true, "dur": 1.2 }`，或在 `inherit: true` 的后续场景中使用它。它复用这个世界首场的构图（包括竖版调整），不会重置人物或道具状态。可配 `cut: true` 跳回，不能同时指定 `x/y/zoom/sway/on/anchor/place/fill`。
+
 ## 场景通用字段
 
 - `header: {title, subtitle}`：图表场景的标题条。subtitle 写口径和日期（“2026-11-04 收盘 · StockTitan”）标题条是画框元素：跟随转场，不跟随 `shots` 和 `camera`，推近时不会被裁出画面。

@@ -6,6 +6,7 @@ import { fmtCount } from "../engine/format";
 import type { Format } from "../engine/types";
 import { MotionBlur } from "../components/MotionBlur";
 import { Roll } from "../components/Roll";
+import { GameHud, type HudKind } from "../components/GameHud";
 import { canvasItemUsesSurface, resolveCanvasBarColors, resolveCanvasItemInk, resolveSurface } from "../../../shared/theme.mjs";
 
 // Infinite canvas: one world of items (in layout units, 1u = 1px at 1080 on the short edge) that a
@@ -13,10 +14,11 @@ import { canvasItemUsesSurface, resolveCanvasBarColors, resolveCanvasItemInk, re
 // grow into a card — so the eye follows one object instead of reading a new slide.
 // Times (`t`) are compiled from `at`/`cue`; a scene with `inherit` starts from the previous canvas.
 
-type Kind = "stat" | "text" | "bar" | "dot" | "image";
+type Kind = "stat" | "text" | "bar" | "dot" | "image" | HudKind;
 type State = {
   type?: Kind; x?: number; y?: number; w?: number; h?: number; radius?: number; color?: string; opacity?: number;
   value?: number; max?: number; label?: string; text?: string; size?: number; asset?: string; format?: Format;
+  entries?: string[]; locked?: boolean;
 };
 type Item = State & { id: string; t?: number; settled?: boolean; morph?: (State & { t?: number; dur?: number })[] };
 type Focus = string | string[] | { x: number; y: number };
@@ -27,6 +29,7 @@ type Cam = { x: number; y: number; zoom: number };
 const NUM: (keyof State)[] = ["x", "y", "w", "h", "radius", "opacity", "value", "max", "size"];
 const DEFAULTS: Record<Kind, Partial<State>> = {
   stat: { w: 520, h: 300 }, text: { w: 900, h: 140 }, bar: { w: 760, h: 120 }, dot: { w: 60, h: 60 }, image: { w: 640, h: 400 },
+  "route-tree": { w: 640, h: 293 }, "comment-feed": { w: 640, h: 293 }, "progress-bar": { w: 640, h: 176 }, lock: { w: 640, h: 176 },
 };
 
 const hex = (c: string) => {
@@ -129,6 +132,11 @@ const Content: React.FC<{ s: State; scale: number; theme: ReturnType<typeof useT
   const ink = resolveCanvasItemInk(theme.colors, s.type, s.color);
   const fs = (n: number) => n * scale;
   switch (s.type) {
+    case "route-tree":
+    case "comment-feed":
+    case "progress-bar":
+    case "lock":
+      return <GameHud kind={s.type} state={s} age={t - enter} accent={color} font={theme.fonts.body} />;
     case "text":
       return <div style={{ fontSize: fs(s.size ?? 88), fontWeight: 800, color: s.color ?? theme.colors.text, lineHeight: 1.1, textAlign: "center", whiteSpace: "pre-wrap" }}>{s.text}</div>;
     case "dot":

@@ -6,7 +6,7 @@ import {
   KIND_NAMES, PALETTES, bandDepth, bandFor, cameraAt, cameraMoving, cameraPoseAt, elementAt, flashAt, flashTotal, lampLevel, layerView,
   mixHex, paletteAt, settledElement, tableauTimes, waveY, SEA_BANDS,
   boxOnScreen, cameraFor, elementGeometry, insideShare, onScreen, stageOf, zoomToFit, STAGE_ASPECT,
-  horizonAt, ridgeDepth, ridgeTop, stateAt, townBlocks, treeRow, windowOn,
+  crowdRow, horizonAt, ridgeDepth, ridgeTop, stateAt, townBlocks, treeRow, windowOn,
 } from "../shared/tableau.mjs";
 import { resolveTableauRefs, boundaryTransition } from "../cli/lib/timeline/index.mjs";
 import { framingGate, groundingGate, rhythmGate } from "../cli/lib/review/gates.mjs";
@@ -107,6 +107,63 @@ test("tableau schema: elements, keyframes, strikes, camera; rejects an unknown k
   assert.ok(bad.length);
   const badTone = schemaGate("storyboard", { scenes: [{ id: "x", type: "tableau", props: { elements: [{ id: "s", type: "sky", tone: "noon" }] } }] });
   assert.ok(badTone.length);
+});
+
+test("bright tableau props have camera anchors and the crowd is stable and varied", () => {
+  const elements = ["city", "stepped-cliff", "crowd"].map((type) => ({ id: type, type, seed: 42 }));
+  assert.deepEqual(schemaGate("storyboard", { scenes: [{ id: "city", type: "tableau", props: { elements, camera: [{ on: "city" }, { at: 3, returnToOpening: true }] } }] }), []);
+  for (const el of elements) {
+    const g = elementGeometry(elementAt(el, 0), { W: 1920, H: 1080 });
+    assert.ok(g.box[0] < g.anchors.center[0] && g.anchors.center[0] < g.box[2]);
+    assert.ok(g.anchors.top[1] < g.anchors.base[1]);
+    if (el.type === "stepped-cliff") near(g.anchors.ledge[1], g.anchors.top[1]);
+  }
+  const crowd = elementAt(elements[2], 0);
+  const row = crowdRow(crowd);
+  assert.equal(row.length, 14);
+  assert.deepEqual(row, crowdRow(crowd));
+  assert.notDeepEqual(row, crowdRow({ ...crowd, seed: 43 }));
+  for (const key of ["shirt", "hair", "skin", "phase"]) assert.ok(new Set(row.map((p) => p[key])).size > 1);
+  assert.ok(row.every((p, i) => i === 0 || p.y >= row[i - 1].y));
+});
+
+test("returnToOpening resolves to the actual opening in an inherited world in both aspects", () => {
+  const ex = example();
+  const storyboard = structuredClone(ex.storyboard);
+  const props = [
+    { elements: [{ id: "city", type: "city", x: 0.28 }, { id: "crowd", type: "crowd", x: 0.61 }], camera: [{ on: "city", zoom: 1.2 }, { at: 1, on: "crowd", zoom: 1.6, cut: true }, { at: 2, dur: 0.25, returnToOpening: true }, { at: 3, on: "crowd", zoom: 1.6, cut: true }] },
+    { inherit: true, camera: [{ at: 1, cut: true, returnToOpening: true }] },
+  ];
+  for (const [i, p] of props.entries()) storyboard.scenes[i] = { ...storyboard.scenes[i], type: "tableau", backdrop: undefined, shots: undefined, overlays: [], props: p };
+  for (const aspect of ["16:9", "9:16"]) {
+    const { errors, timeline } = compileTimeline({ ...ex, config: { ...ex.config, aspect }, storyboard, assets: ex.fetchedAssets });
+    assert.deepEqual(errors, []);
+    const [a, b] = timeline.scenes;
+    const open = cameraPoseAt(a.props.camera, 0);
+    assert.notDeepEqual(cameraPoseAt(a.props.camera, 1.5), open);
+    assert.deepEqual(cameraPoseAt(a.props.camera, 2.75), open);
+    assert.deepEqual(cameraPoseAt(b.props.camera, 1.5), open);
+    assert.ok(b.props.camera.every((k) => !("returnToOpening" in k)));
+  }
+  const errors = [];
+  resolveTableauRefs({ camera: [{ returnToOpening: true, x: 0.6 }] }, { width: 1920, height: 1080 }, errors, "test");
+  assert.match(errors.join("\n"), /cannot be combined with x/);
+  assert.match(errors.join("\n"), /needs an opening key/);
+});
+
+test("canvas schema accepts HUD state and morphs, bounds entries and types the lock", () => {
+  const items = [
+    { id: "paths", type: "route-tree", text: "Start", entries: ["First", "Second"] },
+    { id: "chat", type: "comment-feed", entries: ["Player one!"] },
+    { id: "load", type: "progress-bar", value: 60, max: 100 },
+    { id: "gate", type: "lock", locked: true, morph: [{ at: 2, locked: false }] },
+  ];
+  const gate = () => schemaGate("storyboard", { scenes: [{ id: "hud", type: "canvas", props: { items } }] });
+  assert.deepEqual(gate(), []);
+  items[0].entries = ["a", "b", "c", "d", "e"];
+  items[3].morph[0].locked = "false";
+  assert.match(gate().map((i) => i.msg).join("\n"), /entries/);
+  assert.match(gate().map((i) => i.msg).join("\n"), /locked/);
 });
 
 test("compileTimeline: tableau times, strikes on the beat, inherit carries the world and camera", () => {
