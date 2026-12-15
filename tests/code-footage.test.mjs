@@ -158,22 +158,30 @@ test("canvas links can explain relationships between inherited items", () => {
   assert.match(errors([start, clip, reset, next])[0]?.msg ?? "", /authored explanatory visual/);
 });
 
-test("code-footage rejects automatic sources at the storyboard gate, without silently dropping narration in compilation", async () => {
+test("code-footage rejects automatic sources in the storyboard gate and direct compilation", async () => {
   const clip = storyboard.scenes[0];
   const board = storyboard.scenes.find(({ id }) => id === "board");
   const sources = { id: "sources", type: "sources", duration: 2, props: {} };
   const authored = { ...sources, id: "reading", props: { items: ["道路安全指南"] } };
-  assert.match(errors([clip, board, sources])[0]?.msg ?? "", /scene "sources".*automatic sources.*offscreen/);
+  const [problem] = errors([clip, board, sources]);
+  assert.match(problem?.msg ?? "", /scene "sources".*automatic sources.*offscreen/);
   assert.deepEqual(errors([clip, board, sources], assets, "documentary"), []);
   assert.deepEqual(errors([clip, board, authored]), []);
 
   const cutScript = { scenes: [script.scenes[0], { id: sources.id, narration: "资料来源。" }, { id: authored.id, narration: "下一轮开始。" }] };
   const timings = await estimatedTimings(cutScript, config);
-  for (const pipeline of ["documentary", "code-footage"]) {
+  for (const pipeline of ["code-footage", "documentary"]) {
     const input = {
       config: { ...config, pipeline }, script: cutScript, storyboard: { scenes: [clip, sources, authored] }, timings, assets,
       research: { sources: [{ title: "信号手册" }] },
     };
+    if (pipeline === "code-footage") {
+      assert.throws(() => compileTimeline(input), { message: problem.msg });
+      const result = compileTimeline({ ...input, storyboard: { scenes: [clip, authored] } });
+      assert.deepEqual(result.errors, []);
+      assert.deepEqual(result.timeline.scenes.at(-1).props.items, authored.props.items);
+      continue;
+    }
     const result = compileTimeline(input);
     assert.deepEqual(result.errors, []);
     const credit = result.timeline.assets.intersection.credit;
