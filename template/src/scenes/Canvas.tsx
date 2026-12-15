@@ -126,7 +126,7 @@ export function canvasBackdrop(props: { items?: Item[]; path?: Stop[] }, t: numb
 
 // `roll`: a stat entering counts up on odometer reels to `full` (its settled value). `lay`: seconds
 // since it entered; label and number arrive after the plate, staggered, instead of all at once.
-const Content: React.FC<{ s: State; scale: number; theme: ReturnType<typeof useTheme>; t: number; enter: number; roll?: { p: number; was: number; full: number }; lay?: number }> = ({ s, scale, theme, t, enter, roll, lay }) => {
+const Content: React.FC<{ s: State; scale: number; theme: ReturnType<typeof useTheme>; t: number; enter: number; hudAge?: number; roll?: { p: number; was: number; full: number }; lay?: number }> = ({ s, scale, theme, t, enter, hudAge = t - enter, roll, lay }) => {
   const tl = useTimeline();
   const color = s.color ?? theme.colors.accent;
   const ink = resolveCanvasItemInk(theme.colors, s.type, s.color);
@@ -136,7 +136,7 @@ const Content: React.FC<{ s: State; scale: number; theme: ReturnType<typeof useT
     case "comment-feed":
     case "progress-bar":
     case "lock":
-      return <GameHud kind={s.type} state={s} age={t - enter} accent={color} font={theme.fonts.body} />;
+      return <GameHud kind={s.type} state={s} age={hudAge} accent={color} font={theme.fonts.body} />;
     case "text":
       return <div style={{ fontSize: fs(s.size ?? 88), fontWeight: 800, color: s.color ?? theme.colors.text, lineHeight: 1.1, textAlign: "center", whiteSpace: "pre-wrap" }}>{s.text}</div>;
     case "dot":
@@ -273,6 +273,7 @@ export const CanvasScene: React.FC<{ items?: Item[]; path?: Stop[]; links?: Link
           const card = boxed || prevBoxed;
           const cardO = boxed ? (prev && !prevBoxed ? p : 1) : prevBoxed ? 1 - p : 0;
           const accent = s.color ?? theme.colors.accent;
+          const hudAge = it.settled ? Infinity : t - enter;
           // The plate wipes open from its accent edge before the content lands on it.
           const wipe = lay === undefined ? 1 : easeOut(clamp01(lay / 0.4));
           return (
@@ -289,11 +290,11 @@ export const CanvasScene: React.FC<{ items?: Item[]; path?: Stop[]; links?: Link
               )}
               {prev && (
                 <div style={{ position: "absolute", inset: 0, opacity: 1 - p, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  <Content s={{ ...prev, w: s.w, h: s.h }} scale={k} theme={theme} t={t} enter={enter} />
+                  <Content s={{ ...prev, w: s.w, h: s.h }} scale={k} theme={theme} t={t} enter={enter} hudAge={hudAge} />
                 </div>
               )}
               <div style={{ position: "absolute", inset: 0, opacity: prev ? p : 1, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                <Content s={s} scale={k} theme={theme} t={t} enter={prev ? t - 0.9 * p : it.settled ? -99 : enter} roll={roll} lay={prev ? undefined : lay} />
+                <Content s={s} scale={k} theme={theme} t={t} enter={prev ? t - 0.9 * p : it.settled ? -99 : enter} hudAge={!prev || prev.type === s.type ? hudAge : undefined} roll={roll} lay={prev ? undefined : lay} />
               </div>
             </div>
           );
