@@ -11,7 +11,7 @@
   "soundDirection": true,
   "music": { "preset": "pulse", "volume": 0.02, "duckTo": 0.012, "offset": 0 },
   "sfx": { "transition": "auto", "motion": "auto", "volume": 0.35 },
-  "captions": { "style": "line" },
+  "captions": { "style": "line", "preset": "clean-lower" },
   "gates": { "minAssetsPerMinute": 0, "goodAssetsPerMinute": 0 },
   "tts": { "provider": "fish-s3", "model": "relay/s3-pro", "voice": "female" }
 }
