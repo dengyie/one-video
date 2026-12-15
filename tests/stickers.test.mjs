@@ -132,6 +132,20 @@ im.save(sys.argv[1])
     assert.notDeepEqual(readFileSync(source), original);
     writeFileSync(source, original);
     assert.equal((await prepareCutout(a, { publicDir, python })).cached, true);
+
+    execFileSync(python, ["-c", `
+from PIL import Image
+import sys
+im = Image.new("RGBA", (6, 6))
+im.paste((255, 0, 0, 100), (1, 1, 5, 5))
+im.save(sys.argv[1])
+`, source]);
+    const translucent = await prepareCutout(a, { publicDir, python });
+    execFileSync(python, ["-c", `
+from PIL import Image
+import sys
+assert Image.open(sys.argv[1]).getchannel("A").getextrema() == (0, 100)
+`, join(publicDir, translucent.cutout.file)]);
   } finally {
     rmSync(publicDir, { recursive: true, force: true });
   }

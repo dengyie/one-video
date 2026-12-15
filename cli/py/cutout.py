@@ -51,11 +51,13 @@ def main():
     with Image.open(args.source) as im:
         image = ImageOps.exif_transpose(im).convert("RGBA")
     alpha = image.getchannel("A")
-    if alpha.getextrema()[0] > 32:
+    lo, hi = alpha.getextrema()
+    min_foreground = 1 if lo == 0 else 128
+    if lo > 32:
         rgb = image.convert("RGB")
         alpha = model_alpha(rgb, args.model) if args.model else flat_alpha(rgb, args.tolerance)
-    lo, hi = alpha.getextrema()
-    if lo > 32 or hi < 128:
+        lo, hi = alpha.getextrema()
+    if lo > 32 or hi < min_foreground:
         raise ValueError("no usable foreground and transparent background; review the source or change the cutout method")
     image.putalpha(alpha)
     ImageOps.expand(image.crop(alpha.getbbox()), border=1, fill=(0, 0, 0, 0)).save(args.output, format="PNG")
