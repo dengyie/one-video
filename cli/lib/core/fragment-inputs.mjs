@@ -63,8 +63,23 @@ export function resolveFragmentSources(project, { target, narrativeOnly = false,
   };
   if (!narrativeOnly) addManifest("plan/assets.json");
   if (blueprint) {
+    const arc = blueprint.musicArc;
+    if (arc?.mode === "sectioned" || arc?.sections) report("fragment-music", "sectioned music and musicArc.sections are not implemented (Phase 3); use continuous music");
+    if (arc?.pauseBedDbBelowVoice && (arc.pauseBedDbBelowVoice[0] > arc.pauseBedDbBelowVoice[1] || project.config.music?.enabled === false)) {
+      report("fragment-music", "pauseBedDbBelowVoice requires an ascending [min, max] dB range and enabled background music");
+    }
     for (const [index, entry] of blueprint.fragments.entries()) {
       const at = { fragment: entry.id };
+      const bridge = entry.bridgeOut;
+      if (bridge?.sfx && !/^(?:synth:)?[a-z0-9][a-z0-9-]*$/.test(bridge.sfx)) report("fragment-bridge", `invalid bridgeOut.sfx "${bridge.sfx}"`, at);
+      if (bridge?.chapterCard === true) report("fragment-bridge", "bridgeOut.chapterCard is not implemented (Phase 3); use an authored chapter scene", at);
+      if (bridge?.musicCue === "switch-section") report("fragment-music", "bridgeOut.musicCue switch-section is not implemented (Phase 3)", at);
+      else if (bridge?.musicCue && project.config.music?.enabled !== false && project.config.soundDirection !== true) {
+        report("fragment-music", "bridgeOut.musicCue requires soundDirection: true when background music is enabled", at);
+      }
+      if (bridge && index === blueprint.fragments.length - 1 && (bridge.transition || bridge.sfx || bridge.musicCue)) {
+        report("fragment-bridge", "the last fragment has no outgoing boundary", at);
+      }
       if (declared.has(entry.id)) {
         report("fragment", `duplicate fragment id "${entry.id}" in blueprint.json`, at);
         continue;

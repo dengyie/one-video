@@ -11,6 +11,8 @@ import { ensureClipFrames } from "../cli/lib/assets/project.mjs";
 import { countFrames } from "../cli/lib/assets/media.mjs";
 import { readMixManifest } from "../cli/lib/audio/mix-inputs.mjs";
 import { recordAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
+import { measurePauseBed } from "../cli/lib/audio/pause-bed.mjs";
+import { fragmentPacingGate } from "../cli/lib/review/gates-entries.mjs";
 import {
   listFragmentPipelines,
   fragmentPipelineDef,
@@ -371,6 +373,62 @@ test("fragment sources validate shapes and enforce declared ownership before ass
   assert.ok(errors.some((i) => i.at?.scene === "s1" && /belongs to "f1_world"/.test(i.msg)));
   assert.ok(errors.some((i) => i.at?.scene === "s2" && /out of blueprint order/.test(i.msg)));
   assert.ok(errors.some((i) => i.at?.asset === "sample_photo" && /duplicate asset id/.test(i.msg)));
+});
+
+test("bridge sound is independent of the scene transition and honors its explicit mute", (t) => {
+  const fixture = baseMixedFixture({ config: { soundDirection: true } });
+  const bridge = fixture["plan/blueprint.json"].fragments[0].bridgeOut;
+  bridge.sfx = "synth:tick";
+  const local = "plan/fragments/f2_evidence/storyboard.json";
+  fixture[local].scenes[0].enter = "cut";
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const compile = () => checkProject(loadProject(root)).timeline;
+  const timeline = compile();
+  assert.equal(timeline.scenes[1].transitionIn.type, "cut");
+  assert.ok(timeline.sfx.some(({ sound }) => sound === "synth:tick"));
+  assert.deepEqual(timeline.soundDirection.scenes[1].music.slice(0, 4).map(({ gain }) => gain), [0.55, 0.7, 0.85, 1]);
+  fixture[local].scenes[0].enter = { type: "cut", sfx: null };
+  writeJson(join(root, local), fixture[local]);
+  assert.equal(compile().sfx.some(({ sound }) => sound === "synth:tick"), false);
+});
+
+test("unimplemented music sectioning and bridge chapter cards are explicitly rejected", (t) => {
+  const fixture = baseMixedFixture({ blueprint: { musicArc: { mode: "sectioned" } } });
+  Object.assign(fixture["plan/blueprint.json"].fragments[0].bridgeOut, { chapterCard: true, musicCue: "switch-section" });
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { errors } = checkProject(loadProject(root));
+  for (const field of ["sectioned music", "chapterCard", "switch-section"]) {
+    assert.ok(errors.some(({ msg }) => msg.includes(field) && msg.includes("Phase 3")));
+  }
+});
+
+test("macro pacing uses real visual entries, not just declared fragment energy", () => {
+  const beats = ["hook", "setup", "climax", "landing"];
+  const fragments = beats.map((beat, i) => ({ id: beat, beat, energy: [2, 3, 5, 1][i], from: i * 90, to: i * 90 + 89, durationInFrames: 90 }));
+  const scenes = fragments.map(({ id, from }) => ({ id, from, fragmentId: id, type: "canvas", durationInFrames: 90, props: {} }));
+  const tl = { fps: 30, fragments, scenes };
+  const issues = fragmentPacingGate(tl);
+  assert.ok(issues.some(({ at, msg }) => at.fragment === "climax" && msg.includes("does not exceed setup")));
+  assert.ok(issues.some(({ msg }) => msg.includes("flat across all 4")));
+  scenes[1].props.items = [{ t: 1 }];
+  scenes[2].props.items = [{ t: 0.5 }, { t: 1 }, { t: 1.5 }];
+  assert.deepEqual(fragmentPacingGate(tl), []);
+});
+
+test("pause bed records measured headroom and detects a missing or overpowering bed", () => {
+  const manifest = { sampleRate: 100, totalSamples: 500, fps: 10,
+    speechWindows: [{ startSample: 0, endSample: 100 }, { startSample: 250, endSample: 400 }] };
+  const voice = new Float32Array(1000).fill(0.5);
+  const bed = new Float32Array(1000).fill(0.05);
+  const report = measurePauseBed(voice, bed, manifest, [15, 23]);
+  assert.equal(report.status, "pass");
+  assert.deepEqual(report.windows.map(({ startSample, endSample }) => [startSample, endSample]), [[135, 215], [435, 465]]);
+  assert.ok(Math.abs(report.windows[0].dbBelowVoice - 20) < 0.001);
+  assert.equal(measurePauseBed(voice, bed.fill(0.3), manifest, [15, 23]).status, "fail");
+  assert.equal(measurePauseBed(voice, bed.fill(0), manifest, [15, 23]).windows[0].dbBelowVoice, null);
+  assert.equal(measurePauseBed(voice.fill(0), bed, manifest, [15, 23]).status, "not_checked");
 });
 
 test("a local storyboard edit invalidates the stored mix manifest", async (t) => {

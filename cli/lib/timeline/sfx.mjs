@@ -293,6 +293,7 @@ export function prepareSfx(project, { names: extra, force, reserve = false, allo
   if ((reserve && !timeline?.soundDirection) || !timeline) {
     const { sfx } = resolveSfxSettings(project.config);
     for (const name of sfxInventory(sfx, plan.storyboard, catalog, lock.motion)) names.add(name);
+    for (const { bridgeOut } of plan.fragments ?? []) if (bridgeOut?.sfx) names.add(bridgeOut.sfx);
   }
   const scheduled = new Set((timeline?.sfx ?? []).map((cue) => cue.sound));
   for (const name of scheduled) names.add(name);
