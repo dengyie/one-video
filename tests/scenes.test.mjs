@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { styleDef } from "../cli/lib/core/project.mjs";
+import { fragmentPipelineDef } from "../cli/lib/fragments/index.mjs";
+import { pipelinePolicyGate } from "../cli/lib/review/gates-plan.mjs";
 import { anchorNames, compileTimeline, motionCues, overlaySound, screenEvents } from "../cli/lib/timeline/index.mjs";
 import { findScreen } from "../cli/lib/vision/screen.mjs";
 import { normRects, parseRects } from "../cli/lib/vision/capture.mjs";
@@ -94,6 +96,21 @@ test("a blueprint fragment keeps its explicit theme and uses the new scene's cue
   assert.equal(timeline.scenes[0].fragmentId, "rain");
   assert.equal(timeline.scenes[0].theme, theme);
   assert.equal(timeline.scenes[0].props.pieces[1].t, 3);
+});
+
+test("blueprint policies admit the new scene types without allowing collage in drawn pipelines", () => {
+  for (const pipeline of ["paper-explainer", "pure-code", "code-footage"]) {
+    const definition = fragmentPipelineDef(pipeline);
+    const scenes = pipeline === "code-footage" ? fragments : fragments.slice(0, 2);
+    const issues = pipelinePolicyGate({ scenes }, { scenes: [] }, {}, pipeline === "code-footage" ? fragmentAssets : null,
+      { fragment: { pipeline, pipelineDef: definition } });
+    assert.deepEqual(issues.filter((issue) => issue.gate === "fragment-pipeline"), [], pipeline);
+    if (pipeline !== "code-footage") {
+      const collage = pipelinePolicyGate({ scenes: [fragments[2]] }, { scenes: [] }, {}, fragmentAssets,
+        { fragment: { pipeline, pipelineDef: definition } });
+      assert.ok(collage.some((issue) => issue.gate === "fragment-pipeline"), pipeline);
+    }
+  }
 });
 
 test("fragment compiler rejects media in pure-code scenes and validates collage asset kinds and cues", () => {
