@@ -7,6 +7,7 @@ import { clamp01, easeInOut, easeOut, easeOutBack, lerp } from "../engine/motion
 import type { Overlay } from "../engine/types";
 import { Icon } from "./Icon";
 import { CutoutSticker } from "./CutoutSticker";
+import { GameHud, HUD_HEIGHTS, type HudKind } from "./GameHud";
 import { cameraMoving } from "../engine/camera";
 import { logProbe, probeBoxes } from "../engine/probe";
 import { resolveLabelFont, resolveSurface } from "../../../shared/theme.mjs";
@@ -190,6 +191,18 @@ const OverlayView: React.FC<{ o: Overlay; i: number; local: number; out: number 
     }
     case "image": return <ImageSticker o={o} x={x} y={y} size={size} local={local} out={out} />;
     case "word": return <Word o={o} x={x} y={y} color={o.color ?? theme.colors.text} local={local} out={out} />;
+    case "hud": {
+      const hudKind: HudKind = o.hud ?? "progress-bar";
+      const w = (o.size ?? 520) * u;
+      const h = (w * HUD_HEIGHTS[hudKind]) / 480;
+      const p = easeOutBack(local / 0.35);
+      return at(
+        <div style={{ width: w, height: h, filter: `drop-shadow(0 ${8 * u}px ${22 * u}px rgba(32,42,65,0.18))` }}>
+          <GameHud kind={hudKind} state={o} age={Math.max(0, local)} accent={color} font={theme.fonts.body} />
+        </div>,
+        Math.max(0, p),
+      );
+    }
     default: return null;
   }
 };

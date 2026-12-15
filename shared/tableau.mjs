@@ -6,7 +6,7 @@
 // sea surface, the camera and its parallax, lightning, deterministic noise.
 import { clamp01, easeInOut, lerp } from "./ease.mjs";
 
-/** @typedef {"night"|"storm"|"dusk"|"dawn"|"day"} Tone */
+/** @typedef {"night"|"storm"|"dusk"|"dawn"|"day"|"bright"} Tone */
 /** @typedef {{ top: string, mid: string, horizon: string, haze: string, seaFar: string, seaNear: string, land: string, rim: string, cloud: string, stars: number, glow: string }} Palette */
 
 /** @type {Record<Tone, Palette>} */
@@ -16,6 +16,7 @@ export const PALETTES = {
   dusk: { top: "#1b1735", mid: "#673b5c", horizon: "#e48b58", haze: "#c9786a", seaFar: "#583c57", seaNear: "#140d1f", land: "#0d0914", rim: "#f6b98c", cloud: "#4b2c48", stars: 0.35, glow: "#ffc46a" },
   dawn: { top: "#1f345d", mid: "#8a7aa2", horizon: "#f7c58c", haze: "#e9b39a", seaFar: "#6a7593", seaNear: "#1a2037", land: "#111528", rim: "#ffdcaa", cloud: "#9a86a6", stars: 0.08, glow: "#ffd28a" },
   day: { top: "#3a78b6", mid: "#86b4db", horizon: "#d8ebf4", haze: "#cfe3ee", seaFar: "#4d86ab", seaNear: "#1b4a6b", land: "#1a2834", rim: "#ffffff", cloud: "#eef4f8", stars: 0, glow: "#fff2c4" },
+  bright: { top: "#6ec3e8", mid: "#b7e8f0", horizon: "#fff3d1", haze: "#f7ebd2", seaFar: "#6bbad4", seaNear: "#3a89a8", land: "#7ab584", rim: "#fffef8", cloud: "#ffffff", stars: 0, glow: "#ffdf78" },
 };
 export const TONES = /** @type {Tone[]} */ (Object.keys(PALETTES));
 
@@ -66,6 +67,9 @@ export const KINDS = {
   city: { depth: 0.48, x: 0.5, y: 0.66, spread: 0.6, size: 0.26, count: 10, opacity: 1, seed: 11 },
   "stepped-cliff": { depth: 0.62, x: 0.5, y: 0.8, spread: 0.8, h: 0.36, count: 4, opacity: 1, seed: 13, side: "left" },
   crowd: { depth: 0.82, x: 0.5, y: 0.79, spread: 0.46, size: 0.11, count: 14, opacity: 1, seed: 17, speed: 1 },
+  threshold: { depth: 0.86, x: 0.5, y: 0.66, spread: 0.72, text: "", color: "#d97706", opacity: 1 },
+  divider: { depth: 0.88, x: 0.5, y: 0.5, h: 0.84, variant: "line", leftLabel: "", rightLabel: "", color: "#c23b5a", opacity: 1 },
+  badge: { depth: 0.9, x: 0.5, y: 0.5, text: "", subtext: "", status: "", dx: 0, dy: -0.1, color: "#006c60", opacity: 1 },
   trees: { depth: 0.72, x: 0.5, y: 0.8, spread: 0.6, size: 0.14, count: 9, wind: 0.2, opacity: 1, seed: 4 },
   birds: { depth: 0.3, x: 0.3, y: 0.3, size: 0.025, count: 5, speed: 0.03, facing: 1, opacity: 1, seed: 8 },
   snow: { depth: 1, intensity: 0, wind: 0.1, opacity: 1 },
@@ -73,7 +77,7 @@ export const KINDS = {
 export const KIND_NAMES = Object.keys(KINDS);
 
 /** Keys that blend when a keyframe changes them (the rest switch at the keyframe). */
-const NUMERIC = ["x", "y", "r", "h", "size", "opacity", "cover", "speed", "swell", "lit", "beam", "sweep", "window", "rock", "lantern", "keyLight", "intensity", "wind", "density", "reflect", "depth", "spread", "rough", "cap", "count"];
+const NUMERIC = ["x", "y", "r", "h", "size", "opacity", "cover", "speed", "swell", "lit", "beam", "sweep", "window", "rock", "lantern", "keyLight", "intensity", "wind", "density", "reflect", "depth", "spread", "rough", "cap", "count", "dx", "dy"];
 
 /**
  * An element's state at t: kind defaults, its own fields, then each due keyframe (`to`) blended in
