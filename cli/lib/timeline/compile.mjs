@@ -71,6 +71,7 @@ export function compileWatermark(wm, { assetById, usedAssets, icons, errors, roo
 export function compileTimeline({ config, authoredConfig = config, script, storyboard, timings, assets, research, root, musicCatalog, visualOnly = false }) {
   const errors = [];
   const warnings = [];
+  const offscreenCredits = config.pipeline === "code-footage";
   const fps = config.fps ?? 30;
   const [width, height] = config.width && config.height ? [config.width, config.height] : DIMENSIONS[config.aspect ?? "16:9"] ?? DIMENSIONS["16:9"];
   const theme = mergeTheme(styleDef(config.style ?? "midnight-data"), config.theme);
@@ -303,7 +304,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       const s2 = rampShots(props.ramp, shots, duration);
       if (s2.length) shots = s2;
     }
-    if (sb.type === "sources" && !props.items?.length && props.auto !== false) props.items = sourceList(research, assets, libraryCredits, collectAssetRefs(storyboard.scenes));
+    if (sb.type === "sources" && !offscreenCredits && !props.items?.length && props.auto !== false) props.items = sourceList(research, assets, libraryCredits, collectAssetRefs(storyboard.scenes));
     if (sb.type === "map") for (const h of props.highlight ?? []) {
       const id = resolveCountry(h.id);
       if (id) h.id = id; else errors.push(`scene "${sb.id}" map highlight: unknown country "${h.id}" (use a Natural Earth numeric id, ISO alpha-2 or English name)`);
@@ -314,7 +315,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       if (icon) icons[name] = icon; else errors.push(`scene "${sb.id}" uses unknown icon "${name}" (Lucide name or flag:<iso2>)`);
     }
     if (sb.type === "unit-grid" && !icons[props.icon ?? "user-round"]) { const icon = resolveIcon(props.icon ?? "user-round"); if (icon) icons[props.icon ?? "user-round"] = icon; }
-    const visual = compileSceneVisuals(sb, props, overlays, { assetById, usedAssets, root, errors, warnings, shots, playful, offscreenCredits: config.pipeline === "code-footage" });
+    const visual = compileSceneVisuals(sb, props, overlays, { assetById, usedAssets, root, errors, warnings, shots, playful, offscreenCredits });
     if (playful && sceneTheme.background === "plain" && (!sb.background || sb.background === "default")) visual.opaque = true;
     if (layers) {
       visual.opaque = (layers.background?.opacity ?? 1) === 1

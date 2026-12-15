@@ -94,3 +94,23 @@ test("a canvas containing only a title is not an authored explanation", () => {
   }
   assert.deepEqual(errors([clip, storyboard.scenes.at(-1)]), []);
 });
+
+test("automatic sources do not bring asset credits back into code-footage picture", async () => {
+  const clip = storyboard.scenes[0];
+  const sources = { id: "sources", type: "sources", duration: 2, props: {} };
+  const authored = { ...sources, id: "reading", props: { items: ["道路安全指南"] } };
+  const cutScript = { scenes: [script.scenes[0], { id: sources.id }, { id: authored.id }] };
+  const timings = await estimatedTimings(cutScript, config);
+  for (const pipeline of ["documentary", "code-footage"]) {
+    const result = compileTimeline({
+      config: { ...config, pipeline }, script: cutScript, storyboard: { scenes: [clip, sources, authored] }, timings, assets,
+      research: { sources: [{ title: "信号手册" }] },
+    });
+    assert.deepEqual(result.errors, []);
+    const credit = result.timeline.assets.intersection.credit;
+    assert.match(credit, /Thomas1313/);
+    const [, automatic, manual] = result.timeline.scenes;
+    assert.deepEqual(automatic.props.items ?? [], pipeline === "documentary" ? ["信号手册", `视频：${credit}`] : []);
+    assert.deepEqual(manual.props.items, authored.props.items);
+  }
+});
