@@ -20,7 +20,12 @@ export const GameHud: React.FC<{ kind: HudKind; state: HudState; age: number; ac
   const locked = state.locked !== false;
   const line: React.CSSProperties = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" };
   const stamp = (p: number): React.CSSProperties => ({ opacity: p, transform: `translateY(${10 * (1 - p)}px)` });
-  const countVal = state.value !== undefined ? Math.round(state.value * reveal(0.1, 0.7)) : null;
+  const decimals = state.value !== undefined && !Number.isInteger(state.value)
+    ? Math.min(4, String(state.value).split(".")[1]?.length ?? 1)
+    : 0;
+  const countVal = state.value !== undefined
+    ? (decimals > 0 ? (state.value * reveal(0.1, 0.7)).toFixed(decimals) : String(Math.round(state.value * reveal(0.1, 0.7))))
+    : null;
   const scanPulse = 0.55 + 0.45 * Math.sin(age * 6);
   return (
     <svg width="100%" height="100%" viewBox={`0 0 480 ${height}`}>
