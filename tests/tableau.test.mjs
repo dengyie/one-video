@@ -309,6 +309,31 @@ test("a delayed first returnToOpening holds the previous pose across an inherite
   }
 });
 
+test("a delayed first returnToOpening can snap to the beat after an inherited hard cut", () => {
+  const ex = example({ media: ["sfx/whoosh.wav", "sfx/pop.wav", "music/inspired.mp3"] });
+  writeFileSync(beatsFile(join(ex.root, "public", ex.config.music.file)), JSON.stringify({ bpm: 120, beats: gridBeats(120, 200) }));
+  const storyboard = structuredClone(ex.storyboard);
+  storyboard.scenes[0] = { ...storyboard.scenes[0], type: "tableau", exit: "cut", backdrop: undefined, shots: undefined, overlays: [], props: {
+    camera: [{ x: 0.4 }, { at: 1, x: 0.7, cut: true }],
+  } };
+  storyboard.scenes[1] = { ...storyboard.scenes[1], type: "tableau", enter: undefined, backdrop: undefined, shots: undefined, overlays: [], props: {
+    inherit: true, camera: [{ at: 1, returnToOpening: true }],
+  } };
+  const compile = () => {
+    const { errors, timeline } = compileTimeline({ ...ex, storyboard, assets: ex.fetchedAssets });
+    assert.deepEqual(errors, []);
+    assert.equal(timeline.scenes[1].transitionIn.type, "cut");
+    return timeline;
+  };
+  const { beats, scenes: [, scene] } = compile();
+  const beat = beats.find((b) => b > scene.start + 0.6) - scene.start;
+  const key = storyboard.scenes[1].props.camera[0];
+  key.at = beat + 0.08;
+  near(compile().scenes[1].props.camera[1].t, beat, 0.001);
+  key.snap = false;
+  near(compile().scenes[1].props.camera[1].t, key.at, 0.001);
+});
+
 test("an unauthored tableau camera keeps the outgoing held portrait pose on a cut", () => {
   const ex = example();
   const sb = structuredClone(ex.storyboard);

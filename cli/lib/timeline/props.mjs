@@ -26,12 +26,12 @@ export const settled = (it) => {
 // Resolve every `at`/`cue` in a canvas / footage scene's props to `t` (scene seconds).
 export function resolvePropTimes(type, props, ctx, errors, where) {
   // `beat`: camera moves snap like shots ("beat", or "bar" for cuts and speed-ups).
-  const fix = (o, label, beat) => {
+  const fix = (o, label, beat, afterStart = false) => {
     if (!o || (o.at === undefined && o.cue === undefined)) return;
     const res = resolveWhen(o, ctx);
     if (res.error) { errors.push(`${where} ${label}: ${res.error}`); return; }
     let t = clampT(res.t, ctx.duration);
-    if (beat && ctx.snap && ctx.beats?.length && o.snap !== false) {
+    if (beat && (!afterStart || t > 0) && ctx.snap && ctx.beats?.length && o.snap !== false) {
       if (ctx.align) t = ctx.align(t, o.cut ? "cut" : beat === "reveal" ? "reveal" : "motion", undefined, undefined, beat === "bar");
       else {
         const abs = ctx.start + t;
@@ -53,7 +53,11 @@ export function resolvePropTimes(type, props, ctx, errors, where) {
       el.to?.sort((a, b) => a.t - b.t);
       for (const [j, k] of (el.strikes ?? []).entries()) { fix(k, `${name} strike ${j}`, "reveal"); k.t ??= 0; }
     }
-    for (const [i, v] of (props.camera ?? []).entries()) { fix(v, `camera ${i}`, i === 0 ? null : v.cut ? "bar" : "beat"); v.t ??= 0; }
+    for (const [i, v] of (props.camera ?? []).entries()) {
+      const openingReturn = i === 0 && props.inherit && v.returnToOpening;
+      fix(v, `camera ${i}`, i > 0 || openingReturn ? (v.cut ? "bar" : "beat") : null, openingReturn);
+      v.t ??= 0;
+    }
     // Cues may resolve out of the order the keys were written in; the camera plays them by time.
     props.camera?.sort((a, b) => a.t - b.t);
   }
