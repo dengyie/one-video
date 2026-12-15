@@ -418,6 +418,22 @@ test("unimplemented music sectioning and bridge chapter cards are explicitly rej
   }
 });
 
+test("a target ignores unrelated bridges and validates its incoming and outgoing bridges", (t) => {
+  const fixture = baseMixedFixture();
+  const [first, second] = fixture["plan/blueprint.json"].fragments;
+  second.bridgeOut = { chapterCard: true };
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const check = (target) => checkProject(project, { plan: loadPlan(project, { target }), visualOnly: true });
+  assert.ok(check().errors.some(({ at, msg }) => at?.fragment === second.id && msg.includes("chapterCard")));
+  assert.ok(check(first.id).timeline, "the unrelated bridge does not block timing");
+  assert.ok(check(second.id).errors.some(({ at, msg }) => at?.fragment === second.id && msg.includes("chapterCard")));
+  first.bridgeOut.sfx = "bad sound";
+  writeJson(project.p("plan", "blueprint.json"), fixture["plan/blueprint.json"]);
+  assert.ok(check(second.id).errors.some(({ at, msg }) => at?.fragment === first.id && msg.includes("invalid bridgeOut.sfx")));
+});
+
 test("macro pacing uses real visual entries, not just declared fragment energy", () => {
   const beats = ["hook", "setup", "climax", "landing"];
   const fragments = beats.map((beat, i) => ({ id: beat, beat, energy: [2, 3, 5, 1][i], from: i * 90, to: i * 90 + 89, durationInFrames: 90 }));
