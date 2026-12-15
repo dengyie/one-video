@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "status": "planned",
+  "name": "paper-explainer",
+  "title": "纸张机理与时间轴讲解",
+  "description": "纯矢量纸张/白板：逐步生长的因果流程图、时间轴与场景内嵌数据对比，无实拍干扰。",
+  "defaultStyle": "bright-paper",
+  "allowedStyles": ["bright-paper", "paper-documentary", "bright-play"],
+  "allowedScenes": [
+    "title", "chapter", "headline", "canvas", "timeline", "tableau",
+    "stat-cards", "bar-compare", "line-chart", "share", "compare",
+    "unit-grid", "scale-compare", "quote"
+  ],
+  "assetPolicy": {
+    "mode": "drawn-only",
+    "requireMediaAsset": false,
+    "requireDrawnExplanation": true,
+    "allowOnscreenAttribution": false
+  },
+  "layerDefaults": {
+    "backgroundMaxDepth": 0.12,
+    "requireExplicitLayers": false
+  },
+  "rhythmDefaults": {
+    "targetEventIntervalSec": [1.2, 1.6],
+    "maxStillSec": 3.0
+  },
+  "gates": ["drawn-only", "event-density", "layer-calm-bg"],
+  "bridgeHints": {
+    "enter": { "type": "push", "duration": 0.35 },
+    "exit": { "type": "fade", "duration": 0.4 }
+  }
+}

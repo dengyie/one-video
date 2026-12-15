@@ -6,6 +6,7 @@ import { join, relative } from "node:path";
 import { previewEvidence, previewInputs } from "./preview-inputs.mjs";
 import { DIRECTOR_INTENT, UserError, pipelineDef, readJson, writeJson } from "./project.mjs";
 import { fileSha256 } from "./content-hash.mjs";
+import { FRAGMENT_NARRATIVE_INPUTS, fragmentStoryboardProducts, hasFragments } from "./fragment-inputs.mjs";
 import {
   applyUpstreamSelection, upstreamAppliedDependencies, upstreamAssetPath, upstreamBusyIssue, upstreamConfigIssue, upstreamIssueText,
   upstreamFileReader, upstreamManifestPath, upstreamMaterialsIssue, upstreamMediaHash, upstreamRequiresLocalInputs, upstreamRequiredApprovals, upstreamSelectionIssue, upstreamStage, withUpstreamWriteLock,
@@ -37,13 +38,14 @@ export function upstreamCommandStage(command, args = {}) {
     (command === "assets" && ["suggest", "fetch", "cutout"].includes(args._?.[0]));
   const cutPreparation = ["build", "music", "bgm", "sfx", "narration", "mix", "timeline", "stills", "video-handoff",
     "preview", "render", "studio", "qc", "publish"].includes(command) ||
+    (command === "fragment" && ["preview", "render"].includes(args._?.[0])) ||
     (command === "tts" && (!args.dry || args.sample || args.audition));
   return assetPreparation ? "script" : cutPreparation ? "storyboard" : null;
 }
 
 export function upstreamCommandIssue(project, command, args) {
   const stage = upstreamCommandStage(command, args);
-  return stage && usesUpstream(project) ? upstreamConfigIssue(project.config) ?? upstreamStageApproval(project, stage).problem : null;
+  return stage && usesUpstream(project) ? upstreamConfigIssue(project.config, project.root) ?? upstreamStageApproval(project, stage).problem : null;
 }
 
 export function upstreamWorkerPolicy(project) {
@@ -57,12 +59,47 @@ export function requireUpstreamCommand(project, command, args) {
 }
 
 // Pipeline products may name the project's video: "out/{name}.mp4".
-export const stageProducts = (project, stage) => [
+export const stageProducts = (project, stage) => hasFragments(project) && stage.id === "storyboard"
+  ? fragmentStoryboardProducts(project)
+  : [
   ...(stage.produces ?? []).map((p) => p.replaceAll("{name}", project.config.name)),
   ...(stage.id === "proposal" && project.config.directorIntent === true ? [DIRECTOR_INTENT, "plan/research.json"] : []),
   ...(usesUpstream(project) && stage.approval && upstreamStage(stage.id) ? [upstreamManifestPath(stage.id)] : []),
   ...(usesUpstream(project) && stage.approval && downstreamOfStoryboard(stage.id) ? [upstreamManifestPath("storyboard")] : []),
 ];
+
+export function projectPipeline(project) {
+  return fragmentStages(project, pipelineDef(project.config.pipeline, project.config));
+}
+
+function fragmentStages(project, pipeline) {
+  if (!hasFragments(project) || pipeline.stages.some(({ id }) => id === "blueprint")) return pipeline;
+  return { ...pipeline, stages: pipeline.stages.flatMap((stage) => {
+    if (stage.id === "script") return [
+      { ...stage, approval: false },
+      { id: "blueprint", produces: FRAGMENT_NARRATIVE_INPUTS, approval: true },
+    ];
+    if (stage.id === "storyboard") return [{ ...stage, approval: true }];
+    return [stage];
+  }) };
+}
+
+export function fragmentUpstreamIssue(project) {
+  const problem = upstreamConfigIssue(project.config, project.root);
+  return problem ? upstreamIssueText(problem) : null;
+}
+
+export function requireFragmentApproval(project, stage = "blueprint") {
+  if (!hasFragments(project)) return;
+  const problem = fragmentUpstreamIssue(project);
+  if (problem) throw new UserError(problem);
+  const products = stage === "blueprint" ? FRAGMENT_NARRATIVE_INPUTS : fragmentStoryboardProducts(project);
+  const hash = products.length && productsHash(project.root, products);
+  if (!hash || loadState(project).stages[stage]?.hash !== hash) {
+    const inputs = stage === "blueprint" ? "plan/script.json and plan/blueprint.json" : "the fragment storyboards and asset manifests";
+    throw new UserError(`review ${inputs}, then run onevideo approve ${stage}`);
+  }
+}
 
 function upstreamApprovalProblem(project, pipeline, stageId, state, writing) {
   for (const required of upstreamRequiredApprovals(stageId)) {
@@ -77,7 +114,7 @@ function upstreamApprovalProblem(project, pipeline, stageId, state, writing) {
 
 function upstreamProblem(project, pipeline, stageId, state, writing = false) {
   if (!usesUpstream(project)) return null;
-  const problem = upstreamConfigIssue(project.config) ?? upstreamMaterialsIssue(project) ?? (upstreamStage(stageId)
+  const problem = upstreamConfigIssue(project.config, project.root) ?? upstreamMaterialsIssue(project) ?? (upstreamStage(stageId)
     ? upstreamSelectionIssue(project, stageId, { writing })
     : writing ? null : upstreamBusyIssue(project.root));
   if (problem) return problem;
@@ -147,7 +184,7 @@ export function upstreamStageApproval(project, stageId, pipeline = pipelineDef(p
 
 export function directorIntentApprovalIssue(project, { writing = false } = {}) {
   if (project.config.directorIntent !== true && !usesUpstream(project)) return null;
-  const configIssue = upstreamConfigIssue(project.config);
+  const configIssue = upstreamConfigIssue(project.config, project.root);
   if (configIssue) return upstreamIssueText(configIssue);
   const pipeline = pipelineDef(project.config.pipeline, project.config);
   const proposal = pipeline.stages.find((stage) => stage.id === "proposal");
@@ -308,7 +345,7 @@ export function loadState(project) {
 export function stageStatus(project, pipeline, state = loadState(project)) {
   const out = [];
   let blocked = false;
-  for (const stage of pipeline.stages) {
+  for (const stage of fragmentStages(project, pipeline).stages) {
     const products = stageProducts(project, stage);
     const problem = upstreamProblem(project, pipeline, stage.id, state);
     const hash = !problem && stage.approval && products.length ? productsHash(project.root, products) : null;
@@ -349,7 +386,7 @@ function approveStageLocked(project, pipeline, stageId, note, reviewer, reviewed
   const problem = upstreamProblem(project, pipeline, stageId, currentState, true);
   if (problem) throw new UserError(`cannot approve "${stageId}": ${upstreamIssueText(problem)}`);
   const products = stageProducts(project, stage);
-  const hash = productsHash(project.root, products);
+  const hash = products.length ? productsHash(project.root, products) : null;
   if (hash === null) throw new UserError(`stage "${stageId}" has no products yet (${products.join(", ")})`);
   const outdated = outdatedFor(project, products);
   if (outdated) throw new UserError(`cannot approve "${stageId}": ${outdated}`);

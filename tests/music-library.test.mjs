@@ -143,6 +143,14 @@ test("music import checks raw hashes, normalizes, detects beats, and records the
   const workerEnv = workerMusicEnv(config, catalog);
   assert.throws(() => selectedMusicEntry(config.music, undefined, workerEnv), /unknown music track/);
   assert.deepEqual(selectedMusicEntry(config.music, undefined, { ...workerEnv, ONEVIDEO_ON_WORKER: "1" }), entry);
+  const second = importedCaf.results[0].entry;
+  const workerProject = join(parent, "worker-project");
+  writeJson(join(workerProject, "plan", "blueprint.json"), { musicArc: { mode: "sectioned", sections:
+    [entry.id, "music/local.wav", second.id, entry.id].map((track) => ({ track })) } });
+  const sectionEnv = { ONEVIDEO_ON_WORKER: "1", ...workerMusicEnv({ ...config, music: {} }, importedCaf.catalog, workerProject) };
+  assert.throws(() => selectedMusicEntry({ track: second.id }), /unknown music track/);
+  assert.deepEqual(selectedMusicEntry({ track: entry.id }, undefined, sectionEnv), entry);
+  assert.deepEqual(selectedMusicEntry({ track: second.id }, undefined, sectionEnv), second);
   const project = { root: fixture.root, p, config, paths: { timeline: p("plan", "timeline.json") } };
   const compile = () => compileTimeline({ ...fixture, config, assets: fixture.fetchedAssets, musicCatalog: catalog });
   await assert.rejects(prepareCatalogMusic({ ...project, config: { ...config, music: { track: "unknown" } } }, { catalog }), /unknown music track/);

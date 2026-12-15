@@ -1,8 +1,10 @@
 // init / status / validate / approve
+import { randomUUID } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve, basename } from "node:path";
 import { ONEVIDEO_ROOT, CONFIG_FILE, UserError, loadProject, pipelineDef, styleDef, writeJson, readJson, log } from "../lib/core/project.mjs";
-import { stageStatus, approveStage, approveAspectReview, directorIntentApprovalIssue } from "../lib/core/state.mjs";
+import { stageStatus, approveStage, approveAspectReview, directorIntentApprovalIssue, projectPipeline, requireFragmentApproval } from "../lib/core/state.mjs";
+import { hasFragments } from "../lib/core/fragment-inputs.mjs";
 import {
   upstreamFileReader, upstreamIssueText, upstreamManifestPath, upstreamResearchEvidencePath, upstreamSelectionIssue,
 } from "../lib/core/upstream-state.mjs";
@@ -26,16 +28,19 @@ export async function init(args) {
 
   const base = exampleDir ? readJson(join(exampleDir, CONFIG_FILE)) : {};
   const pipeline = pipelineDef(args.pipeline ?? base.pipeline ?? "data-explainer");
+  const brightStyles = new Set(["playful-collage", "bright-play", "bright-paper"]);
+  const defaultStyle = brightStyles.has(pipeline.defaults?.style) ? pipeline.defaults.style : "playful-collage";
   const config = {
     name: basename(dir),
     title: args.title ?? base.title ?? basename(dir),
     pipeline: pipeline.name,
     ...pipeline.defaults,
     ...(!exampleDir && {
-      style: "playful-collage",
+      style: defaultStyle,
       directorIntent: true,
       soundDirection: true,
       tts: { ...pipeline.defaults.tts, acceptance: true },
+      ...(pipeline.initUpstream && { upstream: { version: 1, projectId: randomUUID() } }),
     }),
     ...base,
     ...(args.style ? { style: args.style } : {}),
@@ -127,7 +132,24 @@ export async function fix(args) {
   }
   if (!args.apply) {
     log(upstream ? "dry run only: apply a new upstream storyboard candidate to change the storyboard"
+      : plan.fragmented ? "dry run: onevideo fix --apply writes these back to each plan/fragments/<id>/storyboard.json"
       : "dry run: onevideo fix --apply writes these to plan/storyboard.json");
+    return;
+  }
+  if (plan.fragmented) {
+    const byId = new Map((plan.storyboard.scenes ?? []).map((s) => [s.id, s]));
+    const touched = [];
+    for (const frag of plan.fragments ?? []) {
+      const fragPath = join(project.paths.fragmentsDir, frag.id, "storyboard.json");
+      const raw = readJson(fragPath, { scenes: [] });
+      const prevScenes = raw.scenes ?? [];
+      const nextScenes = prevScenes.map((s) => (byId.has(s.id) ? byId.get(s.id) : s));
+      if (JSON.stringify(nextScenes) === JSON.stringify(prevScenes)) continue;
+      writeJson(join(project.paths.out, "qc", `fragment-${frag.id}.storyboard.before-fix.json`), raw);
+      writeJson(fragPath, { ...raw, scenes: nextScenes });
+      touched.push(`plan/fragments/${frag.id}/storyboard.json`);
+    }
+    log(`wrote ${touched.join(", ")}; run onevideo timeline, then preview, and approve storyboard again if it was approved`);
     return;
   }
   writeJson(join(project.paths.out, "qc", "storyboard.before-fix.json"), original);
@@ -160,7 +182,7 @@ export async function approve(args) {
     log(`approved review (${variant.aspect}, ${rec.hash})`);
     return;
   }
-  const pipeline = pipelineDef(project.config.pipeline, project.config);
+  const pipeline = projectPipeline(project);
   const rec = approveStage(project, pipeline, id, args.note, {
     reviewed: args.reviewed,
     reviewer: recordsReviewer ? args.reviewer.trim() : undefined,
@@ -171,6 +193,21 @@ export async function approve(args) {
 
 function validateApproval(project, pipeline, id, context) {
   const stage = pipeline.stages.find((s) => s.id === id);
+  if (hasFragments(project)) {
+    if (id === "script") throw new UserError("approve the script and blueprint together: onevideo approve blueprint");
+    if (id === "blueprint" || id === "storyboard") {
+      if (id === "storyboard") requireFragmentApproval(project);
+      const reason = directorIntentApprovalIssue(project, context);
+      if (reason) throw new UserError(reason);
+      const plan = loadPlan(project, { narrativeOnly: id === "blueprint" });
+      const { errors } = checkProject(project, { plan: { ...plan, timings: null }, fragmentApproval: id });
+      if (errors.length) {
+        printIssues(errors);
+        throw new UserError(`fix the errors above before approving "${id}"`);
+      }
+      return;
+    }
+  }
   if (id === "research" && Object.hasOwn(project.config, "upstream")) {
     const problem = upstreamSelectionIssue(project, id, context);
     if (problem) throw new UserError(`cannot approve "research": ${upstreamIssueText(problem)}`);
@@ -212,6 +249,7 @@ function validateApproval(project, pipeline, id, context) {
     const relevant = errors.filter((e) => e.gate.startsWith(`schema:${stage.schema}`)
       || ((id === "script" || (tracked && id === "storyboard")) && e.gate === "facts")
       || (trackedClaims && ["schema:research", "schema:intent", "claim-source"].includes(e.gate))
+      || (id === "storyboard" && e.gate === "code-footage" && e.code === "automatic-sources")
       || (tracked && id === "storyboard" && ["schema:script", "claim-evidence"].includes(e.gate)));
     if (relevant.length) {
       printIssues(relevant);

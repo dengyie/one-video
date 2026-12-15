@@ -1,0 +1,11 @@
+{
+  "title": "黄灯在等什么？",
+  "scenes": [
+    { "id": "hook", "beat": "hook", "question": "黄灯在等什么？", "lines": ["过路口时，", "黄灯在等什么？"] },
+    { "id": "approach", "question": "有哪些人需要通行？", "lines": ["先看路口这边，", "车和单车各有去向。"] },
+    { "id": "signal", "beat": "build", "question": "谁决定先后？", "lines": ["信号灯一变，", "谁先走就有了答案。"] },
+    { "id": "board", "beat": "turn", "question": "三种灯色分别表示什么？", "lines": ["绿灯，放行这一边。", "黄灯，提醒绿灯快结束了。", "到红灯，", "就轮到这一边等一等。"], "claims": ["yellow-phase"] },
+    { "id": "return", "question": "回到路口，切换是怎样发生的？", "lines": ["换个角度看，", "这不就是在轮流排队吗？"] },
+    { "id": "end", "beat": "landing", "question": "这解决了什么问题？", "lines": ["小小一盏灯，", "给交叉的路线排了个顺序。"] }
+  ]
+}

@@ -5,7 +5,9 @@ import { LOUDNESS_DEFAULTS } from "../core/audio-settings.mjs";
 import { ffmpeg, ffprobe } from "../core/ffmpeg.mjs";
 import { readJson, UserError, warn, writeJson } from "../core/project.mjs";
 import { deliveryStemsPath, removeDeliveryStems } from "../core/render-stems.mjs";
-import { measureMix, mixFfmpeg } from "./mix-compare.mjs";
+import { measureMix, mixFfmpeg, readFloatPcm } from "./mix-compare.mjs";
+import { measurePauseBed } from "./pause-bed.mjs";
+import { hasFragments, requireFragmentSources } from "../core/fragment-inputs.mjs";
 import { readMixManifest, sha256 } from "./mix-inputs.mjs";
 import { buildShadowMix } from "./mix.mjs";
 
@@ -117,6 +119,9 @@ async function writeDeliveryAudio({ video, project, cutId, timeline, snapshot, f
       const stems = join(work, "stems");
       mkdirSync(stems);
       const report = await buildShadowMix({ root: project.root, output: mixed, ...input });
+      const target = hasFragments(project) ? requireFragmentSources(project, { narrativeOnly: true }).blueprint.musicArc?.pauseBedDbBelowVoice : null;
+      const pauseBed = target && measurePauseBed(readFloatPcm(join(mixed, "master-voice.wav")), readFloatPcm(join(mixed, "master-music.wav")), manifest, target);
+      if (pauseBed && pauseBed.status !== "pass") warn(`[pause-bed] ${pauseBed.status}: ${pauseBed.reason ?? `${pauseBed.windows.filter((w) => !w.pass).length} pause(s) outside ${target.join("–")} dB below speech`}; see stems.json`);
       const roles = Object.entries(stemSources);
       const trim = `atrim=start_sample=${start}:end_sample=${end},asetpts=N/SR/TB`;
       await mixFfmpeg(["-v", "error", ...roles.flatMap(([, source]) => ["-i", join(mixed, `${source}.wav`)]),
@@ -152,7 +157,7 @@ async function writeDeliveryAudio({ video, project, cutId, timeline, snapshot, f
       const delivered = regenerate ? video : candidate;
       const videoSha256 = await fileHash(delivered);
       writeJson(join(stems, "stems.json"), { version: 1, cutId, frames, sampleRate, startSample: start, sampleCount,
-        manifestSha256: input.digest, normalization: report.master, tracks, videoSha256,
+        manifestSha256: input.digest, normalization: report.master, tracks, videoSha256, ...(pauseBed && { pauseBed }),
         mux: { mode: "external-audio", videoStream: "copy", videoStreamHash: afterHash, audioCodec: "aac",
           bitrate: DELIVERY_AUDIO_BITRATE, loudness } });
       if (regenerate) removeDeliveryStems(video);

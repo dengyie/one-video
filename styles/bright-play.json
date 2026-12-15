@@ -16,5 +16,8 @@
   "camera": { "move": "drift", "amount": 0.35 },
   "transition": "fade",
   "chapterTransition": "cut",
-  "motion": { "pace": "fast", "spring": { "damping": 155 } }
+  "motion": { "pace": "fast", "spring": { "damping": 155 } },
+  "captionBg": "rgba(22,42,46,0.88)",
+  "captionText": "#F8FFFA",
+  "captionHighlight": "#FFE698"
 }

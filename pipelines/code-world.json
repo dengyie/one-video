@@ -1,0 +1,148 @@
+{
+  "name": "code-world",
+  "description": "Pure-code persistent-world explainer (16:9 or 9:16, 60–300 s): one illustrated code-drawn world (tableau with inherit, camera stations, return-to-opening) + game-UI HUD panels + narration-cued entries on a bright palette — no assets stage, no photos, footage, captures, or cutout stickers.",
+  "defaults": {
+    "style": "bright-play",
+    "aspect": "16:9",
+    "fps": 30,
+    "targetSeconds": 180,
+    "drawn": true,
+    "narrationEntries": true,
+    "tts": {
+      "wordTiming": true
+    },
+    "music": {
+      "preset": "pulse",
+      "volume": 0.24,
+      "duckTo": 0.11
+    },
+    "sfx": {
+      "transition": "auto",
+      "overlays": "auto",
+      "motion": "auto",
+      "volume": 0.45
+    },
+    "captions": {
+      "style": "line"
+    },
+    "gates": {
+      "minAssetsPerMinute": 0,
+      "goodAssetsPerMinute": 0,
+      "elementDensity": true
+    }
+  },
+  "sceneMix": {
+    "prefer": [
+      "tableau",
+      "canvas",
+      "kinetic",
+      "stat-cards",
+      "scale-compare",
+      "unit-grid"
+    ],
+    "limit": {
+      "static": 0.2
+    }
+  },
+  "stages": [
+    {
+      "id": "research",
+      "director": "stages/research.md",
+      "purpose": "Dated, sourced facts; every number in the video must come from here — the world is drawn by code, the facts are grounded.",
+      "produces": [
+        "plan/research.json"
+      ],
+      "approval": true,
+      "schema": "research"
+    },
+    {
+      "id": "proposal",
+      "director": "stages/proposal.md",
+      "purpose": "Angle, persistent world metaphor, camera stations, opening/closing return framing, and bright style — one page for the user to approve.",
+      "produces": [
+        "plan/proposal.md"
+      ],
+      "approval": true
+    },
+    {
+      "id": "script",
+      "director": "stages/script.md",
+      "purpose": "Narration per scene written for the ear; key nouns become narrationTerm visual entrances; numbers checked against research.",
+      "produces": [
+        "plan/script.json"
+      ],
+      "approval": true,
+      "schema": "script"
+    },
+    {
+      "id": "storyboard",
+      "director": "stages/storyboard.md",
+      "purpose": "Every frame drawn by code inside a persistent world (tableau with inherit, bright palette, stepped-cliff/city/crowd/threshold/divider/badge) and game-UI HUD panels (hud overlays or canvas), cued by narrationTerm (1.2–1.6 s median, ≤3 s max gap) — no photos, footage, captures, or cutout stickers (drawn gate).",
+      "produces": [
+        "plan/storyboard.json"
+      ],
+      "approval": true,
+      "schema": "storyboard"
+    },
+    {
+      "id": "voice",
+      "director": "stages/voice.md",
+      "purpose": "Sentence-level TTS with measured word timings (tts.wordTiming) so narrationTerm cues land on exact spoken onsets.",
+      "produces": [
+        "plan/timings.json"
+      ],
+      "approval": false,
+      "command": "onevideo tts --sample  →  onevideo tts"
+    },
+    {
+      "id": "compose",
+      "director": "stages/compose.md",
+      "purpose": "Compile the timeline, narration-cued entries, beat-synced BGM bed and SFX.",
+      "produces": [
+        "plan/timeline.json"
+      ],
+      "approval": false,
+      "command": "onevideo music && onevideo timeline"
+    },
+    {
+      "id": "preview",
+      "director": "stages/compose.md",
+      "purpose": "Stills of every scene tiled into out/qc/preview-*.jpg; the user signs off on the picture before the full render.",
+      "produces": [
+        "plan/preview.json"
+      ],
+      "approval": true,
+      "command": "onevideo preview"
+    },
+    {
+      "id": "render",
+      "director": "stages/compose.md",
+      "purpose": "Full-quality Remotion clean master render (plus optional --with-overlays captioned composite).",
+      "produces": [
+        "out/{name}.mp4"
+      ],
+      "approval": false,
+      "command": "onevideo render --with-overlays"
+    },
+    {
+      "id": "review",
+      "director": "stages/review.md",
+      "purpose": "Automated QC (entry density, loudness, BGM bed) plus a look at sampled frames; human sign-off.",
+      "produces": [
+        "plan/review.json"
+      ],
+      "approval": true,
+      "command": "onevideo qc"
+    },
+    {
+      "id": "publish",
+      "director": "stages/publish.md",
+      "purpose": "Captions, chapters, description and credits.",
+      "produces": [
+        "plan/publish.json"
+      ],
+      "approval": false,
+      "command": "onevideo publish"
+    }
+  ]
+}

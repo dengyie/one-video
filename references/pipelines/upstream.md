@@ -10,7 +10,7 @@
 
 ## Schema 与兼容合同
 
-- 明确在支持的 `documentary` / `data-explainer` 非虚构工程开启 `directorIntent` 并配置 `upstream: {version: 1, projectId}`；项目身份稳定且不在不同项目间重用。未配置保持旧流程、manifest、审批及哈希；不改 `timeline.version`。
+- 明确在支持的 `documentary` / `data-explainer` / `code-footage` 非虚构工程开启 `directorIntent` 并配置 `upstream: {version: 1, projectId}`；项目身份稳定且不在不同项目间重用。未配置保持旧流程、manifest、审批及哈希；不改 `timeline.version`。
 - 先登记 [采集素材](../../schemas/materials.schema.json)，再选题。research 和 script 绑定 `plan/materials.json`；研究来源 URL 必须已登记。依 [`upstream-run`](../../schemas/upstream-run.schema.json) / [`upstream-inputs`](../../schemas/upstream-inputs.schema.json) 的 v1 合同记录输入/产物原字节 SHA-256 与目标基线。选中链为 topic → research → proposal/intent → script → shots → storyboard，最后按批准资产锁定。候选及选中索引不替代正式脚本/分镜，变更仅使有依赖的签核过期。合法冻结摘要与私有原文分开；分享私有快照需许可。应用未完成停在 pending，由手册恢复，不跳锁。
 - `onevideo upstream plan` / `next` 默认只读；`next --execute <stage>` 只做一步，不 apply/approve，不自动联网（外呼需 `--allow-network` 并受成本约束）。已审 script 可准备素材，正式下游准备和出片凭当前正式分镜及相关审批；worker 不绕过。
 - `onevideo upstream script --review` 输出 Markdown 文案、逐场事实与证据、素材署名及审阅版本；人工确认后才运行 `onevideo approve script --reviewed <hash>`。哈希覆盖正式稿和已选输入索引。

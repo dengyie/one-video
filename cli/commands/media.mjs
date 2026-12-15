@@ -1,5 +1,6 @@
 // tts / music / timeline / assets / decide
 import { appendFileSync, copyFileSync, mkdirSync, rmSync } from "node:fs";
+import { prepareSectionBed, sectionMusicPlan } from "../lib/audio/section-music.mjs";
 import { join } from "node:path";
 import { UserError, loadProject, readJson, writeJson, log, warn } from "../lib/core/project.mjs";
 import { runTts, ttsConfig } from "../lib/voice/tts.mjs";
@@ -13,6 +14,7 @@ import { ask } from "../lib/llm/client.mjs";
 import { projectCosts } from "../lib/core/costs.mjs";
 import { DIMENSIONS } from "../lib/timeline/index.mjs";
 import { recordAudioManifest } from "../lib/timeline/audio-manifest.mjs";
+import { withFragmentRangeProvenance } from "../lib/timeline/fragment-provenance.mjs";
 import { spokenLength } from "../lib/core/text.mjs";
 import { parseRects } from "../lib/vision/capture.mjs";
 import { findScreen, frameRgb } from "../lib/vision/screen.mjs";
@@ -105,8 +107,10 @@ export async function timeline(args) {
   printIssues(res.issues);
   if (res.errors.length && !args.force) throw new UserError(`${res.errors.length} error(s); fix them (or --force to write anyway)`);
   if (!res.timeline) throw new UserError(`${res.errors.length} error(s) before the timeline could compile; fix them first`);
-  writeJson(project.paths.timeline, res.timeline);
-  const t = res.timeline;
+  const sectionPlan = sectionMusicPlan(res.timeline);
+  if (sectionPlan) prepareSectionBed(project.root, sectionPlan);
+  const t = withFragmentRangeProvenance(project, res.timeline);
+  writeJson(project.paths.timeline, t);
   await recordAudioManifest(project, t);
   log(`timeline: ${t.scenes.length} scenes, ${t.duration.toFixed(1)}s (${t.totalFrames} frames @ ${t.fps}fps) → plan/timeline.json`);
 }

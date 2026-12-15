@@ -1,0 +1,17 @@
+{
+  "name": "code-footage-demo",
+  "title": "黄灯在等什么？",
+  "pipeline": "code-footage",
+  "style": "bright-paper",
+  "aspect": "16:9",
+  "width": 1280,
+  "height": 720,
+  "targetSeconds": 29,
+  "directorIntent": true,
+  "soundDirection": true,
+  "tts": { "provider": "fish-s3", "model": "relay/s3-pro", "voice": "female", "tempo": "auto" },
+  "music": { "preset": "documentary", "volume": 0.48, "duckTo": 0.27 },
+  "sfx": { "transition": "auto", "motion": "auto", "volume": 0.55 },
+  "captions": { "preset": "documentary-bar" },
+  "gates": { "maxStill": 3 }
+}

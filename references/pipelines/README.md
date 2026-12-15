@@ -15,6 +15,8 @@
 
 ## 数据流、时钟与依赖
 
+制作类型：[代码＋素材 / Code + Footage](code-footage.md) 是单独可选的项目 manifest，沿用下列轨道边界。
+
 片段用 storyboard 的 `type` 逐场选用；这是画面管线，不是根目录的整片制作 manifest：
 [纸艺解说](paper-explainer.md)（纯代码）、[拼贴](collage.md)（代码 + 素材）、
 [数据动画](data-animation.md)（纯代码）。同一纯代码样片可用纸艺和数据动画；

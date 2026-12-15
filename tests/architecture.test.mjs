@@ -20,8 +20,9 @@ const ALLOWED = {
   script: ["core", "llm", "prompts"],
   shotplan: ["core", "llm", "prompts"],
   generate: ["prompts", "llm", "vision", "assets", "core"], assets: ["generate", "llm", "prompts", "vision", "core"], archive: ["core"],
-  timeline: ["captions", "vision", "library", "audio", "assets", "core"],
-  review: ["timeline", "captions", "voice", "library", "core"], publish: ["review", "timeline", "captions", "voice", "core"],
+  fragments: ["core"],
+  timeline: ["captions", "vision", "library", "audio", "assets", "fragments", "core"],
+  review: ["timeline", "captions", "voice", "library", "fragments", "core"], publish: ["review", "timeline", "captions", "voice", "core"],
   soundtrack: ["audio", "core", "library", "review", "timeline"],
 };
 

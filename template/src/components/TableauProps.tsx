@@ -1,8 +1,12 @@
 import React from "react";
 import { crowdRow, hash } from "../../../shared/tableau.mjs";
 
-type PropState = { x: number; y: number; spread: number; size: number; h: number; speed: number; count: number; seed: number; opacity: number; enter: number; side?: string };
-type Props = { s: PropState; W: number; H: number };
+type PropState = {
+  x: number; y: number; spread: number; size: number; h: number; speed: number; count: number; seed: number;
+  opacity: number; enter: number; side?: string; text?: string; subtext?: string; status?: string;
+  color?: string; variant?: string; leftLabel?: string; rightLabel?: string; dx?: number; dy?: number;
+};
+type Props = { s: PropState; W: number; H: number; font?: string };
 
 const CITY_COLORS = ["#f5ad73", "#84cfd6", "#eb9db1", "#a3a4e4", "#f3ca72", "#94c6ae"];
 export const City: React.FC<Props> = ({ s, W, H }) => {
@@ -75,3 +79,89 @@ export const Crowd: React.FC<Props & { t: number }> = ({ s, W, H, t }) => (
     })}
   </g>
 );
+
+export const Threshold: React.FC<Props> = ({ s, W, H, font = "sans-serif" }) => {
+  const color = s.color ?? "#d97706";
+  const span = s.spread * W * s.enter;
+  const x0 = s.x * W - (s.spread * W) / 2, x1 = x0 + span, y = s.y * H;
+  const u = Math.min(W, H) / 1080;
+  const labelW = s.text ? Math.max(120 * u, ([...s.text].length * 26 + 44) * u) : 0;
+  return (
+    <g opacity={s.opacity * s.enter}>
+      <line x1={x0} y1={y} x2={x1} y2={y} stroke="#fffaf0" strokeWidth={7 * u} strokeDasharray={`${18 * u} ${12 * u}`} strokeLinecap="round" opacity="0.85" />
+      <line x1={x0} y1={y} x2={x1} y2={y} stroke={color} strokeWidth={4 * u} strokeDasharray={`${18 * u} ${12 * u}`} strokeLinecap="round" />
+      {s.text && (
+        <g transform={`translate(${x0 + s.spread * W - labelW} ${y - 44 * u})`}>
+          <rect width={labelW} height={36 * u} rx={10 * u} fill="#fffaf0" stroke={color} strokeWidth={2.5 * u} />
+          <text x={labelW / 2} y={25 * u} textAnchor="middle" fill="#202a41" fontFamily={font} fontSize={22 * u} fontWeight="800">{s.text}</text>
+        </g>
+      )}
+    </g>
+  );
+};
+
+export const Divider: React.FC<Props> = ({ s, W, H, font = "sans-serif" }) => {
+  const color = s.color ?? "#c23b5a";
+  const u = Math.min(W, H) / 1080;
+  const x = s.x * W, top = (s.y - s.h / 2) * H, height = s.h * H * s.enter;
+  const rift = s.variant === "rift";
+  const segs = 10;
+  const d = rift
+    ? `M ${x} ${top} ` + Array.from({ length: segs }, (_, i) => {
+      const py = top + ((i + 1) / segs) * height;
+      const j = i === segs - 1 ? 0 : (i % 2 === 0 ? 1 : -1) * (12 + 10 * hash(i, 29)) * u;
+      return `L ${x + j} ${py}`;
+    }).join(" ")
+    : `M ${x} ${top} L ${x} ${top + height}`;
+  const pill = (label: string, side: -1 | 1) => {
+    const pw = Math.max(120 * u, ([...label].length * 24 + 44) * u);
+    const px = side < 0 ? x - 26 * u - pw : x + 26 * u;
+    return (
+      <g transform={`translate(${px} ${top + 14 * u})`}>
+        <rect width={pw} height={40 * u} rx={12 * u} fill="#fffaf0" stroke={color} strokeWidth={2.5 * u} />
+        <text x={pw / 2} y={28 * u} textAnchor="middle" fill="#202a41" fontFamily={font} fontSize={22 * u} fontWeight="800">{label}</text>
+      </g>
+    );
+  };
+  return (
+    <g opacity={s.opacity * s.enter}>
+      <path d={d} fill="none" stroke="#fffaf0" strokeWidth={(rift ? 10 : 7) * u} strokeLinecap="round" strokeLinejoin="round" opacity="0.85" />
+      <path d={d} fill="none" stroke={color} strokeWidth={(rift ? 5.5 : 3.5) * u} strokeLinecap="round" strokeLinejoin="round" />
+      {s.leftLabel && pill(s.leftLabel, -1)}
+      {s.rightLabel && pill(s.rightLabel, 1)}
+    </g>
+  );
+};
+
+export const Badge: React.FC<Props> = ({ s, W, H, font = "sans-serif" }) => {
+  const color = s.color ?? "#006c60";
+  const u = Math.min(W, H) / 1080;
+  const ax = s.x * W, ay = s.y * H;
+  const bx = ax + (s.dx ?? 0) * W, by = ay + (s.dy ?? -0.1) * H;
+  const mainLen = [...(s.text ?? "")].length, subLen = [...(s.subtext ?? "")].length;
+  const hasStatus = s.status === "ok" || s.status === "no" || s.status === "warn";
+  const bw = Math.max(136 * u, (Math.max(mainLen * 24, subLen * 18) + (hasStatus ? 64 : 36)) * u);
+  const bh = (s.subtext ? 70 : 44) * u;
+  const mark = s.status === "ok" ? { ch: "✓", fg: "#052e16", bg: "#dcfce7" } : s.status === "no" ? { ch: "✗", fg: "#4c0519", bg: "#ffe4e6" } : s.status === "warn" ? { ch: "!", fg: "#451a03", bg: "#fef3c7" } : null;
+  const scale = 0.85 + 0.15 * s.enter;
+  return (
+    <g opacity={s.opacity * s.enter}>
+      {(s.dx || s.dy) && <>
+        <line x1={ax} y1={ay} x2={bx} y2={by} stroke="#fffaf0" strokeWidth={5 * u} strokeLinecap="round" opacity="0.85" />
+        <line x1={ax} y1={ay} x2={bx} y2={by} stroke={color} strokeWidth={2.5 * u} strokeLinecap="round" />
+        <circle cx={ax} cy={ay} r={5.5 * u} fill={color} stroke="#fffaf0" strokeWidth={2 * u} />
+      </>}
+      <g transform={`translate(${bx} ${by}) scale(${scale}) translate(${-bw / 2} ${-bh / 2})`}>
+        <rect width={bw} height={bh} rx={12 * u} fill="#fffaf0" stroke={color} strokeWidth={2.8 * u} />
+        <text x={16 * u} y={(s.subtext ? 30 : 30) * u} fill="#111827" fontFamily={font} fontSize={23 * u} fontWeight="800">{s.text}</text>
+        {s.subtext && <text x={16 * u} y={56 * u} fill="#1f2937" fontFamily={font} fontSize={17 * u} fontWeight="700">{s.subtext}</text>}
+        {mark && (
+          <g transform={`translate(${bw - 24 * u} ${bh / 2})`}>
+            <circle r={14 * u} fill={mark.bg} />
+            <text y={6 * u} textAnchor="middle" fill={mark.fg} fontFamily={font} fontSize={18 * u} fontWeight="900">{mark.ch}</text>
+          </g>
+        )}
+      </g>
+    </g>
+  );
+};

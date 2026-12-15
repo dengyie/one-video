@@ -35,7 +35,7 @@ export function transitionSfx(cfg, type) {
 
 // Overlay sounds: an overlay's `sfx` names one, "auto" picks by type, null mutes; with
 // config.sfx.overlays = "auto" every overlay without its own `sfx` gets the auto sound.
-export const OVERLAY_SFX = { word: "ui-pop", icon: "ui-pop", burst: "ui-pop", confetti: "success-sting", arrow: "swish", mark: "marker", callout: "click", stamp: "impact", "lower-third": "whoosh-soft", spotlight: "swell", flash: "boom", image: "ui-pop", sticker: "ui-pop", lottie: "ui-pop" };
+export const OVERLAY_SFX = { word: "ui-pop", icon: "ui-pop", burst: "ui-pop", confetti: "success-sting", arrow: "swish", mark: "marker", callout: "click", stamp: "impact", "lower-third": "whoosh-soft", spotlight: "swell", flash: "boom", image: "ui-pop", sticker: "ui-pop", lottie: "ui-pop", hud: "ui-pop" };
 export function overlaySound(ov, cfg) {
   const s = ov.sfx === undefined ? (cfg?.overlays === "auto" ? "auto" : null) : ov.sfx;
   if (!s) return null;
@@ -152,7 +152,7 @@ export function createSfxCuePlan(config, fps, { automaticLimit = Infinity } = {}
     boundaryAccent(b) {
       const sound = b.sfx !== undefined ? b.sfx : cfg.transition === null && config?.transition === null
         ? null : transitionSfx(cfg.transition, b.type) ?? undefined;
-      return { ...(sound !== undefined && { sound }), volume: r3(cfg.volume * 0.7) };
+      return { ...(sound !== undefined && { sound }), ...(b.bridgeSound && { bridgeSound: true }), volume: r3(cfg.volume * 0.7) };
     },
     resolve(scenes, { root, errors, catalog, soundDirection, accents = [] }) {
       const direction = soundDirection && directedSfx(soundDirection, fps);
@@ -160,10 +160,20 @@ export function createSfxCuePlan(config, fps, { automaticLimit = Infinity } = {}
       const separate = (c) => ownership.get(c).authored || !accentFrames.has(Math.round(c.at * fps));
       const scheduled = cues.filter((c) => separate(c) && (!direction || ownership.get(c).authored && direction.apply(c, ownership.get(c))));
       const occupied = new Set(scheduled.map(({ at }) => Math.round(at * fps)));
+      const recordings = new Map();
+      const recording = ({ src }) => {
+        if (!recordings.has(src)) {
+          const file = root && join(root, "public", src);
+          recordings.set(src, file && existsSync(file) ? sha256(file) : src);
+        }
+        return recordings.get(src);
+      };
       for (const { frame, kind, sceneId, sound = kind === "cut" ? "whoosh-soft" : kind === "reveal" ? "impact" : "swish",
-        volume = r3(cfg.volume * 0.65) } of accents) {
-        if (!sound || !volume || occupied.has(frame)) continue;
+        volume = r3(cfg.volume * 0.65), bridgeSound } of accents) {
+        if (!sound || !volume || (occupied.has(frame) && !bridgeSound)) continue;
         const cue = { at: r3(frame / fps), volume, sound, src: sfxFile(sound) };
+        if (bridgeSound && occupied.has(frame) && scheduled.some((c) =>
+          c.volume && Math.round(c.at * fps) === frame && recording(c) === recording(cue))) continue;
         if (direction && !direction.apply(cue, { sceneId, authored: true })) continue;
         occupied.add(frame);
         scheduled.push(cue);
@@ -296,6 +306,7 @@ export function prepareSfx(project, { names: extra, force, reserve = false, allo
   if ((reserve && !timeline?.soundDirection) || !timeline) {
     const { sfx } = resolveSfxSettings(project.config);
     for (const name of sfxInventory(sfx, plan.storyboard, catalog, lock.motion)) names.add(name);
+    for (const { bridgeOut } of plan.fragments ?? []) if (bridgeOut?.sfx) names.add(bridgeOut.sfx);
   }
   const scheduled = new Set((timeline?.sfx ?? []).map((cue) => cue.sound));
   for (const name of scheduled) names.add(name);

@@ -1,6 +1,8 @@
 import { readdirSync, realpathSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { fileSha256 } from "./content-hash.mjs";
+import { requireFragmentSources } from "./fragment-inputs.mjs";
+import { loadProject } from "./project.mjs";
 
 function within(root, path) {
   const rel = relative(root, path);
@@ -25,6 +27,10 @@ function hashPaths(root, paths) {
 
 export function previewInputs(root, timeline) {
   const paths = [["plan/timeline.json"]];
+  if (timeline.fragments?.length) {
+    const { files, mediaFiles } = requireFragmentSources(loadProject(root));
+    for (const path of [...files, ...mediaFiles]) paths.push([path]);
+  }
   const media = (file, directory) => { if (file) paths.push([`public/${file}`, directory]); };
   for (const asset of Object.values(timeline.assets ?? {})) {
     media(asset.src);

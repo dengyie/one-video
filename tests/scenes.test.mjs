@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { styleDef } from "../cli/lib/core/project.mjs";
 import { anchorNames, compileTimeline, motionCues, overlaySound, screenEvents } from "../cli/lib/timeline/index.mjs";
 import { findScreen } from "../cli/lib/vision/screen.mjs";
 import { normRects, parseRects } from "../cli/lib/vision/capture.mjs";
@@ -82,6 +83,17 @@ test("fragment compilation isolates styles, keeps layers and shares its event cl
   assert.ok(motionCues(paper).some(({ role, at }) => role === "page" && at === 3));
   assert.deepEqual(data.props.series.map(({ value }) => value), [0, 20.5]);
   assert.deepEqual(Object.values(timeline.assets).map(({ kind }) => kind), ["image", "video"]);
+});
+
+test("a blueprint fragment keeps its explicit theme and uses the new scene's cue clock", () => {
+  const theme = styleDef("bright-play");
+  const { timeline, errors } = compileFragments([fragments[0]], {
+    fragments: [{ id: "rain", sceneIds: ["paper"], theme }],
+  });
+  assert.deepEqual(errors, []);
+  assert.equal(timeline.scenes[0].fragmentId, "rain");
+  assert.equal(timeline.scenes[0].theme, theme);
+  assert.equal(timeline.scenes[0].props.pieces[1].t, 3);
 });
 
 test("fragment compiler rejects media in pure-code scenes and validates collage asset kinds and cues", () => {
