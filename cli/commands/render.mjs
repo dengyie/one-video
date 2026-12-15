@@ -250,7 +250,7 @@ async function measureFragments(video, tl, scenes, offset, config) {
   const results = [];
   for (const [i, scene] of scenes.entries()) {
     const selection = selections[i];
-    const visual = fragmentVisualMetrics(selection.frames.map((frame) => frames.get(frame)), selection.frames, selection.end, tl.fps, config);
+    const visual = fragmentVisualMetrics(selection.frames.map((frame) => frames.get(frame)), selection.frames, selection.end, tl.fps, config, scene.id);
     const startSample = Math.round(scene.from * sampleRate / tl.fps) - stemStart;
     const endSample = Math.round((scene.from + scene.durationInFrames) * sampleRate / tl.fps) - stemStart;
     const audio = (endSample - startSample) / sampleRate < 0.4 ? null : Object.fromEntries(await Promise.all(

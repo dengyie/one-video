@@ -39,6 +39,11 @@ test("visual measurements ignore transition spans, and include a static tail", (
   assert.equal(results.staticRatio, 0.8);
   assert.equal(results.maxNoveltyGapSeconds, 61 / 24);
   assert.equal(fragmentVisualMetrics([samples[0]], [32], 33, 24, settings).staticRatio, null);
+  const blank = new Uint8Array(100);
+  const graphic = Uint8Array.from(blank, (_, i) => i < 3 ? 80 : 0);
+  assert.deepEqual(fragmentVisualMetrics([blank, graphic], [0, 6], 12, 24, settings).noveltyEvents, [6]);
+  const mixed = fragmentQualityConfig("pure-code", { sceneProfiles: { paper: "code-plus-footage" } });
+  assert.deepEqual(fragmentVisualMetrics([blank, graphic], [0, 6], 12, 24, mixed, "paper").noveltyEvents, []);
 });
 
 test("bounded retry only selects results that heal a failure without losing good or measured checks", () => {

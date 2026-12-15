@@ -1,10 +1,10 @@
 import { UserError } from "../core/project.mjs";
 
 const PROFILES = {
-  "pure-code": { maxNoveltyGapSeconds: 2.5, maxStaticRatio: 0.55, minMusicVsVoiceLu: -20, maxMusicVsVoiceLu: -10 },
-  "code-plus-footage": { maxNoveltyGapSeconds: 3.5, maxStaticRatio: 0.45, minMusicVsVoiceLu: -22, maxMusicVsVoiceLu: -11 },
+  "pure-code": { noveltyShare: 0.02, maxNoveltyGapSeconds: 2.5, maxStaticRatio: 0.55, minMusicVsVoiceLu: -20, maxMusicVsVoiceLu: -10 },
+  "code-plus-footage": { noveltyShare: 0.06, maxNoveltyGapSeconds: 3.5, maxStaticRatio: 0.45, minMusicVsVoiceLu: -22, maxMusicVsVoiceLu: -11 },
 };
-const SAMPLING = { maxRetries: 2, sampleFps: 4, staticDelta: 1.2, noveltyDelta: 20, noveltyShare: 0.06 };
+const SAMPLING = { maxRetries: 2, sampleFps: 4, staticDelta: 1.2, noveltyDelta: 20 };
 const object = (value) => value && typeof value === "object" && !Array.isArray(value);
 const reject = (field) => { throw new UserError(`invalid fragment quality setting: ${field}`); };
 
@@ -29,12 +29,12 @@ export function fragmentQualityConfig(profile, config = {}, sceneIds = null) {
   between(settings.sampleFps, 1, 12, "sampleFps");
   between(settings.staticDelta, 0.1, 255, "staticDelta");
   between(settings.noveltyDelta, 1, 255, "noveltyDelta");
-  between(settings.noveltyShare, 0.001, 1, "noveltyShare");
   for (const [id, value] of Object.entries(sceneProfiles)) if (!Object.hasOwn(PROFILES, value)) reject(`sceneProfiles.${id}`);
   const limits = Object.fromEntries(Object.entries(PROFILES).map(([name, defaults]) => {
     const overrides = Object.hasOwn(profiles, name) ? profiles[name] : {};
     keys(overrides, Object.keys(defaults), `profiles.${name}`);
     const values = { ...defaults, ...overrides };
+    between(values.noveltyShare, 0.001, 1, `${name}.noveltyShare`);
     between(values.maxNoveltyGapSeconds, 0.1, Number.MAX_SAFE_INTEGER, `${name}.maxNoveltyGapSeconds`);
     between(values.maxStaticRatio, 0, 1, `${name}.maxStaticRatio`);
     between(values.minMusicVsVoiceLu, -60, 0, `${name}.minMusicVsVoiceLu`);
@@ -64,15 +64,18 @@ function compare(a, b, delta) {
   return { mean: sum / a.length, share: changed / a.length };
 }
 
-export function fragmentVisualMetrics(samples, frames, end, fps, config) {
+const profileFor = (config, id) => Object.hasOwn(config.sceneProfiles, id) ? config.sceneProfiles[id] : config.profile;
+
+export function fragmentVisualMetrics(samples, frames, end, fps, config, id) {
   if (samples.length < 2 || samples.length !== frames.length) {
     return { samples: samples.length, staticRatio: null, maxNoveltyGapSeconds: null, noveltyEvents: [] };
   }
   let anchor = 0, gap = 0, staticPairs = 0;
   const noveltyEvents = [];
+  const { noveltyShare } = config.profiles[profileFor(config, id)];
   for (let i = 1; i < samples.length; i++) {
     if (compare(samples[i], samples[i - 1], config.noveltyDelta).mean < config.staticDelta) staticPairs++;
-    if (compare(samples[i], samples[anchor], config.noveltyDelta).share >= config.noveltyShare) {
+    if (compare(samples[i], samples[anchor], config.noveltyDelta).share >= noveltyShare) {
       gap = Math.max(gap, frames[i] - frames[anchor]);
       anchor = i;
       noveltyEvents.push(frames[i]);
@@ -83,7 +86,7 @@ export function fragmentVisualMetrics(samples, frames, end, fps, config) {
 }
 
 export function scoreFragment({ scene, visual, audio, expectVoice, expectMusic }, config) {
-  const profile = Object.hasOwn(config.sceneProfiles, scene.id) ? config.sceneProfiles[scene.id] : config.profile;
+  const profile = profileFor(config, scene.id);
   const limits = config.profiles[profile];
   const musicVsVoiceLu = audio && audio.music !== null && audio.voice !== null
     ? audio.music - audio.voice : null;
