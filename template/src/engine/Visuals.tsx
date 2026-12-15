@@ -17,7 +17,7 @@ import { isFrameLowerThird, Overlays } from "../components/Overlay";
 import { SCENES } from "../scenes";
 import { canvasBackdrop } from "../scenes/Canvas";
 import { closingFade, dipOpacity, throughScale, transitionProgress, whipBlur, wipeMask, zoomScale } from "../../../shared/transition.mjs";
-import { backgroundDepth, backgroundMotion } from "../../../shared/background-motion.mjs";
+import { backdropMediaMotion, backgroundDepth, backgroundMotion } from "../../../shared/background-motion.mjs";
 
 // Unit vector the incoming scene travels along: "left" means it enters from the right.
 const DIR: Record<Direction, [number, number]> = { left: [1, 0], right: [-1, 0], up: [0, 1], down: [0, -1] };
@@ -262,7 +262,7 @@ const SceneVisual: React.FC<{ scene: Scene; theme: Theme }> = ({ scene, theme })
           header={scene.header && <Header title={scene.header.title} subtitle={scene.header.subtitle} />}
         >
           {scene.backdrop
-            ? <><MediaFill asset={scene.backdrop.asset} motion={scene.layers ? "none" : scene.backdrop.motion} dim={scene.backdrop.dim} blur={scene.backdrop.blur} startFrom={scene.backdrop.startFrom} grade={scene.backdrop.grade} /><Credit asset={scene.backdrop.asset} corner="bottom-right" /></>
+            ? <><MediaFill asset={scene.backdrop.asset} motion={backdropMediaMotion(scene.backdrop.motion, !!scene.layers)} dim={scene.backdrop.dim} blur={scene.backdrop.blur} startFrom={scene.backdrop.startFrom} grade={scene.backdrop.grade} /><Credit asset={scene.backdrop.asset} corner="bottom-right" /></>
             : collage ? <CollageBackdrop />
               : scene.layers ? <Freeze frame={0}><Backdrop variant={scene.background ?? "default"} /></Freeze>
                 : scene.background && scene.background !== "default" && scene.background !== theme.background && <Backdrop variant={scene.background} />}
