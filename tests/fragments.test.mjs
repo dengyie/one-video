@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { loadProject, ONEVIDEO_ROOT, styleDef, writeJson } from "../cli/lib/core/project.mjs";
 import { requireFragmentApproval } from "../cli/lib/core/state.mjs";
+import { previewInputs } from "../cli/lib/core/preview-inputs.mjs";
 import { run } from "../cli/lib/core/ffmpeg.mjs";
 import { ensureClipFrames } from "../cli/lib/assets/project.mjs";
 import { countFrames } from "../cli/lib/assets/media.mjs";
@@ -395,6 +396,20 @@ test("fragment manifests accept Internet Archive provenance", (t) => {
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const plan = loadPlan(loadProject(root));
   assert.ok(plan.assets.items.some(({ via }) => via === "archive"));
+});
+
+test("preview inputs hash a WebM source as a file, not a depth directory", (t) => {
+  const fixture = baseMixedFixture();
+  const [video] = fixture["plan/fragments/f2_evidence/assets.json"].items;
+  Object.assign(video, { kind: "video", file: "assets/sample.webm" });
+  fixture["public/assets/sample.webm"] = "fixture clip";
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const { timeline } = checkProject(project, { visualOnly: true });
+  writeJson(project.paths.timeline, timeline);
+  assert.equal(timeline.assets[video.id].depth, undefined);
+  assert.ok(previewInputs(root, timeline)["public/assets/sample.webm"]);
 });
 
 test("local video frame cache reads fragment manifests and changes with source bytes", async (t) => {
