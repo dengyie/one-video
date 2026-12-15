@@ -95,6 +95,17 @@ test("a canvas containing only a title is not an authored explanation", () => {
   assert.deepEqual(errors([clip, storyboard.scenes.at(-1)]), []);
 });
 
+test("a default stat or a title that morphs into a bar explains on canvas", () => {
+  const clip = storyboard.scenes[0];
+  const stat = { id: "count", value: 3, text: "信号阶段", x: 960, y: 540 };
+  const morph = { id: "sequence", type: "text", text: "信号阶段", x: 960, y: 540, morph: [{ at: 1, type: "bar", value: 3 }] };
+  for (const item of [stat, morph]) {
+    const scenes = [clip, { id: "chart", type: "canvas", props: { items: [item] } }];
+    assert.deepEqual(schemaGate("storyboard", { scenes }), []);
+    assert.deepEqual(errors(scenes), []);
+  }
+});
+
 test("automatic sources do not bring asset credits back into code-footage picture", async () => {
   const clip = storyboard.scenes[0];
   const sources = { id: "sources", type: "sources", duration: 2, props: {} };

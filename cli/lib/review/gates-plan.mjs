@@ -13,6 +13,7 @@ import { GATE_DEFAULTS, STATIC_TYPES, issue } from "./issue.mjs";
 
 const DEFAULT_HOLD_EST = 0.5;
 const EXPLANATORY_TYPES = new Set(["bullets", "canvas", "tableau", "timeline", "map", "line-chart", "bar-race", "bar-compare", "price-chart", "unit-grid", "scale-compare", "stat-cards", "compare", "share"]);
+const explainsOnCanvas = (type) => type !== undefined && !["text", "dot", "image"].includes(type);
 
 function authoredExplanation({ type, props }) {
   if (type !== "canvas") return EXPLANATORY_TYPES.has(type);
@@ -20,7 +21,7 @@ function authoredExplanation({ type, props }) {
   const ids = new Set(items.map(({ id }) => id));
   const labels = new Set(items.filter(({ type }) => type === "text").map(({ text }) => text?.trim()).filter(Boolean));
   return labels.size > 1
-    || items.some(({ type }) => type && !["text", "dot", "image"].includes(type))
+    || items.some(({ type, morph }) => explainsOnCanvas(type ?? "stat") || morph?.some((state) => explainsOnCanvas(state.type)))
     || (props?.links ?? []).some(({ from, to }) => from !== to && ids.has(from) && ids.has(to));
 }
 
