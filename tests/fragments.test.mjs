@@ -302,6 +302,21 @@ test("fragment validate offers target timing checks despite absent sibling board
   assert.deepEqual(local.timeline.fragments.map(({ id, from, to }) => [id, from, to]), [["f2_evidence", 0, 179]]);
 });
 
+test("target validation does not apply whole-cut static or media quotas", (t) => {
+  const fixture = baseMixedFixture({ config: { gates: { staticRatioMax: 0.3, minAssetsPerMinute: 4 } } });
+  fixture["plan/fragments/f1_world/storyboard.json"].scenes.push({ id: "extra", type: "title", duration: 1, props: { title: "Opening" } });
+  fixture["plan/blueprint.json"].fragments[0].sceneIds.push("extra");
+  fixture["plan/script.json"].scenes.splice(1, 0, { id: "extra", fragmentId: "f1_world", beat: "setup" });
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const aggregate = ({ gate, msg }) => gate === "slideshow" || gate === "density" && msg.includes("/min");
+  assert.deepEqual(checkProject(project).issues.filter(aggregate).filter(({ level }) => level === "error"), []);
+  const result = checkProject(project, { plan: loadPlan(project, { target: "f1_world" }), visualOnly: true });
+  assert.ok(result.timeline);
+  assert.deepEqual(result.issues.filter(aggregate), []);
+});
+
 test("fragment approvals lock script and blueprint together and track local board inputs", (t) => {
   const fixture = baseMixedFixture();
   const board = "plan/fragments/f1_world/storyboard.json";
