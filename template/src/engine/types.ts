@@ -32,20 +32,22 @@ export type TransitionSpec = { type: Transition; duration?: number; direction?: 
 // `focus`: where a through transition dives, in frame coordinates of the outgoing scene's layer
 // before its shot track ("screen": already on screen).
 export type Focus = { x: number; y: number; layer: "content" | "backdrop" | "screen" };
-export type TransitionIn = { type: Transition; frames: number; lead: number; direction: Direction; easing?: TransitionEasing; focus?: Focus; intent?: TransitionIntent };
-export type TransitionOut = { type: Transition; frames: number; tail: number; direction: Direction; easing?: TransitionEasing; nextOpaque: boolean; focus?: Focus; intent?: TransitionIntent };
+export type TransitionIn = { type: Transition; frames: number; lead: number; direction: Direction; easing?: TransitionEasing; focus?: Focus; intent?: TransitionIntent; solidCrossfade?: boolean };
+export type TransitionOut = { type: Transition; frames: number; tail: number; direction: Direction; easing?: TransitionEasing; nextOpaque: boolean; focus?: Focus; intent?: TransitionIntent; solidCrossfade?: boolean };
 export type CameraMove = "static" | "drift" | "push" | "pull" | "pan-left" | "pan-right" | "rise" | "handheld";
 export type Camera = { move: CameraMove; amount?: number };
 export type Background = "default" | "plain" | "grid" | "stars" | "aurora" | "particles" | "waves" | "media";
 
 export type Overlay = {
-  type: "lottie" | "icon" | "burst" | "confetti" | "arrow" | "mark" | "callout" | "stamp" | "lower-third" | "spotlight" | "flash" | "image" | "sticker" | "word";
+  type: "lottie" | "icon" | "burst" | "confetti" | "arrow" | "mark" | "callout" | "stamp" | "lower-third" | "spotlight" | "flash" | "image" | "sticker" | "word" | "hud";
   t: number; end: number;
   x?: number; y?: number; size?: number; color?: string;
   src?: string; loop?: boolean; speed?: number;
   icon?: string; label?: string; ring?: boolean; count?: number; origin?: "top" | "point";
   from?: [number, number]; to?: [number, number]; curve?: number;
   kind?: "circle" | "box" | "underline" | "highlight" | "strike"; rect?: [number, number, number, number];
+  hud?: "route-tree" | "comment-feed" | "progress-bar" | "lock" | "choice-card" | "counter";
+  entries?: string[]; value?: number; max?: number; locked?: boolean; scan?: boolean;
   // Pinned to a scene element (its data-anchor name) at `place`; x/y/rect are the fallback.
   on?: string; place?: "center" | "top" | "bottom" | "left" | "right" | "top-left" | "top-right" | "bottom-left" | "bottom-right"; offset?: [number, number];
   text?: string; subtitle?: string; side?: "left" | "right"; rotate?: number;
@@ -76,7 +78,9 @@ export type Shot = { t: number; zoom: number; x: number; y: number; rotate: numb
 export type GradeSpec = import("../../../shared/grade.mjs").GradeSpec;
 
 export type Scene = {
+  chapterCard?: { title: string; number: number; frames: number };
   id: string;
+  fragmentId?: string;
   theme?: Theme;
   type: string;
   from: number;
@@ -91,7 +95,7 @@ export type Scene = {
   transitionOut: TransitionOut | null;
   camera: Camera;
   opaque: boolean;
-  header: { title: string; subtitle?: string } | null;
+  header: { title: string; subtitle?: string; variant?: "field-note" } | null;
   background: Background | null;
   backdrop: { asset: string; dim: number; blur: number; motion: "in" | "out" | "left" | "right" | "up" | "none"; startFrom: number; grade?: GradeSpec | false } | null;
   captions: boolean;
@@ -155,6 +159,7 @@ export type Timeline = {
   sfx: { sound: string; src: string; at: number; volume: number; duration?: number; endFrame?: number }[];
   soundDirection?: { scenes: { music: { fromFrame: number; toFrame: number; mode: "play" | "duck" | "silent"; gain: number }[] }[] };
   chapters: { title: string; start: number }[];
+  fragments?: { id: string; title: string; pipeline: string; style: string; beat: string; energy: number; from: number; to: number; durationInFrames: number; start: number; duration: number; sceneIds: string[] }[];
   assets: Record<string, Asset>;
   icons?: Record<string, { body: string; viewBox: string }>;
   lottie?: Record<string, any>;

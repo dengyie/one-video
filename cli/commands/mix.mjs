@@ -17,7 +17,9 @@ export async function mix(args) {
     const audio = video && readQcBounds(video)?.audio;
     if (video && !audio) throw new UserError("render has no verified audio manifest; render the requested cut again");
     const file = audio ? project.p(audio.path) : project.p("plan", "audio", `${cutId}.json`);
-    const input = readMixManifest(project, file, cutId, audio, { musicEntry: audio ? null : selectedMusicEntry(effectiveMusicConfig(project.root, project.config)) });
+    const input = readMixManifest(project, file, cutId, audio, {
+      musicEntry: audio ? null : () => selectedMusicEntry(effectiveMusicConfig(project.root, project.config)),
+    });
     const output = project.p("out", "mix", cutId);
     const report = await buildShadowMix({ root: project.root, output, ...input,
       comparison: video && { video, frames: audio.frames } });

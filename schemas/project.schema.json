@@ -36,6 +36,10 @@
         "videoProvider": { "enum": ["relay", "local"] }
       }
     },
+    "mode": {
+      "enum": ["single", "fragmented"],
+      "description": "Production mode: single pipeline (default) or multi-fragment blueprint."
+    },
     "productionMode": {
       "enum": ["draft", "preview", "release"]
     },

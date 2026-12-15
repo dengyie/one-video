@@ -414,6 +414,10 @@
           ],
           "additionalProperties": false,
           "properties": {
+            "variant": {
+              "const": "field-note",
+              "description": "Compact frame-fixed place/date note for material-led shots."
+            },
             "title": {
               "type": "string"
             },
@@ -706,7 +710,8 @@
             "flash",
             "image",
             "sticker",
-            "word"
+            "word",
+            "hud"
           ]
         },
         "narrationTerm": { "$ref": "#/$defs/narrationTerm" },
@@ -956,11 +961,27 @@
             "type"
           ],
           "description": "word overlay entrance"
-        }
+        },
+        "hud": {
+          "enum": [
+            "route-tree",
+            "comment-feed",
+            "progress-bar",
+            "lock",
+            "choice-card",
+            "counter"
+          ],
+          "description": "hud overlay panel kind"
+        },
+        "entries": { "$ref": "#/$defs/hudEntries" },
+        "value": { "type": "number" },
+        "max": { "type": "number" },
+        "locked": { "type": "boolean" },
+        "scan": { "type": "boolean" }
       },
       "oneOf": [
         { "properties": { "type": { "const": "sticker" } }, "required": ["asset"] },
-        { "properties": { "type": { "enum": ["lottie", "icon", "burst", "confetti", "arrow", "mark", "callout", "stamp", "lower-third", "spotlight", "flash", "image", "word"] } } }
+        { "properties": { "type": { "enum": ["lottie", "icon", "burst", "confetti", "arrow", "mark", "callout", "stamp", "lower-third", "spotlight", "flash", "image", "word", "hud"] } } }
       ]
     },
     "stickerColor": {
@@ -3009,7 +3030,9 @@
                   "route-tree",
                   "comment-feed",
                   "progress-bar",
-                  "lock"
+                  "lock",
+                  "choice-card",
+                  "counter"
                 ]
               },
               "x": {
@@ -3066,6 +3089,9 @@
               "locked": {
                 "type": "boolean"
               },
+              "scan": {
+                "type": "boolean"
+              },
               "morph": {
                 "type": "array",
                 "items": {
@@ -3094,7 +3120,9 @@
                         "route-tree",
                         "comment-feed",
                         "progress-bar",
-                        "lock"
+                        "lock",
+                        "choice-card",
+                        "counter"
                       ]
                     },
                     "x": {
@@ -3149,6 +3177,9 @@
                       "$ref": "#/$defs/hudEntries"
                     },
                     "locked": {
+                      "type": "boolean"
+                    },
+                    "scan": {
                       "type": "boolean"
                     },
                     "offset": {
@@ -3317,6 +3348,9 @@
                   "city",
                   "stepped-cliff",
                   "crowd",
+                  "threshold",
+                  "divider",
+                  "badge",
                   "trees",
                   "birds",
                   "snow"
@@ -3347,9 +3381,10 @@
                   "storm",
                   "dusk",
                   "dawn",
-                  "day"
+                  "day",
+                  "bright"
                 ],
-                "description": "sky: palette (night, storm, dusk, dawn, day); a keyframe cross-fades it"
+                "description": "sky: palette (night, storm, dusk, dawn, day, bright); a keyframe cross-fades it"
               },
               "x": {
                 "type": "number",
@@ -3512,6 +3547,30 @@
               "text": {
                 "type": "string"
               },
+              "subtext": {
+                "type": "string",
+                "description": "badge: secondary line below text"
+              },
+              "status": {
+                "enum": ["", "ok", "no", "warn"],
+                "description": "badge: status marker chip"
+              },
+              "color": {
+                "type": "string",
+                "description": "threshold / divider / badge: accent stroke color"
+              },
+              "variant": {
+                "enum": ["line", "rift"],
+                "description": "divider: straight vertical line or jagged rift"
+              },
+              "leftLabel": {
+                "type": "string",
+                "description": "divider: left side header pill"
+              },
+              "rightLabel": {
+                "type": "string",
+                "description": "divider: right side header pill"
+              },
               "on": {
                 "type": "string",
                 "minLength": 1,
@@ -3568,9 +3627,10 @@
                         "storm",
                         "dusk",
                         "dawn",
-                        "day"
+                        "day",
+                        "bright"
                       ],
-                      "description": "sky: palette (night, storm, dusk, dawn, day); a keyframe cross-fades it"
+                      "description": "sky: palette (night, storm, dusk, dawn, day, bright); a keyframe cross-fades it"
                     },
                     "x": {
                       "type": "number",

@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "name": "pure-code",
+  "title": "纯代码世界 / 游戏 HUD",
+  "description": "常驻代码世界与站点机位推拉、游戏 HUD 面板、Q 版角色与群像、引线标签与数字牌；不引用外部实拍素材。",
+  "defaultStyle": "bright-play",
+  "allowedStyles": ["bright-play", "bright-paper", "playful-collage", "vector-flow"],
+  "vividNightStyles": ["neon-tech"],
+  "allowedScenes": [
+    "title", "chapter", "headline", "tableau", "canvas", "stat-cards",
+    "bar-compare", "bar-race", "line-chart", "share", "compare",
+    "unit-grid", "scale-compare", "timeline", "map", "quote"
+  ],
+  "assetPolicy": {
+    "mode": "drawn-only",
+    "requireMediaAsset": false,
+    "requireDrawnExplanation": true,
+    "allowOnscreenAttribution": false
+  },
+  "layerDefaults": {
+    "backgroundMaxDepth": 0.12,
+    "requireExplicitLayers": false
+  },
+  "rhythmDefaults": {
+    "targetEventIntervalSec": [1.2, 1.6],
+    "maxStillSec": 3.0
+  },
+  "gates": ["drawn-only", "event-density", "layer-calm-bg"],
+  "bridgeHints": {
+    "enter": { "type": "fade", "duration": 0.4 },
+    "exit": { "type": "wipe", "duration": 0.45 }
+  }
+}

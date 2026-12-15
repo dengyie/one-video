@@ -1,8 +1,9 @@
 import { existsSync, rmSync } from "node:fs";
-import { effectiveMusicConfig, ensureMusicBeats, MUSIC_SELECTION, prepareMusic, preparedMusicPath, prepareProvidedPlayback } from "../audio/music.mjs";
+import { effectiveMusicConfig, ensureMusicBeats, localSectionMusicPath, MUSIC_SELECTION, prepareMusic, preparedMusicPath, prepareProvidedPlayback } from "../audio/music.mjs";
+import { hasFragments, requireFragmentSources, sectionMusicConfig } from "../core/fragment-inputs.mjs";
 import { requireFreeRoute } from "../core/production.mjs";
 import { warn, writeJson } from "../core/project.mjs";
-import { loadMusicCatalog, musicCacheStatus, prepareCatalogMusic } from "../library/music.mjs";
+import { loadMusicCatalog, musicCacheStatus, prepareCatalogMusic, selectedSectionMusicEntry } from "../library/music.mjs";
 import { checkProject } from "../review/check.mjs";
 import { prepareSfx } from "../timeline/sfx.mjs";
 
@@ -10,6 +11,7 @@ export async function prepareSoundtrack(project, { names, force, preset, duratio
   const { music } = project.config;
   const pre = checkProject(project);
   prepareSfx(project, { names, force, reserve: true }, pre);
+  if (await prepareArcMusic(project, { force, context })) return;
   if (!force && preset === undefined && duration === undefined && project.config.soundDirection === true && music?.enabled !== false) {
     return prepareDirectedMusic(project, { context });
   }
@@ -21,6 +23,25 @@ export async function prepareSoundtrack(project, { names, force, preset, duratio
     await prepareMusic(project, { force, preset, duration }, pre);
   }
   if (music?.enabled !== false) rmSync(project.p(MUSIC_SELECTION), { force: true });
+}
+
+export async function prepareArcMusic(project, { force = false, context, reuseOnly = false } = {}) {
+  if (!hasFragments(project)) return false;
+  const { blueprint } = requireFragmentSources(project, { narrativeOnly: true });
+  if (blueprint.musicArc?.mode !== "sectioned") return false;
+  if (reuseOnly) return true;
+  for (const track of new Set(blueprint.musicArc.sections.map((section) => section.track))) {
+    const music = sectionMusicConfig(track);
+    if (music.file) {
+      localSectionMusicPath(project.root, music.file);
+      await prepareProvidedPlayback(project.root, music, { force });
+      await ensureMusicBeats(project.root, music);
+    } else {
+      const entry = selectedSectionMusicEntry(music, project.config.usage);
+      await prepareCatalogMusic({ ...project, config: { ...project.config, music } }, { force, context, catalog: { entries: [entry] } });
+    }
+  }
+  return true;
 }
 
 const PRESET_MOODS = {
@@ -87,6 +108,7 @@ export async function prepareDirectedMusic(project, { context, catalog = loadMus
 
 // Beat grid for shot snapping; synthesized music writes its own, a provided track is analysed once.
 export async function prepareRenderBeats(project, { context, log }) {
+  if (await prepareArcMusic(project, { context })) return;
   const config = project.config;
   const directed = config.soundDirection === true && config.music?.enabled !== false;
   const music = directed ? await prepareDirectedMusic(project, { context }) : config.music;

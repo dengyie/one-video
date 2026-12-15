@@ -6,9 +6,9 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { UserError, loadProject, pipelineDef, readJson, writeJson, log, warn, ONEVIDEO_ROOT } from "../lib/core/project.mjs";
 import { archiveProject, driveConfig, forgetArchivedFiles, sha256File } from "../lib/archive/index.mjs";
-import { aspectReviewPath, aspectReviewStatus, aspectReviewSubject, aspectTimelinePath, aspectVideoPath, productsHash, requireDirectorIntentApproval, reviewSubject, stageStatus } from "../lib/core/state.mjs";
+import { aspectReviewPath, aspectReviewStatus, aspectReviewSubject, aspectTimelinePath, aspectVideoPath, productsHash, requireDirectorIntentApproval, requireFragmentApproval, reviewSubject, stageStatus } from "../lib/core/state.mjs";
 import { fileSha256 } from "../lib/core/content-hash.mjs";
-import { checkProject, printIssues } from "../lib/review/check.mjs";
+import { checkProject, loadPlan, printIssues } from "../lib/review/check.mjs";
 import { REMOTION_BIN, TEMPLATE_DIR, requireRemotion, run, ffmpeg, ffprobe } from "../lib/core/ffmpeg.mjs";
 import { qcSampleStep, repeatedSfx, runQc } from "../lib/vision/qc.mjs";
 import { qcBoundsPath, readQcBounds, writeQcBounds } from "../lib/core/qc-bounds.mjs";
@@ -17,6 +17,7 @@ import { DELIVERY_AUDIO_BITRATE, muxDeliveryAudio, readDeliveryStems, regenerate
 import { readWav } from "../lib/audio/wav.mjs";
 import { aspectTag, DIMENSIONS, withAspect } from "../lib/timeline/index.mjs";
 import { recordAudioManifest } from "../lib/timeline/audio-manifest.mjs";
+import { withFragmentRangeProvenance } from "../lib/timeline/fragment-provenance.mjs";
 import { prepareSfx } from "../lib/timeline/sfx.mjs";
 import { buildPublishKit, captionFileHashes, posterTime, stemGroups } from "../lib/publish/kit.mjs";
 import { webRenditions } from "../lib/publish/web.mjs";
@@ -31,7 +32,7 @@ import { contrastIssues, contrastReport } from "../lib/review/contrast.mjs";
 import { portraitStillsSamples, previewSamples } from "../lib/review/preview-samples.mjs";
 import { frameLocation, qcEvidence } from "../lib/review/evidence.mjs";
 import { frameRgb } from "../lib/vision/screen.mjs";
-import { assetFileExists, depthTools, ensureClipFrames, fetchProjectAssets, prepareDepth } from "../lib/assets/index.mjs";
+import { assetFileExists, depthTools, ensureClipFrames, fetchProjectAssets, prepareDepth, projectMedia } from "../lib/assets/index.mjs";
 import { IMAGE_DEFAULTS, VIDEO_DEFAULTS } from "../lib/generate/index.mjs";
 import { llmConfig } from "../lib/llm/client.mjs";
 import { effectiveMusicConfig, prepareCutMusic } from "../lib/audio/music.mjs";
@@ -40,7 +41,7 @@ import { writeImageSheets } from "../lib/vision/sheet.mjs";
 import { workerHosts } from "../lib/core/worker.mjs";
 import { buildPlan, lockedRenderRuntime, productionProfile, reusablePreview } from "../lib/core/production.mjs";
 import { previewEvidence, previewInputs } from "../lib/core/preview-inputs.mjs";
-import { adoptLegacy, frameRange, localStamp, mainVersion, readRenders, recordRender, resolveVideo, sameFile, timelineHash, versionFile, videoPath } from "../lib/publish/renders.mjs";
+import { adoptLegacy, fragmentVideoPath, frameRange, localStamp, mainVersion, readRenders, recordRender, resolveVideo, sameFile, timelineHash, versionFile, videoPath } from "../lib/publish/renders.mjs";
 
 const ENTRY = "src/index.ts";
 const COMPOSITION = "OneVideo";
@@ -56,8 +57,8 @@ export const autoConcurrency = (cpus = availableParallelism(), mem = totalmem())
   Math.max(1, Math.min(4, cpus, Math.floor(mem / 1.5e9)));
 
 // Compile + gate the timeline; renders never start from a stale or failing plan.
-function freshTimeline(project, { force = false, onCheck, prepareSounds = false, visualOnly = false } = {}) {
-  let res = checkProject(project, { needTimings: true, visualOnly });
+function freshTimeline(project, { force = false, onCheck, prepareSounds = false, visualOnly = false, plan } = {}) {
+  let res = checkProject(project, { needTimings: true, visualOnly, plan });
   if (res.errors.some((issue) => issue.gate === "shot-sources")) {
     printIssues(res.issues);
     throw new UserError("resolve all shot sources before rendering");
@@ -70,10 +71,13 @@ function freshTimeline(project, { force = false, onCheck, prepareSounds = false,
     res = checkProject(project, { needTimings: true, plan: res.plan });
   }
   printIssues(res.issues);
+  if (!res.timeline) throw new UserError(res.errors[0]?.msg ?? "no timeline could be compiled");
   if (res.errors.length && !force) throw new UserError(`${res.errors.length} pre-compose error(s); fix them before rendering (or --force)`);
   onCheck?.(res);
-  if (!visualOnly) writeJson(project.paths.timeline, res.timeline);
-  return res.timeline;
+  if (visualOnly) return res.timeline;
+  const timeline = withFragmentRangeProvenance(project, res.timeline);
+  writeJson(project.paths.timeline, timeline);
+  return timeline;
 }
 
 export function prepareCutTimeline(project, options) {
@@ -86,7 +90,7 @@ function commonFlags(project) {
 
 export const h264OutputPath = (file) => basename(file).includes(".") ? file : `${file}.mp4`;
 
-async function renderWithBounds(project, flags, tl, file, range, manifest, { legacy, audioIssue, cleanMaster }) {
+async function renderWithBounds(project, flags, tl, file, range, manifest, { legacy, audioIssue, cleanMaster, fragment }) {
   const id = `qc-${randomUUID()}`;
   const start = range?.[0] ?? 0;
   const end = range?.[1] ?? tl.totalFrames - 1;
@@ -115,7 +119,7 @@ async function renderWithBounds(project, flags, tl, file, range, manifest, { leg
     const mainTimelinePath = project.p("plan/timeline.json");
     const mainTimeline = project.aspect && existsSync(mainTimelinePath) ? fileSha256(mainTimelinePath) : undefined;
     writeQcBounds(video, { step, samples, timeline: timelineHash(tl), mainTimeline, voice: tl.voice, voiceFallback: tl.voiceFallback,
-      aspectCut: project.aspect && { aspect: project.aspect, fps: tl.fps, frames: [start, end], part: start > 0 || end < tl.totalFrames - 1 },
+      aspectCut: (project.aspect || fragment) && { aspect: project.aspect, fps: tl.fps, frames: [start, end], part: fragment || start > 0 || end < tl.totalFrames - 1 },
       usage: project.config.usage,
       sfxRepeats: repeatedSfx(tl, start / tl.fps, (end - start + 1) / tl.fps),
       audioDelivery: stems ? "external" : "remotion",
@@ -132,6 +136,8 @@ export async function render(args) {
 
 async function renderProject(project, args) {
   requireDirectorIntentApproval(project);
+  requireFragmentApproval(project);
+  requireFragmentApproval(project, "storyboard");
   requireProjectRenderer(project);
   await ensureClipFrames(project, { log });
   await prepareRenderBeats(project, { log });
@@ -146,10 +152,13 @@ async function renderProject(project, args) {
 async function renderCut(project, tl, args, audioIssue) {
   mkdirSync(join(project.paths.out, "versions"), { recursive: true });
   const draft = Boolean(args.draft);
+  if (args.fragment !== undefined && [args.frames, args.scenes, args.from, args.to].some((v) => v !== undefined)) {
+    throw new UserError("--fragment cannot be combined with --frames, --scenes, --from, or --to");
+  }
   // A part (--scenes / --from / --to / --frames) is the 15-second sample: iterate on one stretch
   // without paying for the whole cut.
-  const range = frameRange(tl, { scenes: args.scenes, from: args.from, to: args.to, frames: args.frames });
-  const part = Boolean(range) && !(range[0] === 0 && range[1] >= Math.round(tl.duration * tl.fps) - 1);
+  const range = frameRange(tl, { scenes: args.scenes, from: args.from, to: args.to, frames: args.frames, fragment: args.fragment });
+  const part = Boolean(args.fragment) || Boolean(range) && !(range[0] === 0 && range[1] >= Math.round(tl.duration * tl.fps) - 1);
   // The full cut renders only what the user has seen and signed off as stills; drafts, parts and
   // other frame sizes are how the preview gets there, so they are not held back.
   const needsApproval = !draft && !part && !project.aspect && !args.out;
@@ -159,8 +168,9 @@ async function renderCut(project, tl, args, audioIssue) {
     const gate = previewGate(project);
     if (gate) throw new UserError(gate);
   }
-  const variant = project.aspect && !args.out ? join(project.paths.out, `${project.config.name}.${aspectTag(project.aspect)}${draft ? ".draft" : ""}${part ? ".part" : ""}.mp4`) : null;
-  const alias = args.out || variant ? null : part ? join(project.paths.out, `${project.config.name}.part.mp4`) : draft ? join(project.paths.out, `${project.config.name}.draft.mp4`) : videoPath(project);
+  const fragmentFile = args.fragment && fragmentVideoPath(project, String(args.fragment).trim(), { draft, aspect: project.aspect && aspectTag(project.aspect) });
+  const variant = project.aspect && !args.out ? fragmentFile || join(project.paths.out, `${project.config.name}.${aspectTag(project.aspect)}${draft ? ".draft" : ""}${part ? ".part" : ""}.mp4`) : null;
+  const alias = args.out || variant ? null : fragmentFile || (part ? join(project.paths.out, `${project.config.name}.part.mp4`) : draft ? join(project.paths.out, `${project.config.name}.draft.mp4`) : videoPath(project));
   if (alias) {
     const old = adoptLegacy(project, alias, { draft, part });
     if (old) log(`kept the unversioned ${relative(project.root, alias)} as v${old.v} (${old.file})`);
@@ -186,7 +196,7 @@ async function renderCut(project, tl, args, audioIssue) {
   const manifest = await recordAudioManifest(project, tl, { snapshot: true });
   const renderTo = (target, cleanMaster) => renderWithBounds(project,
     ["render", ENTRY, COMPOSITION, target, ...flags], tl, target, range, manifest,
-    { legacy: Boolean(args.legacyAudio), audioIssue, cleanMaster });
+    { legacy: Boolean(args.legacyAudio), audioIssue, cleanMaster, fragment: Boolean(args.fragment) });
   const removeOutput = (target) => {
     const path = resolve(TEMPLATE_DIR, target);
     removeDeliveryStems(path);
@@ -222,7 +232,7 @@ async function renderCut(project, tl, args, audioIssue) {
   const hash = timelineHash(tl);
   const rec = recordRender(project, {
     v, file, ...(overlays && { overlays }), at: new Date().toISOString(), draft, part, offset: range ? +(range[0] / tl.fps).toFixed(3) : 0,
-    frames: range ?? [0, Math.round(tl.duration * tl.fps) - 1], ...(args.scenes ? { scenes: String(args.scenes).split(",") } : {}),
+    frames: range ?? [0, Math.round(tl.duration * tl.fps) - 1], ...(args.scenes ? { scenes: String(args.scenes).split(",") } : {}), ...(args.fragment ? { fragment: String(args.fragment) } : {}),
     ...(project.config.usage === "personal" && { usage: project.config.usage }),
     timeline: hash, ...(!draft && !part && { sha256: fileSha256(file) }), seconds: secs, ...(tl.voice && { voice: tl.voice }), ...(typeof args.note === "string" ? { note: args.note } : {}),
     ...(manifest && { audio: { ...manifest, frames: range ?? [0, tl.totalFrames - 1] } }),
@@ -247,7 +257,7 @@ export async function versions(args) {
 }
 
 // One JPEG per scene and fraction of it (--at 0.7 or a list 0.3,0.6,0.9; a list adds the fraction to the name).
-async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeOverlays = false, probeContrast = false, keyFrames = false, visualOnly = false }) {
+async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeOverlays = false, probeContrast = false, keyFrames = false, visualOnly = false, saveLayoutProbe = true }) {
   if (ats.some((a) => !Number.isFinite(a) || a < 0 || a > 1)) throw new UserError(`--at takes fractions 0–1, got "${ats.join(",")}"`);
   mkdirSync(dir, { recursive: true });
   const shots = [], extras = [];
@@ -286,7 +296,7 @@ async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeO
       for (const shot of shots) shot.file = files.get(shot.frame);
     }
     const probe = probeIssues(records, tl, { variant: project.aspect ?? null });
-    saveProbe(project, tl.aspect, probe);
+    if (saveLayoutProbe) saveProbe(project, tl.aspect, probe);
     const contrast = probeContrast && await contrastReport(tl, records.map((r) => ({ ...r, file: relative(project.root, r.file) })), frameRgb, samplePlan);
     return { shots, probe, contrast, coverage: samplePlan?.coverage };
   } finally {
@@ -294,14 +304,22 @@ async function renderStills(project, tl, { dir, only = null, ats = [0.7], probeO
   }
 }
 
-export async function stills(args) {
+export async function stills(args, { fragment } = {}) {
   const project = withAspect(loadProject(), args.aspect);
+  if (fragment) requireFragmentApproval(project);
   requireProjectRenderer(project);
-  await ensureClipFrames(project, { log });
-  await ensureVariantTimings(project, { reuseOnly: true });
-  const tl = freshTimeline(project, { force: Boolean(args.force), visualOnly: true });
-  const dir = join(project.paths.out, "stills", ...(project.aspect ? [aspectTag(project.aspect)] : []));
-  const { probe, coverage } = await renderStills(project, tl, { dir, only: typeof args.scene === "string" ? args.scene.split(",") : null, ats: args.at !== undefined ? String(args.at).split(",").map(Number) : [0.7], probeOverlays: args.at === undefined, keyFrames: tl.aspect === "9:16" && Boolean(args.keyFrames), visualOnly: true });
+  let plan;
+  if (fragment) {
+    plan = loadPlan(project, { target: fragment });
+    if (plan.fragments[0]?.continueVisualState) throw new UserError("this fragment inherits the preceding world; use onevideo fragment render for the authoritative appearance");
+    if (!plan.fragmentIssues.some((i) => i.level === "error")) await ensureClipFrames(project, { log, fragment });
+  } else {
+    await ensureClipFrames(project, { log });
+    await ensureVariantTimings(project, { reuseOnly: true });
+  }
+  const tl = freshTimeline(project, { force: Boolean(args.force), visualOnly: true, plan });
+  const dir = join(project.paths.out, "stills", ...(fragment ? [fragment] : []), ...(project.aspect ? [aspectTag(project.aspect)] : []));
+  const { probe, coverage } = await renderStills(project, tl, { dir, only: !fragment && typeof args.scene === "string" ? args.scene.split(",") : null, ats: args.at !== undefined ? String(args.at).split(",").map(Number) : [0.7], probeOverlays: args.at === undefined, keyFrames: tl.aspect === "9:16" && Boolean(args.keyFrames), visualOnly: true, saveLayoutProbe: !fragment });
   for (const c of coverage ?? []) {
     if (c.status !== "sampled") warn(`[portrait-coverage] scene "${c.scene}" ${c.kind} at ${c.start.toFixed(2)}–${c.end.toFixed(2)}s: no stable sample after reveal`);
   }
@@ -336,6 +354,8 @@ async function saveContrastCrops(project, report) {
 
 export async function preview(args) {
   const project = loadProject();
+  requireFragmentApproval(project);
+  requireFragmentApproval(project, "storyboard");
   requireProjectRenderer(project);
   await ensureClipFrames(project, { log });
   await prepareRenderBeats(project, { log });
@@ -766,8 +786,8 @@ async function prepareStems(project, args) {
 // Missing licensed files are fetched, clips get their frame sequences, and depth / luma maps are
 // made when the depth tools exist: subject-aware dives, word dodging and scrims all read them.
 async function prepareMedia(project, context) {
-  if (!existsSync(project.paths.assets)) return;
-  const items = readJson(project.paths.assets).items ?? [];
+  const { assets: { items = [] } } = projectMedia(project);
+  if (!items.length && !existsSync(project.paths.assets)) return;
   if (items.some((a) => !assetFileExists(project.p("public"), a))) {
     const [w, h] = DIMENSIONS[project.config.aspect ?? "16:9"];
     await fetchProjectAssets(project, { aspect: w / h, context }, { log, warn });
@@ -800,6 +820,8 @@ export async function build(args) {
     }
     return;
   }
+  requireFragmentApproval(project);
+  requireFragmentApproval(project, "storyboard");
   requireProjectRenderer(project);
   await prepareNarration(project, readJson(project.paths.script), { force: Boolean(args.forceTts), context: profile }, { log, warn });
   await prepareSoundtrack(loadProject(), { context: profile });

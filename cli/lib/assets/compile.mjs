@@ -2,9 +2,12 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { isWorkingSpace } from "../../../shared/colorspace.mjs";
 import { readJson } from "../core/project.mjs";
+import { assetRefs as collectAssetRefs } from "../core/asset-references.mjs";
 import { assetSourceHash } from "./cutout.mjs";
 import { readAssetLut } from "./lut.mjs";
 import { clipClock, countFrames, depthPath, framesDir, lumaPath } from "./media.mjs";
+
+export { collectAssetRefs };
 
 const OPAQUE_TYPES = new Set(["media", "focus", "split", "footage", "parallax", "match-cut"]);
 
@@ -14,23 +17,12 @@ const canExposeTableauEdge = (shot) => shot.zoom < 1 || shot.rotate !== 0
 export const opaqueSceneContent = (type, shots) => OPAQUE_TYPES.has(type)
   || (type === "tableau" && !shots.some(canExposeTableauEdge));
 
-export function collectAssetRefs(v, out = new Set()) {
-  if (Array.isArray(v)) v.forEach((x) => collectAssetRefs(x, out));
-  else if (v && typeof v === "object") {
-    for (const [k, x] of Object.entries(v)) {
-      if ((k === "asset" || k === "avatar" || k === "logo") && typeof x === "string") out.add(x);
-      else collectAssetRefs(x, out);
-    }
-  }
-  return out;
-}
-
 export function credit(a) {
   if (a.license === "generated") return null;
   return [a.title, a.author, a.license].filter(Boolean).join(" · ");
 }
 
-export function compileSceneVisuals(scene, props, overlays, { assetById, usedAssets, root, errors, warnings, shots = [], playful }) {
+export function compileSceneVisuals(scene, props, overlays, { assetById, usedAssets, root, errors, warnings, shots = [], playful, offscreenCredits, unmuted }) {
   const publicDir = root && join(root, "public");
   for (const o of overlays) {
     if (o.type !== "sticker") continue;
@@ -70,7 +62,7 @@ export function compileSceneVisuals(scene, props, overlays, { assetById, usedAss
       catch (e) { errors.push(`asset "${id}": ${e.message}`); }
     }
     usedAssets[id] = { src: a.file, kind: a.kind, credit: credit(a), ...(a.license === "generated" && { generated: true }), ...(a.grade !== undefined && { grade: a.grade }), ...(lut && { lut }), ...(!isWorkingSpace(a.colorSpace) && { colorSpace: a.colorSpace }) };
-    if (playful && ["own", "third-party-personal-use"].includes(a.license?.trim().toLowerCase())) usedAssets[id].hideCredit = true;
+    if (offscreenCredits || (playful && ["own", "third-party-personal-use"].includes(a.license?.trim().toLowerCase()))) usedAssets[id].hideCredit = true;
     // A full-page capture is this many of its viewport tall (what a scrolling screen slides over).
     const vp = a.capture?.full && a.capture.viewport;
     if (vp && a.width && a.height) usedAssets[id].pages = Math.round(a.height / a.width / (vp[1] / vp[0]) * 1000) / 1000;
@@ -82,13 +74,13 @@ export function compileSceneVisuals(scene, props, overlays, { assetById, usedAss
     if (root && existsSync(join(root, "public", lumaPath(a)))) usedAssets[id].luma = lumaPath(a);
     if (a.kind === "video" && root) {
       const seq = framesDir(a.file);
-      const frames = countFrames(join(root, "public", seq));
+      const frames = unmuted?.has(id) ? 0 : countFrames(join(root, "public", seq));
       if (existsSync(file)) {
         try { Object.assign(usedAssets[id], clipClock(file, { sequence: Boolean(frames), sequenceFrames: frames })); }
         catch { /* Older projects can still use an extracted sequence without a probe. */ }
       }
       if (frames) Object.assign(usedAssets[id], { seq, frames, fps: usedAssets[id].fps ?? 30 });
-      else warnings.push(`asset "${id}": no frame sequence, falls back to <OffthreadVideo> (needs memory); run: onevideo render (extracts it)`);
+      else if (!unmuted?.has(id)) warnings.push(`asset "${id}": no frame sequence, falls back to <OffthreadVideo> (needs memory); run: onevideo render (extracts it)`);
     }
   }
   return {

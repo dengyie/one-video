@@ -2,59 +2,104 @@
 // storyboard ids and cues, timings freshness, speech rate, asset licensing and the length budget.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { loadSchema, validate } from "../core/schema.mjs";
+import { validateNamed, validateStoryboard } from "../core/schema.mjs";
 import { normalizeLicense } from "../core/license.mjs";
+import { classifySceneMaterial } from "../core/asset-references.mjs";
 import { extractNumbers, parseNumber, spokenLength, zhFactText } from "../core/text.mjs";
 import { timingHashes, timingLinesMatch, timingVoice } from "../voice/tts.mjs";
 import { acceptanceConfig, fileSha256 } from "../voice/pronunciation.mjs";
 import { sceneLines } from "../captions/lines.mjs";
-import { named, sameWorld, soundDirectionCue } from "../timeline/index.mjs";
+import { inheritCanvasItems, isAutoSources, named, offscreenSourcesMessage, resolveAt, resolveWhen, sameWorld, SILENT_SCENE_DEFAULT, soundDirectionCue } from "../timeline/index.mjs";
 import { GATE_DEFAULTS, STATIC_TYPES, issue } from "./issue.mjs";
 
 const DEFAULT_HOLD_EST = 0.5;
+const EXPLANATORY_TYPES = new Set(["bullets", "canvas", "tableau", "timeline", "map", "line-chart", "bar-race", "bar-compare", "price-chart", "unit-grid", "scale-compare", "stat-cards", "compare", "share"]);
+const explainsOnCanvas = (type) => type !== undefined && !["text", "dot", "image"].includes(type);
 
-// Media a plan points at: every `asset`, `avatar` or `logo` id anywhere under v (scene props,
-// backdrops, overlays, device screens, split sides), with the path it was found at.
-export function assetPaths(v, path = "", out = []) {
-  if (Array.isArray(v)) v.forEach((x, i) => assetPaths(x, `${path}[${i}]`, out));
-  else if (v && typeof v === "object") {
-    for (const [k, x] of Object.entries(v)) {
-      if ((k === "asset" || k === "avatar" || k === "logo") && typeof x === "string") out.push({ id: x, path: path ? `${path}.${k}` : k });
-      else assetPaths(x, path ? `${path}.${k}` : k, out);
-    }
-  }
-  return out;
+function hasAuthoredExplanation(storyboard, script, config, timeline) {
+  const fps = timeline?.fps ?? config.fps ?? 30;
+  const written = new Map(script.scenes.map((scene) => [scene.id, scene]));
+  let items = [];
+  const scenes = timeline?.scenes ?? storyboard.scenes;
+  return scenes.some((scene, index) => {
+    const { type, props } = scene;
+    if (type !== "canvas") return EXPLANATORY_TYPES.has(type);
+    items = !timeline && props?.inherit ? inheritCanvasItems(items, props.items) : props?.items ?? [];
+    const ids = new Set(items.map(({ id }) => id));
+    const labels = new Set(items.filter(({ type }) => type === "text").map(({ text }) => text?.trim()).filter(Boolean));
+    const sc = written.get(scene.id);
+    const frames = timeline ? scene.durationInFrames : sc && !sceneLines(sc, config).length
+      ? Math.ceil(Math.max(scene.duration ?? SILENT_SCENE_DEFAULT, scene.minDuration ?? 0) * fps)
+      : undefined;
+    const tail = scene.transitionOut?.tail ?? 0;
+    const lastFrame = frames === undefined ? Infinity : (frames + tail - 1) / fps;
+    const morphStartsInTime = (state) => {
+      if (timeline) return (state.t ?? 0) < lastFrame;
+      if (frames === undefined || index < scenes.length - 1) return true;
+      const duration = frames / fps;
+      const cue = state.cue !== undefined && resolveAt(scene.cues?.[state.cue], [], duration).t;
+      const cues = typeof cue === "number" ? { [state.cue]: Math.max(0, Math.min(duration, cue)) } : {};
+      const { t } = resolveWhen(state, { cues, lines: [], duration });
+      return t === undefined || Math.max(0, t) < lastFrame;
+    };
+    return labels.size > 1
+      || items.some(({ type, morph }) => explainsOnCanvas(type ?? "stat") || morph?.some((state) => explainsOnCanvas(state.type) && morphStartsInTime(state)))
+      || (props?.links ?? []).some(({ from, to }) => from !== to && ids.has(from) && ids.has(to));
+  });
 }
-export const assetRefs = (v) => new Set(assetPaths(v).map((r) => r.id));
 
-// A drawn project (config.drawn, pipeline graphics): every frame comes from code. Photos, footage,
-// screen captures and generated media are errors wherever the storyboard names them; Lucide icons,
-// flags, Lottie animations from the local library, maps and procedural sound stay allowed.
+export { assetPaths, assetRefs } from "../core/asset-references.mjs";
+
+// A drawn project (config.drawn, pipelines graphics / code-world): every frame comes from code.
+// Photos, footage, cutout stickers, screen captures and generated media are errors wherever the
+// storyboard names them; Lucide icons, flags, Lottie animations from the local library, maps,
+// tableau worlds, game-UI HUD panels and procedural sound stay allowed.
 export function drawnGate(storyboard, assets, config) {
   if (!config.drawn) return [];
+  return pipelinePolicyGate(storyboard, null, config, assets, { mode: "drawn-only" });
+}
+
+export function pipelinePolicyGate(storyboard, script, config, assets, { mode, fragment, timeline } = {}) {
+  const definition = fragment?.pipelineDef;
+  const policy = definition?.assetPolicy ?? (mode === "drawn-only" ? { mode } : config.pipeline === "code-footage"
+    ? { mode: "required-mixed", requireMediaAsset: true, requireDrawnExplanation: true }
+    : null);
+  if (!policy) return [];
+  const assetsById = new Map((assets?.items ?? []).map((a) => [a.id, a]));
   const out = [];
+  let pictured = false;
   for (const sc of storyboard.scenes ?? []) {
-    const refs = assetPaths(sc);
-    if (refs.length) out.push(issue("error", "drawn", `scene "${sc.id}" uses media in a drawn project: ${refs.map((r) => `${r.path} "${r.id}"`).join(", ")} — draw it instead (kinetic, canvas, tableau, charts, unit-grid, scale-compare, map, icons) or switch the pipeline`));
-    if (sc.background === "media") out.push(issue("error", "drawn", `scene "${sc.id}" has background "media" in a drawn project — use aurora, particles, waves, grid or stars`));
+    const material = classifySceneMaterial(sc, assetsById);
+    if (!timeline) pictured ||= material.pictured;
+    if (definition && !definition.allowedScenes.includes(sc.type)) {
+      out.push(issue("error", "fragment-pipeline", `scene "${sc.id}": scene type "${sc.type}" is not allowed in pipeline "${fragment.pipeline}"`));
+    }
+    if (policy.mode === "drawn-only") {
+      const { refs, mediaScene, mediaBackground, mediaOverlays } = material;
+      if (refs.length) out.push(issue("error", "drawn", `scene "${sc.id}" uses media in a drawn project: ${refs.map((r) => `${r.path} "${r.id}"`).join(", ")} — draw it instead (tableau, canvas, kinetic, charts, unit-grid, scale-compare, map, icons) or switch the pipeline`));
+      if (mediaScene) out.push(issue("error", "drawn", `scene "${sc.id}" uses media scene type "${sc.type}" in a drawn project — draw it with code (tableau, canvas, kinetic, charts, unit-grid, scale-compare, map) or switch the pipeline`));
+      if (mediaBackground) out.push(issue("error", "drawn", `scene "${sc.id}" has background "media" in a drawn project — use plain, aurora, particles, waves, grid or stars`));
+      for (const o of mediaOverlays) out.push(issue("error", "drawn", `scene "${sc.id}" uses "${o.type}" overlay in a drawn project — cutout stickers and photo overlays belong to code+footage pipelines, not pure-code pipelines`));
+    }
+    if (policy.allowOnscreenAttribution === false && material.onscreenSource) {
+      out.push(issue("error", "fragment-pipeline", `scene "${sc.id}": onscreen source/attribution is forbidden in pipeline "${fragment.pipeline}"`));
+    } else if (policy.mode === "required-mixed" && isAutoSources(sc)) {
+      out.push({ ...issue("error", "code-footage", offscreenSourcesMessage(sc.id)), code: "automatic-sources" });
+    }
   }
-  if (assets?.items?.length) out.push(issue("warn", "drawn", `plan/assets.json lists ${assets.items.length} item(s) a drawn project never shows; remove it`));
+  if (timeline && policy.requireMediaAsset) {
+    pictured = timeline.scenes.some((scene) => classifySceneMaterial(scene, assetsById).pictured);
+  }
+  if (policy.mode === "drawn-only" && assetsById.size) out.push(issue("warn", "drawn", `plan/assets.json lists ${assetsById.size} item(s) a drawn project never shows; remove it`));
+  if (policy.requireMediaAsset && !pictured) out.push(issue("error", "code-footage", "show at least one declared image or video as scene material; a logo or unused asset does not count"));
+  if (policy.requireDrawnExplanation && !hasAuthoredExplanation(storyboard, script, config, timeline)) {
+    out.push(issue("error", policy.mode === "drawn-only" ? "drawn" : "code-footage", "add an authored explanatory visual (for example a linked canvas, paper timeline or chart); footage with titles alone does not count"));
+  }
   return out;
 }
 
 export function schemaGate(name, value) {
-  const schema = loadSchema(name);
-  const errors = validate(schema, value);
-  // Storyboard props are checked per scene type against schema.props[type].
-  if (name === "storyboard" && !errors.length) {
-    value.scenes.forEach((sc, i) => {
-      const path = `$.scenes[${i}](${sc.id}).props`;
-      validate(schema.props[sc.type], sc.props ?? {}, schema, path, errors);
-      if (sc.type === "footage" && !Object.hasOwn(sc.props ?? {}, "asset") && !(Array.isArray(sc.shots) && sc.shots.some((shot) => shot.visualSource))) {
-        errors.push(`${path}: missing "asset"`);
-      }
-    });
-  }
+  const errors = name === "storyboard" ? validateStoryboard(value) : validateNamed(name, value);
   return errors.map((m) => issue("error", `schema:${name}`, m));
 }
 
@@ -100,7 +145,7 @@ export function numbersGate(script, research, config = {}) {
   return out;
 }
 
-export function storyboardGate(storyboard, script, config, assets) {
+export function storyboardGate(storyboard, script, config, assets, { timeline, fragmented = false, wholeCut = true } = {}) {
   const g = { ...GATE_DEFAULTS, ...(config.gates ?? {}) };
   const out = [];
   const ids = script.scenes.map((s) => s.id);
@@ -114,7 +159,7 @@ export function storyboardGate(storyboard, script, config, assets) {
   const types = storyboard.scenes.map((s) => s.type);
   const staticCount = types.filter((t) => STATIC_TYPES.has(t)).length;
   const ratio = staticCount / Math.max(1, types.length);
-  if (ratio > g.staticRatioMax) out.push(issue("error", "slideshow", `${Math.round(ratio * 100)}% of scenes are static text (${[...STATIC_TYPES].join("/")}); max ${Math.round(g.staticRatioMax * 100)}% — convert some to charts, media or timelines`));
+  if (wholeCut && ratio > g.staticRatioMax) out.push(issue("error", "slideshow", `${Math.round(ratio * 100)}% of scenes are static text (${[...STATIC_TYPES].join("/")}); max ${Math.round(g.staticRatioMax * 100)}% — convert some to charts, media or timelines`));
   let run = 1;
   for (let i = 1; i < types.length; i++) {
     // One device staying on screen across scenes is the point of a product demo, not a repeat; one
@@ -125,6 +170,7 @@ export function storyboardGate(storyboard, script, config, assets) {
   }
 
   const assetIds = new Set((assets?.items ?? []).map((a) => a.id));
+  if (!fragmented) out.push(...pipelinePolicyGate(storyboard, script, config, assets, { timeline }));
   for (const sb of storyboard.scenes) {
     const sc = script.scenes.find((s) => s.id === sb.id);
     if (!sc) continue;
@@ -143,7 +189,10 @@ export function storyboardGate(storyboard, script, config, assets) {
       const own = sb.props?.[name] && typeof sb.props[name] === "object" && !Array.isArray(sb.props[name]) && !sb.props[name].cue;
       out.push(issue("warn", "cues", `scene "${sb.id}": cue "${name}" is not used by props, overlays, shots or sfx — nothing changes on screen there${own ? ` (set "cue": "${name}" on props.${name})` : ""}`, null, own ? { scene: sb.id, path: ["props", name, "cue"], value: name, add: true } : null));
     }
-    if (sb.type === "media" && sb.props?.asset && !assetIds.has(sb.props.asset)) out.push(issue("error", "assets", `scene "${sb.id}" uses unknown asset "${sb.props.asset}"`));
+    if (sb.type === "media" && sb.props?.asset && !assetIds.has(sb.props.asset)) out.push({
+      ...issue("error", "assets", `scene "${sb.id}" uses unknown asset "${sb.props.asset}"`),
+      ...(fragmented && { at: { scene: sb.id, asset: sb.props.asset } }),
+    });
     if (!chars && !sb.duration) out.push(issue("warn", "pacing", `scene "${sb.id}" has no narration and no duration; defaults to 4s`));
   }
   return out;
@@ -271,10 +320,20 @@ export function assetsGate(assets, config = {}, used) {
 // voice's real pace, holds, transitions and end card), before that an estimate from the syllables —
 // which a slow designed voice can miss by a quarter.
 export const SYLLABLES_PER_SEC = 4.8;
-export function budgetGate(script, config, timeline = null) {
+export function budgetGate(script, config, timeline = null, storyboard = null) {
   if (!config.targetSeconds) return [];
   let est = timeline?.duration;
-  if (!(est > 0)) {
+  if (!(est > 0) && storyboard) {
+    const cps = config.tts?.syllablesPerSecond ?? SYLLABLES_PER_SEC;
+    const written = new Map(script.scenes.map((scene) => [scene.id, scene]));
+    const fps = config.fps ?? 30;
+    est = storyboard.scenes.reduce((sum, scene) => {
+      const lines = sceneLines(written.get(scene.id) ?? {}, config);
+      const voice = lines.reduce((seconds, { text }) => seconds + spokenLength(text) / cps + 0.3, 0);
+      const base = lines.length ? voice + (scene.hold ?? DEFAULT_HOLD_EST) : scene.duration ?? SILENT_SCENE_DEFAULT;
+      return sum + Math.ceil(Math.max(base, scene.duration ?? 0, scene.minDuration ?? 0) * fps) / fps;
+    }, 0);
+  } else if (!(est > 0)) {
     const cps = config.tts?.syllablesPerSecond ?? SYLLABLES_PER_SEC;
     let chars = 0, lines = 0;
     for (const s of script.scenes) for (const l of sceneLines(s, config)) { chars += spokenLength(l.text); lines++; }

@@ -17,6 +17,7 @@ import * as director from "./commands/director.mjs";
 import * as archive from "./commands/archive.mjs";
 import { upstream } from "./commands/upstream.mjs";
 import { videoHandoff } from "./commands/video-handoff.mjs";
+import { fragment } from "./commands/fragment.mjs";
 import { dispatch } from "./lib/core/worker.mjs";
 import { workerMusicEnv } from "./lib/library/music.mjs";
 
@@ -38,7 +39,8 @@ const COMMANDS = {
   screen: [media.screen, "screen <asset> [--at s] [--threshold 40]   corners of a dark device screen in footage → footage.props.screen"],
   depth: [media.depth, "depth [asset ids] [--step N] [--force]   depth maps for parallax / text-behind-subject (VM python + ONNX)"],
   decide: [media.decide, "decide <category> <subject> --selected X [--options a,b] [--reason …]"],
-  render: [render.render, "render [--with-overlays] [--legacy-audio] [--draft] [--scenes a,b | --from s --to s | --frames 0-90] [--aspect 9:16] [--note …] [--concurrency N] [--force]   clean MP4 → out/versions/vN (with overlays: extra .with-overlays.mp4; --aspect: out/<name>.9x16.mp4)"],
+  render: [render.render, "render [--with-overlays] [--legacy-audio] [--draft] [--fragment id | --scenes a,b | --from s --to s | --frames 0-90] [--aspect 9:16] [--note …] [--concurrency N] [--force]   clean MP4 → out/versions/vN (with overlays: extra .with-overlays.mp4; --aspect: out/<name>.9x16.mp4)"],
+  fragment: [(args) => fragment(args, { render: render.render, stills: render.stills }), "fragment pipelines | list [--json] | validate [<id>] [--json] | preview <id> [--at 0.3,0.8] | render <id> [--draft] [--with-overlays] [--force]   multi-fragment blueprint inspection, per-fragment stills & range render"],
   versions: [render.versions, "versions [--json]            render log (out/renders.json): v, kind, range, timeline hash, note"],
   stills: [render.stills, "stills [--scene id,id] [--at 0.7|0.3,0.9] [--aspect 9:16 [--key-frames]]   JPEG per scene (and fraction) → out/stills/"],
   "video-handoff": [videoHandoff, "video-handoff                export hashed 16:9 + 9:16 timelines, shot sources and sampling PNGs → out/video-handoff/"],
@@ -87,13 +89,14 @@ else if (!COMMANDS[cmd]) {
     // render / build / depth / stills / preview / publish --formats go to a worker when ONEVIDEO_WORKERS is set (--local: run here).
     const args = parseArgs(rest, { booleans: ["force", "dry", "sample", "draft", "strict", "json", "stems", "full", "dark", "local", "write", "noLlm", "prune", "noArchive", "noWeb", "webOnly", "all", "noGenerate", "legacyAudio", "plan", "acceptVariant", "verify", "allowNetwork", "keyFrames", "withOverlays"] });
     const needsIntent = ["timeline", "preview", "render", "stills", "video-handoff"].includes(cmd)
+      || (cmd === "fragment" && ["preview", "render"].includes(args._[0]))
       || (cmd === "build" && !args.plan)
       || (cmd === "tts" && (!args.dry || args.sample || args.audition))
       || (cmd === "assets" && ["suggest", "fetch", "cutout"].includes(args._[0]));
     if (!(cmd === "build" && args.plan) && upstreamCommandStage(cmd, args)) requireUpstreamCommand(loadProject(), cmd, args);
     if (needsIntent) requireDirectorIntentApproval(loadProject());
     const localBuild = cmd === "build" && (args.plan || productionProfile(loadProject().config, args).spendPolicy === "free-only");
-    if (localBuild || !(await dispatch(cmd, rest, { jobEnv: workerMusicEnv }))) await COMMANDS[cmd][0](args);
+    if (localBuild || !(await dispatch(cmd, rest, { jobEnv: (config, root) => workerMusicEnv(config, undefined, root) }))) await COMMANDS[cmd][0](args);
   } catch (e) {
     console.error(`✗ ${e instanceof UserError ? e.message : e.stack ?? e.message}`);
     process.exitCode = 1;

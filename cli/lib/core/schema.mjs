@@ -68,3 +68,18 @@ export function loadSchema(name) {
 export function validateNamed(name, value) {
   return validate(loadSchema(name), value);
 }
+
+export function validateStoryboard(value) {
+  const schema = loadSchema("storyboard");
+  const errors = validate(schema, value);
+  if (!errors.length) {
+    value.scenes.forEach((scene, i) => {
+      const path = `$.scenes[${i}](${scene.id}).props`;
+      validate(schema.props[scene.type], scene.props ?? {}, schema, path, errors);
+      if (scene.type === "footage" && !Object.hasOwn(scene.props ?? {}, "asset") && !(Array.isArray(scene.shots) && scene.shots.some((shot) => shot.visualSource))) {
+        errors.push(`${path}: missing "asset"`);
+      }
+    });
+  }
+  return errors;
+}
