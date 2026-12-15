@@ -43,7 +43,8 @@ export function compileShots(spec, ctx) {
     if (res.error) { errors.push(`shot ${k}: ${res.error}`); continue; }
     let t = clampT(res.t, duration);
     const cut = Boolean(sh.cut || sh.visualSource);
-    if (snap && beats.length && sh.snap !== false) {
+    const opensSourceTrack = sh.visualSource && (t === 0 || Math.round(r3(t) * ctx.fps) === 0);
+    if (snap && beats.length && sh.snap !== false && !opensSourceTrack) {
       if (ctx.align) {
         if (t > 0) t = ctx.align(t, cut ? "cut" : "motion");
       } else t = (cut ? snapToBar(start + t, beats, ctx.downbeats) : snapToBeat(start + t, beats, 0.12)) - start;

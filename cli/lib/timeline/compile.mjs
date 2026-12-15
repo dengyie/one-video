@@ -357,7 +357,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     if (sb.type === "canvas") lastCanvas = { items: props.items ?? [], path: props.path ?? [] };
     let shots;
     if (sb.shots) {
-      const res = compileShots(sb.shots, { ...ctx, gentle: laidOut(sb.type) });
+      const res = compileShots(sb.shots, { ...ctx, fps, gentle: laidOut(sb.type) });
       res.errors.forEach((e) => errors.push(`scene "${sb.id}" ${e}`));
       if (res.shots.length) shots = res.shots;
     }

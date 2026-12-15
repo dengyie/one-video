@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { createShotSourceResolver, shotSourceRequests } from "../cli/lib/assets/shot-sources.mjs";
+import { compileShotSourceTrack, createShotSourceResolver, shotSourceRequests } from "../cli/lib/assets/shot-sources.mjs";
 import { shotSourceProviders } from "../cli/lib/assets/shot-source-providers.mjs";
 import { checkProject } from "../cli/lib/review/check.mjs";
 import { schemaGate } from "../cli/lib/review/gates.mjs";
+import { compileShots } from "../cli/lib/timeline/shots.mjs";
 import { sourceShotAt } from "../shared/media-timing.mjs";
 
 const config = { name: "prism", title: "Prism", pipeline: "documentary", style: "paper-documentary", aspect: "16:9", fiction: true };
@@ -91,6 +92,18 @@ test("schema rejects malformed choices and the source gate rejects non-footage a
   assert.deepEqual(shotSourceRequests(storyboard, { ...config, visualSources: { order: ["ai-video"] } }).requests[0].order, ["ai-video"]);
   storyboard.scenes[0].type = "canvas";
   assert.match(shotSourceRequests(storyboard, config).errors[0], /requires a footage scene/);
+});
+
+test("beat snapping leaves a frame-zero source in place without scene alignment", () => {
+  const ctx = { start: 2, duration: 3, fps: 30, beats: [2.1, 3.1], downbeats: [2.1, 3.1], snap: true };
+  const selected = new Map([[0, { source: "footage", asset }], [1, { source: "footage", asset }]]);
+  for (const at of [0, 0.01]) {
+    const { shots, errors } = compileShots([{ at, visualSource: {} }, { at: 1, visualSource: {} }], ctx);
+    assert.deepEqual(errors, []);
+    const props = {};
+    assert.equal(compileShotSourceTrack(shots, selected, ctx.fps, 90, props), null);
+    assert.deepEqual(props.sourceShots.map(({ frame }) => frame), [0, 33]);
+  }
 });
 
 test("pre-compose blocks exhausted chains and compiles exact source cuts once cached", async (t) => {
