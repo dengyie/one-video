@@ -81,6 +81,8 @@ test("archiveFiles: lasting files only — no frames, QC, library sound, or the 
     "plan/script.json", "public/assets/a.jpg", "public/audio/hook.wav",
   ]);
   assert.deepEqual(prunable(["out/versions/v10.mp4", "out/versions/v9.mp4", "out/versions/v2.mp4", "plan/x.json"], 2), ["out/versions/v2.mp4"]);
+  assert.deepEqual(prunable(["out/versions/v1.mp4", "out/versions/v1.with-overlays.mp4", "out/versions/v2.mp4"], 1),
+    ["out/versions/v1.mp4", "out/versions/v1.with-overlays.mp4"]);
   // Drafts and partial renders are counted apart from full renders.
   assert.deepEqual(prunable(["out/versions/v1.mp4", "out/versions/v2-draft.mp4", "out/versions/v3-draft.mp4", "out/versions/v4-draft.mp4", "out/versions/v5-part.mp4", "out/versions/v6.mp4"], 2), ["out/versions/v2-draft.mp4"]);
 });
@@ -320,7 +322,9 @@ test("legacy alternate stems are archived and restored only when bound to the ma
   assert.deepEqual((await archiveProject(p, { drive, stems: true, warn })).uploaded, []);
   assert.match(warnings.pop(), /stems\.9x16: stems do not match the local MP4 or cannot be verified/);
   p.w(manifest, JSON.stringify({ videoSha256: sha("tall"), tracks: [{ role: "voice", file: "voice.wav" }] }));
-  assert.deepEqual((await archiveProject(p, { drive, stems: true })).uploaded, [stem, manifest]);
+  const composite = "out/demo.9x16.with-overlays.mp4";
+  p.w(composite, "portrait with overlays");
+  assert.deepEqual((await archiveProject(p, { drive, stems: true })).uploaded, [composite, stem, manifest]);
   rmSync(join(p.root, stem));
   assert.deepEqual((await restoreProject({ root: p.root, name: p.config.name, only: [stem], drive })).restored, [stem]);
   assert.equal(readFileSync(join(p.root, stem), "utf8"), "legacy portrait voice");

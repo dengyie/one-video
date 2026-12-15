@@ -1,16 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { adoptLegacy, frameRange, publishedVersion, readRenders, recordRender, resolveVideo, versionFile } from "../cli/lib/publish/renders.mjs";
 import { qcBoundsPath, readQcBounds, writeQcBounds } from "../cli/lib/core/qc-bounds.mjs";
 import { deliveryStemsPath } from "../cli/lib/core/render-stems.mjs";
 import { approveStage, reviewSubject, stageStatus } from "../cli/lib/core/state.mjs";
-import { loadProject, pipelineDef } from "../cli/lib/core/project.mjs";
+import { loadProject, pipelineDef, writeJson } from "../cli/lib/core/project.mjs";
+import { REMOTION_BIN } from "../cli/lib/core/ffmpeg.mjs";
+import { loadCatalog } from "../cli/lib/library/catalog.mjs";
 import { portraitStillsSamples } from "../cli/lib/review/preview-samples.mjs";
+import { ROOT, skipMissingTemplate } from "./helpers.mjs";
 
 test("portrait stills sample card endpoints, precise cut neighbours and evidence reveal windows", () => {
   const timeline = { fps: 30, scenes: [
@@ -28,7 +31,48 @@ test("portrait stills sample card endpoints, precise cut neighbours and evidence
   assert.equal(late.status, "no_stable_frame");
   assert.ok(portraitStillsSamples(timeline, [], ["proof"]).frames.every((f) => f.scene === "proof"));
 });
-import { ROOT } from "./helpers.mjs";
+
+test("stills renders without the external effects library or project audio", {
+  skip: skipMissingTemplate(REMOTION_BIN, "run npm run setup to install Remotion"),
+}, (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ov-directed-stills-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const p = (...parts) => join(root, ...parts);
+  writeJson(p("onevideo.json"), {
+    name: "stills", title: "Stills", pipeline: "graphics", style: "vector-flow", aspect: "16:9",
+    fiction: true, soundDirection: true, music: { track: "incompetech-stoic-morning" },
+    gates: { staticRatioMax: 1, minAssetsPerMinute: 0, goodAssetsPerMinute: 0 },
+  });
+  writeJson(p("plan", "script.json"), { title: "Stills", scenes: [{ id: "opening", beat: "hook" }] });
+  writeJson(p("plan", "storyboard.json"), { scenes: [
+    { id: "opening", type: "title", duration: 2, props: { title: "Stills" }, cues: { hook: 0.75 },
+      overlays: [{ type: "flash", at: 0.75 }], shots: [{ at: 0 }, { at: 1, zoom: 1.08 }] },
+  ] });
+  writeJson(p("plan", "timings.json"), { scenes: {} });
+  const variants = loadCatalog().entries.filter(({ category }) => category === "boom");
+  const external = variants.find(({ store }) => store === "ext");
+  writeJson(p("plan", "sfx-lock.json"), { version: 1, motion: {}, sounds: {
+    boom: { kind: "catalog", id: external.id, sha256: external.sha256 },
+  } });
+  const wav = p("public", "sfx", "boom.wav");
+  mkdirSync(p("public", "sfx"), { recursive: true });
+  copyFileSync(join(ROOT, "library", variants.find(({ store }) => store === "repo").file), wav);
+  const jpeg = p("out", "stills", "01-opening.jpg");
+  const runStills = () => {
+    const env = { ...process.env, ONEVIDEO_LIBRARY_EXT: p("absent-library") };
+    const result = spawnSync(process.execPath, [join(ROOT, "cli/onevideo.mjs"), "stills", "--at", "0.5"], { cwd: root, env, encoding: "utf8" });
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.ok(statSync(jpeg).size > 0);
+  };
+  runStills();
+  assert.ok(existsSync(wav));
+  rmSync(wav);
+  rmSync(jpeg);
+  runStills();
+  assert.ok(!existsSync(wav));
+  assert.ok(!existsSync(p("public", "music")));
+  assert.ok(!existsSync(p("plan", "timeline.json")));
+});
 
 test("portrait stills capture a detectable focus mark before the next close cue", () => {
   const scene = { id: "proof", type: "focus", start: 0, from: 0, duration: 3, durationInFrames: 90,
@@ -287,6 +331,109 @@ function publishFixture(t) {
   approveStage(loaded, pipelineDef(loaded.config.pipeline), "review");
   return p;
 }
+
+test("render keeps the clean cut canonical and adds a separate composite only on request", (t) => {
+  const p = publishFixture(t);
+  const module = new URL("../cli/commands/render.mjs", import.meta.url);
+  const rendersModule = new URL("../cli/lib/publish/renders.mjs", import.meta.url);
+  const projectModule = new URL("../cli/lib/core/project.mjs", import.meta.url);
+  execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    import cp from "node:child_process";
+    import { EventEmitter } from "node:events";
+    import { existsSync, readFileSync, writeFileSync } from "node:fs";
+    import { syncBuiltinESMExports } from "node:module";
+    import { loadProject } from ${JSON.stringify(projectModule.href)};
+    import { readRenders, resolveVideo } from ${JSON.stringify(rendersModule.href)};
+    const spawn = cp.spawn;
+    const calls = [];
+    cp.spawn = (bin, args, options) => {
+      if (!bin.endsWith("remotion") || args[0] !== "render") return spawn(bin, args, options);
+      const { cleanMaster, qcBounds, ...timeline } = JSON.parse(readFileSync(args.find((arg) => arg.startsWith("--props=")).slice(8)));
+      assert.equal(timeline.captions.enabled, true);
+      assert.ok(timeline.watermark);
+      assert.deepEqual(timeline, JSON.parse(readFileSync("plan/timeline.json")));
+      assert.ok(args.includes("--frames=30-60"));
+      calls.push(cleanMaster);
+      writeFileSync(args[3], cleanMaster ? "clean" : "composite");
+      const child = new EventEmitter();
+      queueMicrotask(() => child.emit("close", 0));
+      return child;
+    };
+    syncBuiltinESMExports();
+    const { render } = await import(${JSON.stringify(module.href)});
+    const options = { frames: "30-60", legacyAudio: true };
+    const alias = await render(options);
+    assert.deepEqual(calls, [true]);
+    const project = loadProject();
+    assert.equal(readRenders(project).at(-1).overlays, undefined);
+    assert.equal(await render({ ...options, withOverlays: true }), alias);
+    assert.deepEqual(calls, [true, true, false]);
+    const entry = readRenders(project).at(-1);
+    assert.equal(entry.overlays, "out/versions/v3-part.with-overlays.mp4");
+    assert.equal(readFileSync(alias, "utf8"), "clean");
+    assert.equal(readFileSync(entry.overlays, "utf8"), "composite");
+    assert.equal(resolveVideo(project).entry.file, entry.file);
+    assert.equal(resolveVideo(project, entry.overlays).offset, 1);
+    const config = JSON.parse(readFileSync("onevideo.json"));
+    writeFileSync("onevideo.json", JSON.stringify({ ...config, render: { withOverlays: true, keepVersions: 1 } }));
+    await render(options);
+    assert.deepEqual(calls, [true, true, false, true, false]);
+    assert.equal(existsSync(entry.overlays), false);
+    assert.equal(existsSync(entry.overlays + ".qc-bounds.json"), false);
+  `], { cwd: p.root });
+});
+
+test("a clean alternate-aspect rerender removes the old overlay delivery and its sidecars", (t) => {
+  const p = publishFixture(t);
+  const module = new URL("../cli/commands/render.mjs", import.meta.url);
+  const clean = "out/postman.9x16.mp4";
+  const composite = "out/postman.9x16.with-overlays.mp4";
+  const stale = [composite, `${composite}.qc-bounds.json`, `${composite}.stems/stems.json`];
+  mkdirSync(join(p.root, `${composite}.stems`));
+  for (const path of stale) writeFileSync(join(p.root, path), "old delivery");
+  execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import assert from "node:assert/strict";
+    import cp from "node:child_process";
+    import { EventEmitter } from "node:events";
+    import { existsSync, readFileSync, writeFileSync } from "node:fs";
+    import { syncBuiltinESMExports } from "node:module";
+    const spawn = cp.spawn;
+    let fail = true;
+    cp.spawn = (bin, args, options) => {
+      if (!bin.endsWith("remotion") || args[0] !== "render") return spawn(bin, args, options);
+      if (!fail) writeFileSync(args[3], "new clean master");
+      const child = new EventEmitter();
+      queueMicrotask(() => child.emit("close", fail ? 1 : 0));
+      return child;
+    };
+    syncBuiltinESMExports();
+    const { render } = await import(${JSON.stringify(module.href)});
+    const options = { aspect: "9:16", legacyAudio: true };
+    await assert.rejects(render(options), /exited 1/);
+    for (const path of ${JSON.stringify(stale)}) assert.ok(existsSync(path), path);
+    fail = false;
+    await render(options);
+    assert.equal(readFileSync(${JSON.stringify(clean)}, "utf8"), "new clean master");
+    for (const path of ${JSON.stringify(stale)}) assert.ok(!existsSync(path), path);
+  `], { cwd: p.root });
+});
+
+test("explicit alternate-aspect segments resolve the range from their own bound sidecar", (t) => {
+  const p = project();
+  t.after(() => rmSync(p.root, { recursive: true, force: true }));
+  const file = join(p.paths.out, "demo.9x16.part.with-overlays.mp4");
+  writeFileSync(file, "composited segment");
+  const timeline = "123456789abc";
+  const aspectCut = { aspect: "9:16", fps: 24, frames: [12, 29], part: true };
+  writeQcBounds(file, { step: 12, samples: [], timeline, aspectCut });
+  const result = resolveVideo(p, file);
+  assert.equal(result.offset, 0.5);
+  assert.deepEqual(result.entry, { file: "out/demo.9x16.part.with-overlays.mp4", aspect: "9:16",
+    offset: 0.5, frames: [12, 29], part: true, timeline, usage: undefined });
+  writeFileSync(file, "replacement bytes");
+  assert.deepEqual(resolveVideo(p, file), { file, offset: 0, entry: null });
+});
 
 test("render --aspect retries a format whose previous render failed AAC peak verification", (t) => {
   const p = publishFixture(t);

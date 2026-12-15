@@ -4,6 +4,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { UserError, loadProject, readJson, writeJson, log, warn } from "../lib/core/project.mjs";
+import { aspectTimelinePath } from "../lib/core/state.mjs";
 import { ask, imagePart, llmConfig } from "../lib/llm/client.mjs";
 import { lookPrompt, sceneLine } from "../lib/prompts/index.mjs";
 import { busyWindows, cellTime, sceneAt, sheetPlan, writeSheets } from "../lib/vision/sheet.mjs";
@@ -24,11 +25,12 @@ function target(project, arg) {
   return v;
 }
 const range = (args, offset) => ({ from: Math.max(0, Number(args.from ?? offset) - offset), to: args.to !== undefined ? Number(args.to) - offset : undefined });
+const targetTimeline = (project, entry) => readJson(entry?.aspect ? project.p(aspectTimelinePath(entry.aspect)) : project.paths.timeline, null);
 
 export async function sheet(args) {
   const project = loadProject();
   const cur = target(project, args.video);
-  const tl = existsSync(project.paths.timeline) ? readJson(project.paths.timeline) : null;
+  const tl = targetTimeline(project, cur.entry);
   // --vs v3: each cell shows that version on top and this one below, at the same timeline moment.
   const vs = args.vs !== undefined ? target(project, args.vs) : null;
   const { sheets } = await writeSheets(cur.file, join(project.paths.out, "qc"), {
@@ -36,7 +38,7 @@ export async function sheet(args) {
     cols: Number(args.cols ?? (vs ? 4 : 6)), width: Number(args.width ?? 480),
     ...(vs ? { prefix: "compare", pair: { video: vs.file, shift: cur.offset - vs.offset } } : {}),
   });
-  const name = (v) => (v.entry ? `v${v.entry.v}` : relative(project.root, v.file));
+  const name = (v) => (v.entry?.v && !v.entry.overlay ? `v${v.entry.v}` : relative(project.root, v.file));
   if (vs) log(`top: ${name(vs)} · bottom: ${name(cur)}`);
   for (const s of sheets) {
     const t0 = +(s.t0 + cur.offset).toFixed(3);
@@ -49,8 +51,8 @@ export async function sheet(args) {
 
 export async function look(args) {
   const project = loadProject();
-  const { file: video, offset } = target(project, args.video);
-  const tl = existsSync(project.paths.timeline) ? readJson(project.paths.timeline) : null;
+  const { file: video, offset, entry } = target(project, args.video);
+  const tl = targetTimeline(project, entry);
   const outDir = join(project.paths.out, "qc");
   // Cells are nudged off transitions and entrances: half-drawn frames were most of look's false alarms.
   const busy = busyWindows(tl).map(([a, b]) => [a - offset, b - offset]);

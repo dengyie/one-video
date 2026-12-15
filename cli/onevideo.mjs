@@ -38,7 +38,7 @@ const COMMANDS = {
   screen: [media.screen, "screen <asset> [--at s] [--threshold 40]   corners of a dark device screen in footage → footage.props.screen"],
   depth: [media.depth, "depth [asset ids] [--step N] [--force]   depth maps for parallax / text-behind-subject (VM python + ONNX)"],
   decide: [media.decide, "decide <category> <subject> --selected X [--options a,b] [--reason …]"],
-  render: [render.render, "render [--legacy-audio] [--draft] [--scenes a,b | --from s --to s | --frames 0-90] [--aspect 9:16] [--note …] [--concurrency N] [--force]   → out/versions/vN (--aspect: out/<name>.9x16.mp4)"],
+  render: [render.render, "render [--with-overlays] [--legacy-audio] [--draft] [--scenes a,b | --from s --to s | --frames 0-90] [--aspect 9:16] [--note …] [--concurrency N] [--force]   clean MP4 → out/versions/vN (with overlays: extra .with-overlays.mp4; --aspect: out/<name>.9x16.mp4)"],
   versions: [render.versions, "versions [--json]            render log (out/renders.json): v, kind, range, timeline hash, note"],
   stills: [render.stills, "stills [--scene id,id] [--at 0.7|0.3,0.9] [--aspect 9:16 [--key-frames]]   JPEG per scene (and fraction) → out/stills/"],
   "video-handoff": [videoHandoff, "video-handoff                export hashed 16:9 + 9:16 timelines, shot sources and sampling PNGs → out/video-handoff/"],
@@ -50,7 +50,7 @@ const COMMANDS = {
   benchmark: [benchmark, "benchmark inventory | sheets --input JSON [--reviewer R1|R2] | aggregate --input JSON | merge [--timeline JSON] [--video MP4] [--review JSON] [--assets JSON] [--audio-manifest JSON] [--input JSON]"],
   publish: [render.publish, "publish [--stems] [--formats 9:16,1:1] [--no-web | --web-only] [--no-archive]  SRT/VTT, chapters, description, web renditions 1080p/720p/480p for the player site (+ stems, + other sizes with their captions) → out/publish/ (needs approved review); then archive when ONEVIDEO_DRIVE_URL is set; --web-only only encodes the renditions of the verified cut already published"],
   stems: [render.stems, "stems [--video v3|file] [--aspect 9:16] [--only voice,music,sfx,master]  locate the render's PCM stems"],
-  build: [render.build, "build [--mode draft|preview|release | --draft] [--allow-paid] [--plan [--json]] [--concurrency N]   prepare inputs, then draft render, preview, or approved release render → qc"],
+  build: [render.build, "build [--mode draft|preview|release | --draft] [--with-overlays] [--allow-paid] [--plan [--json]] [--concurrency N]   prepare inputs, then clean draft render, preview, or approved clean release render → qc"],
   lib: [library.lib, "lib list [--kind sfx|lottie|music] [--category c] | search <words> | import <listing.json> | verify (add --kind music for BGM) | audition <query> [--out preview.wav] | fetch <music-track-id> | generate <music-track-id> | merge <catalog.json> | recipe [<name> --id x --set k=v]"],
   archive: [archive.archive, "archive [--dry] [--stems] [--prune [--keep 2]] [--settle s] [--takeover] | archive --all [--in dir]   renders, publish kit, plan, voice, source media → MangoDrive (sha256 read-back) + plan/archive.json; --prune drops older renders here; --all: every project under dir (skips files written in the last 600s); a project archived from another machine is skipped unless --takeover"],
   restore: [archive.restore, "restore [paths…] [--force] | restore <project> [--into dir]   bring archived files back from MangoDrive"],
@@ -85,7 +85,7 @@ else if (!COMMANDS[cmd]) {
 } else {
   try {
     // render / build / depth / stills / preview / publish --formats go to a worker when ONEVIDEO_WORKERS is set (--local: run here).
-    const args = parseArgs(rest, { booleans: ["force", "dry", "sample", "draft", "strict", "json", "stems", "full", "dark", "local", "write", "noLlm", "prune", "noArchive", "noWeb", "webOnly", "all", "noGenerate", "legacyAudio", "plan", "acceptVariant", "verify", "allowNetwork", "keyFrames"] });
+    const args = parseArgs(rest, { booleans: ["force", "dry", "sample", "draft", "strict", "json", "stems", "full", "dark", "local", "write", "noLlm", "prune", "noArchive", "noWeb", "webOnly", "all", "noGenerate", "legacyAudio", "plan", "acceptVariant", "verify", "allowNetwork", "keyFrames", "withOverlays"] });
     const needsIntent = ["timeline", "preview", "render", "stills", "video-handoff"].includes(cmd)
       || (cmd === "build" && !args.plan)
       || (cmd === "tts" && (!args.dry || args.sample || args.audition))

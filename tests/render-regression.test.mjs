@@ -114,6 +114,135 @@ test("match-cut media keeps the same project and asset grade across a scene cut"
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test("world actors outside the layer can enter the frame through a wide shot", {
+  skip: process.env.ONEVIDEO_RENDER_REGRESSION !== "1" && "requires Remotion and Chromium; set ONEVIDEO_RENDER_REGRESSION=1",
+}, async () => {
+  const { withRegressionBrowser } = await import("../template/regression-browser.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "ov-actor-wide-shot-"));
+  try {
+    const publicDir = join(dir, "public");
+    mkdirSync(publicDir);
+    const { timeline, errors } = compileTimeline({
+      config: { width: 320, height: 180, style: "playful-collage" },
+      script: { scenes: [{ id: "wide" }] },
+      storyboard: { scenes: [{
+        id: "wide", type: "canvas", duration: 2, camera: { move: "static" },
+        props: { items: [], floor: false }, shots: [{ at: 0, zoom: 0.75, cut: true }],
+        actors: ["world", "screen"].map((space) => ({ id: space, kind: "prop", space, x: 1.1, y: space === "world" ? 0.4 : 0.6, size: 0.3, color: "#ff00ff" })),
+      }] },
+    });
+    assert.deepEqual(errors, []);
+    const props = join(dir, "timeline.json");
+    const frame = join(dir, "wide.png");
+    writeFileSync(props, JSON.stringify(timeline));
+    await withRegressionBrowser(dir, async (browser) => {
+      const job = join(dir, "job.json");
+      writeFileSync(job, JSON.stringify({ entry: "src/index.ts", props, publicDir, frames: [{ frame: 20, file: frame }], scale: 1, imageFormat: "png", browserExecutable: browser.executable }));
+      execFileSync(process.execPath, [join(template, "stills.mjs"), job], { timeout: 120_000 });
+      browser.check();
+    });
+    const { rgb, w } = await frameRgb(frame, { width: 320 });
+    const region = regionRgb(rgb, w, [295, 65, 318, 79]);
+    let painted = 0;
+    for (let i = 0; i < region.length; i += 3) {
+      if (region[i] > 225 && region[i + 1] < 40 && region[i + 2] > 225) painted++;
+    }
+    assert.ok(painted > 30, `expected off-layer actor inside the shot; got ${painted} painted pixels`);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the layer stack renders screen effects over world actors and leaves screen actors fixed", {
+  skip: process.env.ONEVIDEO_RENDER_REGRESSION !== "1" && "requires Remotion and Chromium; set ONEVIDEO_RENDER_REGRESSION=1",
+}, async () => {
+  const { withRegressionBrowser } = await import("../template/regression-browser.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "ov-layer-stack-"));
+  try {
+    const publicDir = join(dir, "public");
+    mkdirSync(publicDir);
+    const { timeline, errors } = compileTimeline({
+      config: { width: 320, height: 180, style: "playful-collage" },
+      script: { scenes: [{ id: "layers" }] },
+      storyboard: { scenes: [{
+        id: "layers", type: "canvas", duration: 2, camera: { move: "static" },
+        props: { items: [], floor: false }, shots: [{ at: 0, zoom: 0.75, cut: true }],
+        actors: [
+          { id: "world", kind: "prop", space: "world", x: 0.9, y: 0.34, size: 0.3, color: "#ff00ff" },
+          { id: "screen", kind: "prop", space: "screen", x: 0.9, y: 0.7, size: 0.25, color: "#00ff00" },
+        ],
+        layers: { animation: { depth: 2 }, fx: { effects: [
+          { id: "glow", kind: "glow", x: 0.7, y: 0.42, size: 0.34, color: "#ffff88", at: 0.5, duration: 0.6 },
+        ] } },
+      }] },
+    });
+    assert.deepEqual(errors, []);
+    const props = join(dir, "timeline.json");
+    writeFileSync(props, JSON.stringify(timeline));
+    const frames = [12, 18].map((frame) => ({ frame, file: join(dir, `${frame}.png`) }));
+    await withRegressionBrowser(dir, async (browser) => {
+      const job = join(dir, "job.json");
+      writeFileSync(job, JSON.stringify({ entry: "src/index.ts", props, publicDir, frames, scale: 1, imageFormat: "png", browserExecutable: browser.executable }));
+      execFileSync(process.execPath, [join(template, "stills.mjs"), job], { timeout: 120_000 });
+      browser.check();
+    });
+    const images = await Promise.all(frames.map(({ file }) => frameRgb(file, { width: 320 })));
+    const pixel = (i, x, y) => [...images[i].rgb.subarray((y * 320 + x) * 3, (y * 320 + x) * 3 + 3)];
+    const [, worldGreen] = pixel(0, 224, 70);
+    const [, litGreen] = pixel(1, 224, 70);
+    const [screenRed, screenGreen] = pixel(0, 288, 116);
+    assert.ok(worldGreen < 45, `world prop not visible in depth-2 plane: ${pixel(0, 224, 70)}`);
+    assert.ok(litGreen > worldGreen + 35, `FX should cover the prop: ${pixel(1, 224, 70)}`);
+    assert.ok(screenRed < 45 && screenGreen > 210, `screen prop did not stay fixed: ${pixel(0, 288, 116)}`);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("layered backgrounds control the default theme backdrop", {
+  skip: process.env.ONEVIDEO_RENDER_REGRESSION !== "1" && "requires Remotion and Chromium; set ONEVIDEO_RENDER_REGRESSION=1",
+}, async () => {
+  const { withRegressionBrowser } = await import("../template/regression-browser.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "ov-layer-backdrop-"));
+  try {
+    const publicDir = join(dir, "public");
+    mkdirSync(publicDir);
+    writeFileSync(join(publicDir, "photo.svg"), '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="red"/></svg>');
+    const { timeline, errors } = compileTimeline({
+      config: { width: 320, height: 180, theme: { background: "grid", colors: { bg: "#112233", bgAlt: "#aabbcc" } } },
+      assets: { items: [{ id: "photo", kind: "image", file: "photo.svg", license: "generated" }] },
+      script: { scenes: ["show", "legacy", "hide", "push"].map((id) => ({ id })) },
+      storyboard: { scenes: ["show", "legacy", "hide", "push"].map((id) => ({
+        id, type: "canvas", duration: 2, enter: id === "hide" ? "fade" : id === "push" ? "push" : "cut", props: { items: [], floor: false },
+        ...(id === "show" && { camera: { move: "handheld", amount: 3 }, shots: [{ at: 0, zoom: 1 }, { at: 0.7, zoom: 2, rotate: 8, cut: true }] }),
+        ...(id === "push" && { backdrop: { asset: "photo" } }),
+        ...(id !== "legacy" && { layers: { background: { opacity: id === "show" ? 1 : 0 } } }),
+      })) },
+    });
+    assert.deepEqual(errors, []);
+    const props = join(dir, "timeline.json");
+    writeFileSync(props, JSON.stringify(timeline));
+    const [show, , hide, push] = timeline.scenes;
+    const overlap = hide.from - hide.transitionIn.lead;
+    const frames = [show.from + 15, hide.from + 15, overlap - 1, overlap, hide.from, push.from, push.from + 15, show.from + 30]
+      .map((frame) => ({ frame, file: join(dir, `${frame}.png`) }));
+    await withRegressionBrowser(dir, async (browser) => {
+      const job = join(dir, "job.json");
+      writeFileSync(job, JSON.stringify({ entry: "src/index.ts", props, publicDir, frames, scale: 1, imageFormat: "png", browserExecutable: browser.executable }));
+      execFileSync(process.execPath, [join(template, "stills.mjs"), job], { timeout: 120_000 });
+      browser.check();
+    });
+    const images = await Promise.all(frames.map(({ file }) => frameRgb(file, { width: 320 })));
+    const [shown, hidden, before, start, mid, pushing, pushed] = images.map(({ rgb }) =>
+      [...rgb.subarray((36 * 320 + 224) * 3, (36 * 320 + 224) * 3 + 3)]);
+    const first = images[0].rgb, last = images.at(-1).rgb;
+    const maxDelta = first.reduce((max, value, i) => Math.max(max, Math.abs(value - last[i])), 0);
+    assert.ok(maxDelta <= 8, `background changed by ${maxDelta} RGB levels across a camera cut`);
+    assert.ok(shown[0] > hidden[0] + 50, `theme backdrop should only appear in the visible plane: ${shown} vs ${hidden}`);
+    assert.deepEqual(hidden, [17, 34, 51]);
+    assert.ok(Math.abs(start[0] - before[0]) < 10, `legacy backdrop jumped at fade start: ${start} vs ${before}`);
+    assert.ok(mid[0] < start[0] - 15 && mid[0] > hidden[0] + 15, `legacy backdrop should fade through the overlap: ${mid}`);
+    assert.deepEqual(pushing, hidden, "a hidden photo plane must not expose theme art during a push");
+    assert.deepEqual(pushed, hidden);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
 test("Postman keyframes match the checked-in PNG baselines", {
   skip: process.env.ONEVIDEO_RENDER_REGRESSION !== "1" && "requires Remotion, Chromium and Noto CJK; set ONEVIDEO_RENDER_REGRESSION=1",
 }, async () => {

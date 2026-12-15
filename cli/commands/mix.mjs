@@ -4,6 +4,7 @@ import { readMixManifest } from "../lib/audio/mix-inputs.mjs";
 import { loadProject, log, UserError, warn } from "../lib/core/project.mjs";
 import { readQcBounds } from "../lib/core/qc-bounds.mjs";
 import { selectedMusicEntry } from "../lib/library/music.mjs";
+import { effectiveMusicConfig } from "../lib/audio/music.mjs";
 import { aspectTag, withAspect } from "../lib/timeline/aspect.mjs";
 
 export async function mix(args) {
@@ -16,7 +17,7 @@ export async function mix(args) {
     const audio = video && readQcBounds(video)?.audio;
     if (video && !audio) throw new UserError("render has no verified audio manifest; render the requested cut again");
     const file = audio ? project.p(audio.path) : project.p("plan", "audio", `${cutId}.json`);
-    const input = readMixManifest(project, file, cutId, audio, { musicEntry: audio ? null : selectedMusicEntry(project.config.music) });
+    const input = readMixManifest(project, file, cutId, audio, { musicEntry: audio ? null : selectedMusicEntry(effectiveMusicConfig(project.root, project.config)) });
     const output = project.p("out", "mix", cutId);
     const report = await buildShadowMix({ root: project.root, output, ...input,
       comparison: video && { video, frames: audio.frames } });
