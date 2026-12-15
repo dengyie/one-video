@@ -187,6 +187,26 @@ test("inherited HUD panels retain state from earlier morphs", () => {
   assert.equal(chat.label, "Continued");
 });
 
+test("inherited HUD panels retain only dimensions authored after the last type change", () => {
+  const ex = example();
+  const storyboard = structuredClone(ex.storyboard);
+  const props = [
+    { items: [{
+      id: "panel", type: "route-tree", w: 780, h: 390,
+      morph: [{ at: 1, w: 1100, h: 500 }, { at: 2, type: "lock", h: 185 }, { at: 3, locked: false }],
+    }], path: [{ focus: "panel" }] },
+    { inherit: true },
+  ];
+  for (const [i, p] of props.entries()) storyboard.scenes[i] = { ...storyboard.scenes[i], type: "canvas", backdrop: undefined, shots: undefined, overlays: [], props: p };
+  const { errors, timeline } = compileTimeline({ ...ex, storyboard, assets: ex.fetchedAssets });
+  assert.deepEqual(errors, []);
+  const [panel] = timeline.scenes[1].props.items;
+  assert.equal(panel.type, "lock");
+  assert.equal(panel.w, undefined);
+  assert.equal(panel.h, 185);
+  assert.equal(panel.locked, false);
+});
+
 test("compileTimeline: tableau times, strikes on the beat, inherit carries the world and camera", () => {
   const ex = example({ media: ["sfx/whoosh.wav", "sfx/pop.wav", "music/inspired.mp3"] });
   const sb = structuredClone(ex.storyboard);
