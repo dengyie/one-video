@@ -389,6 +389,21 @@ test("untimed target validation does not require a predecessor canvas backdrop",
   assert.ok(!checkProject(project, { plan }).errors.some(({ msg }) => msg.includes("previous_backdrop")));
 });
 
+test("a target cannot inherit across a predecessor ending on a title", (t) => {
+  const fixture = carriedCanvasFixture();
+  fixture["plan/blueprint.json"].fragments[0].sceneIds.push("s1_title");
+  fixture["plan/fragments/f1_world/storyboard.json"].scenes.push({ id: "s1_title", type: "title", props: { title: "Break" } });
+  fixture["plan/script.json"].scenes.splice(1, 0, { id: "s1_title", fragmentId: "f1_world", narration: "" });
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  for (const target of [undefined, "f2_evidence"]) {
+    const plan = loadPlan(project, { target });
+    assert.ok(plan.fragmentIssues.some(({ gate, at, msg }) =>
+      gate === "fragment-continuity" && at?.fragment === "f2_evidence" && msg.includes("preceding fragment's last scene")));
+  }
+});
+
 test("fragment storyboard approval estimates visually paced duration after blueprint approval", (t) => {
   const fixture = baseMixedFixture({ config: { targetSeconds: 10 } });
   const root = makeTempProject(fixture);
