@@ -144,7 +144,7 @@ async function renderCut(project, tl, args, audioIssue) {
   const draft = Boolean(args.draft);
   // A part (--scenes / --from / --to / --frames) is the 15-second sample: iterate on one stretch
   // without paying for the whole cut.
-  const range = frameRange(tl, { scenes: args.scenes, from: args.from, to: args.to, frames: args.frames });
+  const range = frameRange(tl, { scenes: args.scenes, from: args.from, to: args.to, frames: args.frames, fragment: args.fragment });
   const part = Boolean(range) && !(range[0] === 0 && range[1] >= Math.round(tl.duration * tl.fps) - 1);
   // The full cut renders only what the user has seen and signed off as stills; drafts, parts and
   // other frame sizes are how the preview gets there, so they are not held back.
@@ -218,7 +218,7 @@ async function renderCut(project, tl, args, audioIssue) {
   const hash = timelineHash(tl);
   const rec = recordRender(project, {
     v, file, ...(overlays && { overlays }), at: new Date().toISOString(), draft, part, offset: range ? +(range[0] / tl.fps).toFixed(3) : 0,
-    frames: range ?? [0, Math.round(tl.duration * tl.fps) - 1], ...(args.scenes ? { scenes: String(args.scenes).split(",") } : {}),
+    frames: range ?? [0, Math.round(tl.duration * tl.fps) - 1], ...(args.scenes ? { scenes: String(args.scenes).split(",") } : {}), ...(args.fragment ? { fragment: String(args.fragment) } : {}),
     ...(project.config.usage === "personal" && { usage: project.config.usage }),
     timeline: hash, ...(!draft && !part && { sha256: fileSha256(file) }), seconds: secs, ...(tl.voice && { voice: tl.voice }), ...(typeof args.note === "string" ? { note: args.note } : {}),
     ...(manifest && { audio: { ...manifest, frames: range ?? [0, tl.totalFrames - 1] } }),

@@ -77,6 +77,7 @@ export type GradeSpec = import("../../../shared/grade.mjs").GradeSpec;
 
 export type Scene = {
   id: string;
+  fragmentId?: string;
   theme?: Theme;
   type: string;
   from: number;
@@ -155,6 +156,7 @@ export type Timeline = {
   sfx: { sound: string; src: string; at: number; volume: number; duration?: number; endFrame?: number }[];
   soundDirection?: { scenes: { music: { fromFrame: number; toFrame: number; mode: "play" | "duck" | "silent"; gain: number }[] }[] };
   chapters: { title: string; start: number }[];
+  fragments?: { id: string; title: string; pipeline: string; style: string; beat: string; energy: number; from: number; to: number; durationInFrames: number; start: number; duration: number; sceneIds: string[] }[];
   assets: Record<string, Asset>;
   icons?: Record<string, { body: string; viewBox: string }>;
   lottie?: Record<string, any>;

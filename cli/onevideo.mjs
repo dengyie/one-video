@@ -17,6 +17,7 @@ import * as director from "./commands/director.mjs";
 import * as archive from "./commands/archive.mjs";
 import { upstream } from "./commands/upstream.mjs";
 import { videoHandoff } from "./commands/video-handoff.mjs";
+import { fragment } from "./commands/fragment.mjs";
 import { dispatch } from "./lib/core/worker.mjs";
 import { workerMusicEnv } from "./lib/library/music.mjs";
 
@@ -38,7 +39,8 @@ const COMMANDS = {
   screen: [media.screen, "screen <asset> [--at s] [--threshold 40]   corners of a dark device screen in footage → footage.props.screen"],
   depth: [media.depth, "depth [asset ids] [--step N] [--force]   depth maps for parallax / text-behind-subject (VM python + ONNX)"],
   decide: [media.decide, "decide <category> <subject> --selected X [--options a,b] [--reason …]"],
-  render: [render.render, "render [--with-overlays] [--legacy-audio] [--draft] [--scenes a,b | --from s --to s | --frames 0-90] [--aspect 9:16] [--note …] [--concurrency N] [--force]   clean MP4 → out/versions/vN (with overlays: extra .with-overlays.mp4; --aspect: out/<name>.9x16.mp4)"],
+  render: [render.render, "render [--with-overlays] [--legacy-audio] [--draft] [--fragment id | --scenes a,b | --from s --to s | --frames 0-90] [--aspect 9:16] [--note …] [--concurrency N] [--force]   clean MP4 → out/versions/vN (with overlays: extra .with-overlays.mp4; --aspect: out/<name>.9x16.mp4)"],
+  fragment: [(args) => fragment(args, { render: render.render, stills: render.stills }), "fragment pipelines | list [--json] | validate [<id>] [--json] | preview <id> [--at 0.3,0.8] | render <id> [--draft] [--with-overlays] [--force]   multi-fragment blueprint inspection, per-fragment stills & range render"],
   versions: [render.versions, "versions [--json]            render log (out/renders.json): v, kind, range, timeline hash, note"],
   stills: [render.stills, "stills [--scene id,id] [--at 0.7|0.3,0.9] [--aspect 9:16 [--key-frames]]   JPEG per scene (and fraction) → out/stills/"],
   "video-handoff": [videoHandoff, "video-handoff                export hashed 16:9 + 9:16 timelines, shot sources and sampling PNGs → out/video-handoff/"],
