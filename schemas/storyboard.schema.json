@@ -33,6 +33,7 @@
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
         "kind": { "enum": ["burst", "streak", "glow"] },
+        "heading": { "type": "number", "minimum": -180, "maximum": 180, "description": "Streak-only direction in screen degrees (0 right, 90 down)." },
         "x": { "type": "number", "minimum": 0, "maximum": 1 },
         "y": { "type": "number", "minimum": 0, "maximum": 1 },
         "size": { "type": "number", "exclusiveMinimum": 0, "maximum": 2 },
@@ -73,7 +74,8 @@
       "required": ["type"],
       "additionalProperties": false,
       "properties": {
-        "type": { "enum": ["walk", "hop", "look", "point", "react", "drop", "throw", "spin", "wobble", "pop", "draw", "pulse", "orbit", "count"] },
+        "type": { "enum": ["walk", "hop", "look", "point", "react", "emote", "drop", "throw", "spin", "wobble", "pop", "draw", "pulse", "orbit", "count"] },
+        "expression": { "enum": ["focus", "surprise", "delight"] },
         "at": { "$ref": "#/$defs/when" },
         "cue": { "type": "string", "minLength": 1 },
         "offset": { "type": "number" },
@@ -362,7 +364,15 @@
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "background": { "$ref": "#/$defs/plane" },
+            "background": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "depth": { "type": "number", "minimum": 0, "maximum": 0.15, "default": 0.08 },
+                "opacity": { "type": "number", "minimum": 0, "maximum": 1 },
+                "blend": { "enum": ["normal", "multiply", "screen", "overlay"] }
+              }
+            },
             "content": { "$ref": "#/$defs/plane" },
             "animation": { "$ref": "#/$defs/plane" },
             "fx": {

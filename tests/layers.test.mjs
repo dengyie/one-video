@@ -5,6 +5,7 @@ import { compileTimeline } from "../cli/lib/timeline/compile.mjs";
 import { effectAt } from "../shared/effects.mjs";
 import { actorPose } from "../shared/actors.mjs";
 import { farther, viewAt, WIDE } from "../shared/camera.mjs";
+import { BACKGROUND_DEPTH, MAX_BACKGROUND_DEPTH, backgroundMotion } from "../shared/background-motion.mjs";
 
 const effect = { id: "burst", kind: "burst", x: 0.3, y: 0.45, size: 0.3, color: "#ffda7a", duration: 0.5 };
 const compile = (layers) => {
@@ -18,11 +19,25 @@ test("scene layer options compile and beat-timed effects do not generate sound",
   const { timeline, errors, schemaErrors } = compile(layers);
   assert.deepEqual(errors, []);
   assert.deepEqual(schemaErrors, []);
-  assert.deepEqual(timeline.scenes[0].layers, { content: layers.content, fx: { blend: "screen", effects: [{ ...effect, t: 1.5 }] } });
+  assert.deepEqual(timeline.scenes[0].layers, { background: { depth: BACKGROUND_DEPTH }, content: layers.content, fx: { blend: "screen", effects: [{ ...effect, t: 1.5 }] } });
   assert.deepEqual(timeline.sfx, []);
   assert.equal(compile(undefined).timeline.scenes[0].layers, undefined);
   assert.ok(compile({ fx: { effects: [effect, effect] } }).errors.some((x) => x.includes("duplicate id")));
   assert.ok(compile({ fx: { effects: [{ ...effect, cue: "missing" }] } }).errors.some((x) => x.includes("unknown cue")));
+});
+
+test("storyboards bound background depth and direct compilation clamps it independently of foreground depth", () => {
+  assert.deepEqual(compile({ background: { depth: MAX_BACKGROUND_DEPTH } }).schemaErrors, []);
+  const over = compile({ background: { depth: 2, opacity: 0.4 }, animation: { depth: 2 } });
+  assert.ok(over.schemaErrors.length);
+  assert.deepEqual(over.timeline.scenes[0].layers, { background: { depth: MAX_BACKGROUND_DEPTH, opacity: 0.4 }, animation: { depth: 2 } });
+  assert.equal(compile({ background: { depth: -1 } }).timeline.scenes[0].layers.background.depth, 0);
+  assert.deepEqual(backgroundMotion(0, 10, 20), { x: 0, zoom: 1 });
+  const first = backgroundMotion(2, 0, 20), last = backgroundMotion(2, 20, 20);
+  assert.equal(first.zoom, 1.006);
+  assert.equal(last.zoom, first.zoom);
+  assert.ok(last.x - first.x <= 0.0045);
+  assert.ok(backgroundMotion(2, 1, 1).x < 0);
 });
 
 test("transition coverage follows the opaque background or full-frame content plane", () => {
@@ -69,4 +84,16 @@ test("secondary rig axes have a deterministic phase offset and settle", () => {
   const mid = actorPose(actor, 1.25);
   assert.ok(Math.abs(mid.gait) < 1e-6 && Math.abs(mid.stride) > 0.5 && Math.abs(mid.follow) > 0.1);
   assert.equal(actorPose(actor, 2).follow, 0);
+});
+
+test("directional streaks retain seeded variation inside the authored heading cone", () => {
+  const directional = { ...effect, kind: "streak", heading: -90 };
+  const { errors, schemaErrors, timeline } = compile({ fx: { effects: [directional] } });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(schemaErrors, []);
+  const [streak] = timeline.scenes[0].layers.fx.effects;
+  const state = effectAt(streak, 0.25);
+  assert.deepEqual(effectAt(streak, 0.25), state);
+  assert.ok(state.particles.length > 1 && state.particles.every(({ angle }) => Math.abs(angle + Math.PI / 2) < Math.PI / 5));
+  assert.ok(compile({ fx: { effects: [{ ...effect, heading: 0 }] } }).errors.some((x) => x.includes("heading requires a streak")));
 });

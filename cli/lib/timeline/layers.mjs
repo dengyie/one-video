@@ -1,13 +1,17 @@
 import { resolveWhen } from "./cues.mjs";
 import { clampT, r3 } from "./util.mjs";
+import { backgroundDepth } from "../../../shared/background-motion.mjs";
 
 export function compileLayers(layers, ctx, errors, where) {
-  if (!layers?.fx?.effects) return layers;
+  if (!layers) return layers;
+  const background = { ...layers.background, depth: backgroundDepth(layers.background?.depth) };
+  if (!layers.fx?.effects) return { ...layers, background };
   const ids = new Set();
   const effects = layers.fx.effects.flatMap(({ at, cue, snap, ...effect }) => {
     const label = `${where}: effect "${effect.id}"`;
     if (ids.has(effect.id)) { errors.push(`${label}: duplicate id`); return []; }
     ids.add(effect.id);
+    if (effect.heading !== undefined && effect.kind !== "streak") errors.push(`${label}: heading requires a streak`);
     if (at !== undefined && cue !== undefined) { errors.push(`${label}: use either at or cue`); return []; }
     const resolved = resolveWhen({ at, cue }, ctx);
     if (resolved.error) { errors.push(`${label}: ${resolved.error}`); return []; }
@@ -17,5 +21,5 @@ export function compileLayers(layers, ctx, errors, where) {
       ? ctx.snapTime?.(local) ?? local : local;
     return [{ ...effect, t: r3(t) }];
   });
-  return { ...layers, fx: { ...layers.fx, effects } };
+  return { ...layers, background, fx: { ...layers.fx, effects } };
 }
