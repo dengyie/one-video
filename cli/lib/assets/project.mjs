@@ -3,6 +3,7 @@ import { join, resolve } from "node:path";
 import { isWorkingSpace } from "../../../shared/colorspace.mjs";
 import { projectCosts } from "../core/costs.mjs";
 import { fileSha256 } from "../core/content-hash.mjs";
+import { unmutedVideoRefs } from "../core/asset-references.mjs";
 import { hasFragments, requireFragmentSources } from "../core/fragment-inputs.mjs";
 import { run } from "../core/ffmpeg.mjs";
 import { pool } from "../core/http.mjs";
@@ -82,9 +83,10 @@ export async function fetchProjectAssets(project, { aspect, only = [], force, jo
 // Projects fetched before frame sequences existed get them on first render.
 export async function ensureClipFrames(project, { log, fragment }) {
   const fragmented = hasFragments(project);
-  const { assets } = projectMedia(project, { target: fragment });
+  const { assets, storyboard } = projectMedia(project, { target: fragment });
+  const unmuted = fragmented ? unmutedVideoRefs(storyboard) : new Set();
   for (const a of assets.items ?? []) {
-    if (a.kind !== "video" || !a.file) continue;
+    if (a.kind !== "video" || !a.file || unmuted.has(a.id)) continue;
     const mp4 = project.p("public", a.file), dir = project.p("public", framesDir(a.file));
     if (!existsSync(mp4)) continue;
     const cache = join(dir, ".source.json");

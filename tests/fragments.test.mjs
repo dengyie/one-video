@@ -411,6 +411,21 @@ test("local video frame cache reads fragment manifests and changes with source b
   assert.equal(messages.length, 2);
 });
 
+test("unmuted fragment media does not use a JPEG sequence", async (t) => {
+  const fixture = baseMixedFixture();
+  const [video] = fixture["plan/fragments/f2_evidence/assets.json"].items;
+  Object.assign(video, { kind: "video", file: "assets/sample.mp4" });
+  fixture["public/assets/sample.mp4"] = "fake clip bytes";
+  fixture["public/assets/sample.frames/0001.jpg"] = "old cached frame";
+  fixture["plan/fragments/f2_evidence/storyboard.json"].scenes[0].props.muted = false;
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  await ensureClipFrames(project, { log: assert.fail });
+  const { timeline } = checkProject(project, { visualOnly: true });
+  assert.equal(timeline.assets[video.id].seq, undefined);
+});
+
 test("chapter labels keep fragment themes and shared accents; conflicting chapter styles fail", () => {
   const fixture = baseMixedFixture();
   const board = fixture["plan/fragments/f1_world/storyboard.json"];
