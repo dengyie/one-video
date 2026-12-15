@@ -25,10 +25,11 @@ export async function prepareSoundtrack(project, { names, force, preset, duratio
   if (music?.enabled !== false) rmSync(project.p(MUSIC_SELECTION), { force: true });
 }
 
-export async function prepareArcMusic(project, { force = false, context } = {}) {
+export async function prepareArcMusic(project, { force = false, context, reuseOnly = false } = {}) {
   if (!hasFragments(project)) return false;
   const { blueprint } = requireFragmentSources(project, { narrativeOnly: true });
   if (blueprint.musicArc?.mode !== "sectioned") return false;
+  if (reuseOnly) return true;
   for (const track of new Set(blueprint.musicArc.sections.map((section) => section.track))) {
     const music = sectionMusicConfig(track);
     if (music.file) {

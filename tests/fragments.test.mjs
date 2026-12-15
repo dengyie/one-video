@@ -631,6 +631,22 @@ test("mix accepts a fresh sectioned manifest despite a previous directed track s
   assert.equal(manifest.inputHashes.musicLoop, undefined);
 });
 
+test("sectioned BGM reuses the prepared sources for an alternate aspect", async (t) => {
+  const { root, project } = await sectionedBgmFixture(t);
+  const first = onevideo(root, "bgm");
+  assert.equal(first.status, 0, first.stderr);
+  const current = project.p("plan", "audio", "main.json");
+  const main = readFileSync(current, "utf8");
+  assert.equal(existsSync(project.p("public", "music", "bgm.wav")), false);
+
+  const variant = onevideo(root, "bgm", "--aspect", "9:16");
+  assert.equal(variant.status, 0, variant.stderr);
+  const alternate = readJson(project.p("plan", "audio", "main-9x16.json"));
+  assert.equal(alternate.cutId, "main-9x16");
+  assert.deepEqual(alternate.musicSections, JSON.parse(main).musicSections);
+  assert.equal(readFileSync(current, "utf8"), main);
+});
+
 test("crossfades layered fragments and adds a chapter card without shifting the scene clock", (t) => {
   const fixture = baseMixedFixture();
   const entry = fixture["plan/blueprint.json"].fragments[0];
