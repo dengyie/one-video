@@ -9,6 +9,7 @@ import {
   crowdRow, horizonAt, ridgeDepth, ridgeTop, stateAt, townBlocks, treeRow, windowOn,
 } from "../shared/tableau.mjs";
 import { resolveTableauRefs, boundaryTransition } from "../cli/lib/timeline/index.mjs";
+import { resolvePropTimes } from "../cli/lib/timeline/props.mjs";
 import { framingGate, groundingGate, rhythmGate } from "../cli/lib/review/gates.mjs";
 import { issueEvidence } from "../cli/lib/review/evidence.mjs";
 import { compileTimeline } from "../cli/lib/timeline/index.mjs";
@@ -332,6 +333,16 @@ test("a delayed first returnToOpening can snap to the beat after an inherited ha
   near(compile().scenes[1].props.camera[1].t, beat, 0.001);
   key.snap = false;
   near(compile().scenes[1].props.camera[1].t, key.at, 0.001);
+});
+
+test("returnToOpening beats at the start and end of the scene cannot displace a delayed key", () => {
+  const errors = [];
+  for (const at of [0.05, 1.95]) {
+    const camera = [{ at, returnToOpening: true }];
+    resolvePropTimes("tableau", { inherit: true, camera }, { start: 10, duration: 2, beats: [10, 12], snap: true }, errors, "tableau");
+    assert.equal(camera[0].t, at);
+  }
+  assert.deepEqual(errors, []);
 });
 
 test("an unauthored tableau camera keeps the outgoing held portrait pose on a cut", () => {
