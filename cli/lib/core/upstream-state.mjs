@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileSha256 } from "./content-hash.mjs";
 import { MATERIALS, parseMaterials } from "./materials.mjs";
@@ -54,8 +54,11 @@ const researchSnapshot = (path, stage) => stage === "research" &&
   /^\.onevideo\/upstream\/sources\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(path);
 const keysMatch = (record, paths) => Object.keys(record).length === paths.length && paths.every((path) => Object.hasOwn(record, path));
 
-export function upstreamConfigIssue(config) {
+export function upstreamConfigIssue(config, root) {
   if (!Object.hasOwn(config, "upstream")) return null;
+  if (config.mode === "fragmented" || (root && existsSync(join(root, "plan", "blueprint.json")))) {
+    return issue("unsupported-project", "fragmented projects cannot use upstream");
+  }
   if (config.upstream?.version !== 1) return issue("unsupported-version", "onevideo.json upstream");
   if (validateNamed("project", config).length) return issue("invalid-config", "onevideo.json");
   if (!["documentary", "data-explainer", "code-footage"].includes(config.pipeline) || config.directorIntent !== true || config.fiction === true) {
@@ -297,7 +300,7 @@ function selectedIssue(root, read, stage, projectId, seen = new Set()) {
 export function upstreamSelectionIssue(project, stage, { writing = false } = {}) {
   if (!Object.hasOwn(project.config, "upstream")) return null;
   const busy = () => writing ? pendingIssue(project.root) : upstreamBusyIssue(project.root);
-  return upstreamConfigIssue(project.config) ?? busy() ??
+  return upstreamConfigIssue(project.config, project.root) ?? busy() ??
     selectedIssue(project.root, upstreamFileReader(project.root), stage, project.config.upstream.projectId) ?? busy();
 }
 

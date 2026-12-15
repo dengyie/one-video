@@ -1,9 +1,8 @@
 // fragment list | pipelines | validate | preview | render
 import { existsSync } from "node:fs";
 import { UserError, loadProject, readJson, log } from "../lib/core/project.mjs";
-import { assetRefs } from "../lib/core/asset-references.mjs";
-import { hasFragments, listFragmentPipelines, loadBlueprint, fragmentSceneIds } from "../lib/fragments/index.mjs";
-import { checkProject, printIssues } from "../lib/review/check.mjs";
+import { hasFragments, listFragmentPipelines, loadBlueprint } from "../lib/fragments/index.mjs";
+import { checkProject, loadPlan, printIssues } from "../lib/review/check.mjs";
 
 export async function fragment(args, actions = {}) {
   const [sub, target] = args._;
@@ -43,19 +42,7 @@ export async function fragment(args, actions = {}) {
   }
 
   if (sub === "validate") {
-    const res = checkProject(project);
-    let issues = res.issues;
-    if (target) {
-      const bp = res.plan.blueprint ?? loadBlueprint(project);
-      const ids = new Set(fragmentSceneIds(bp, target));
-      const assetIds = assetRefs(res.plan.storyboard?.scenes.filter((sc) => ids.has(sc.id)));
-      const globalGates = new Set(["schema:blueprint", "schema:project", "files"]);
-      issues = issues.filter((i) =>
-        globalGates.has(i.gate)
-        || i.msg.includes(`"${target}"`)
-        || [...ids].some((sid) => i.msg.includes(`"${sid}"`))
-        || [...assetIds].some((aid) => i.msg.includes(`"${aid}"`)));
-    }
+    const { issues } = checkProject(project, { plan: loadPlan(project, { target }), visualOnly: Boolean(target) });
     if (args.json) {
       console.log(JSON.stringify({ ok: !issues.some((i) => i.level === "error"), issues }, null, 2));
     } else {
@@ -70,10 +57,8 @@ export async function fragment(args, actions = {}) {
 
   if (sub === "preview") {
     if (!target) throw new UserError("usage: onevideo fragment preview <id> [--at 0.3,0.8]");
-    const bp = loadBlueprint(project);
-    const ids = fragmentSceneIds(bp, target);
     if (!actions.stills) throw new UserError("fragment preview requires the CLI dispatcher");
-    return actions.stills({ ...args, _: [], scene: ids.join(",") });
+    return actions.stills({ ...args, _: [] }, { fragment: target });
   }
 
   if (sub === "render") {
