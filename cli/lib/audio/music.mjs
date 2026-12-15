@@ -306,6 +306,12 @@ export function timelineMusicEntry(timeline) {
   return musicMetadata.get(timeline)?.catalogMusic?.entry;
 }
 
+export function keepMusicMetadata(timeline, derived) {
+  const metadata = musicMetadata.get(timeline);
+  if (metadata) musicMetadata.set(derived, metadata);
+  return derived;
+}
+
 export async function recordMusicTrack(project, timeline, { sampleRate, sampleAtFrame, totalSamples, track }) {
   const { music, fps, totalFrames, beats = [] } = timeline;
   if (!music) return {};

@@ -37,6 +37,10 @@ test("external delivery copies video, trims stems by render frames, and preserve
     scenes: [{ id: "voice", audio: src, from: 0, durationInFrames: 60 }] };
   const snapshot = await recordAudioManifest(project, timeline, { snapshot: true });
   assert.ok(snapshot);
+  const candidateSnapshot = await recordAudioManifest(project, { ...timeline, narration: [[0, 1]] }, { snapshot: true, updateCurrent: false });
+  assert.ok(candidateSnapshot);
+  assert.notEqual(candidateSnapshot.sha256, snapshot.sha256);
+  assert.deepEqual(readFileSync(path("plan/audio/main.json")), readFileSync(path(snapshot.path)));
   await mixFfmpeg(["-v", "error", "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=30:duration=1.034",
     "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=1", "-frames:v", "31", "-c:v", "libx264", "-c:a", "aac", input]);
   const options = { project, cutId: "main", timeline, snapshot, frames };

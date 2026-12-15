@@ -1,0 +1,36 @@
+{
+  "scenes": [
+    {
+      "id": "corners",
+      "type": "kinetic",
+      "background": "plain",
+      "enter": "cut",
+      "duration": 4.5,
+      "cues": { "touch": "纸角碰头", "crease": "压出折痕" },
+      "props": {
+        "kicker": "折纸小实验 · 对角",
+        "lines": [
+          { "text": "纸角碰头", "style": "slam", "cue": "touch", "size": 1.35 },
+          { "text": "对齐 → 压痕", "style": "type", "cue": "crease", "size": 0.75 }
+        ]
+      }
+    },
+    {
+      "id": "edge",
+      "type": "kinetic",
+      "background": "plain",
+      "enter": "cut",
+      "exit": "cut",
+      "duration": 5.5,
+      "cues": { "open": "把纸打开", "crease": "贴住折痕", "line": "找到" },
+      "props": {
+        "kicker": "折纸小实验 · 对边",
+        "lines": [
+          { "text": "展开", "style": "slam", "cue": "open", "size": 1.2 },
+          { "text": "边缘贴住折痕", "style": "type", "cue": "crease", "size": 0.75 },
+          { "text": "找到中线", "style": "slam", "cue": "line", "size": 0.82 }
+        ]
+      }
+    }
+  ]
+}
