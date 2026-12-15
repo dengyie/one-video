@@ -82,3 +82,15 @@ test("tracked qualitative evidence can provide the authored explanation", () => 
   assert.deepEqual(schemaGate("storyboard", { scenes: board }), []);
   assert.deepEqual(errors(board), []);
 });
+
+test("a canvas containing only a title is not an authored explanation", () => {
+  const clip = storyboard.scenes[0];
+  const title = { id: "heading", type: "text", text: "黄灯在等什么？", x: 960, y: 540 };
+  for (const items of [[], [title]]) {
+    const scenes = [clip, { id: "title-only", type: "canvas", header: { title: title.text }, props: { items } }];
+    assert.deepEqual(schemaGate("storyboard", { scenes }), []);
+    assert.match(errors(scenes)[0]?.msg ?? "", /authored explanatory visual/);
+    assert.deepEqual(errors(scenes, assets, "documentary"), []);
+  }
+  assert.deepEqual(errors([clip, storyboard.scenes.at(-1)]), []);
+});

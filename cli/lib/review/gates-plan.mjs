@@ -14,6 +14,16 @@ import { GATE_DEFAULTS, STATIC_TYPES, issue } from "./issue.mjs";
 const DEFAULT_HOLD_EST = 0.5;
 const EXPLANATORY_TYPES = new Set(["bullets", "canvas", "tableau", "timeline", "map", "line-chart", "bar-race", "bar-compare", "price-chart", "unit-grid", "scale-compare", "stat-cards", "compare", "share"]);
 
+function authoredExplanation({ type, props }) {
+  if (type !== "canvas") return EXPLANATORY_TYPES.has(type);
+  const items = props?.items ?? [];
+  const ids = new Set(items.map(({ id }) => id));
+  const labels = new Set(items.filter(({ type }) => type === "text").map(({ text }) => text?.trim()).filter(Boolean));
+  return labels.size > 1
+    || items.some(({ type }) => type && !["text", "dot", "image"].includes(type))
+    || (props?.links ?? []).some(({ from, to }) => from !== to && ids.has(from) && ids.has(to));
+}
+
 // Media a plan points at: every `asset`, `avatar` or `logo` id anywhere under v (scene props,
 // backdrops, overlays, device screens, split sides), with the path it was found at.
 export function assetPaths(v, path = "", out = []) {
@@ -126,7 +136,7 @@ export function storyboardGate(storyboard, script, config, assets) {
     const pictured = scenes.some((s) => assetPaths([s.props, s.backdrop, (s.overlays ?? []).filter((o) => ["image", "sticker"].includes(o.type))])
       .some(({ id, path }) => path.endsWith(".asset") && materials.has(id)));
     if (!pictured) out.push(issue("error", "code-footage", "show at least one declared image or video as scene material; a logo or unused asset does not count"));
-    if (!scenes.some((s) => EXPLANATORY_TYPES.has(s.type))) out.push(issue("error", "code-footage", "add an authored explanatory visual (for example a linked canvas, paper timeline or chart); footage with titles alone does not count"));
+    if (!scenes.some(authoredExplanation)) out.push(issue("error", "code-footage", "add an authored explanatory visual (for example a linked canvas, paper timeline or chart); footage with titles alone does not count"));
   }
   for (const sb of storyboard.scenes) {
     const sc = script.scenes.find((s) => s.id === sb.id);
