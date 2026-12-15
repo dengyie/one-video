@@ -3,8 +3,7 @@ import { Img, spring, staticFile, useVideoConfig } from "remotion";
 import type { Overlay } from "../engine/types";
 import { useLayout } from "../engine/context";
 import { clamp01 } from "../engine/motion";
-import { textEms } from "../../../shared/labels.mjs";
-import { stickerGeometry } from "../../../shared/sticker.mjs";
+import { stampFontSize, stickerGeometry } from "../../../shared/sticker.mjs";
 
 export const CutoutSticker: React.FC<{ o: Overlay; x: number; y: number; local: number; out: number }> = ({ o, x, y, local, out }) => {
   const filterId = useId();
@@ -27,7 +26,7 @@ export const CutoutSticker: React.FC<{ o: Overlay; x: number; y: number; local: 
   const stampTime = local - (entry === "none" ? 0 : 0.24);
   const hit = clamp01(stampTime / 0.14);
   const bounce = stampTime > 0.14 ? Math.sin((stampTime - 0.14) * 58) * (1 - clamp01((stampTime - 0.14) / 0.19)) ** 2 : 0;
-  const stampFont = o.stamp ? Math.min(40, Math.max(1, labelWidth - 28) / Math.max(1, textEms(o.stamp.text))) * u : 0;
+  const stampFont = o.stamp ? stampFontSize(o.stamp.text, labelWidth) * u : 0;
   const shadow = o.shadow || {};
   const shadowFilter = o.shadow === false ? undefined : `drop-shadow(${(shadow.x ?? 5) * u}px ${(shadow.y ?? 11) * u}px ${(shadow.blur ?? 11) * u}px ${shadow.color ?? "#53256955"})`;
   return (

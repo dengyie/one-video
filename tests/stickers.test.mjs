@@ -65,6 +65,14 @@ test("sticker's tags are included when checking caption clearance", () => {
   assert.equal(hasCaptionCollision(), false);
 });
 
+test("a caption beside the art and above the tags does not collide with the sticker", () => {
+  const o = { ...sticker, x: 0.56, y: 0.5, size: 360, stamp: undefined, t: 0, end: 2,
+    cutout: { src: cutout.file, width: 50, height: 360 } };
+  const scene = { id: "s", type: "kinetic", start: 0, duration: 2, overlays: [o] };
+  const tl = { width: 1920, height: 1080, scenes: [scene], captions: { items: [{ scene: "s", text: "字幕", y: 0.45, start: 0, end: 2 }] } };
+  assert.equal(layoutGate(tl, {}).some((i) => /caption band/.test(i.msg)), false);
+});
+
 test("the stills probe samples a sticker during and after entry", () => {
   const scene = { from: 0, duration: 3, durationInFrames: 90, overlays: [{ ...sticker, t: 1, end: 3 }] };
   assert.deepEqual(overlayProbeFrames(scene, 30, []), [39, 60]);
