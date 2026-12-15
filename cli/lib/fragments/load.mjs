@@ -190,9 +190,8 @@ export function loadFragmentPlan(project, { script = null, baseAssets = null } =
           issues.push({ level: "error", gate: "schema:assets", msg: `${fragTag}: ${msg}` });
         }
         for (const item of fa.items ?? []) {
-          const prev = assetItems.get(item.id);
-          if (prev && JSON.stringify(prev) !== JSON.stringify(item)) {
-            issues.push({ level: "error", gate: "fragment-assets", msg: `${fragTag}: asset "${item.id}" conflicts with an existing asset of the same id` });
+          if (assetItems.has(item.id)) {
+            issues.push({ level: "error", gate: "fragment-assets", msg: `${fragTag}: duplicate asset id "${item.id}" across manifests; declare shared assets once in plan/assets.json` });
           } else {
             assetItems.set(item.id, item);
           }
