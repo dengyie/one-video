@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { UserError, readJson, styleDef } from "../core/project.mjs";
-import { validateNamed } from "../core/schema.mjs";
+import { loadSchema, validate, validateNamed } from "../core/schema.mjs";
 import { fragmentPipelineDef, isBrightStyle } from "./registry.mjs";
 
 const MEDIA_SCENES = new Set(["footage", "media", "photo-stack", "focus", "parallax", "split"]);
@@ -27,15 +27,24 @@ export function loadBlueprint(project) {
   return existsSync(p) ? readJson(p) : null;
 }
 
+export function collectSceneAssetIds(v, out = new Set()) {
+  if (!v || typeof v !== "object") return out;
+  if (Array.isArray(v)) {
+    for (const item of v) collectSceneAssetIds(item, out);
+    return out;
+  }
+  if (typeof v.asset === "string" && v.asset) out.add(v.asset);
+  if (Array.isArray(v.assets)) {
+    for (const id of v.assets) if (typeof id === "string" && id) out.add(id);
+  }
+  for (const val of Object.values(v)) if (val && typeof val === "object") collectSceneAssetIds(val, out);
+  return out;
+}
+
 function sceneHasMediaRef(scene) {
   if (MEDIA_SCENES.has(scene.type)) return true;
-  if (scene.backdrop?.asset) return true;
-  if (scene.props?.asset) return true;
-  if (Array.isArray(scene.props?.assets) && scene.props.assets.length > 0) return true;
-  if (Array.isArray(scene.props?.items) && scene.props.items.some((it) => it?.asset)) return true;
-  if (Array.isArray(scene.shots) && scene.shots.some((sh) => sh?.asset)) return true;
-  if (Array.isArray(scene.overlays) && scene.overlays.some((ov) => ov?.asset)) return true;
-  return false;
+  if (scene.background === "media") return true;
+  return collectSceneAssetIds(scene).size > 0;
 }
 
 function sceneHasOnscreenAttribution(scene) {
@@ -161,7 +170,12 @@ export function loadFragmentPlan(project, { script = null, baseAssets = null } =
       continue;
     }
 
-    for (const msg of validateNamed("storyboard", sb)) {
+    const sbSchema = loadSchema("storyboard");
+    const sbErrors = validate(sbSchema, sb);
+    if (!sbErrors.length) {
+      (sb.scenes ?? []).forEach((sc, idx) => validate(sbSchema.props?.[sc.type], sc.props ?? {}, sbSchema, `$.scenes[${idx}](${sc.id}).props`, sbErrors));
+    }
+    for (const msg of sbErrors) {
       issues.push({ level: "error", gate: "schema:storyboard", msg: `${fragTag}: ${msg}` });
     }
 
