@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { loadProject, pipelineDef, readJson } from "../cli/lib/core/project.mjs";
 import { upstreamConfigIssue } from "../cli/lib/core/upstream-state.mjs";
 import { schemaGate, storyboardGate } from "../cli/lib/review/gates-plan.mjs";
+import { materializeStoryboard } from "../cli/lib/shotplan/materialize.mjs";
 import { compileTimeline } from "../cli/lib/timeline/index.mjs";
 import { estimatedTimings, ROOT } from "./helpers.mjs";
 
@@ -62,4 +63,22 @@ test("field note compiles as picture chrome and credits remain available offscre
     assert.equal(result.timeline.assets.intersection.hideCredit, pipeline === "code-footage" ? true : undefined);
     assert.match(result.timeline.assets.intersection.credit, /Thomas1313/);
   }
+});
+
+test("tracked qualitative evidence can provide the authored explanation", () => {
+  const fact = { id: "signal", claim: "黄灯提示绿灯即将结束", scope: "常亮信号", source: { title: "信号说明", locator: "黄灯" } };
+  const scenes = [
+    { id: "clip", sceneType: "media", shots: [{ id: "street", cue: "路口", evidence: [], assetNeed: { kind: "video" } }] },
+    { id: "explain", sceneType: "bullets", shots: [{ id: "meaning", cue: fact.claim, evidence: [{ factId: fact.id, display: "claim" }] }] },
+  ];
+  const sha = "0".repeat(64);
+  const selection = { version: 1, shotPlanSha256: sha, scenes: [
+    { id: "clip", type: "media", assetId: "intersection", fit: "cover", portraitFit: "cover" },
+    { id: "explain", type: "bullets" },
+  ] };
+  const { scenes: board } = materializeStoryboard({
+    script, research: { facts: [fact] }, shots: { scenes }, assets, shotPlanSha256: sha,
+  }, JSON.stringify(selection), { "public/assets/intersection.mp4": Buffer.alloc(0) });
+  assert.deepEqual(schemaGate("storyboard", { scenes: board }), []);
+  assert.deepEqual(errors(board), []);
 });

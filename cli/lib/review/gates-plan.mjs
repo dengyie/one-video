@@ -12,7 +12,7 @@ import { named, sameWorld, soundDirectionCue } from "../timeline/index.mjs";
 import { GATE_DEFAULTS, STATIC_TYPES, issue } from "./issue.mjs";
 
 const DEFAULT_HOLD_EST = 0.5;
-const EXPLANATORY_TYPES = new Set(["canvas", "tableau", "timeline", "map", "line-chart", "bar-race", "bar-compare", "price-chart", "unit-grid", "scale-compare", "stat-cards", "compare", "share"]);
+const EXPLANATORY_TYPES = new Set(["bullets", "canvas", "tableau", "timeline", "map", "line-chart", "bar-race", "bar-compare", "price-chart", "unit-grid", "scale-compare", "stat-cards", "compare", "share"]);
 
 // Media a plan points at: every `asset`, `avatar` or `logo` id anywhere under v (scene props,
 // backdrops, overlays, device screens, split sides), with the path it was found at.
