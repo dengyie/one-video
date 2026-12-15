@@ -12,6 +12,10 @@ export function assetPaths(v, path = "", out = []) {
 
 export const assetRefs = (v) => new Set(assetPaths(v).map(({ id }) => id));
 
+export const unmutedVideoRefs = (storyboard) => new Set((storyboard?.scenes ?? [])
+  .filter(({ type, props }) => type === "media" && props?.muted === false)
+  .map(({ props }) => props.asset));
+
 const MEDIA_SCENES = new Set(["footage", "media", "parallax", "photo-stack"]);
 const MEDIA_OVERLAYS = new Set(["sticker", "image"]);
 

@@ -68,9 +68,10 @@ async function grabFrame(src, t, out) {
 // Clips render from a JPEG sequence next to the mp4 (assets/<id>.frames/0001.jpg…): <Img> per frame
 // is deterministic and light, where <OffthreadVideo>'s frame cache shrinks with free memory and on
 // a 2 GB render node evicts frames as soon as they are decoded ("No frame found at position").
-export const framesDir = (file) => /\.mp4$/i.test(file) ? file.replace(/\.mp4$/i, ".frames") : `${file}.frames`;
+const clipSibling = (file, suffix) => file.replace(/\.mp4$/i, "") + suffix;
+export const framesDir = (file) => clipSibling(file, ".frames");
 // Depth map made by `onevideo depth`: one PNG for an image, a PNG sequence dir for a video.
-export const depthPath = (a) => (a.kind === "video" ? a.file.replace(/\.mp4$/i, ".depth") : a.file.replace(/\.[a-z0-9]+$/i, ".depth.png"));
+export const depthPath = (a) => (a.kind === "video" ? clipSibling(a.file, ".depth") : a.file.replace(/\.[a-z0-9]+$/i, ".depth.png"));
 // Coarse luma grid written alongside it, for text legibility (see cli/py/luma.py).
 export const lumaPath = (a) => a.file.replace(/\.[a-z0-9]+$/i, ".luma.json");
 export const countFrames = (dir) => (existsSync(dir) ? readdirSync(dir).filter((f) => /^\d{4,}\.jpg$/.test(f)).length : 0);
