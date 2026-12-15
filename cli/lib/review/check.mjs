@@ -5,7 +5,7 @@ import { assetRefs } from "../core/asset-references.mjs";
 import { fragmentUpstreamIssue } from "../core/state.mjs";
 import { sceneLines } from "../captions/lines.mjs";
 import { schemaGate, numbersGate, captionGate, storyboardGate, rateGate, assetsGate, budgetGate, drawnGate, timingsGate, pronunciationGate, rhythmGate, revealGate, openingGate, questionGate, echoGate, deviceGate, layoutGate, fitOverlays, densityGate, footageUpscaleGate, framingGate, groundingGate, slideshowRiskGate, summarize } from "./gates.mjs";
-import { compileTimeline, OffscreenSourcesError } from "../timeline/index.mjs";
+import { compileTimeline, inheritCanvasItems, OffscreenSourcesError } from "../timeline/index.mjs";
 import { slideshowRisk } from "./gates-slideshow.mjs";
 import { issueEvidence, qcEvidence } from "./evidence.mjs";
 import { claimEvidenceGate, claimSourceGate } from "./gates-intent.mjs";
@@ -16,9 +16,21 @@ import { portraitMapGate } from "./map-model.mjs";
 import { hasFragments, loadFragmentPlan } from "../fragments/index.mjs";
 
 function fragmentPolicyIssues(plan, config, timeline) {
+  let items = [];
+  function inheritForPolicy(fragment, scenes) {
+    if (!fragment.continueVisualState || scenes[0]?.type !== "canvas") items = [];
+    return scenes.map((scene) => {
+      if (scene.type !== "canvas") return scene;
+      const props = scene.props ?? {};
+      items = props.inherit ? inheritCanvasItems(items, props.items) : props.items ?? [];
+      return { ...scene, props: { ...props, items, inherit: false } };
+    });
+  }
+  if (!timeline) for (const fragment of plan.continuityContext ?? []) inheritForPolicy(fragment, fragment.scenes);
   return plan.fragments.flatMap((fragment) => {
     const ids = new Set(fragment.sceneIds);
-    const storyboard = { scenes: plan.storyboard.scenes.filter((scene) => ids.has(scene.id)) };
+    const scenes = plan.storyboard.scenes.filter((scene) => ids.has(scene.id));
+    const storyboard = { scenes: timeline ? scenes : inheritForPolicy(fragment, scenes) };
     const script = { scenes: plan.script.scenes.filter((scene) => ids.has(scene.id)) };
     const slice = timeline && { ...timeline, scenes: timeline.scenes.filter((scene) => ids.has(scene.id)) };
     const refs = assetRefs([storyboard.scenes, slice?.scenes]);
@@ -63,7 +75,7 @@ export function loadPlan(project, { target, narrativeOnly = false } = {}) {
     ? { ...timings, scenes: Object.fromEntries(Object.entries(timings.scenes ?? {}).filter(([id]) => frag.fragments[0]?.sceneIds.includes(id))) }
     : timings;
   const scopedAssets = new Set(frag.fragments[0]?.localAssetIds);
-  if (target) for (const id of assetRefs([frag.storyboard, project.config.watermark])) scopedAssets.add(id);
+  if (target) for (const id of assetRefs([frag.storyboard, frag.continuityContext, project.config.watermark])) scopedAssets.add(id);
   return {
     ...base,
     fragmented: true,
@@ -74,6 +86,7 @@ export function loadPlan(project, { target, narrativeOnly = false } = {}) {
     blueprint: frag.blueprint,
     fragments: frag.fragments,
     fragmentIssues: frag.issues,
+    continuityContext: frag.continuityContext,
     storyboard: frag.storyboard ?? base.storyboard,
     assets: target && frag.assets ? { items: frag.assets.items.filter(({ id }) => scopedAssets.has(id)) } : frag.assets ?? baseAssets,
   };
