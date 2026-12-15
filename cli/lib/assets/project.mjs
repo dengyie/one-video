@@ -40,26 +40,35 @@ export async function fetchProjectAssets(project, { aspect, only = [], force, jo
   const gen = { aspect: config.aspect ?? "16:9", image: config.image, video: config.video, llm: config.llm, costs,
     ask: (opts) => ask({ ...opts, costs }), onWarn: warn, lookup: (id) => entries.find((e) => e.item.id === id)?.item };
   // Clips animated from generated stills are fetched in a second round, after the stills.
-  const todo = entries.map((_, i) => i).filter((i) => {
-    const { item } = entries[i];
+  const byId = new Map();
+  for (const e of entries) {
+    if (!byId.has(e.item.id)) byId.set(e.item.id, []);
+    byId.get(e.item.id).push(e);
+  }
+  const uniqueIds = [...byId.keys()];
+  const todo = uniqueIds.filter((id) => {
+    const { item } = byId.get(id)[0];
     return (!only.length || only.includes(item.id)) && (!assetFileExists(publicDir, item) || force || (!context && item.fallback));
   });
-  const one = async (i) => {
-    const { mp, idx, item } = entries[i];
+  const one = async (id) => {
+    const copies = byId.get(id);
+    const item = copies[0].item;
     try {
       const updated = await fetchAsset(item, { publicDir, aspect, gen, context });
-      const m = manifests.get(mp);
-      m.items[idx] = updated;
-      entries[i].item = updated;
       changed++;
       log(`✓ ${item.id}: ${updated.file} · ${updated.license}${updated.author ? ` · ${updated.author.slice(0, 40)}` : ""}`);
-      writeJson(mp, m);
+      for (const c of copies) {
+        const m = manifests.get(c.mp);
+        m.items[c.idx] = updated;
+        c.item = updated;
+        writeJson(c.mp, m);
+      }
     } catch (e) {
       failed++;
       warn(`${item.id}: ${e.message}`);
     }
   };
-  for (const round of [false, true]) await pool(todo.filter((i) => Boolean(entries[i].item.generate?.from) === round), jobs, one);
+  for (const round of [false, true]) await pool(todo.filter((id) => Boolean(byId.get(id)[0].item.generate?.from) === round), jobs, one);
   log(`${changed} fetched, ${failed} failed`);
   if (failed && context) throw new UserError(`${failed} required asset(s) could not be prepared; see asset messages above`);
   return { failed };
