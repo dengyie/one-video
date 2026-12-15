@@ -35,11 +35,13 @@ export function resolvePropTimes(type, props, ctx, errors, where) {
     const abs = ctx.start + t;
     return (beat === "bar" ? snapToBar(abs, eligible(ctx.beats), eligible(ctx.downbeats)) : snapToBeat(abs, eligible(ctx.beats), 0.12)) - ctx.start;
   };
-  const fix = (o, label, beat, bounds) => {
+  const fix = (o, label, beat) => {
     if (!o || (o.at === undefined && o.cue === undefined)) return;
     const res = resolveWhen(o, ctx);
     if (res.error) { errors.push(`${where} ${label}: ${res.error}`); return; }
-    o.t = r3(clampT(snap(o, clampT(res.t, ctx.duration), beat, bounds), ctx.duration));
+    const t = clampT(res.t, ctx.duration);
+    o.t = r3(clampT(snap(o, t, beat), ctx.duration));
+    return t;
   };
   if (type === "canvas") {
     for (const [i, it] of (props.items ?? []).entries()) { fix(it, `item ${it.id ?? i}`); for (const [j, m] of (it.morph ?? []).entries()) fix(m, `item ${it.id ?? i} morph ${j}`); }
@@ -54,10 +56,23 @@ export function resolvePropTimes(type, props, ctx, errors, where) {
       el.to?.sort((a, b) => a.t - b.t);
       for (const [j, k] of (el.strikes ?? []).entries()) { fix(k, `${name} strike ${j}`, "reveal"); k.t ??= 0; }
     }
-    for (const [i, v] of (props.camera ?? []).entries()) {
-      const openingReturn = i === 0 && props.inherit && v.returnToOpening;
-      fix(v, `camera ${i}`, i > 0 || openingReturn ? (v.cut ? "bar" : "beat") : null, v.returnToOpening ? [0, ctx.duration] : undefined);
-      v.t ??= 0;
+    const camera = (props.camera ?? []).map((key, i) => {
+      const beat = key.cut ? "bar" : "beat";
+      const t = fix(key, `camera ${i}`, i > 0 && !key.returnToOpening ? beat : null);
+      key.t ??= 0;
+      return { key, beat, t: t ?? key.t };
+    });
+    if (camera.some(({ key }) => key.returnToOpening)) {
+      camera.sort((a, b) => r3(a.t) - r3(b.t));
+      for (const [i, { key, beat, t }] of camera.entries()) {
+        if (!key.returnToOpening || (i === 0 && !props.inherit)) continue;
+        const prev = camera[i - 1], next = camera[i + 1];
+        const bounds = [
+          Math.max(0, r3(prev?.t ?? 0), prev?.key.t ?? 0),
+          Math.min(ctx.duration, r3(next?.t ?? ctx.duration), next?.key.t ?? ctx.duration),
+        ];
+        key.t = r3(snap(key, t, beat, bounds));
+      }
     }
     // Cues may resolve out of the order the keys were written in; the camera plays them by time.
     props.camera?.sort((a, b) => a.t - b.t);

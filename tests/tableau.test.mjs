@@ -345,6 +345,18 @@ test("returnToOpening beats at the start and end of the scene cannot displace a 
   assert.deepEqual(errors, []);
 });
 
+test("returnToOpening cannot snap past either adjacent timed camera key", () => {
+  const errors = [];
+  for (const [camera, beats, expected] of [
+    [[{ at: 0.93, returnToOpening: true }, { at: 0.97, zoom: 2, snap: false }], [11], [0.93, 0.97]],
+    [[{ at: 1.06, returnToOpening: true }, { at: 0.99, zoom: 2, snap: false }], [10.97], [0.99, 1.06]],
+  ]) {
+    resolvePropTimes("tableau", { inherit: true, camera }, { start: 10, duration: 2, beats, snap: true }, errors, "tableau");
+    assert.deepEqual(camera.map(({ t }) => t), expected);
+  }
+  assert.deepEqual(errors, []);
+});
+
 test("an unauthored tableau camera keeps the outgoing held portrait pose on a cut", () => {
   const ex = example();
   const sb = structuredClone(ex.storyboard);
