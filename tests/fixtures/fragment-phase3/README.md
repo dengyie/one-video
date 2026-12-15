@@ -3,7 +3,7 @@
 A neutral, entirely drawn acceptance fixture for four fragments. It uses a single narration voice, bright themes, layered visuals, an original four-section score at 120 BPM, two picture crossfades and a wipe, and a chapter card on the turn. The clean master keeps the chapter card; the optional captioned cut adds only subtitles.
 
 ```sh
-node examples/fragment-phase3/create.mjs /path/to/new/project
+node tests/fixtures/fragment-phase3/create.mjs /path/to/new/project
 cd /path/to/new/project
 onevideo approve blueprint
 onevideo approve storyboard

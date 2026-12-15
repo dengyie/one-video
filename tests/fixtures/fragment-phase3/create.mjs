@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { writeJson } from "../../cli/lib/core/project.mjs";
-import { writeWav } from "../../cli/lib/audio/wav.mjs";
+import { writeJson } from "../../../cli/lib/core/project.mjs";
+import { writeWav } from "../../../cli/lib/audio/wav.mjs";
 
 const output = process.argv[2];
 if (!output || existsSync(join(output, "onevideo.json"))) throw new Error("Pass a fresh output directory");

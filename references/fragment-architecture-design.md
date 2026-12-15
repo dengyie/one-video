@@ -309,7 +309,7 @@
 | **Phase 0（当前 PR）** | 提交本架构设计文档，供 Mango 评审拍板 | 设计文档与决策清单确认 |
 | **Phase 1 · 底座与合并器** | 落地 `schemas/blueprint.schema.json`、`pipelines/fragments/` 注册表加载、`cli/lib/fragments/` 装配器、`compileTimeline` 多片段合并、`--fragment <id>` 单段校验与预览渲染 | `npm test` + `typecheck` + `architecture.test.mjs` 全绿；单管线旧项目零回归；单片段与整片合并帧数/时钟严格一致 |
 | **Phase 2 · 收编首批两条片段管线** | 把 PR #182（`code-footage`）与 TASK-95（`pure-code`）接入统一 Fragment 管线注册表，构建一支两段混编中性样片（片段 1 `pure-code` 亮色世界 + 片段 2 `code-footage` 实拍/纸面证据板） | 交付干净母版 + 带字幕版；验证同片两段风格纯血不混揉、BGM 连续不断、画面无来源字样、分轨响度达标 |
-| **Phase 3 · 全局连续性深化** | 多乐段 `musicArc`、跨片段画面交叉淡化和章节卡，沿用停顿处 BGM 电平与宏节奏检查、桥接音效库。首尾呼应机位检查仍待实现。 | 用 [4 片段中性夹具](../examples/fragment-phase3/README.md)（`hook → build → turn → landing`）验证节奏、音乐演进和双产物 QC |
+| **Phase 3 · 全局连续性深化** | 多乐段 `musicArc`、跨片段画面交叉淡化和章节卡，沿用停顿处 BGM 电平与宏节奏检查、桥接音效库。首尾呼应机位检查仍待实现。 | 用 [4 片段中性夹具](../tests/fixtures/fragment-phase3/README.md)（`hook → build → turn → landing`）验证节奏、音乐演进和双产物 QC |
 | **Phase 4 · 逐条扩展新 Fragment 管线** | 按优先级一次深度开发一条：`paper-explainer` → `collage-story` → `data-motion` → `live-showcase` | 每条管线独立 PR、独立开发文档、独立中性样片与前后对比帧 |
 
 ---
