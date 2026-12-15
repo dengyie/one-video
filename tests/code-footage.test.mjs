@@ -119,11 +119,16 @@ test("canvas links can explain relationships between inherited items", () => {
   assert.match(errors([start, clip, reset, next])[0]?.msg ?? "", /authored explanatory visual/);
 });
 
-test("automatic sources do not bring asset credits back into code-footage picture", async () => {
+test("code-footage rejects automatic sources at the storyboard gate, without silently dropping narration in compilation", async () => {
   const clip = storyboard.scenes[0];
+  const board = storyboard.scenes.find(({ id }) => id === "board");
   const sources = { id: "sources", type: "sources", duration: 2, props: {} };
   const authored = { ...sources, id: "reading", props: { items: ["道路安全指南"] } };
-  const cutScript = { scenes: [script.scenes[0], { id: sources.id }, { id: authored.id, narration: "下一轮开始。" }] };
+  assert.match(errors([clip, board, sources])[0]?.msg ?? "", /scene "sources".*automatic sources.*offscreen/);
+  assert.deepEqual(errors([clip, board, sources], assets, "documentary"), []);
+  assert.deepEqual(errors([clip, board, authored]), []);
+
+  const cutScript = { scenes: [script.scenes[0], { id: sources.id, narration: "资料来源。" }, { id: authored.id, narration: "下一轮开始。" }] };
   const timings = await estimatedTimings(cutScript, config);
   for (const pipeline of ["documentary", "code-footage"]) {
     const input = {
@@ -134,15 +139,11 @@ test("automatic sources do not bring asset credits back into code-footage pictur
     assert.deepEqual(result.errors, []);
     const credit = result.timeline.assets.intersection.credit;
     assert.match(credit, /Thomas1313/);
-    const [, second, third] = result.timeline.scenes;
-    if (pipeline === "documentary") {
-      assert.deepEqual(second.props.items, ["信号手册", `视频：${credit}`]);
-    } else {
-      assert.deepEqual(result.timeline.scenes.map(({ id }) => id), [clip.id, authored.id]);
-      const withoutSources = compileTimeline({ ...input, storyboard: { scenes: [clip, authored] } });
-      assert.deepEqual(result.timeline, withoutSources.timeline);
-    }
-    const manual = pipeline === "documentary" ? third : second;
+    assert.deepEqual(result.timeline.scenes.map(({ id }) => id), [clip.id, sources.id, authored.id]);
+    const [, automatic, manual] = result.timeline.scenes;
+    assert.deepEqual(automatic.props.items, ["信号手册", `视频：${credit}`]);
+    assert.deepEqual(automatic.lines.map(({ text }) => text), timings.scenes.sources.lines.map(({ text }) => text));
+    assert.ok(automatic.audio);
     assert.deepEqual(manual.props.items, authored.props.items);
   }
 });

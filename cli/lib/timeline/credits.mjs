@@ -2,6 +2,8 @@ import { credit } from "../assets/compile.mjs";
 
 export { credit } from "../assets/compile.mjs";
 
+export const isAutoSources = ({ type, props }) => type === "sources" && !props?.items?.length && props?.auto !== false;
+
 // Attribution: research sources, asset credits and library licence lines.
 // One line per distinct source: "publisher · title · date". Facts first, then extra research.sources.
 export function researchSources(research) {

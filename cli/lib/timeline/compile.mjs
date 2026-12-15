@@ -27,7 +27,7 @@ import { inheritCanvasItems, resolveDeviceRects, resolvePropTimes, settledElemen
 import { compileActors } from "./actors.mjs";
 import { compileLayers } from "./layers.mjs";
 import { resolveTableauRefs } from "./tableau.mjs";
-import { libraryCredit, sourceList } from "./credits.mjs";
+import { isAutoSources, libraryCredit, sourceList } from "./credits.mjs";
 import { clampT, r3 } from "./util.mjs";
 import { cameraPoseAt } from "../../../shared/tableau.mjs";
 import { clearBilingualLowerThirds, hardCaptionBox } from "../../../shared/safe-layout.mjs";
@@ -72,7 +72,6 @@ export function compileTimeline({ config, authoredConfig = config, script, story
   const errors = [];
   const warnings = [];
   const offscreenCredits = config.pipeline === "code-footage";
-  const isAutoSources = ({ type, props }) => type === "sources" && !props?.items?.length && props?.auto !== false;
   const fps = config.fps ?? 30;
   const [width, height] = config.width && config.height ? [config.width, config.height] : DIMENSIONS[config.aspect ?? "16:9"] ?? DIMENSIONS["16:9"];
   const theme = mergeTheme(styleDef(config.style ?? "midnight-data"), config.theme);
@@ -98,7 +97,6 @@ export function compileTimeline({ config, authoredConfig = config, script, story
   for (const sb of storyboard.scenes) {
     const sc = scriptById.get(sb.id);
     if (!sc) { errors.push(`storyboard scene "${sb.id}" has no script entry`); continue; }
-    if (offscreenCredits && isAutoSources(sb)) continue;
     const tm = voiceTake.take(sb.id);
     if (!tm && sceneLines(sc, config).length) { errors.push(`scene "${sb.id}" has narration but no audio; run: onevideo tts`); continue; }
     const lines = tm?.lines ?? [];

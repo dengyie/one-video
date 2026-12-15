@@ -8,7 +8,7 @@ import { extractNumbers, parseNumber, spokenLength, zhFactText } from "../core/t
 import { timingHashes, timingLinesMatch, timingVoice } from "../voice/tts.mjs";
 import { acceptanceConfig, fileSha256 } from "../voice/pronunciation.mjs";
 import { sceneLines } from "../captions/lines.mjs";
-import { inheritCanvasItems, named, sameWorld, soundDirectionCue } from "../timeline/index.mjs";
+import { inheritCanvasItems, isAutoSources, named, sameWorld, soundDirectionCue } from "../timeline/index.mjs";
 import { GATE_DEFAULTS, STATIC_TYPES, issue } from "./issue.mjs";
 
 const DEFAULT_HOLD_EST = 0.5;
@@ -137,6 +137,7 @@ export function storyboardGate(storyboard, script, config, assets) {
   if (config.pipeline === "code-footage") {
     const materials = new Set((assets?.items ?? []).filter((a) => a.kind === "image" || a.kind === "video").map((a) => a.id));
     const scenes = storyboard.scenes;
+    for (const { id } of scenes.filter(isAutoSources)) out.push(issue("error", "code-footage", `scene "${id}" uses automatic sources; keep attribution offscreen in metadata. Remove this scene or change it to an editorial scene if it has narration.`));
     const pictured = scenes.some((s) => assetPaths([s.props, s.backdrop, (s.overlays ?? []).filter((o) => ["image", "sticker"].includes(o.type))])
       .some(({ id, path }) => path.endsWith(".asset") && materials.has(id)));
     if (!pictured) out.push(issue("error", "code-footage", "show at least one declared image or video as scene material; a logo or unused asset does not count"));
