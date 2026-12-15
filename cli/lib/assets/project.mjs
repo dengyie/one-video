@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { isWorkingSpace } from "../../../shared/colorspace.mjs";
 import { projectCosts } from "../core/costs.mjs";
@@ -91,7 +91,12 @@ export async function ensureClipFrames(project, { log, fragment }) {
     if (!existsSync(mp4)) continue;
     const cache = join(dir, ".source.json");
     const sha256 = fragmented ? fileSha256(mp4) : null;
-    if (countFrames(dir) && (!fragmented || readJson(cache, null)?.sha256 === sha256)) continue;
+    const fresh = !fragmented || readJson(cache, null)?.sha256 === sha256;
+    if (countFrames(dir) && fresh) continue;
+    if (!fresh) {
+      rmSync(project.p("public", depthPath(a)), { recursive: true, force: true });
+      rmSync(project.p("public", lumaPath(a)), { force: true });
+    }
     log(`extracting frames: ${a.id} → public/${framesDir(a.file)}/`);
     await clipFrames(mp4, dir);
     if (fragmented) writeJson(cache, { sha256 });

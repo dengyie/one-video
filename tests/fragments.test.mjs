@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { loadProject, ONEVIDEO_ROOT, styleDef, writeJson } from "../cli/lib/core/project.mjs";
@@ -427,12 +427,19 @@ test("local video frame cache reads fragment manifests and changes with source b
   await generate(0.2);
   await prepare();
   assert.equal(countFrames(frames), 2);
+  const depth = project.p("public", "assets", "sample.depth");
+  const luma = project.p("public", "assets", "sample.luma.json");
+  mkdirSync(depth);
+  writeJson(luma, {});
   await prepare();
   assert.equal(messages.length, 1);
+  assert.ok(existsSync(depth) && existsSync(luma));
   await generate(0.4);
   await prepare();
   assert.equal(countFrames(frames), 4);
   assert.equal(messages.length, 2);
+  assert.equal(existsSync(depth), false);
+  assert.equal(existsSync(luma), false);
 });
 
 test("unmuted fragment media does not use a JPEG sequence", async (t) => {
