@@ -96,7 +96,7 @@ else if (!COMMANDS[cmd]) {
     if (!(cmd === "build" && args.plan) && upstreamCommandStage(cmd, args)) requireUpstreamCommand(loadProject(), cmd, args);
     if (needsIntent) requireDirectorIntentApproval(loadProject());
     const localBuild = cmd === "build" && (args.plan || productionProfile(loadProject().config, args).spendPolicy === "free-only");
-    if (localBuild || !(await dispatch(cmd, rest, { jobEnv: workerMusicEnv }))) await COMMANDS[cmd][0](args);
+    if (localBuild || !(await dispatch(cmd, rest, { jobEnv: (config, root) => workerMusicEnv(config, undefined, root) }))) await COMMANDS[cmd][0](args);
   } catch (e) {
     console.error(`✗ ${e instanceof UserError ? e.message : e.stack ?? e.message}`);
     process.exitCode = 1;

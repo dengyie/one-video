@@ -5,6 +5,7 @@ import { setTimeout } from "node:timers/promises";
 import { beatsFile, ensureBeats } from "../audio/beats.mjs";
 import { MUSIC_INGEST_VERSION, catalogMusicSrc, musicBytesHash, musicHash, normalizeMusicFile } from "../audio/music-ingest.mjs";
 import { run } from "../core/ffmpeg.mjs";
+import { BLUEPRINT, sectionMusicConfig } from "../core/fragment-inputs.mjs";
 import { download, pool } from "../core/http.mjs";
 import { ONEVIDEO_ROOT, UserError, readJson, writeJson } from "../core/project.mjs";
 import { requireFreeRoute } from "../core/production.mjs";
@@ -237,20 +238,28 @@ export async function importMusic(candidates, { catalog = loadMusicCatalog(), fo
   return { catalog: { version: 1, entries: [...entries.values()].sort((a, b) => a.id.localeCompare(b.id, "en")) }, results };
 }
 
-export function workerMusicEnv(config, catalog) {
+export function workerMusicEnv(config, catalog, root) {
   const music = config.music;
-  if (music?.enabled === false || !music?.track) return {};
-  const entry = (catalog ?? loadMusicCatalog()).entries.find(({ id }) => id === music.track);
-  return entry ? { ONEVIDEO_WORKER_MUSIC_ENTRY: JSON.stringify(entry) } : {};
+  if (music?.enabled === false) return {};
+  const arc = root && readJson(join(root, BLUEPRINT), null)?.musicArc;
+  const tracks = arc?.mode === "sectioned"
+    ? new Set((arc.sections ?? []).map(({ track }) => typeof track === "string" && sectionMusicConfig(track).track).filter(Boolean))
+    : new Set(music?.track ? [music.track] : []);
+  if (!tracks.size) return {};
+  const entries = (catalog ?? loadMusicCatalog()).entries.filter(({ id }) => tracks.has(id));
+  if (!entries.length) return {};
+  return { ONEVIDEO_WORKER_MUSIC_ENTRY: JSON.stringify(entries.length === 1 ? entries[0] : entries) };
 }
 
 export function selectedMusicEntry(config, catalog, env = process.env) {
   if (config?.enabled === false || !config?.track) return null;
   if (config.file !== undefined) throw new UserError("music.track and music.file cannot be combined");
   if (!catalog && env.ONEVIDEO_ON_WORKER && env.ONEVIDEO_WORKER_MUSIC_ENTRY) {
-    const entry = JSON.parse(env.ONEVIDEO_WORKER_MUSIC_ENTRY);
-    validateMusicCatalog({ version: 1, entries: [entry] });
-    if (entry.id === config.track) return entry;
+    const selection = JSON.parse(env.ONEVIDEO_WORKER_MUSIC_ENTRY);
+    const entries = Array.isArray(selection) ? selection : [selection];
+    validateMusicCatalog({ version: 1, entries });
+    const entry = entries.find(({ id }) => id === config.track);
+    if (entry) return entry;
   }
   const entry = (catalog ?? loadMusicCatalog()).entries.find(({ id }) => id === config.track);
   if (!entry) throw new UserError(`unknown music track "${config.track}"; run: onevideo lib list --kind music`);
