@@ -344,7 +344,7 @@ test("fragment approvals lock script and blueprint together and track local boar
   assert.throws(() => requireFragmentApproval(project), /approve blueprint/);
 });
 
-test("fragment approval and target validation count carried canvas explanations", (t) => {
+function carriedCanvasFixture() {
   const fixture = baseMixedFixture();
   const [head, tail] = fixture["plan/blueprint.json"].fragments;
   const identity = { pipeline: tail.pipeline, style: tail.style };
@@ -360,12 +360,33 @@ test("fragment approval and target validation count carried canvas explanations"
   const [first, second] = fixture["plan/fragments/f2_evidence/storyboard.json"].scenes;
   Object.assign(first, { type: "canvas", props: { inherit: true, items: [] } });
   Object.assign(second, { type: "title", props: { title: "Takeaway" } });
+  return fixture;
+}
+
+test("fragment approval and target validation count carried canvas explanations", (t) => {
+  const fixture = carriedCanvasFixture();
+  const [, tail] = fixture["plan/blueprint.json"].fragments;
   const root = makeTempProject(fixture);
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const args of [["approve", "blueprint"], ["approve", "storyboard"], ["fragment", "validate", tail.id, "--json"]]) {
     const result = onevideo(root, ...args);
     assert.equal(result.status, 0, result.stdout + result.stderr);
   }
+});
+
+test("untimed target validation does not require a predecessor canvas backdrop", (t) => {
+  const fixture = carriedCanvasFixture();
+  delete fixture["plan/timings.json"];
+  fixture["plan/script.json"].scenes[1].narration = "Inspect the field sample.";
+  fixture["plan/assets.json"].items.push({ id: "previous_backdrop", kind: "image", license: "CC0" });
+  fixture["plan/fragments/f1_world/storyboard.json"].scenes[0].backdrop = { asset: "previous_backdrop" };
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const plan = loadPlan(project, { target: "f2_evidence" });
+  assert.equal(plan.timings, null);
+  assert.ok(plan.assets.items.some(({ id }) => id === "sample_photo"));
+  assert.ok(!checkProject(project, { plan }).errors.some(({ msg }) => msg.includes("previous_backdrop")));
 });
 
 test("fragment storyboard approval estimates visually paced duration after blueprint approval", (t) => {
