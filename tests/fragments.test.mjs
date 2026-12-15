@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { loadProject, styleDef } from "../cli/lib/core/project.mjs";
+import { loadProject, ONEVIDEO_ROOT, styleDef, writeJson } from "../cli/lib/core/project.mjs";
+import { requireFragmentApproval } from "../cli/lib/core/state.mjs";
 import {
   listFragmentPipelines,
   fragmentPipelineDef,
@@ -23,6 +25,8 @@ function makeTempProject(files) {
   }
   return dir;
 }
+
+const onevideo = (cwd, ...args) => spawnSync(process.execPath, [join(ONEVIDEO_ROOT, "cli", "onevideo.mjs"), ...args], { cwd, encoding: "utf8" });
 
 function baseMixedFixture(overrides = {}) {
   return {
@@ -281,6 +285,194 @@ test("standalone and fragment code-footage reject the same non-material and non-
       assert.deepEqual(policy(fragmented, timed), policy(standalone, timed));
     }
   }
+});
+
+test("fragment validate offers target timing checks despite absent sibling boards", (t) => {
+  const fixture = baseMixedFixture();
+  delete fixture["plan/fragments/f1_world/storyboard.json"];
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const full = onevideo(root, "fragment", "validate", "--json");
+  assert.equal(full.status, 1);
+  assert.ok(JSON.parse(full.stdout).issues.some((i) => i.gate === "files" && i.at.fragment === "f1_world"));
+  const target = onevideo(root, "fragment", "validate", "f2_evidence", "--json");
+  assert.equal(target.status, 0, target.stdout || target.stderr);
+  assert.ok(JSON.parse(target.stdout).issues.some((i) => i.gate === "element-density" && i.at.fragment === "f2_evidence"));
+  const local = checkProject(loadProject(root), { plan: loadPlan(loadProject(root), { target: "f2_evidence" }), visualOnly: true });
+  assert.deepEqual(local.timeline.fragments.map(({ id, from, to }) => [id, from, to]), [["f2_evidence", 0, 179]]);
+});
+
+test("target validation does not apply whole-cut static or media quotas", (t) => {
+  const fixture = baseMixedFixture({ config: { gates: { staticRatioMax: 0.3, minAssetsPerMinute: 4 } } });
+  fixture["plan/fragments/f1_world/storyboard.json"].scenes.push({ id: "extra", type: "title", duration: 1, props: { title: "Opening" } });
+  fixture["plan/blueprint.json"].fragments[0].sceneIds.push("extra");
+  fixture["plan/script.json"].scenes.splice(1, 0, { id: "extra", fragmentId: "f1_world", beat: "setup" });
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const aggregate = ({ gate, msg }) => gate === "slideshow" || gate === "density" && msg.includes("/min");
+  assert.deepEqual(checkProject(project).issues.filter(aggregate).filter(({ level }) => level === "error"), []);
+  const result = checkProject(project, { plan: loadPlan(project, { target: "f1_world" }), visualOnly: true });
+  assert.ok(result.timeline);
+  assert.deepEqual(result.issues.filter(aggregate), []);
+});
+
+test("fragment approvals lock script and blueprint together and track local board inputs", (t) => {
+  const fixture = baseMixedFixture();
+  const board = "plan/fragments/f1_world/storyboard.json";
+  const savedBoard = fixture[board];
+  delete fixture[board];
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const approve = (stage) => {
+    const run = onevideo(root, "approve", stage);
+    assert.equal(run.status, 0, run.stdout || run.stderr);
+  };
+  assert.throws(() => requireFragmentApproval(project), /approve blueprint/);
+  approve("blueprint");
+  requireFragmentApproval(project);
+  writeJson(project.p(board), savedBoard);
+  approve("storyboard");
+  requireFragmentApproval(project, "storyboard");
+  savedBoard.scenes[0].duration = 4;
+  writeJson(project.p(board), savedBoard);
+  requireFragmentApproval(project);
+  assert.throws(() => requireFragmentApproval(project, "storyboard"), /approve storyboard/);
+  fixture["plan/script.json"].summary = "A different editorial direction.";
+  writeJson(project.paths.script, fixture["plan/script.json"]);
+  assert.throws(() => requireFragmentApproval(project), /approve blueprint/);
+});
+
+function carriedCanvasFixture() {
+  const fixture = baseMixedFixture();
+  const [head, tail] = fixture["plan/blueprint.json"].fragments;
+  const identity = { pipeline: tail.pipeline, style: tail.style };
+  Object.assign(head, identity);
+  Object.assign(fixture["plan/fragments/f1_world/fragment.json"], identity);
+  tail.continueVisualState = true;
+  fixture["plan/assets.json"] = fixture["plan/fragments/f2_evidence/assets.json"];
+  delete fixture["plan/fragments/f2_evidence/assets.json"];
+  Object.assign(fixture["plan/fragments/f1_world/storyboard.json"].scenes[0], {
+    type: "canvas", props: { items: [{ id: "sample", type: "stat", value: 1, x: 300, y: 200 },
+      { id: "photo", type: "image", asset: "sample_photo", x: 600, y: 200, w: 180, h: 120 }] },
+  });
+  const [first, second] = fixture["plan/fragments/f2_evidence/storyboard.json"].scenes;
+  Object.assign(first, { type: "canvas", props: { inherit: true, items: [] } });
+  Object.assign(second, { type: "title", props: { title: "Takeaway" } });
+  return fixture;
+}
+
+test("fragment approval and target validation count carried canvas explanations", (t) => {
+  const fixture = carriedCanvasFixture();
+  const [, tail] = fixture["plan/blueprint.json"].fragments;
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const args of [["approve", "blueprint"], ["approve", "storyboard"], ["fragment", "validate", tail.id, "--json"]]) {
+    const result = onevideo(root, ...args);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  }
+});
+
+test("untimed target validation does not require a predecessor canvas backdrop", (t) => {
+  const fixture = carriedCanvasFixture();
+  delete fixture["plan/timings.json"];
+  fixture["plan/script.json"].scenes[1].narration = "Inspect the field sample.";
+  fixture["plan/assets.json"].items.push({ id: "previous_backdrop", kind: "image", license: "CC0" });
+  fixture["plan/fragments/f1_world/storyboard.json"].scenes[0].backdrop = { asset: "previous_backdrop" };
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const plan = loadPlan(project, { target: "f2_evidence" });
+  assert.equal(plan.timings, null);
+  assert.ok(plan.assets.items.some(({ id }) => id === "sample_photo"));
+  assert.ok(!checkProject(project, { plan }).errors.some(({ msg }) => msg.includes("previous_backdrop")));
+});
+
+test("target validation reports missing, unreadable and invalid blueprints", (t) => {
+  const fixture = baseMixedFixture();
+  const blueprint = "plan/blueprint.json";
+  for (const [input, diagnostic] of [
+    [undefined, /missing plan\/blueprint\.json/],
+    ["{", /schema:blueprint/],
+    [{ version: 1 }, /schema:blueprint/],
+  ]) {
+    if (input === undefined) delete fixture[blueprint];
+    else fixture[blueprint] = input;
+    const root = makeTempProject(fixture);
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    const project = loadProject(root);
+    const plan = loadPlan(project, { target: "f2_evidence" });
+    assert.match(checkProject(project, { plan }).errors.map(({ gate, msg }) => `${gate}: ${msg}`).join("\n"), diagnostic);
+  }
+});
+
+test("a target cannot inherit across a predecessor ending on a title", (t) => {
+  const fixture = carriedCanvasFixture();
+  fixture["plan/blueprint.json"].fragments[0].sceneIds.push("s1_title");
+  fixture["plan/fragments/f1_world/storyboard.json"].scenes.push({ id: "s1_title", type: "title", props: { title: "Break" } });
+  fixture["plan/script.json"].scenes.splice(1, 0, { id: "s1_title", fragmentId: "f1_world", narration: "" });
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  for (const target of [undefined, "f2_evidence"]) {
+    const plan = loadPlan(project, { target });
+    assert.ok(plan.fragmentIssues.some(({ gate, at, msg }) =>
+      gate === "fragment-continuity" && at?.fragment === "f2_evidence" && msg.includes("preceding fragment's last scene")));
+  }
+});
+
+test("a target can inherit a valid canvas after an unrelated invalid predecessor title", (t) => {
+  const fixture = carriedCanvasFixture();
+  fixture["plan/blueprint.json"].fragments[0].sceneIds.unshift("s1_title");
+  fixture["plan/fragments/f1_world/storyboard.json"].scenes.unshift({ id: "s1_title", type: "title", props: {} });
+  fixture["plan/script.json"].scenes.unshift({ id: "s1_title", fragmentId: "f1_world", narration: "" });
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  assert.ok(loadPlan(project).fragmentIssues.some(({ gate }) => gate === "schema:storyboard"));
+  const plan = loadPlan(project, { target: "f2_evidence" });
+  assert.deepEqual(checkProject(project, { plan, visualOnly: true }).errors, []);
+});
+
+test("an unlisted predecessor canvas cannot supply inherited artwork", (t) => {
+  const fixture = carriedCanvasFixture();
+  const prior = fixture["plan/fragments/f1_world/storyboard.json"].scenes;
+  fixture["plan/blueprint.json"].fragments[0].sceneIds.unshift("declared_canvas");
+  fixture["plan/script.json"].scenes.unshift({ id: "declared_canvas", fragmentId: "f1_world", narration: "" });
+  prior.unshift({ ...prior[0], id: "renamed_canvas" });
+  prior[1].props = { inherit: true, items: [] };
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const plan = loadPlan(project, { target: "f2_evidence" });
+  assert.ok(checkProject(project, { plan }).errors.some(({ gate }) => gate === "fragment-continuity"));
+  assert.equal(plan.assets.items.some(({ id }) => id === "sample_photo"), false);
+});
+
+test("fragment storyboard approval estimates visually paced duration after blueprint approval", (t) => {
+  const fixture = baseMixedFixture({ config: { targetSeconds: 10 } });
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const stage of ["blueprint", "storyboard"]) {
+    const result = onevideo(root, "approve", stage);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+  }
+  const board = "plan/fragments/f2_evidence/storyboard.json";
+  fixture[board].scenes[0].duration = 9;
+  writeJson(join(root, board), fixture[board]);
+  const result = onevideo(root, "approve", "storyboard");
+  assert.equal(result.status, 1);
+  assert.match(result.stdout + result.stderr, /estimated 15s vs target 10s/);
+});
+
+test("upstream explicitly rejects a project with a blueprint even without mode", (t) => {
+  const fixture = baseMixedFixture({ config: { mode: undefined, upstream: { version: 1, projectId: "neutral" } } });
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const run = onevideo(root, "upstream", "next");
+  assert.equal(run.status, 1);
+  assert.match(run.stdout + run.stderr, /fragmented projects cannot use upstream/);
 });
 
 test("chapter labels keep fragment themes and shared accents; conflicting chapter styles fail", () => {

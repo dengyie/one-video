@@ -2,8 +2,10 @@
 import { existsSync } from "node:fs";
 import { readJson } from "../core/project.mjs";
 import { assetRefs } from "../core/asset-references.mjs";
+import { fragmentUpstreamIssue } from "../core/state.mjs";
+import { sceneLines } from "../captions/lines.mjs";
 import { schemaGate, numbersGate, captionGate, storyboardGate, rateGate, assetsGate, budgetGate, drawnGate, timingsGate, pronunciationGate, rhythmGate, revealGate, openingGate, questionGate, echoGate, deviceGate, layoutGate, fitOverlays, densityGate, footageUpscaleGate, framingGate, groundingGate, slideshowRiskGate, summarize } from "./gates.mjs";
-import { compileTimeline, OffscreenSourcesError } from "../timeline/index.mjs";
+import { compileTimeline, inheritCanvasItems, OffscreenSourcesError } from "../timeline/index.mjs";
 import { slideshowRisk } from "./gates-slideshow.mjs";
 import { issueEvidence, qcEvidence } from "./evidence.mjs";
 import { claimEvidenceGate, claimSourceGate } from "./gates-intent.mjs";
@@ -14,9 +16,21 @@ import { portraitMapGate } from "./map-model.mjs";
 import { hasFragments, loadFragmentPlan } from "../fragments/index.mjs";
 
 function fragmentPolicyIssues(plan, config, timeline) {
+  let items = [];
+  function inheritForPolicy(fragment, scenes) {
+    if (!fragment.continueVisualState || scenes[0]?.type !== "canvas") items = [];
+    return scenes.map((scene) => {
+      if (scene.type !== "canvas") return scene;
+      const props = scene.props ?? {};
+      items = props.inherit ? inheritCanvasItems(items, props.items) : props.items ?? [];
+      return { ...scene, props: { ...props, items, inherit: false } };
+    });
+  }
+  if (!timeline) for (const fragment of plan.continuityContext ?? []) inheritForPolicy(fragment, fragment.scenes);
   return plan.fragments.flatMap((fragment) => {
     const ids = new Set(fragment.sceneIds);
-    const storyboard = { scenes: plan.storyboard.scenes.filter((scene) => ids.has(scene.id)) };
+    const scenes = plan.storyboard.scenes.filter((scene) => ids.has(scene.id));
+    const storyboard = { scenes: timeline ? scenes : inheritForPolicy(fragment, scenes) };
     const script = { scenes: plan.script.scenes.filter((scene) => ids.has(scene.id)) };
     const slice = timeline && { ...timeline, scenes: timeline.scenes.filter((scene) => ids.has(scene.id)) };
     const refs = assetRefs([storyboard.scenes, slice?.scenes]);
@@ -37,36 +51,53 @@ function fragmentPolicyIssues(plan, config, timeline) {
   });
 }
 
-export function loadPlan(project) {
+export function loadPlan(project, { target, narrativeOnly = false } = {}) {
   const { paths } = project;
   const opt = (p) => (existsSync(p) ? readJson(p) : null);
   const research = opt(paths.research);
   const script = opt(paths.script);
-  const baseAssets = opt(paths.assets);
-  const timings = opt(paths.timings);
+  const baseAssets = narrativeOnly ? null : opt(paths.assets);
+  const timings = narrativeOnly ? null : opt(paths.timings);
   const base = {
     research,
     ...(project.config.directorIntent === true && { intent: readJson(paths.intent, null) }),
     script,
-    storyboard: opt(paths.storyboard),
+    storyboard: target || narrativeOnly ? null : opt(paths.storyboard),
     assets: baseAssets,
     timings,
   };
   if (!hasFragments(project)) return base;
-  const frag = loadFragmentPlan(project, { script, baseAssets });
+  const frag = loadFragmentPlan(project, { script, baseAssets, target, narrativeOnly });
+  const scopedScript = target && !schemaGate("script", script).length
+    ? { ...script, scenes: script.scenes.filter((scene) => frag.fragments[0]?.sceneIds.includes(scene.id)) }
+    : script;
+  const scopedTimings = target && timings
+    ? { ...timings, scenes: Object.fromEntries(Object.entries(timings.scenes ?? {}).filter(([id]) => frag.fragments[0]?.sceneIds.includes(id))) }
+    : timings;
+  const scopedAssets = new Set(frag.fragments[0]?.localAssetIds);
+  if (target) {
+    const carried = (frag.continuityContext ?? []).flatMap(({ scenes }) => scenes.map(({ type, props }) =>
+      type === "canvas" ? props?.items : type === "tableau" ? props?.elements : null));
+    for (const id of assetRefs([frag.storyboard, carried, project.config.watermark])) scopedAssets.add(id);
+  }
   return {
     ...base,
     fragmented: true,
+    target,
+    script: scopedScript,
+    timings: scopedTimings ?? (target && Array.isArray(scopedScript?.scenes) && scopedScript.scenes.length && scopedScript.scenes.every((sc) => !sceneLines(sc, project.config).length)
+      ? { scenes: {} } : null),
     blueprint: frag.blueprint,
     fragments: frag.fragments,
     fragmentIssues: frag.issues,
+    continuityContext: frag.continuityContext,
     storyboard: frag.storyboard ?? base.storyboard,
-    assets: frag.assets ?? baseAssets,
+    assets: target && frag.assets ? { items: frag.assets.items.filter(({ id }) => scopedAssets.has(id)) } : frag.assets ?? baseAssets,
   };
 }
 
 // `plan` checks plan files held in memory instead of the ones on disk (onevideo fix tries its changes first).
-export function checkProject(project, { needTimings = false, staleVariantTimings = false, evidence = false, visualOnly = false, plan = loadPlan(project) } = {}) {
+export function checkProject(project, { needTimings = false, staleVariantTimings = false, evidence = false, visualOnly = false, plan = loadPlan(project), fragmentApproval } = {}) {
   const { config } = project;
   const issues = [...schemaGate("project", config)];
   if (config.directorIntent === true) {
@@ -77,8 +108,10 @@ export function checkProject(project, { needTimings = false, staleVariantTimings
   if (!plan.script) issues.push({ level: "error", gate: "files", msg: "missing plan/script.json (stage: script)" });
   else issues.push(...schemaGate("script", plan.script));
   if (plan.fragmented) {
+    const upstream = fragmentUpstreamIssue(project);
+    if (upstream) issues.push({ level: "error", gate: "fragment-upstream", msg: upstream });
     issues.push(...(plan.fragmentIssues ?? []));
-    if (plan.blueprint?.fragments?.length >= 3) {
+    if (!plan.target && Array.isArray(plan.blueprint?.fragments) && plan.blueprint.fragments.length >= 3) {
       const energies = new Set(plan.blueprint.fragments.map((f) => f.energy));
       if (energies.size === 1) {
         issues.push({ level: "warn", gate: "fragment-rhythm", msg: `all ${plan.blueprint.fragments.length} fragments share the same energy (${[...energies][0]}); vary energy across fragments for macro rhythm progression` });
@@ -98,36 +131,39 @@ export function checkProject(project, { needTimings = false, staleVariantTimings
 
   let timeline = null;
   if (config.directorIntent === true && !invalid.has("intent")) {
-    if (!invalid.has("research")) issues.push(...claimSourceGate(plan.intent, plan.research, scriptOk ? plan.script : null));
+    if (!invalid.has("research")) issues.push(...claimSourceGate(plan.intent, plan.research, scriptOk && !plan.target ? plan.script : null));
     if (boardSchemaOk) issues.push(...claimEvidenceGate(plan.intent, plan.script, plan.storyboard));
   }
   if (scriptOk) {
     issues.push(...numbersGate(plan.script, plan.research, config));
     issues.push(...captionGate(plan.script, config));
     // Measured on the timeline when it compiles (below); estimated from the script until then.
-    if (!(boardOk && plan.timings)) issues.push(...budgetGate(plan.script, config));
+    if (!plan.target && !fragmentApproval && !(boardOk && plan.timings)) issues.push(...budgetGate(plan.script, config));
     issues.push(...questionGate(plan.script));
   }
   if (boardOk) {
+    if (fragmentApproval === "storyboard") issues.push(...budgetGate(plan.script, config, null, plan.storyboard));
     let res;
-    if (plan.timings) {
+    if (plan.timings && !(plan.target && plan.fragments[0]?.continueVisualState)) {
       try {
         res = compileTimeline({ config, authoredConfig: project.main?.config, script: plan.script, storyboard: plan.storyboard, timings: plan.timings, assets: plan.assets, research: plan.research, root: project.root, visualOnly, fragments: plan.fragments, blueprint: plan.blueprint });
       } catch (error) {
         if (!(error instanceof OffscreenSourcesError)) throw error;
         res = { timeline: null, errors: [], warnings: [] };
       }
+    } else if (plan.timings) {
+      issues.push({ level: "warn", gate: "fragment-continuity", at: { fragment: plan.target }, msg: "timed checks require the preceding world state; use the full-cut render" });
     }
-    issues.push(...storyboardGate(plan.storyboard, plan.script, config, plan.assets, { timeline: res?.timeline, fragmented: plan.fragmented }));
+    issues.push(...storyboardGate(plan.storyboard, plan.script, config, plan.assets, { timeline: res?.timeline, fragmented: plan.fragmented, wholeCut: !plan.target }));
     issues.push(...slideshowRiskGate(plan.storyboard, plan.assets));
     const policy = plan.fragmented ? fragmentPolicyIssues(plan, config, res?.timeline) : drawnGate(plan.storyboard, plan.assets, config);
     issues.push(...policy);
     if (plan.assets && !plan.timings) issues.push(...assetsGate(plan.assets, config));
-    if (plan.timings) {
+    if (plan.timings && res) {
       issues.push(...timingsGate(plan.script, plan.timings, config, project.root));
       issues.push(...pronunciationGate(plan.script, plan.timings, config, project.root));
       issues.push(...rateGate(plan.script, plan.timings, config));
-      issues.push(...budgetGate(plan.script, config, res.timeline));
+      if (!plan.target) issues.push(...budgetGate(plan.script, config, res.timeline));
       if (plan.assets) issues.push(...assetsGate(plan.assets, config, res.timeline && new Set(Object.keys(res.timeline.assets ?? {}))));
       issues.push(...res.errors.map((msg) => ({ level: "error", gate: "timeline", msg })));
       issues.push(...res.warnings.map((msg) => ({ level: "warn", gate: "timeline", msg })));
@@ -142,12 +178,15 @@ export function checkProject(project, { needTimings = false, staleVariantTimings
         const rhythm = rhythmGate(res.timeline, config);
         if (!plan.fragmented) issues.push(...elementDensityGate(res.timeline, config));
         const covered = new Set(rhythm.filter((i) => i.fix?.with && i.fix.path[0] === "cues").map((i) => i.fix.scene));
-        issues.push(...revealGate(res.timeline).filter((i) => !covered.has(i.at.scene)), ...rhythm, ...openingGate(res.timeline, config), ...echoGate(res.timeline, config), ...deviceGate(res.timeline, config), ...layoutGate(res.timeline, config), ...framingGate(res.timeline, config), ...groundingGate(res.timeline, config, plan.storyboard), ...densityGate(res.timeline, plan.assets, config));
+        issues.push(...revealGate(res.timeline).filter((i) => !covered.has(i.at.scene)), ...rhythm, ...openingGate(res.timeline, config), ...echoGate(res.timeline, config), ...deviceGate(res.timeline, config), ...layoutGate(res.timeline, config), ...framingGate(res.timeline, config), ...groundingGate(res.timeline, config, plan.storyboard), ...densityGate(res.timeline, plan.assets, config, { wholeCut: !plan.target }));
       }
       if (!plan.fragmented || !policy.some((i) => i.level === "error")) timeline = res.timeline;
     } else if (staleVariantTimings) {
       issues.push({ level: "error", gate: "timings", msg: `${project.aspect} timings are stale; layout checks require fresh timings. Run: onevideo tts` });
-    } else if (needTimings) issues.push({ level: "error", gate: "files", msg: "missing plan/timings.json; run: onevideo tts" });
+    } else if (needTimings && !plan.timings) issues.push({ level: "error", gate: "files", msg: "missing plan/timings.json; run: onevideo tts" });
+  }
+  if (plan.target) for (const issue of issues) {
+    issue.at = { fragment: plan.target, ...issue.at };
   }
   return { plan, issues, timeline, ...summarize(issues), ...(evidence && {
     evidence: qcEvidence(issues.filter((i) => i.level !== "info").map((i) => issueEvidence(i, timeline)),

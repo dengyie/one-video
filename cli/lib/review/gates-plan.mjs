@@ -150,7 +150,7 @@ export function numbersGate(script, research, config = {}) {
   return out;
 }
 
-export function storyboardGate(storyboard, script, config, assets, { timeline, fragmented = false } = {}) {
+export function storyboardGate(storyboard, script, config, assets, { timeline, fragmented = false, wholeCut = true } = {}) {
   const g = { ...GATE_DEFAULTS, ...(config.gates ?? {}) };
   const out = [];
   const ids = script.scenes.map((s) => s.id);
@@ -164,7 +164,7 @@ export function storyboardGate(storyboard, script, config, assets, { timeline, f
   const types = storyboard.scenes.map((s) => s.type);
   const staticCount = types.filter((t) => STATIC_TYPES.has(t)).length;
   const ratio = staticCount / Math.max(1, types.length);
-  if (ratio > g.staticRatioMax) out.push(issue("error", "slideshow", `${Math.round(ratio * 100)}% of scenes are static text (${[...STATIC_TYPES].join("/")}); max ${Math.round(g.staticRatioMax * 100)}% — convert some to charts, media or timelines`));
+  if (wholeCut && ratio > g.staticRatioMax) out.push(issue("error", "slideshow", `${Math.round(ratio * 100)}% of scenes are static text (${[...STATIC_TYPES].join("/")}); max ${Math.round(g.staticRatioMax * 100)}% — convert some to charts, media or timelines`));
   let run = 1;
   for (let i = 1; i < types.length; i++) {
     // One device staying on screen across scenes is the point of a product demo, not a repeat; one
@@ -194,7 +194,10 @@ export function storyboardGate(storyboard, script, config, assets, { timeline, f
       const own = sb.props?.[name] && typeof sb.props[name] === "object" && !Array.isArray(sb.props[name]) && !sb.props[name].cue;
       out.push(issue("warn", "cues", `scene "${sb.id}": cue "${name}" is not used by props, overlays, shots or sfx — nothing changes on screen there${own ? ` (set "cue": "${name}" on props.${name})` : ""}`, null, own ? { scene: sb.id, path: ["props", name, "cue"], value: name, add: true } : null));
     }
-    if (sb.type === "media" && sb.props?.asset && !assetIds.has(sb.props.asset)) out.push(issue("error", "assets", `scene "${sb.id}" uses unknown asset "${sb.props.asset}"`));
+    if (sb.type === "media" && sb.props?.asset && !assetIds.has(sb.props.asset)) out.push({
+      ...issue("error", "assets", `scene "${sb.id}" uses unknown asset "${sb.props.asset}"`),
+      ...(fragmented && { at: { scene: sb.id, asset: sb.props.asset } }),
+    });
     if (!chars && !sb.duration) out.push(issue("warn", "pacing", `scene "${sb.id}" has no narration and no duration; defaults to 4s`));
   }
   return out;
@@ -322,10 +325,20 @@ export function assetsGate(assets, config = {}, used) {
 // voice's real pace, holds, transitions and end card), before that an estimate from the syllables —
 // which a slow designed voice can miss by a quarter.
 export const SYLLABLES_PER_SEC = 4.8;
-export function budgetGate(script, config, timeline = null) {
+export function budgetGate(script, config, timeline = null, storyboard = null) {
   if (!config.targetSeconds) return [];
   let est = timeline?.duration;
-  if (!(est > 0)) {
+  if (!(est > 0) && storyboard) {
+    const cps = config.tts?.syllablesPerSecond ?? SYLLABLES_PER_SEC;
+    const written = new Map(script.scenes.map((scene) => [scene.id, scene]));
+    const fps = config.fps ?? 30;
+    est = storyboard.scenes.reduce((sum, scene) => {
+      const lines = sceneLines(written.get(scene.id) ?? {}, config);
+      const voice = lines.reduce((seconds, { text }) => seconds + spokenLength(text) / cps + 0.3, 0);
+      const base = lines.length ? voice + (scene.hold ?? DEFAULT_HOLD_EST) : scene.duration ?? SILENT_SCENE_DEFAULT;
+      return sum + Math.ceil(Math.max(base, scene.duration ?? 0, scene.minDuration ?? 0) * fps) / fps;
+    }, 0);
+  } else if (!(est > 0)) {
     const cps = config.tts?.syllablesPerSecond ?? SYLLABLES_PER_SEC;
     let chars = 0, lines = 0;
     for (const s of script.scenes) for (const l of sceneLines(s, config)) { chars += spokenLength(l.text); lines++; }

@@ -3,7 +3,8 @@ import { randomUUID } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve, basename } from "node:path";
 import { ONEVIDEO_ROOT, CONFIG_FILE, UserError, loadProject, pipelineDef, styleDef, writeJson, readJson, log } from "../lib/core/project.mjs";
-import { stageStatus, approveStage, approveAspectReview, directorIntentApprovalIssue } from "../lib/core/state.mjs";
+import { stageStatus, approveStage, approveAspectReview, directorIntentApprovalIssue, projectPipeline, requireFragmentApproval } from "../lib/core/state.mjs";
+import { hasFragments } from "../lib/core/fragment-inputs.mjs";
 import {
   upstreamFileReader, upstreamIssueText, upstreamManifestPath, upstreamResearchEvidencePath, upstreamSelectionIssue,
 } from "../lib/core/upstream-state.mjs";
@@ -181,7 +182,7 @@ export async function approve(args) {
     log(`approved review (${variant.aspect}, ${rec.hash})`);
     return;
   }
-  const pipeline = pipelineDef(project.config.pipeline, project.config);
+  const pipeline = projectPipeline(project);
   const rec = approveStage(project, pipeline, id, args.note, {
     reviewed: args.reviewed,
     reviewer: recordsReviewer ? args.reviewer.trim() : undefined,
@@ -192,6 +193,21 @@ export async function approve(args) {
 
 function validateApproval(project, pipeline, id, context) {
   const stage = pipeline.stages.find((s) => s.id === id);
+  if (hasFragments(project)) {
+    if (id === "script") throw new UserError("approve the script and blueprint together: onevideo approve blueprint");
+    if (id === "blueprint" || id === "storyboard") {
+      if (id === "storyboard") requireFragmentApproval(project);
+      const reason = directorIntentApprovalIssue(project, context);
+      if (reason) throw new UserError(reason);
+      const plan = loadPlan(project, { narrativeOnly: id === "blueprint" });
+      const { errors } = checkProject(project, { plan: { ...plan, timings: null }, fragmentApproval: id });
+      if (errors.length) {
+        printIssues(errors);
+        throw new UserError(`fix the errors above before approving "${id}"`);
+      }
+      return;
+    }
+  }
   if (id === "research" && Object.hasOwn(project.config, "upstream")) {
     const problem = upstreamSelectionIssue(project, id, context);
     if (problem) throw new UserError(`cannot approve "research": ${upstreamIssueText(problem)}`);

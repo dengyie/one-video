@@ -1081,7 +1081,7 @@ async function upstreamFlow(args) {
   try {
     const project = loadProject();
     if (!Object.hasOwn(project.config, "upstream")) throw new UserError("upstream is not enabled in onevideo.json");
-    check(upstreamConfigIssue(project.config));
+    check(upstreamConfigIssue(project.config, project.root));
     const flow = inspectFlow(project);
     if (!stage) return outputFlow(flow, args.json);
     if (flow.next.stage !== stage || flow.next.action !== "generate") {
@@ -1123,7 +1123,7 @@ async function upstreamFormal(args) {
   try {
     const project = loadProject();
     if (!Object.hasOwn(project.config, "upstream")) throw new UserError("upstream is not enabled in onevideo.json");
-    check(upstreamConfigIssue(project.config));
+    check(upstreamConfigIssue(project.config, project.root));
     const read = upstreamFileReader(project.root);
     const id = args.replay ?? args.apply;
     const result = id ? replayStage(project, stage, read, id) : await generateStage(project, stage, read, args);
@@ -1151,7 +1151,7 @@ async function materialsCommand(args) {
   }
   const project = loadProject();
   if (!Object.hasOwn(project.config, "upstream")) throw new UserError("upstream is not enabled in onevideo.json");
-  check(upstreamConfigIssue(project.config));
+  check(upstreamConfigIssue(project.config, project.root));
   check(upstreamBusyIssue(project.root));
   const read = upstreamFileReader(project.root);
   if (command === "list") {
@@ -1227,7 +1227,7 @@ export async function upstream(args) {
 
   const project = loadProject();
   if (!Object.hasOwn(project.config, "upstream")) throw new UserError("upstream is not enabled in onevideo.json");
-  check(upstreamConfigIssue(project.config));
+  check(upstreamConfigIssue(project.config, project.root));
   const schema = loadSchema("topic");
   const read = upstreamFileReader(project.root);
   if (args.brief) return output(await generateStage(project, STAGE, read, args), args.json);

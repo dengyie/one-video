@@ -51,7 +51,7 @@
 
 关键约束：
 1. **素材先行，文案确认后才制作**：延续既有原则，Stage 0 先收集全片可用素材，Stage 1 产出的整片文案与片段蓝图必须经人工确认后，才进入 Stage 2 深度开发各片段。
-2. **先单段打磨，再全片合拢**：开发某个片段时，只需运行单片段校验与单片段预览（`onevideo preview --fragment <id>`），确认该段视觉、动效与局部密度达标，再进入全片合并。
+2. **先单段打磨，再全片合拢**：`onevideo approve blueprint` 一次确认文案和蓝图。随后用 `onevideo fragment validate <id>`、`onevideo fragment preview <id>` 校验或预览单段，不必先制作相邻段。局部预览从零开始，不模拟全片节拍和片段交界；显式沿用前段世界的片段需用全片渲染检查。全片或权威区间渲染（`onevideo fragment render <id>`）需要当前的蓝图和分镜批准；`onevideo approve storyboard` 锁定分段分镜、元数据和资产清单。片段模式暂不支持 `upstream`。
 
 ---
 
