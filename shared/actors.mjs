@@ -38,7 +38,8 @@ export function actorPose(actor, t) {
     gait: 0, stride: 0, follow: idle ? 0.12 * Math.sin(TAU * clock / 2.4 - 0.75) : 0,
     landing: 0, look: 0, point: 0, react: 0, draw: 1, count: actor.value ?? 0,
     focus: 0, surprise: 0, delight: 0, thinking: 0, sad: 0, angry: 0, wink: 0,
-    winkLeft: 0, winkRight: 0, waving: 0, wrist: 0, nod: 0, shrug: 0,
+    winkLeft: 0, winkRight: 0, nod: 0, shrug: 0,
+    waveLeft: { lift: 0, wrist: 0 }, waveRight: { lift: 0, wrist: 0 },
   };
   const entrance = new Set();
   for (const a of actor.actions) {
@@ -99,8 +100,9 @@ export function actorPose(actor, t) {
       }
       case "wave": {
         const lift = easeInOut(clamp01(p * 4)) * easeInOut(clamp01((1 - p) * 4));
-        pose.waving += dir * lift;
-        pose.wrist += dir * lift * Math.sin(TAU * 3 * p);
+        const arm = dir < 0 ? pose.waveLeft : pose.waveRight;
+        arm.lift += lift;
+        arm.wrist += lift * Math.sin(TAU * 3 * p);
         break;
       }
       case "nod":

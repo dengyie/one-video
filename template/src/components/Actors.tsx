@@ -66,8 +66,8 @@ function RiggedCharacter({ actor, pose, color, mouth }: { actor: Actor; pose: Po
   const cheek = spark ? "#f27286" : "#ffb29f";
   const step = (side: number) => side * pose.gait;
   const aim = (side: number) => Math.max(0, side * pose.point);
-  const lift = (side: number) => Math.max(0, Math.min(1, side * pose.waving));
-  const wrist = (side: number) => lift(side) ? side * pose.wrist : 0;
+  const arm = (side: number) => side < 0 ? pose.waveLeft : pose.waveRight;
+  const lift = (side: number) => Math.min(1, arm(side).lift);
   const wink = (side: number) => side < 0 ? pose.winkLeft : pose.winkRight;
   const eyeHeight = (side: number) => eyes * (1 - 0.8 * wink(side)) * (1 - 0.38 * pose.angry - 0.18 * pose.sad);
   const expressive = Math.max(pose.thinking, pose.sad, pose.angry, pose.wink);
@@ -82,7 +82,7 @@ function RiggedCharacter({ actor, pose, color, mouth }: { actor: Actor; pose: Po
       </g>)}
       {[-1, 1].map((side) => <g key={side} transform={`translate(${side * 25} ${4 - 7 * pose.shrug}) rotate(${side * (23 - 53 * aim(side) - 114 * lift(side) - 46 * pose.shrug) - 29 * step(side)})`}>
         <path d={`M0 -5 Q${side * 10} -4 ${side * 14} 4 L${side * 13} 9 L${side * 6} 7 0 4Z`} fill={color} />
-        <g transform={`translate(${side * 12} 6) rotate(${side * (23 - 60 * aim(side) + 19 * pose.follow - 28 * lift(side) + 31 * wrist(side) - 22 * pose.shrug)})`}>
+        <g transform={`translate(${side * 12} 6) rotate(${side * (23 - 60 * aim(side) + 19 * pose.follow - 28 * lift(side) + 31 * arm(side).wrist - 22 * pose.shrug)})`}>
           <path d={`M0 -3 Q${side * 7} -4 ${side * 9} -2 Q${side * (aim(side) > 0.5 ? 20 : 13)} -7 ${side * (aim(side) > 0.5 ? 19 : 12)} 1 Q${side * 13} 8 ${side * 4} 6 L0 4Z`} fill={PAPER} />
         </g>
       </g>)}

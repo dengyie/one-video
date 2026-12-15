@@ -102,13 +102,25 @@ test("actor performance supports new emotes and beat-timed gestures that ease ba
   for (const expression of expressions) assert.equal(held[expression], 1);
   assert.equal(held.winkLeft, 1);
   assert.equal(held.winkRight, 0);
-  assert.equal(held.waving, -1);
+  assert.equal(held.waveLeft.lift, 1);
+  assert.equal(held.waveRight.lift, 0);
   assert.equal(held.shrug, 1);
   assert.ok(Math.abs(held.nod) > 0.5);
   assert.ok(actorPose(hero, 0.6).shrug < 0.5);
   assert.ok(compile([actor({ kind: "prop", lipSync: true, actions: [{ type: "wave" }] })]).errors
     .some((entry) => entry.includes("lipSync requires a character")));
   assert.ok(validateNamed("storyboard", compile([actor({ actions: [{ type: "emote", expression: "unknown" }] })]).storyboard).length);
+});
+
+test("simultaneous left and right waves preserve both arms' lift and wrist motion", () => {
+  const left = { type: "wave", t: 0, duration: 1, direction: "left" };
+  const right = { ...left, direction: "right" };
+  const hi = actorPose(actor({ actions: [left, right] }), 0.45);
+  assert.deepEqual(hi.waveLeft, actorPose(actor({ actions: [left] }), 0.45).waveLeft);
+  assert.deepEqual(hi.waveRight, actorPose(actor({ actions: [right] }), 0.45).waveRight);
+  assert.equal(hi.waveLeft.lift, 1);
+  assert.equal(hi.waveRight.lift, 1);
+  assert.ok(Math.abs(hi.waveRight.wrist) > 0.5 && Math.abs(hi.waveLeft.wrist) > 0.5);
 });
 
 test("lip sync uses the selected narration WAV at scene fps and preserves silent frames", (t) => {
