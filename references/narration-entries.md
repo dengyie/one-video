@@ -9,8 +9,10 @@ overlay to bind that visual to the first matching measured onset in its scene.
 Use the term as written in the narration, e.g. `"narrationTerm": "联机线"`.
 The compiler matches across adjacent measured tokens on the same line, ignoring
 case and width differences. Punctuation and spaces both separate Latin words:
-`AI、VR` matches `AI VR`, not `AIVR`. A period or comma between digits stays
-part of the number. Adjacent Chinese tokens can still match a
+`AI、VR` matches `AI VR`, not `AIVR`. A period between digits stays part of the
+number; an ASCII comma does so only when followed by exactly three digits,
+as in `1,000`. Full-width commas and ideographic commas always separate tokens.
+Adjacent Chinese tokens can still match a
 term without spaces. A term must start at a measured token onset. There is no
 lead or music beat snap.
 

@@ -1,9 +1,9 @@
 const latinEnd = /[\p{Script=Latin}\p{N}\p{M}]$/u;
 const latinStart = /^[\p{Script=Latin}\p{N}\p{M}]/u;
 const separator = (left, right) => latinEnd.test(left) && latinStart.test(right) ? " " : "";
-const numericSeparator = /(?<=\p{Nd})[.,](?=\p{Nd})/uy;
+const numericSeparator = /(?<=\p{Nd})(?:\.(?=\p{Nd})|,(?=\p{Nd}{3}(?!\p{Nd})))/uy;
 const parts = new RegExp(`(?:[\\p{L}\\p{N}\\p{M}]|${numericSeparator.source})+`, "gu");
-const key = (text) => (text.normalize("NFKC").toLowerCase().match(parts) ?? [])
+const key = (text) => (text.replace(/[，、]/gu, " ").normalize("NFKC").toLowerCase().match(parts) ?? [])
   .reduce((joined, part) => joined + separator(joined, part) + part, "");
 
 export function narrationEntries({ enabled, lines, timing, duration, scene, warnings }) {

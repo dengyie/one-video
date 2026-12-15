@@ -77,17 +77,24 @@ test("punctuation marks Latin word boundaries in terms and measured tokens", () 
   }
 });
 
-test("periods and commas inside numbers do not split narration terms", () => {
-  const words = [["3.5", 1], ["3, 5", 2], ["3", 3], ["3,5", 4], ["4, 5", 5], ["4.5", 6]]
+test("narration cues distinguish decimals, thousands separators, and list punctuation", () => {
+  const words = [["3.5", 1], ["3, 5", 2], ["3", 3], ["3,5", 4], ["4, 5", 5], ["4.5", 6],
+    ["倒数", 7], ["3，2，1", 8], ["1,000", 9], ["1，000", 10], ["1、000", 11], ["1,0000", 12]]
     .map(([text, start]) => ({ text, start, end: start + 0.5, timingSource: "measured-asr" }));
-  const entry = narrationEntries({ enabled: true, lines: [{ start: 0, end: 7 }],
-    timing: () => ({ words }), duration: 7, scene: "test", warnings: [] });
-  const at = (narrationTerm) => entry({ narrationTerm }, "word");
+  const at = (narrationTerm, measured = words) => narrationEntries({ enabled: true, lines: [{ start: 0, end: 13 }],
+    timing: () => ({ words: measured }), duration: 13, scene: "test", warnings: [] })({ narrationTerm }, "word");
   assert.equal(at("3"), 2);
   assert.equal(at("3.5"), 1);
-  assert.equal(at("3,5"), 4);
+  assert.equal(at("3,5"), 2);
   assert.equal(at("3 5"), 2);
   assert.equal(at("4.5"), 6);
+  assert.equal(at("倒数3，2，1", words.slice(6, 8)), 7);
+  assert.equal(at("3", words.slice(6, 8)), 8);
+  assert.equal(at("1,000"), 9);
+  assert.equal(at("1 000"), 10);
+  assert.equal(at("1", words.slice(8, 9)), undefined);
+  assert.equal(at("1", words.slice(10, 11)), 11);
+  assert.equal(at("1", words.slice(11)), 12);
 });
 
 test("title animation completion cannot hide a long element-entry gap", () => {
