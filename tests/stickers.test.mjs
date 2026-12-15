@@ -86,6 +86,17 @@ test("a caption beside the art only collides with a stamp after its reveal", () 
   assert.equal(hit(), true);
 });
 
+test("the rotated sticker tag row can enter a caption beside the art", () => {
+  const o = { ...sticker, x: 0.56, y: 0.5, size: 360, stamp: undefined, entry: "none", rotate: 90, t: 0, end: 2,
+    tags: ["标签一号", "标签二号", "标签三号"], cutout: { src: cutout.file, width: 360, height: 50 } };
+  const scene = { id: "s", type: "kinetic", start: 0, duration: 2, overlays: [o] };
+  const tl = { width: 1920, height: 1080, scenes: [scene], captions: { items: [{ scene: "s", text: "字幕", y: 0.6, start: 0, end: 2 }] } };
+  const hit = () => layoutGate(tl, {}).some((i) => /caption band/.test(i.msg));
+  assert.equal(hit(), true);
+  delete o.tags;
+  assert.equal(hit(), false);
+});
+
 test("the stills probe samples a sticker during and after entry", () => {
   const scene = { from: 0, duration: 3, durationInFrames: 90, overlays: [{ ...sticker, t: 1, end: 3 }] };
   assert.deepEqual(overlayProbeFrames(scene, 30, []), [39, 60]);

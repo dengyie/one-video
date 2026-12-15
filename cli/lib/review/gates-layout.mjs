@@ -63,16 +63,20 @@ function overlayBoxes(o, width, height) {
   if (o.type === "sticker") {
     if (!o.cutout) return [];
     const { w, h, outlineWidth, labelWidth, tagGap, tagHeight } = stickerGeometry(o.cutout, o.size, o.outlineWidth);
-    const part = (w, h, dy = 0) => [x - w * u / (2 * width), y + (dy - h / 2) * u / height,
-      x + w * u / (2 * width), y + (dy + h / 2) * u / height];
+    const angle = (o.rotate ?? 0) * Math.PI / 180;
+    const part = (w, h, dy = 0, tilt = 0) => {
+      const a = angle + tilt * Math.PI / 180;
+      const cos = Math.abs(Math.cos(a)), sin = Math.abs(Math.sin(a));
+      const cx = x - dy * Math.sin(angle) * u / width, cy = y + dy * Math.cos(angle) * u / height;
+      const hw = (w * cos + h * sin) * u / (2 * width), hh = (w * sin + h * cos) * u / (2 * height);
+      return [cx - hw, cy - hh, cx + hw, cy + hh];
+    };
     const parts = [part(w + 2 * outlineWidth, h + 2 * outlineWidth)];
     if (o.tags?.length) parts.push(part(labelWidth, tagHeight, h / 2 + tagGap + tagHeight / 2));
     if (o.stamp) {
       const f = stampFontSize(o.stamp.text, labelWidth);
       const sw = f * textEms(o.stamp.text) + 28, sh = f * 1.12 + 16;
-      const a = (o.stamp.angle ?? -9) * Math.PI / 180;
-      const cos = Math.abs(Math.cos(a)), sin = Math.abs(Math.sin(a));
-      parts.push(part(sw * cos + sh * sin, sw * sin + sh * cos, h / 4));
+      parts.push(part(sw, sh, h / 4, o.stamp.angle ?? -9));
     }
     return parts;
   }
