@@ -11,7 +11,7 @@ import {
   loadFragmentPlan,
   fragmentFrameRange,
 } from "../cli/lib/fragments/index.mjs";
-import { checkProject } from "../cli/lib/review/check.mjs";
+import { checkProject, loadPlan } from "../cli/lib/review/check.mjs";
 import { frameRange } from "../cli/lib/publish/renders.mjs";
 
 function makeTempProject(files) {
@@ -191,6 +191,8 @@ test("multi-fragment project compiles to a single timeline with per-fragment the
     const fragErrors = res.issues.filter((i) => i.level === "error" && (i.gate.startsWith("fragment") || i.gate.startsWith("schema:") || i.gate === "timeline"));
     assert.deepEqual(fragErrors, []);
     assert.ok(res.timeline, "expected compiled timeline");
+    assert.ok(res.issues.some((i) => i.gate === "element-density" && i.at.fragment === "f2_evidence"));
+    assert.deepEqual(res.errors.filter((i) => ["drawn", "code-footage"].includes(i.gate)), []);
 
     const tl = res.timeline;
     assert.equal(tl.fragments.length, 2);
@@ -233,20 +235,51 @@ test("pure-code rejects external media assets and code-footage requires mixed me
   const dir2 = makeTempProject(baseMixedFixture({
     f2Storyboard: {
       scenes: [
-        { id: "s2", type: "stat-cards", duration: 3, props: { cards: [{ label: "A", value: "1" }] } },
+        { id: "s2", type: "stat-cards", duration: 3, props: { cards: [{ label: "A", value: 1 }] } },
         { id: "s3", type: "bar-compare", duration: 3, props: { items: [{ label: "B", value: 2 }] } },
       ],
     },
   }));
   try {
-    const r1 = loadFragmentPlan(loadProject(dir1));
-    assert.ok(r1.issues.some((i) => i.gate === "fragment-pipeline" && i.msg.includes("drawn-only")));
+    const r1 = checkProject(loadProject(dir1), { visualOnly: true });
+    assert.ok(r1.errors.some((i) => i.gate === "drawn" && i.msg.includes("uses media")));
 
-    const r2 = loadFragmentPlan(loadProject(dir2));
-    assert.ok(r2.issues.some((i) => i.gate === "fragment-pipeline" && i.msg.includes("requires at least one real media")));
+    const r2 = checkProject(loadProject(dir2), { visualOnly: true });
+    assert.ok(r2.errors.some((i) => i.gate === "code-footage" && i.msg.includes("declared image or video")));
   } finally {
     rmSync(dir1, { recursive: true, force: true });
     rmSync(dir2, { recursive: true, force: true });
+  }
+});
+
+test("standalone and fragment code-footage reject the same non-material and non-explanation", (t) => {
+  for (const [badScene, message] of [
+    [{ id: "s2", type: "canvas", duration: 3, props: { items: [] } }, /declared image or video/],
+    [{ id: "s3", type: "canvas", duration: 3, props: { items: [{ id: "heading", type: "text", text: "Only a title", x: 500, y: 500 }] } }, /authored explanatory visual/],
+  ]) {
+    const fixture = baseMixedFixture();
+    const board = fixture["plan/fragments/f2_evidence/storyboard.json"];
+    board.scenes[badScene.id === "s2" ? 0 : 1] = badScene;
+    const fragmented = makeTempProject(fixture);
+    const standalone = makeTempProject({
+      "onevideo.json": { ...fixture["onevideo.json"], mode: undefined, pipeline: "code-footage" },
+      "plan/storyboard.json": board,
+      "plan/assets.json": fixture["plan/fragments/f2_evidence/assets.json"],
+      "plan/script.json": { ...fixture["plan/script.json"], scenes: fixture["plan/script.json"].scenes.slice(1) },
+      "plan/timings.json": { scenes: fixture["plan/timings.json"].scenes.slice(1) },
+      "public/assets/sample_photo.png": fixture["public/assets/sample_photo.png"],
+    });
+    t.after(() => [fragmented, standalone].forEach((dir) => rmSync(dir, { recursive: true, force: true })));
+    const policy = (dir, timed) => {
+      const project = loadProject(dir);
+      const plan = loadPlan(project);
+      const result = checkProject(project, { visualOnly: true, plan: timed ? plan : { ...plan, timings: null } });
+      return result.errors.filter((i) => i.gate === "code-footage").map((i) => i.msg.replace(/^fragment "f2_evidence": /, ""));
+    };
+    for (const timed of [false, true]) {
+      assert.match(policy(standalone, timed)[0] ?? "", message);
+      assert.deepEqual(policy(fragmented, timed), policy(standalone, timed));
+    }
   }
 });
 
@@ -273,7 +306,7 @@ test("chapter labels keep fragment themes and shared accents; conflicting chapte
 });
 
 for (const [type, key, element] of [
-  ["canvas", "items", { id: "base", type: "dot", x: 500, y: 500 }],
+  ["canvas", "items", { id: "base", type: "stat", x: 500, y: 500, value: 1 }],
   ["tableau", "elements", { id: "base", type: "sky", tone: "bright" }],
 ]) {
   test(`fragment ${type} inheritance requires explicit same-style, same-pipeline continuity`, () => {

@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { loadSchema, validate } from "../core/schema.mjs";
 import { normalizeLicense } from "../core/license.mjs";
+import { classifySceneMaterial } from "../core/asset-references.mjs";
 import { extractNumbers, parseNumber, spokenLength, zhFactText } from "../core/text.mjs";
 import { timingHashes, timingLinesMatch, timingVoice } from "../voice/tts.mjs";
 import { acceptanceConfig, fileSha256 } from "../voice/pronunciation.mjs";
@@ -47,22 +48,7 @@ function hasAuthoredExplanation(storyboard, script, config, timeline) {
   });
 }
 
-// Media a plan points at: every `asset`, `avatar` or `logo` id anywhere under v (scene props,
-// backdrops, overlays, device screens, split sides), with the path it was found at.
-export function assetPaths(v, path = "", out = []) {
-  if (Array.isArray(v)) v.forEach((x, i) => assetPaths(x, `${path}[${i}]`, out));
-  else if (v && typeof v === "object") {
-    for (const [k, x] of Object.entries(v)) {
-      if ((k === "asset" || k === "avatar" || k === "logo") && typeof x === "string") out.push({ id: x, path: path ? `${path}.${k}` : k });
-      else assetPaths(x, path ? `${path}.${k}` : k, out);
-    }
-  }
-  return out;
-}
-export const assetRefs = (v) => new Set(assetPaths(v).map((r) => r.id));
-
-const MEDIA_SCENE_TYPES = new Set(["footage", "media", "parallax", "photo-stack"]);
-const MEDIA_OVERLAY_TYPES = new Set(["sticker", "image"]);
+export { assetPaths, assetRefs } from "../core/asset-references.mjs";
 
 // A drawn project (config.drawn, pipelines graphics / code-world): every frame comes from code.
 // Photos, footage, cutout stickers, screen captures and generated media are errors wherever the
@@ -70,17 +56,45 @@ const MEDIA_OVERLAY_TYPES = new Set(["sticker", "image"]);
 // tableau worlds, game-UI HUD panels and procedural sound stay allowed.
 export function drawnGate(storyboard, assets, config) {
   if (!config.drawn) return [];
+  return pipelinePolicyGate(storyboard, null, config, assets, { mode: "drawn-only" });
+}
+
+export function pipelinePolicyGate(storyboard, script, config, assets, { mode, fragment, timeline } = {}) {
+  const definition = fragment?.pipelineDef;
+  const policy = definition?.assetPolicy ?? (mode === "drawn-only" ? { mode } : config.pipeline === "code-footage"
+    ? { mode: "required-mixed", requireMediaAsset: true, requireDrawnExplanation: true }
+    : null);
+  if (!policy) return [];
+  const assetsById = new Map((assets?.items ?? []).map((a) => [a.id, a]));
   const out = [];
+  let pictured = false;
   for (const sc of storyboard.scenes ?? []) {
-    const refs = assetPaths(sc);
-    if (refs.length) out.push(issue("error", "drawn", `scene "${sc.id}" uses media in a drawn project: ${refs.map((r) => `${r.path} "${r.id}"`).join(", ")} — draw it instead (tableau, canvas, kinetic, charts, unit-grid, scale-compare, map, icons) or switch the pipeline`));
-    if (MEDIA_SCENE_TYPES.has(sc.type)) out.push(issue("error", "drawn", `scene "${sc.id}" uses media scene type "${sc.type}" in a drawn project — draw it with code (tableau, canvas, kinetic, charts, unit-grid, scale-compare, map) or switch the pipeline`));
-    if (sc.background === "media") out.push(issue("error", "drawn", `scene "${sc.id}" has background "media" in a drawn project — use plain, aurora, particles, waves, grid or stars`));
-    for (const o of sc.overlays ?? []) {
-      if (MEDIA_OVERLAY_TYPES.has(o.type)) out.push(issue("error", "drawn", `scene "${sc.id}" uses "${o.type}" overlay in a drawn project — cutout stickers and photo overlays belong to code+footage pipelines, not pure-code pipelines`));
+    const material = classifySceneMaterial(sc, assetsById);
+    if (!timeline) pictured ||= material.pictured;
+    if (definition && !definition.allowedScenes.includes(sc.type)) {
+      out.push(issue("error", "fragment-pipeline", `scene "${sc.id}": scene type "${sc.type}" is not allowed in pipeline "${fragment.pipeline}"`));
+    }
+    if (policy.mode === "drawn-only") {
+      const { refs, mediaScene, mediaBackground, mediaOverlays } = material;
+      if (refs.length) out.push(issue("error", "drawn", `scene "${sc.id}" uses media in a drawn project: ${refs.map((r) => `${r.path} "${r.id}"`).join(", ")} — draw it instead (tableau, canvas, kinetic, charts, unit-grid, scale-compare, map, icons) or switch the pipeline`));
+      if (mediaScene) out.push(issue("error", "drawn", `scene "${sc.id}" uses media scene type "${sc.type}" in a drawn project — draw it with code (tableau, canvas, kinetic, charts, unit-grid, scale-compare, map) or switch the pipeline`));
+      if (mediaBackground) out.push(issue("error", "drawn", `scene "${sc.id}" has background "media" in a drawn project — use plain, aurora, particles, waves, grid or stars`));
+      for (const o of mediaOverlays) out.push(issue("error", "drawn", `scene "${sc.id}" uses "${o.type}" overlay in a drawn project — cutout stickers and photo overlays belong to code+footage pipelines, not pure-code pipelines`));
+    }
+    if (policy.allowOnscreenAttribution === false && material.onscreenSource) {
+      out.push(issue("error", "fragment-pipeline", `scene "${sc.id}": onscreen source/attribution is forbidden in pipeline "${fragment.pipeline}"`));
+    } else if (policy.mode === "required-mixed" && isAutoSources(sc)) {
+      out.push({ ...issue("error", "code-footage", offscreenSourcesMessage(sc.id)), code: "automatic-sources" });
     }
   }
-  if (assets?.items?.length) out.push(issue("warn", "drawn", `plan/assets.json lists ${assets.items.length} item(s) a drawn project never shows; remove it`));
+  if (timeline && policy.requireMediaAsset) {
+    pictured = timeline.scenes.some((scene) => classifySceneMaterial(scene, assetsById).pictured);
+  }
+  if (policy.mode === "drawn-only" && assetsById.size) out.push(issue("warn", "drawn", `plan/assets.json lists ${assetsById.size} item(s) a drawn project never shows; remove it`));
+  if (policy.requireMediaAsset && !pictured) out.push(issue("error", "code-footage", "show at least one declared image or video as scene material; a logo or unused asset does not count"));
+  if (policy.requireDrawnExplanation && !hasAuthoredExplanation(storyboard, script, config, timeline)) {
+    out.push(issue("error", policy.mode === "drawn-only" ? "drawn" : "code-footage", "add an authored explanatory visual (for example a linked canvas, paper timeline or chart); footage with titles alone does not count"));
+  }
   return out;
 }
 
@@ -136,7 +150,7 @@ export function numbersGate(script, research, config = {}) {
   return out;
 }
 
-export function storyboardGate(storyboard, script, config, assets, { timeline } = {}) {
+export function storyboardGate(storyboard, script, config, assets, { timeline, fragmented = false } = {}) {
   const g = { ...GATE_DEFAULTS, ...(config.gates ?? {}) };
   const out = [];
   const ids = script.scenes.map((s) => s.id);
@@ -161,15 +175,7 @@ export function storyboardGate(storyboard, script, config, assets, { timeline } 
   }
 
   const assetIds = new Set((assets?.items ?? []).map((a) => a.id));
-  if (config.pipeline === "code-footage") {
-    const materials = new Set((assets?.items ?? []).filter((a) => a.kind === "image" || a.kind === "video").map((a) => a.id));
-    const scenes = storyboard.scenes;
-    for (const { id } of scenes.filter(isAutoSources)) out.push({ ...issue("error", "code-footage", offscreenSourcesMessage(id)), code: "automatic-sources" });
-    const pictured = scenes.some((s) => assetPaths([s.props, s.backdrop, (s.overlays ?? []).filter((o) => ["image", "sticker"].includes(o.type))])
-      .some(({ id, path }) => path.endsWith(".asset") && materials.has(id)));
-    if (!pictured) out.push(issue("error", "code-footage", "show at least one declared image or video as scene material; a logo or unused asset does not count"));
-    if (!hasAuthoredExplanation(storyboard, script, config, timeline)) out.push(issue("error", "code-footage", "add an authored explanatory visual (for example a linked canvas, paper timeline or chart); footage with titles alone does not count"));
-  }
+  if (!fragmented) out.push(...pipelinePolicyGate(storyboard, script, config, assets, { timeline }));
   for (const sb of storyboard.scenes) {
     const sc = script.scenes.find((s) => s.id === sb.id);
     if (!sc) continue;

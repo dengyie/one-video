@@ -1,6 +1,7 @@
 // Collects every pre-compose issue for a project; used by `validate`, `timeline` and `render`.
 import { existsSync } from "node:fs";
 import { readJson } from "../core/project.mjs";
+import { assetRefs } from "../core/asset-references.mjs";
 import { schemaGate, numbersGate, captionGate, storyboardGate, rateGate, assetsGate, budgetGate, drawnGate, timingsGate, pronunciationGate, rhythmGate, revealGate, openingGate, questionGate, echoGate, deviceGate, layoutGate, fitOverlays, densityGate, footageUpscaleGate, framingGate, groundingGate, slideshowRiskGate, summarize } from "./gates.mjs";
 import { compileTimeline, OffscreenSourcesError } from "../timeline/index.mjs";
 import { slideshowRisk } from "./gates-slideshow.mjs";
@@ -8,8 +9,33 @@ import { issueEvidence, qcEvidence } from "./evidence.mjs";
 import { claimEvidenceGate, claimSourceGate } from "./gates-intent.mjs";
 import { portraitMediaGate } from "./gates-layout.mjs";
 import { elementDensityGate } from "./gates-entries.mjs";
+import { pipelinePolicyGate } from "./gates-plan.mjs";
 import { portraitMapGate } from "./map-model.mjs";
 import { hasFragments, loadFragmentPlan } from "../fragments/index.mjs";
+
+function fragmentPolicyIssues(plan, config, timeline) {
+  return plan.fragments.flatMap((fragment) => {
+    const ids = new Set(fragment.sceneIds);
+    const storyboard = { scenes: plan.storyboard.scenes.filter((scene) => ids.has(scene.id)) };
+    const script = { scenes: plan.script.scenes.filter((scene) => ids.has(scene.id)) };
+    const refs = assetRefs(storyboard.scenes);
+    for (const id of fragment.localAssetIds ?? []) refs.add(id);
+    const assets = { items: (plan.assets?.items ?? []).filter((asset) => refs.has(asset.id)) };
+    const slice = timeline && { ...timeline, scenes: timeline.scenes.filter((scene) => ids.has(scene.id)) };
+    const issues = pipelinePolicyGate(storyboard, script, config, assets, { fragment, timeline: slice });
+    if (slice && (fragment.pipelineDef.gates?.includes("event-density") || config.gates?.elementDensity === true)) {
+      const { targetEventIntervalSec, maxStillSec } = fragment.pipelineDef.rhythmDefaults ?? {};
+      issues.push(...elementDensityGate(slice, { gates: { elementDensity: true } }, {
+        fragment: fragment.id, band: targetEventIntervalSec, maxGap: maxStillSec,
+      }));
+    }
+    return issues.map((entry) => ({
+      ...entry,
+      at: { ...entry.at, fragment: fragment.id },
+      msg: `fragment "${fragment.id}": ${entry.msg}`,
+    }));
+  });
+}
 
 export function loadPlan(project) {
   const { paths } = project;
@@ -92,9 +118,10 @@ export function checkProject(project, { needTimings = false, staleVariantTimings
         res = { timeline: null, errors: [], warnings: [] };
       }
     }
-    issues.push(...storyboardGate(plan.storyboard, plan.script, config, plan.assets, { timeline: res?.timeline }));
+    issues.push(...storyboardGate(plan.storyboard, plan.script, config, plan.assets, { timeline: res?.timeline, fragmented: plan.fragmented }));
     issues.push(...slideshowRiskGate(plan.storyboard, plan.assets));
-    issues.push(...drawnGate(plan.storyboard, plan.assets, config));
+    const policy = plan.fragmented ? fragmentPolicyIssues(plan, config, res?.timeline) : drawnGate(plan.storyboard, plan.assets, config);
+    issues.push(...policy);
     if (plan.assets && !plan.timings) issues.push(...assetsGate(plan.assets, config));
     if (plan.timings) {
       issues.push(...timingsGate(plan.script, plan.timings, config, project.root));
@@ -113,11 +140,11 @@ export function checkProject(project, { needTimings = false, staleVariantTimings
       if (res.timeline) {
         issues.push(...footageUpscaleGate(res.timeline, plan.assets), ...portraitMediaGate(res.timeline, plan.assets), ...portraitMapGate(res.timeline));
         const rhythm = rhythmGate(res.timeline, config);
-        issues.push(...elementDensityGate(res.timeline, config));
+        if (!plan.fragmented) issues.push(...elementDensityGate(res.timeline, config));
         const covered = new Set(rhythm.filter((i) => i.fix?.with && i.fix.path[0] === "cues").map((i) => i.fix.scene));
         issues.push(...revealGate(res.timeline).filter((i) => !covered.has(i.at.scene)), ...rhythm, ...openingGate(res.timeline, config), ...echoGate(res.timeline, config), ...deviceGate(res.timeline, config), ...layoutGate(res.timeline, config), ...framingGate(res.timeline, config), ...groundingGate(res.timeline, config, plan.storyboard), ...densityGate(res.timeline, plan.assets, config));
       }
-      timeline = res.timeline;
+      if (!plan.fragmented || !policy.some((i) => i.level === "error")) timeline = res.timeline;
     } else if (staleVariantTimings) {
       issues.push({ level: "error", gate: "timings", msg: `${project.aspect} timings are stale; layout checks require fresh timings. Run: onevideo tts` });
     } else if (needTimings) issues.push({ level: "error", gate: "files", msg: "missing plan/timings.json; run: onevideo tts" });

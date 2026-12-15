@@ -2,9 +2,12 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { isWorkingSpace } from "../../../shared/colorspace.mjs";
 import { readJson } from "../core/project.mjs";
+import { assetRefs as collectAssetRefs } from "../core/asset-references.mjs";
 import { assetSourceHash } from "./cutout.mjs";
 import { readAssetLut } from "./lut.mjs";
 import { clipClock, countFrames, depthPath, framesDir, lumaPath } from "./media.mjs";
+
+export { collectAssetRefs };
 
 const OPAQUE_TYPES = new Set(["media", "focus", "split", "footage", "parallax", "match-cut"]);
 
@@ -13,17 +16,6 @@ const canExposeTableauEdge = (shot) => shot.zoom < 1 || shot.rotate !== 0
 
 export const opaqueSceneContent = (type, shots) => OPAQUE_TYPES.has(type)
   || (type === "tableau" && !shots.some(canExposeTableauEdge));
-
-export function collectAssetRefs(v, out = new Set()) {
-  if (Array.isArray(v)) v.forEach((x) => collectAssetRefs(x, out));
-  else if (v && typeof v === "object") {
-    for (const [k, x] of Object.entries(v)) {
-      if ((k === "asset" || k === "avatar" || k === "logo") && typeof x === "string") out.add(x);
-      else collectAssetRefs(x, out);
-    }
-  }
-  return out;
-}
 
 export function credit(a) {
   if (a.license === "generated") return null;
