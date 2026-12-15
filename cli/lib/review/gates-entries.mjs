@@ -38,34 +38,38 @@ function entryFrames(scene, prev, timeline) {
     .filter((f) => f >= 0 && f < scene.durationInFrames).map((f) => scene.from + f);
 }
 
-export function elementDensityGate(timeline, config) {
+export function elementDensityGate(timeline, config, { fragment, band = BAND, maxGap = MAX_GAP } = {}) {
   if (config.gates?.elementDensity !== true) return [];
   const { scenes, fps } = timeline;
   const issues = [];
   const sorted = (frames) => [...new Set(frames)].sort((a, b) => a - b);
   const gaps = (frames) => frames.slice(1).map((f, i) => f - frames[i]);
   const report = (frames, from, to, scene) => {
-    const name = scene ? `scene "${scene}"` : "film";
+    const name = scene ? `scene "${scene}"` : fragment ? "slice" : "film";
     const intervals = gaps(frames).sort((a, b) => a - b);
     const mid = Math.floor(intervals.length / 2);
     const median = intervals.length ? (intervals[mid] + intervals[Math.floor((intervals.length - 1) / 2)]) / (2 * fps) : null;
-    const outside = median !== null && (median < BAND[0] || median > BAND[1]);
+    const outside = median !== null && (median < band[0] || median > band[1]);
     const window = sorted([from, ...frames, to]);
     const lengths = gaps(window);
     const longest = Math.max(0, ...lengths) / fps;
     issues.push(issue(outside ? "warn" : "info", "element-density",
-      `${name}: ${frames.length} entry moment(s), median ${median === null ? "n/a" : median.toFixed(2) + "s"} (target 1.2–1.6s), longest gap ${longest.toFixed(2)}s`,
+      `${name}: ${frames.length} entry moment(s), median ${median === null ? "n/a" : median.toFixed(2) + "s"} (target ${band.join("–")}s), longest gap ${longest.toFixed(2)}s`,
       scene ? { scene, from: from / fps, to: to / fps } : undefined));
     lengths.forEach((length, i) => {
-      if (length <= MAX_GAP * fps) return;
+      if (length <= maxGap * fps) return;
       const owner = scene ?? scenes.findLast((s) => s.from <= window[i])?.id;
       issues.push(issue("warn", "element-density",
-        `${name}: no new element for ${(length / fps).toFixed(2)}s (target ≤3s; ${(window[i] / fps).toFixed(2)}–${(window[i + 1] / fps).toFixed(2)}s on timeline)`,
+        `${name}: no new element for ${(length / fps).toFixed(2)}s (target ≤${maxGap}s; ${(window[i] / fps).toFixed(2)}–${(window[i + 1] / fps).toFixed(2)}s on timeline)`,
         { scene: owner, from: window[i] / fps, to: window[i + 1] / fps }));
     });
   };
   const all = scenes.map((s, i) => sorted(entryFrames(s, scenes[i - 1], timeline)));
   scenes.forEach((s, i) => report(all[i], s.from, s.from + s.durationInFrames, s.id));
-  report(sorted(all.flat()), 0, timeline.totalFrames);
+  if (!fragment) report(sorted(all.flat()), 0, timeline.totalFrames);
+  else if (scenes.length) {
+    const last = scenes.at(-1);
+    report(sorted(all.flat()), scenes[0].from, last.from + last.durationInFrames);
+  }
   return issues;
 }

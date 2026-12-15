@@ -4,11 +4,6 @@ import { UserError, readJson, styleDef } from "../core/project.mjs";
 import { loadSchema, validate, validateNamed } from "../core/schema.mjs";
 import { fragmentPipelineDef, isBrightStyle } from "./registry.mjs";
 
-const MEDIA_SCENES = new Set(["footage", "media", "photo-stack", "focus", "parallax", "split"]);
-const DRAWN_SCENES = new Set([
-  "tableau", "canvas", "timeline", "stat-cards", "bar-compare", "bar-race",
-  "line-chart", "share", "compare", "unit-grid", "scale-compare", "map",
-]);
 const INHERITABLE_SCENES = new Set(["canvas", "tableau"]);
 
 export function blueprintPath(project) {
@@ -26,35 +21,6 @@ export function hasFragments(project) {
 export function loadBlueprint(project) {
   const p = blueprintPath(project);
   return existsSync(p) ? readJson(p) : null;
-}
-
-export function collectSceneAssetIds(v, out = new Set()) {
-  if (!v || typeof v !== "object") return out;
-  if (Array.isArray(v)) {
-    for (const item of v) collectSceneAssetIds(item, out);
-    return out;
-  }
-  if (typeof v.asset === "string" && v.asset) out.add(v.asset);
-  if (Array.isArray(v.assets)) {
-    for (const id of v.assets) if (typeof id === "string" && id) out.add(id);
-  }
-  for (const val of Object.values(v)) if (val && typeof val === "object") collectSceneAssetIds(val, out);
-  return out;
-}
-
-function sceneHasActualMedia(scene) {
-  if (MEDIA_SCENES.has(scene.type)) return true;
-  return collectSceneAssetIds(scene).size > 0;
-}
-
-function sceneHasMediaRef(scene) {
-  return sceneHasActualMedia(scene) || scene.background === "media";
-}
-
-function sceneHasOnscreenAttribution(scene) {
-  if (scene.type === "sources") return true;
-  if (Array.isArray(scene.overlays) && scene.overlays.some((ov) => ov?.type === "source")) return true;
-  return false;
 }
 
 export function applyVisualAnchor(style, visualAnchor) {
@@ -184,6 +150,7 @@ export function loadFragmentPlan(project, { script = null, baseAssets = null } =
     }
 
     const fragAssetsPath = join(dir, "assets.json");
+    const localAssetIds = [];
     if (existsSync(fragAssetsPath)) {
       try {
         const fa = readJson(fragAssetsPath);
@@ -191,6 +158,7 @@ export function loadFragmentPlan(project, { script = null, baseAssets = null } =
           issues.push({ level: "error", gate: "schema:assets", msg: `${fragTag}: ${msg}` });
         }
         for (const item of fa.items ?? []) {
+          localAssetIds.push(item.id);
           if (assetItems.has(item.id)) {
             issues.push({ level: "error", gate: "fragment-assets", msg: `${fragTag}: duplicate asset id "${item.id}" across manifests; declare shared assets once in plan/assets.json` });
           } else {
@@ -229,8 +197,6 @@ export function loadFragmentPlan(project, { script = null, baseAssets = null } =
       }
     }
 
-    let hasMedia = false;
-    let hasDrawn = false;
     for (const sc of sb.scenes ?? []) {
       if (sc.chapterStyle && sc.chapterStyle !== entry.style) {
         issues.push({
@@ -259,50 +225,7 @@ export function loadFragmentPlan(project, { script = null, baseAssets = null } =
         seenSceneIds.set(sc.id, entry.id);
       }
 
-      if (pipeDef && !pipeDef.allowedScenes.includes(sc.type)) {
-        issues.push({
-          level: "error",
-          gate: "fragment-pipeline",
-          msg: `${fragTag} scene "${sc.id}": scene type "${sc.type}" is not allowed in pipeline "${entry.pipeline}"`,
-        });
-      }
-
-      if (sceneHasActualMedia(sc)) hasMedia = true;
-      if (DRAWN_SCENES.has(sc.type)) hasDrawn = true;
-
-      if (pipeDef?.assetPolicy?.mode === "drawn-only" && sceneHasMediaRef(sc)) {
-        issues.push({
-          level: "error",
-          gate: "fragment-pipeline",
-          msg: `${fragTag} scene "${sc.id}": pipeline "${entry.pipeline}" is drawn-only and must not reference external media assets`,
-        });
-      }
-      if (pipeDef?.assetPolicy?.allowOnscreenAttribution === false && sceneHasOnscreenAttribution(sc)) {
-        issues.push({
-          level: "error",
-          gate: "fragment-pipeline",
-          msg: `${fragTag} scene "${sc.id}": onscreen source/attribution is forbidden in pipeline "${entry.pipeline}"`,
-        });
-      }
-
       mergedScenes.push(sc);
-    }
-
-    if (pipeDef?.assetPolicy?.mode === "required-mixed") {
-      if (pipeDef.assetPolicy.requireMediaAsset !== false && !hasMedia) {
-        issues.push({
-          level: "error",
-          gate: "fragment-pipeline",
-          msg: `${fragTag}: pipeline "${entry.pipeline}" requires at least one real media asset scene/reference`,
-        });
-      }
-      if (pipeDef.assetPolicy.requireDrawnExplanation !== false && !hasDrawn) {
-        issues.push({
-          level: "error",
-          gate: "fragment-pipeline",
-          msg: `${fragTag}: pipeline "${entry.pipeline}" requires at least one drawn explanation scene (canvas/timeline/tableau/chart)`,
-        });
-      }
     }
 
     const resolvedTheme = style ? applyVisualAnchor(style, visualAnchor) : null;
@@ -310,6 +233,7 @@ export function loadFragmentPlan(project, { script = null, baseAssets = null } =
       ...entry,
       theme: resolvedTheme,
       pipelineDef: pipeDef,
+      localAssetIds,
     });
   }
 
