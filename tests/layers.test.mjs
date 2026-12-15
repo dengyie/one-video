@@ -26,10 +26,13 @@ test("scene layer options compile and beat-timed effects do not generate sound",
   assert.ok(compile({ fx: { effects: [{ ...effect, cue: "missing" }] } }).errors.some((x) => x.includes("unknown cue")));
 });
 
-test("storyboards bound background depth and direct compilation clamps it independently of foreground depth", () => {
+test("storyboards accept legacy background depth while compilation caps it with a warning", () => {
   assert.deepEqual(compile({ background: { depth: MAX_BACKGROUND_DEPTH } }).schemaErrors, []);
-  const over = compile({ background: { depth: 2, opacity: 0.4 }, animation: { depth: 2 } });
-  assert.ok(over.schemaErrors.length);
+  const over = compile({ background: { depth: 0.35, opacity: 0.4 }, animation: { depth: 2 } });
+  assert.deepEqual(over.schemaErrors, []);
+  assert.deepEqual(over.errors, []);
+  assert.ok(over.warnings.includes('scene "intro": background depth 0.35 capped at 0.15'));
+  assert.ok(compile({ background: { depth: 2.1 } }).schemaErrors.length);
   assert.deepEqual(over.timeline.scenes[0].layers, { background: { depth: MAX_BACKGROUND_DEPTH, opacity: 0.4 }, animation: { depth: 2 } });
   assert.equal(compile({ background: { depth: -1 } }).timeline.scenes[0].layers.background.depth, 0);
   assert.deepEqual(backgroundMotion(0, 10, 20), { x: 0, zoom: 1 });

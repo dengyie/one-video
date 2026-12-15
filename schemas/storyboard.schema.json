@@ -368,7 +368,7 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "depth": { "type": "number", "minimum": 0, "maximum": 0.15, "default": 0.08 },
+                "depth": { "type": "number", "minimum": 0, "maximum": 2, "default": 0.08, "description": "Legacy authored values through 2 are accepted; the effective background depth is capped at 0.15." },
                 "opacity": { "type": "number", "minimum": 0, "maximum": 1 },
                 "blend": { "enum": ["normal", "multiply", "screen", "overlay"] }
               }

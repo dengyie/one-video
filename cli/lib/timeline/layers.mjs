@@ -2,9 +2,12 @@ import { resolveWhen } from "./cues.mjs";
 import { clampT, r3 } from "./util.mjs";
 import { backgroundDepth } from "../../../shared/background-motion.mjs";
 
-export function compileLayers(layers, ctx, errors, where) {
+export function compileLayers(layers, ctx, errors, where, warnings = []) {
   if (!layers) return layers;
-  const background = { ...layers.background, depth: backgroundDepth(layers.background?.depth) };
+  const authoredDepth = layers.background?.depth;
+  const depth = backgroundDepth(authoredDepth);
+  if (authoredDepth > depth) warnings.push(`${where}: background depth ${authoredDepth} capped at ${depth}`);
+  const background = { ...layers.background, depth };
   if (!layers.fx?.effects) return { ...layers, background };
   const ids = new Set();
   const effects = layers.fx.effects.flatMap(({ at, cue, snap, ...effect }) => {

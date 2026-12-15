@@ -229,7 +229,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       return frame === undefined ? t : (frame - from) / fps;
     } : null;
     const actors = compileActors(sb.actors ?? [], { ...ctx, snapTime }, errors, `scene "${sb.id}"`);
-    const layers = compileLayers(sb.layers, { ...ctx, snapTime }, errors, `scene "${sb.id}"`);
+    const layers = compileLayers(sb.layers, { ...ctx, snapTime }, errors, `scene "${sb.id}"`, warnings);
     let inheritedCamera = false;
     // A canvas scene with `inherit` continues the previous canvas: same world, camera picks up
     // where it left off (cut into it for a seamless join).
