@@ -182,7 +182,10 @@
 - 在前一片段写 `bridgeOut`。画面转场的优先级是下一场 `enter` → 上一场 `exit` → `bridgeOut.transition` → 意图、连续性与风格默认值。选定的转场若指定 `sfx`（含 `null` 静音）优先，否则用 `bridgeOut.sfx`，最后才是自动音效；仍遵守全片明确静音的窗口。
 - `soundDirection: true` 且音乐启用时，`musicCue: "hold"` 保留原音量曲线，`lift` / `drop` 在下一场开头约一秒调整床乐增益，不重启音乐，不改节拍网格，也不覆盖语音避让或静音。全片 `music.offset` 优先于蓝图 `musicArc.defaultBgmOffset`。
 - `musicArc.pauseBedDbBelowVoice: [min, max]` 在交付音轨报告 `stems.json` 测量全片暂停段的音乐 RMS 与语音 RMS 差；跳过过短、避让过渡或刻意静音的窗口，无有效语音或窗口标记为未测。不代替人工试听。
-- Phase 3（尚未实现）：`switch-section`、`chapterCard: true`、`sectioned` 或 `sections` 会报错；主题 `callback` 只记录结构，不自动生成机位、素材或音乐。
+- `musicArc.mode: "sectioned"` 按 `sections[].fragments` 分组覆盖全片：每个片段恰好出现一次，且严格按蓝图顺序。每段的 `track` 是音乐库 ID 或 `public/music/` 下的相对路径（如 `music/lift.wav`）。一节可覆盖连续多个片段；换节自动发生，`musicCue: "switch-section"` 只可写在实际换节的桥接处。全片音乐配置仍控制增益与避让；固定 `music.offset` 或 `defaultBgmOffset` 只用于首节，相对于可播放区间的起点。其余节优先从首个可用小节拍开始。
+- `sections[].crossfadeSec` 是**本节切出**的等功率交叠长度（0.8–1.5 秒，默认 1 秒，短节可压缩）；从下节第一帧开始，前节余音和下节开头同奏。节拍吸附在旁白和分镜时长许可内用前节的节拍找切点；切点确定后，用各节实际起点生成全片网格。手工 BPM 仍可覆盖网格。所有乐段先生成同一个采样精确的床乐，再统一做全片避让、静音和母带处理。
+- `bridgeOut.transition: "crossfade"`（也可写 `{ "type": "crossfade", "duration": 0.65 }`）交叠两侧完整画面，包含各自的背景；仍服从 `enter/exit` 优先级和两侧时长上限，不改变音画时钟。`bridgeOut.chapterCard: true` 用下一片段的标题、顺序和主题在其首场显示章节卡（约 1.65 秒后退场），属于母版画面，不是字幕或水印；不插帧也不移旁白。最后一段不可声明出桥章节卡。在单段独立预览中不显示入桥章节卡。
+- 主题 `callback` 仍只记录结构，不自动生成或检查机位、素材或音乐。
 
 ### 5.5 干净母版与独立字幕层（Clean Master & Captions）
 - 最终交付严格保持双产物模式：**默认渲染干净母版（无字幕、无水印）**，按需 `--with-overlays` 输出带字幕合成版。
@@ -306,7 +309,7 @@
 | **Phase 0（当前 PR）** | 提交本架构设计文档，供 Mango 评审拍板 | 设计文档与决策清单确认 |
 | **Phase 1 · 底座与合并器** | 落地 `schemas/blueprint.schema.json`、`pipelines/fragments/` 注册表加载、`cli/lib/fragments/` 装配器、`compileTimeline` 多片段合并、`--fragment <id>` 单段校验与预览渲染 | `npm test` + `typecheck` + `architecture.test.mjs` 全绿；单管线旧项目零回归；单片段与整片合并帧数/时钟严格一致 |
 | **Phase 2 · 收编首批两条片段管线** | 把 PR #182（`code-footage`）与 TASK-95（`pure-code`）接入统一 Fragment 管线注册表，构建一支两段混编中性样片（片段 1 `pure-code` 亮色世界 + 片段 2 `code-footage` 实拍/纸面证据板） | 交付干净母版 + 带字幕版；验证同片两段风格纯血不混揉、BGM 连续不断、画面无来源字样、分轨响度达标 |
-| **Phase 3 · 全局连续性深化** | 落地多乐段 `musicArc` 交叉淡化、停顿处 BGM 电平门禁（−15~−23 dB）、全片宏节奏递进门禁、跨片段 `bridge` 转场与音效库、首尾呼应机位检查 | 用 4 片段（`hook → build → turn → landing`）中性样片验证节奏递进曲线、BGM 演进与停顿处电平全部通过 QC |
+| **Phase 3 · 全局连续性深化** | 多乐段 `musicArc`、跨片段画面交叉淡化和章节卡，沿用停顿处 BGM 电平与宏节奏检查、桥接音效库。首尾呼应机位检查仍待实现。 | 用 [4 片段中性夹具](../examples/fragment-phase3/README.md)（`hook → build → turn → landing`）验证节奏、音乐演进和双产物 QC |
 | **Phase 4 · 逐条扩展新 Fragment 管线** | 按优先级一次深度开发一条：`paper-explainer` → `collage-story` → `data-motion` → `live-showcase` | 每条管线独立 PR、独立开发文档、独立中性样片与前后对比帧 |
 
 ---

@@ -3,8 +3,9 @@ import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { UserError } from "../core/project.mjs";
 import { validateNamed } from "../core/schema.mjs";
-import { hasFragments, requireFragmentSources } from "../core/fragment-inputs.mjs";
-import { preparedMusicPath } from "./music.mjs";
+import { hasFragments, requireFragmentSources, sectionMusicConfig } from "../core/fragment-inputs.mjs";
+import { preparedLocalSection, preparedMusicPath } from "./music.mjs";
+import { beatsFile } from "./beats.mjs";
 
 export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
 
@@ -32,6 +33,22 @@ export function mixInputHashes(project, musicEntry) {
     hashes.fragments = sha256(JSON.stringify([...sources.files, ...sources.mediaFiles].map((file) => [
       file, existsSync(join(project.root, file)) ? sha256(readFileSync(join(project.root, file))) : null,
     ])));
+  }
+  const arc = sources?.blueprint.musicArc;
+  if (arc?.mode === "sectioned") {
+    hashes.music = null;
+    const tracks = [...new Set(arc.sections.map(({ track }) => track))];
+    hashes.sectionMusic = sha256(JSON.stringify(tracks.map((track) => {
+      const config = sectionMusicConfig(track);
+      try {
+        const authored = publicFile(project.root, config.file ? project.p("public", config.file) : preparedMusicPath(project, config));
+        const prepared = config.file ? preparedLocalSection(project.root, config.file) : null;
+        const input = prepared ? publicFile(project.root, project.p("public", prepared.src)) : authored;
+        const grid = beatsFile(input);
+        return [track, sha256(readFileSync(authored)), prepared ? sha256(readFileSync(input)) : null,
+          existsSync(grid) ? sha256(readFileSync(grid)) : null];
+      } catch { return [track, null]; }
+    })));
   }
   if (musicEntry) {
     const points = musicEntry.loop_points;

@@ -14,6 +14,8 @@ import { readMixManifest } from "../cli/lib/audio/mix-inputs.mjs";
 import { recordAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
 import { loadMusicCatalog, prepareCatalogMusic } from "../cli/lib/library/music.mjs";
 import { timelineMusicEntry } from "../cli/lib/audio/music.mjs";
+import { prepareSectionBed, resolveSectionMusic, sectionMusicPlan } from "../cli/lib/audio/section-music.mjs";
+import { readWav, writeWav } from "../cli/lib/audio/wav.mjs";
 import { withFragmentRangeProvenance } from "../cli/lib/timeline/fragment-provenance.mjs";
 import { prepareSfx } from "../cli/lib/timeline/sfx.mjs";
 import { measurePauseBed } from "../cli/lib/audio/pause-bed.mjs";
@@ -569,15 +571,71 @@ test("a snapped bridge and opening effect using the same prepared WAV play only 
   assert.deepEqual(timeline.sfx.filter(({ at }) => at === start).map(({ sound }) => sound), ["local-opening-alias"]);
 });
 
-test("unimplemented music sectioning and bridge chapter cards are explicitly rejected", (t) => {
+test("section boundaries must cover the film and switch-section cannot point to a missing section", (t) => {
   const fixture = baseMixedFixture({ blueprint: { musicArc: { mode: "sectioned" } } });
   Object.assign(fixture["plan/blueprint.json"].fragments[0].bridgeOut, { chapterCard: true, musicCue: "switch-section" });
   const root = makeTempProject(fixture);
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const { errors } = checkProject(loadProject(root));
-  for (const field of ["sectioned music", "chapterCard", "switch-section"]) {
-    assert.ok(errors.some(({ msg }) => msg.includes(field) && msg.includes("Phase 3")));
+  for (const field of ["sectioned music", "switch-section"]) {
+    assert.ok(errors.some(({ msg }) => msg.includes(field)));
   }
+  assert.ok(errors.some(({ msg }) => msg.includes("cover every fragment")));
+});
+
+test("crossfades layered fragments and adds a chapter card without shifting the scene clock", (t) => {
+  const fixture = baseMixedFixture();
+  const entry = fixture["plan/blueprint.json"].fragments[0];
+  entry.bridgeOut = { transition: { type: "crossfade", duration: 0.6 }, chapterCard: true };
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const { timeline, errors } = checkProject(project, { visualOnly: true });
+  assert.deepEqual(errors, []);
+  const [outgoing, incoming] = timeline.scenes;
+  assert.deepEqual(incoming.chapterCard, { title: "Field Evidence", number: 2, frames: 50 });
+  assert.deepEqual(incoming.transitionIn, { type: "fade", frames: 18, lead: 9, direction: "left", solidCrossfade: true });
+  assert.equal(outgoing.transitionOut.tail, 9);
+  assert.equal(outgoing.transitionOut.nextOpaque, true);
+  assert.equal(incoming.from, 90);
+  assert.equal(timeline.totalFrames, 270);
+  const local = checkProject(project, { plan: loadPlan(project, { target: "f2_evidence" }), visualOnly: true });
+  assert.equal(local.timeline.scenes[0].chapterCard, undefined);
+  fixture["plan/fragments/f2_evidence/storyboard.json"].scenes[0].enter = "cut";
+  writeJson(project.p("plan/fragments/f2_evidence/storyboard.json"), fixture["plan/fragments/f2_evidence/storyboard.json"]);
+  const overridden = checkProject(project, { visualOnly: true }).timeline.scenes[1];
+  assert.equal(overridden.transitionIn.type, "cut");
+  assert.equal(overridden.chapterCard.title, "Field Evidence");
+});
+
+test("sectioned score uses a single clock and mixes equal-power crossfades sample-accurately", (t) => {
+  const root = makeTempProject({});
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const sources = ["one", "two"].map((id, i) => {
+    const src = `music/${id}.wav`;
+    const path = join(root, "public", src);
+    const samples = new Int16Array(48000 * 4 * 2);
+    for (let s = i; s < samples.length; s += 2) samples[s] = 10000;
+    writeWav(path, { samples, sampleRate: 48000, channels: 2 });
+    writeJson(`${path}.beats.json`, { beats: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5], downbeats: [0, 2] });
+    return { src, duration: 4, sceneId: id, track: src };
+  });
+  const cut = [{ id: "one", from: 0, durationInFrames: 60 }, { id: "two", from: 60, durationInFrames: 60 }];
+  const arc = { mode: "sectioned", sections: [{ id: "intro", crossfadeSec: 1 }, { id: "lift" }] };
+  const score = resolveSectionMusic(arc, { root, cut, fps: 30, sources });
+  const timeline = { music: score.compile() };
+  score.recordMetadata(timeline);
+  const bed = sectionMusicPlan(timeline);
+  assert.deepEqual(score.downbeats, [0, 2]);
+  assert.equal(bed.segments[0].crossfadeSamples, 48000);
+  assert.equal(prepareSectionBed(root, bed), true);
+  assert.equal(prepareSectionBed(root, bed), false);
+  const { samples, duration } = readWav(join(root, "public", timeline.music.src));
+  assert.equal(duration, 4);
+  const stereoAt = (seconds) => [...samples.subarray(seconds * 96000, seconds * 96000 + 2)];
+  assert.deepEqual(stereoAt(2), [10000, 0]);
+  assert.deepEqual(stereoAt(2.5), [7071, 7071]);
+  assert.deepEqual(stereoAt(3), [0, 10000]);
 });
 
 test("a target ignores unrelated bridges and validates its incoming and outgoing bridges", (t) => {

@@ -13,6 +13,7 @@ import { SceneEffects } from "../components/SceneEffects";
 import { LayerStack } from "./LayerStack";
 import { Credit, MediaFill } from "../components/Media";
 import { Header } from "../components/Header";
+import { ChapterCard } from "../components/ChapterCard";
 import { isFrameLowerThird, Overlays } from "../components/Overlay";
 import { SCENES } from "../scenes";
 import { canvasBackdrop } from "../scenes/Canvas";
@@ -148,6 +149,7 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
     }
   }
   const solid = !scene.opaque && active !== null && SOLID.includes(active);
+  const solidCrossfade = active === "fade" && (out ? tout : tin)?.solidCrossfade;
   const t = (frame - (tin?.lead ?? 0)) / fps;
   if (active === "through") {
     const prev = out ? scene : tl.scenes[tl.scenes.findIndex((s) => s.id === scene.id) - 1];
@@ -217,6 +219,7 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
             </filter>
           </svg>
         ) : null}
+        {solidCrossfade && <AbsoluteFill style={{ backgroundColor: (scene.theme ?? tl.theme).colors.bg }} />}
         {solid && base}
         {scene.layers ? <LayerStack layers={scene.layers}
           background={(depth) => {
@@ -235,6 +238,7 @@ const SceneFrame: React.FC<{ scene: Scene; length: number; children: React.React
           </>}
         {/* The header is frame chrome: it rides the transition but not the camera, so a push-in cannot crop it. */}
         {header}
+        {scene.chapterCard && <ChapterCard card={scene.chapterCard} frame={frame - (tin?.lead ?? 0)} />}
       </AbsoluteFill>
       {holdLabels && (
         <AbsoluteFill style={{ ...(scene.theme && { fontFamily: scene.theme.fonts.body, color: scene.theme.colors.text }), ...shadow, zIndex: 1, pointerEvents: "none" }}>

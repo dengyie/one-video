@@ -10,6 +10,7 @@
 
 - `timeline/{compile,transitions,cues}.mjs` 解析作者输入，`events.mjs` 从已编译数据提取用于节奏检查的画面事件；`assets/compile.mjs`、`library/` 交付本地素材/叠层引用，不能导入 React。CLI 只使用现有白名单；确需双边共享的曲线、几何进纯 `shared/`。
 - `Visuals` 在场景轨内驱动转场与 overlay；`Overlay.tsx`、`MotionBlur.tsx` 作为组件不引用 scenes 或独立轨。FilmLook 保持由 `Video.tsx` 装配，位于画面之上、字幕和水印之下；`Video` 不新增判定逻辑，不在调色节点套整帧效果。
+- 片段桥接的 `crossfade` 在同一帧区间重叠双方完整画面；上一片段的 `chapterCard: true` 在下一片段首场显示画面级章节卡。两者不改场次帧数、不移旁白、不占用字幕轨。
 - 只消费[视频](video.md)给定交界和镜头、[滤镜](grading.md)给定的媒体像素。SFX 仍从时间线的既有策略交给[声音](audio.md)，不可随视觉意图暗增音效。字幕避让通过数据和现有门禁，不读 `Captions.tsx`。
 
 ## Schema 与兼容合同
