@@ -2,8 +2,8 @@ import { existsSync, rmSync } from "node:fs";
 import { effectiveMusicConfig, ensureMusicBeats, localSectionMusicPath, MUSIC_SELECTION, prepareMusic, preparedMusicPath, prepareProvidedPlayback } from "../audio/music.mjs";
 import { hasFragments, requireFragmentSources, sectionMusicConfig } from "../core/fragment-inputs.mjs";
 import { requireFreeRoute } from "../core/production.mjs";
-import { UserError, warn, writeJson } from "../core/project.mjs";
-import { loadMusicCatalog, musicCacheStatus, prepareCatalogMusic } from "../library/music.mjs";
+import { warn, writeJson } from "../core/project.mjs";
+import { loadMusicCatalog, musicCacheStatus, prepareCatalogMusic, selectedSectionMusicEntry } from "../library/music.mjs";
 import { checkProject } from "../review/check.mjs";
 import { prepareSfx } from "../timeline/sfx.mjs";
 
@@ -37,10 +37,8 @@ export async function prepareArcMusic(project, { force = false, context, reuseOn
       await prepareProvidedPlayback(project.root, music, { force });
       await ensureMusicBeats(project.root, music);
     } else {
-      const entry = await prepareCatalogMusic({ ...project, config: { ...project.config, music } }, { force, context });
-      if (!entry.commercial_ok && project.config.usage !== "personal") {
-        throw new UserError(`section track "${track}" is limited to personal use`);
-      }
+      const entry = selectedSectionMusicEntry(music, project.config.usage);
+      await prepareCatalogMusic({ ...project, config: { ...project.config, music } }, { force, context, catalog: { entries: [entry] } });
     }
   }
   return true;

@@ -8,7 +8,7 @@ import { readJson, styleDef } from "../core/project.mjs";
 import { collectIcons, resolveIcon } from "../library/icons.mjs";
 import { resolveCountry } from "../library/geo.mjs";
 import { entryPath, isMonoDark, loadCatalog, resolveEntry, tintLottie } from "../library/catalog.mjs";
-import { preparedCatalogMusic, selectedMusicEntry } from "../library/music.mjs";
+import { preparedCatalogMusic, selectedMusicEntry, selectedSectionMusicEntry } from "../library/music.mjs";
 import { resolveNarration } from "../audio/narration.mjs";
 import { collectAssetRefs, compileSceneVisuals, opaqueSceneContent } from "../assets/compile.mjs";
 import { effectiveMusicConfig, preparedLocalSection, resolveMusic } from "../audio/music.mjs";
@@ -161,7 +161,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       const byId = new Map(fragmentList.map((fragment) => [fragment.id, fragment.sceneIds[0]]));
       const sources = sectionArc.sections.map(({ track, fragments, id }) => {
         const choice = sectionMusicConfig(track);
-        const entry = selectedMusicEntry(choice, musicCatalog);
+        const entry = selectedSectionMusicEntry(choice, config.usage, musicCatalog);
         const source = entry ? preparedCatalogMusic(root, entry) : preparedLocalSection(root, choice.file);
         if (!source) throw new Error(`section "${id}" track "${track}" is not prepared; run: onevideo bgm`);
         return { ...source, track, sceneId: byId.get(fragments[0]) };

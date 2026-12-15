@@ -272,6 +272,14 @@ export function preparedCatalogMusic(root, entry) {
   return receipt ? { src, audioSha256: receipt.audioSha256, duration: receipt.audio?.duration ?? entry.audio.duration, entry } : null;
 }
 
+export function selectedSectionMusicEntry(config, usage, catalog) {
+  const entry = selectedMusicEntry(config, catalog);
+  if (entry && !entry.commercial_ok && usage !== "personal") {
+    throw new UserError(`section track "${entry.id}" is limited to personal use`);
+  }
+  return entry;
+}
+
 export async function prepareCatalogMusic(project, { force = false, catalog, fetchBytes, context } = {}) {
   const entry = selectedMusicEntry(project.config.music, catalog);
   if (!entry) return null;

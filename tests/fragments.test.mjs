@@ -647,6 +647,31 @@ test("sectioned BGM reuses the prepared sources for an alternate aspect", async 
   assert.equal(readFileSync(current, "utf8"), main);
 });
 
+test("sectioned BGM cannot reuse a personal-use catalog track for a commercial aspect", async (t) => {
+  const { root, project } = await sectionedBgmFixture(t);
+  const bundled = loadMusicCatalog().entries.find(({ id }) => id === "incompetech-stoic-morning");
+  const entry = { ...bundled, id: "fixture-personal-score", license: "CC-BY-NC-4.0", commercial_ok: false };
+  const run = (...args) => spawnSync(process.execPath, [join(ONEVIDEO_ROOT, "cli", "onevideo.mjs"), ...args], {
+    cwd: root, encoding: "utf8",
+    env: { ...process.env, ONEVIDEO_ON_WORKER: "1", ONEVIDEO_WORKER_MUSIC_ENTRY: JSON.stringify(entry), ONEVIDEO_MUSIC_CACHE: project.p("cache") },
+  });
+  const blueprint = readJson(project.p("plan", "blueprint.json"));
+  blueprint.musicArc.sections[0].track = entry.id;
+  writeJson(project.p("plan", "blueprint.json"), blueprint);
+  writeJson(project.paths.config, { ...project.config, usage: "personal" });
+  for (const args of [[], ["--aspect", "9:16"]]) {
+    const result = run("bgm", ...args);
+    assert.equal(result.status, 0, result.stderr);
+  }
+  const file = project.p("plan", "audio", "main-9x16.json");
+  const previous = readFileSync(file, "utf8");
+  writeJson(project.paths.config, project.config);
+  const rejected = run("bgm", "--aspect", "9:16");
+  assert.match(rejected.stderr, /fixture-personal-score" is limited to personal use/);
+  assert.equal(readFileSync(file, "utf8"), previous);
+  assert.match(run("mix", "--aspect", "9:16").stderr, /audio manifest is stale/);
+});
+
 test("crossfades layered fragments and adds a chapter card without shifting the scene clock", (t) => {
   const fixture = baseMixedFixture();
   const entry = fixture["plan/blueprint.json"].fragments[0];
