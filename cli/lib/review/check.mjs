@@ -18,10 +18,10 @@ function fragmentPolicyIssues(plan, config, timeline) {
     const ids = new Set(fragment.sceneIds);
     const storyboard = { scenes: plan.storyboard.scenes.filter((scene) => ids.has(scene.id)) };
     const script = { scenes: plan.script.scenes.filter((scene) => ids.has(scene.id)) };
-    const refs = assetRefs(storyboard.scenes);
+    const slice = timeline && { ...timeline, scenes: timeline.scenes.filter((scene) => ids.has(scene.id)) };
+    const refs = assetRefs([storyboard.scenes, slice?.scenes]);
     for (const id of fragment.localAssetIds ?? []) refs.add(id);
     const assets = { items: (plan.assets?.items ?? []).filter((asset) => refs.has(asset.id)) };
-    const slice = timeline && { ...timeline, scenes: timeline.scenes.filter((scene) => ids.has(scene.id)) };
     const issues = pipelinePolicyGate(storyboard, script, config, assets, { fragment, timeline: slice });
     if (slice && (fragment.pipelineDef.gates?.includes("event-density") || config.gates?.elementDensity === true)) {
       const { targetEventIntervalSec, maxStillSec } = fragment.pipelineDef.rhythmDefaults ?? {};

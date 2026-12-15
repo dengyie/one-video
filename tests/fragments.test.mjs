@@ -336,6 +336,29 @@ for (const [type, key, element] of [
   });
 }
 
+test("code-footage counts shared media visible in a carried canvas", (t) => {
+  const fixture = baseMixedFixture();
+  const [head, tail] = fixture["plan/blueprint.json"].fragments;
+  Object.assign(head, { pipeline: tail.pipeline, style: tail.style });
+  Object.assign(fixture["plan/fragments/f1_world/fragment.json"], { pipeline: tail.pipeline, style: tail.style });
+  tail.continueVisualState = true;
+  fixture["plan/assets.json"] = fixture["plan/fragments/f2_evidence/assets.json"];
+  delete fixture["plan/fragments/f2_evidence/assets.json"];
+  const image = { id: "photo", type: "image", asset: "sample_photo", x: 300, y: 200, w: 180, h: 120 };
+  const chart = fixture["plan/fragments/f2_evidence/storyboard.json"].scenes[1];
+  const first = fixture["plan/fragments/f1_world/storyboard.json"].scenes[0];
+  Object.assign(first, { type: chart.type, props: chart.props });
+  fixture["plan/script.json"].scenes.splice(1, 0, { id: "s1_photo", fragmentId: head.id, beat: "setup" });
+  head.sceneIds.push("s1_photo");
+  fixture["plan/fragments/f1_world/storyboard.json"].scenes.push({ id: "s1_photo", type: "canvas", duration: 3, props: { items: [image] } });
+  Object.assign(fixture["plan/fragments/f2_evidence/storyboard.json"].scenes[0], { type: "canvas", props: { inherit: true, items: [] } });
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { errors, timeline } = checkProject(loadProject(root), { visualOnly: true });
+  assert.deepEqual(errors.filter(({ gate }) => gate === "code-footage"), []);
+  assert.equal(timeline.scenes.find(({ id }) => id === "s2").props.items[0].asset, "sample_photo");
+});
+
 test("dark/grey styles are rejected by default, while vivid-night opt-in allows neon-tech on pure-code", () => {
   const base = baseMixedFixture();
   base["plan/blueprint.json"].fragments[0].style = "neon-tech";
