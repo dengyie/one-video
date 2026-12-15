@@ -124,10 +124,14 @@ test("only project, assets, media scene props and backdrops accept a valid grade
 });
 
 test("every pipeline stage points at an existing director and every style parses", () => {
-  for (const f of readdirSync(join(ROOT, "pipelines"))) {
+  for (const f of readdirSync(join(ROOT, "pipelines")).filter((x) => x.endsWith(".json"))) {
     const p = JSON.parse(readFileSync(join(ROOT, "pipelines", f), "utf8"));
     assert.ok(p.stages.length >= 5, f);
     for (const s of p.stages) assert.ok(existsSync(join(ROOT, s.director)), `${f}: ${s.director}`);
+  }
+  for (const f of readdirSync(join(ROOT, "pipelines", "fragments")).filter((x) => x.endsWith(".json"))) {
+    const fp = JSON.parse(readFileSync(join(ROOT, "pipelines", "fragments", f), "utf8"));
+    assert.deepEqual(validateNamed("fragment-pipeline", fp), [], f);
   }
   for (const f of readdirSync(join(ROOT, "styles"))) {
     const s = JSON.parse(readFileSync(join(ROOT, "styles", f), "utf8"));

@@ -6,7 +6,7 @@ import { settledElement } from "../../../shared/tableau.mjs";
 
 export { settledElement };
 
-const HUD_KINDS = new Set(["route-tree", "comment-feed", "progress-bar", "lock"]);
+const HUD_KINDS = new Set(["route-tree", "comment-feed", "progress-bar", "lock", "choice-card", "counter"]);
 
 // An inherited canvas item arrives in its final form: already shown, morphs applied.
 export const settled = (it) => {

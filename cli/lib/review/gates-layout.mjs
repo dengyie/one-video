@@ -23,7 +23,8 @@ import { STATIC_TYPES, issue } from "./issue.mjs";
 // - an overlay partly out of frame, two stickers on top of each other, a sticker too small to read,
 //   a keyword or sticker over a map pin or a pin, country or route label;
 // - a shot pushed in so far that left-aligned or wide text leaves the frame.
-const BOXED = new Set(["image", "icon", "lottie", "stamp", "sticker"]);
+const BOXED = new Set(["image", "icon", "lottie", "stamp", "sticker", "hud"]);
+const HUD_ASPECT = { "route-tree": 220 / 480, "comment-feed": 220 / 480, "progress-bar": 132 / 480, lock: 132 / 480, "choice-card": 188 / 480, counter: 156 / 480 };
 const LEFT_TEXT = (sc, portrait) => (sc.type === "kinetic" && sc.props?.align === "left") || sc.type === "bullets" || (sc.type === "chapter" && !portrait);
 const TEXT_TYPES = new Set([...STATIC_TYPES, "kinetic"]);
 export const LAYOUT_DEFAULTS = { minSticker: 240, maxTextZoom: 1.25 };
@@ -51,7 +52,7 @@ export function portraitMediaGate(timeline, assets) {
 function overlayBoxes(o, width, height) {
   // A lower-third (source strip, name plate) hangs from its top-left corner, sized from its text.
   if (o.type === "lower-third" && !o.on) return [lowerThirdBox(o, width, height)];
-  if (o.on || (!BOXED.has(o.type) && o.type !== "word") || (o.type !== "sticker" && o.x === undefined && o.y === undefined)) return [];
+  if (o.on || (!BOXED.has(o.type) && o.type !== "word") || (o.type !== "sticker" && o.type !== "hud" && o.x === undefined && o.y === undefined)) return [];
   const u = Math.min(width, height) / 1080;
   const x = o.x ?? 0.5, y = o.y ?? 0.5;
   // A keyword is one line at `size` px (CJK ≈ 1em per character, the rest ≈ 0.6em).
@@ -79,6 +80,13 @@ function overlayBoxes(o, width, height) {
       parts.push(part(sw, sh, h / 4, o.stamp.angle ?? -9));
     }
     return parts;
+  }
+  if (o.type === "hud") {
+    const pxW = (o.size ?? 520) * u;
+    const pxH = pxW * (HUD_ASPECT[o.hud ?? "progress-bar"] ?? (180 / 480));
+    const hw = pxW / (2 * width), hh = pxH / (2 * height);
+    const hy = o.y ?? 0.45;
+    return [[x - hw, hy - hh, x + hw, hy + hh]];
   }
   // A stamp's box is its text at `size` px per character plus padding; the rest are size×size.
   const w = (o.type === "stamp" ? ((o.size ?? 72) * [...(o.text ?? "")].length + 80) : (o.size ?? 160)) * u / width;

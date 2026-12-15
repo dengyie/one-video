@@ -1,0 +1,307 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { loadProject, styleDef } from "../cli/lib/core/project.mjs";
+import {
+  listFragmentPipelines,
+  fragmentPipelineDef,
+  isBrightStyle,
+  loadFragmentPlan,
+  fragmentFrameRange,
+} from "../cli/lib/fragments/index.mjs";
+import { checkProject } from "../cli/lib/review/check.mjs";
+import { frameRange } from "../cli/lib/publish/renders.mjs";
+
+function makeTempProject(files) {
+  const dir = mkdtempSync(join(tmpdir(), "onevideo-frag-test-"));
+  for (const [rel, data] of Object.entries(files)) {
+    const p = join(dir, rel);
+    mkdirSync(join(p, ".."), { recursive: true });
+    writeFileSync(p, typeof data === "string" ? data : JSON.stringify(data, null, 2));
+  }
+  return dir;
+}
+
+function baseMixedFixture(overrides = {}) {
+  return {
+    "onevideo.json": {
+      name: "frag-test",
+      title: "Fragment Test",
+      pipeline: "data-explainer",
+      mode: "fragmented",
+      style: "bright-paper",
+      aspect: "16:9",
+      fps: 30,
+      music: { enabled: false },
+      ...(overrides.config ?? {}),
+    },
+    "plan/blueprint.json": {
+      version: 1,
+      theme: {
+        coreQuestion: "Why do systems scale differently?",
+        thesis: "Structure determines throughput more than raw speed.",
+      },
+      visualAnchor: {
+        accent: "#E85D04",
+        accentSecondary: "#0077B6",
+        brightness: "bright-only",
+        captionPolicy: "unified",
+      },
+      fragments: [
+        {
+          id: "f1_world",
+          title: "Opening World",
+          pipeline: "pure-code",
+          style: "bright-play",
+          beat: "hook",
+          energy: 2,
+          sceneIds: ["s1"],
+          bridgeOut: {
+            transition: { type: "wipe", duration: 0.45 },
+            musicCue: "lift",
+          },
+        },
+        {
+          id: "f2_evidence",
+          title: "Field Evidence",
+          pipeline: "code-footage",
+          style: "bright-paper",
+          beat: "build",
+          energy: 4,
+          sceneIds: ["s2", "s3"],
+        },
+      ],
+      ...(overrides.blueprint ?? {}),
+    },
+    "plan/script.json": {
+      title: "Fragment Test",
+      scenes: [
+        { id: "s1", fragmentId: "f1_world", beat: "hook", narration: "" },
+        { id: "s2", fragmentId: "f2_evidence", beat: "build", narration: "" },
+        { id: "s3", fragmentId: "f2_evidence", beat: "landing", narration: "" },
+      ],
+      ...(overrides.script ?? {}),
+    },
+    "plan/timings.json": {
+      scenes: [
+        { id: "s1", duration: 3, lines: [] },
+        { id: "s2", duration: 3, lines: [] },
+        { id: "s3", duration: 3, lines: [] },
+      ],
+    },
+    "plan/fragments/f1_world/fragment.json": {
+      version: 1,
+      id: "f1_world",
+      title: "Opening World",
+      pipeline: "pure-code",
+      style: "bright-play",
+      beat: "hook",
+      energy: 2,
+    },
+    "plan/fragments/f1_world/storyboard.json": {
+      scenes: [
+        {
+          id: "s1",
+          type: "stat-cards",
+          duration: 3,
+          props: {
+            cards: [
+              { label: "Nodes", value: 12 },
+              { label: "Links", value: 48 },
+            ],
+          },
+        },
+      ],
+      ...(overrides.f1Storyboard ?? {}),
+    },
+    "plan/fragments/f2_evidence/fragment.json": {
+      version: 1,
+      id: "f2_evidence",
+      title: "Field Evidence",
+      pipeline: "code-footage",
+      style: "bright-paper",
+      beat: "build",
+      energy: 4,
+    },
+    "plan/fragments/f2_evidence/assets.json": {
+      items: [
+        {
+          id: "sample_photo",
+          kind: "image",
+          file: "assets/sample_photo.png",
+          source: "local",
+          license: "CC0",
+        },
+      ],
+    },
+    "public/assets/sample_photo.png": Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64",
+    ).toString("binary"),
+    "plan/fragments/f2_evidence/storyboard.json": {
+      scenes: [
+        {
+          id: "s2",
+          type: "media",
+          duration: 3,
+          props: { asset: "sample_photo", caption: "Field sample" },
+        },
+        {
+          id: "s3",
+          type: "bar-compare",
+          duration: 3,
+          props: {
+            items: [
+              { label: "Baseline", value: 30 },
+              { label: "Scaled", value: 90 },
+            ],
+          },
+        },
+      ],
+      ...(overrides.f2Storyboard ?? {}),
+    },
+  };
+}
+
+test("fragment pipeline registry loads built-in manifests and checks bright styles", () => {
+  const pipes = listFragmentPipelines();
+  const names = pipes.map((p) => p.name);
+  assert.ok(names.includes("pure-code"));
+  assert.ok(names.includes("code-footage"));
+  assert.ok(names.includes("paper-explainer"));
+
+  assert.equal(fragmentPipelineDef("pure-code").assetPolicy.mode, "drawn-only");
+  assert.equal(fragmentPipelineDef("code-footage").assetPolicy.mode, "required-mixed");
+  assert.throws(() => fragmentPipelineDef("does-not-exist"), /unknown fragment pipeline/);
+
+  assert.equal(isBrightStyle(styleDef("bright-paper")), true);
+  assert.equal(isBrightStyle(styleDef("bright-play")), true);
+  assert.equal(isBrightStyle(styleDef("playful-collage")), true);
+  assert.equal(isBrightStyle(styleDef("midnight-data")), false);
+  assert.equal(isBrightStyle(styleDef("neon-tech")), false);
+});
+
+test("multi-fragment project compiles to a single timeline with per-fragment themes, bridges and frame ranges", () => {
+  const dir = makeTempProject(baseMixedFixture());
+  try {
+    const project = loadProject(dir);
+    const res = checkProject(project, { needTimings: true, visualOnly: true });
+    const fragErrors = res.issues.filter((i) => i.level === "error" && (i.gate.startsWith("fragment") || i.gate.startsWith("schema:") || i.gate === "timeline"));
+    assert.deepEqual(fragErrors, []);
+    assert.ok(res.timeline, "expected compiled timeline");
+
+    const tl = res.timeline;
+    assert.equal(tl.fragments.length, 2);
+    assert.equal(tl.fragments[0].id, "f1_world");
+    assert.equal(tl.fragments[1].id, "f2_evidence");
+    assert.equal(tl.fragments[0].from, 0);
+    assert.equal(tl.fragments[1].from, tl.fragments[0].to + 1);
+    assert.equal(tl.fragments[1].to, tl.totalFrames - 1);
+
+    // Per-fragment themes + visualAnchor accent override
+    assert.equal(tl.scenes[0].fragmentId, "f1_world");
+    assert.equal(tl.scenes[0].theme.name, "bright-play");
+    assert.equal(tl.scenes[0].theme.colors.accent, "#E85D04");
+    assert.equal(tl.scenes[1].fragmentId, "f2_evidence");
+    assert.equal(tl.scenes[1].theme.name, "bright-paper");
+    assert.equal(tl.scenes[1].theme.colors.accent, "#E85D04");
+
+    // Bridge transition applied at fragment boundary
+    assert.equal(tl.scenes[1].transitionIn.type, "wipe");
+
+    // code-footage suppresses onscreen asset attribution
+    assert.equal(tl.assets.sample_photo.hideCredit, true);
+
+    // --fragment range resolution matches timeline.fragments
+    assert.deepEqual(frameRange(tl, { fragment: "f1_world" }), [tl.fragments[0].from, tl.fragments[0].to]);
+    assert.deepEqual(frameRange(tl, { fragment: "f2_evidence" }), [tl.fragments[1].from, tl.fragments[1].to]);
+    assert.deepEqual(fragmentFrameRange(tl, "f2_evidence"), [tl.fragments[1].from, tl.fragments[1].to]);
+    assert.throws(() => frameRange(tl, { fragment: "nope" }), /unknown fragment/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("pure-code rejects external media assets and code-footage requires mixed media + drawn explanation", () => {
+  const dir1 = makeTempProject(baseMixedFixture({
+    f1Storyboard: {
+      scenes: [{ id: "s1", type: "media", duration: 3, props: { asset: "sample_photo" } }],
+    },
+  }));
+  const dir2 = makeTempProject(baseMixedFixture({
+    f2Storyboard: {
+      scenes: [
+        { id: "s2", type: "stat-cards", duration: 3, props: { cards: [{ label: "A", value: "1" }] } },
+        { id: "s3", type: "bar-compare", duration: 3, props: { items: [{ label: "B", value: 2 }] } },
+      ],
+    },
+  }));
+  try {
+    const r1 = loadFragmentPlan(loadProject(dir1));
+    assert.ok(r1.issues.some((i) => i.gate === "fragment-pipeline" && i.msg.includes("drawn-only")));
+
+    const r2 = loadFragmentPlan(loadProject(dir2));
+    assert.ok(r2.issues.some((i) => i.gate === "fragment-pipeline" && i.msg.includes("requires at least one real media")));
+  } finally {
+    rmSync(dir1, { recursive: true, force: true });
+    rmSync(dir2, { recursive: true, force: true });
+  }
+});
+
+test("dark/grey styles are rejected by default, while vivid-night opt-in allows neon-tech on pure-code", () => {
+  const base = baseMixedFixture();
+  base["plan/blueprint.json"].fragments[0].style = "neon-tech";
+  base["plan/fragments/f1_world/fragment.json"].style = "neon-tech";
+  const dirBlocked = makeTempProject(base);
+
+  const allowed = baseMixedFixture();
+  allowed["plan/blueprint.json"].visualAnchor.allowVividNight = true;
+  allowed["plan/blueprint.json"].fragments[0].style = "neon-tech";
+  allowed["plan/fragments/f1_world/fragment.json"].style = "neon-tech";
+  const dirAllowed = makeTempProject(allowed);
+
+  try {
+    const r1 = loadFragmentPlan(loadProject(dirBlocked));
+    assert.ok(r1.issues.some((i) => i.gate === "fragment-style" && i.msg.includes("allowVividNight")));
+
+    const r2 = loadFragmentPlan(loadProject(dirAllowed));
+    assert.equal(r2.issues.filter((i) => i.gate === "fragment-style").length, 0);
+  } finally {
+    rmSync(dirBlocked, { recursive: true, force: true });
+    rmSync(dirAllowed, { recursive: true, force: true });
+  }
+});
+
+test("legacy single-pipeline project remains backward compatible without blueprint.json", () => {
+  const dir = makeTempProject({
+    "onevideo.json": {
+      name: "legacy-test",
+      title: "Legacy Test",
+      pipeline: "data-explainer",
+      style: "bright-paper",
+      aspect: "16:9",
+      fps: 30,
+      music: { enabled: false },
+    },
+    "plan/script.json": {
+      title: "Legacy Test",
+      scenes: [{ id: "s1", beat: "hook", narration: "" }],
+    },
+    "plan/storyboard.json": {
+      scenes: [{ id: "s1", type: "stat-cards", duration: 3, props: { cards: [{ label: "A", value: 1 }, { label: "B", value: 2 }] } }],
+    },
+    "plan/timings.json": {
+      scenes: [{ id: "s1", duration: 3, lines: [] }],
+    },
+  });
+  try {
+    const res = checkProject(loadProject(dir), { needTimings: true, visualOnly: true });
+    assert.ok(res.timeline);
+    assert.equal(res.timeline.fragments, undefined);
+    assert.equal(res.timeline.scenes[0].fragmentId, undefined);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

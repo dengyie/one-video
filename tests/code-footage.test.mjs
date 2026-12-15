@@ -66,6 +66,26 @@ test("field note compiles as picture chrome and credits remain available offscre
   }
 });
 
+test("project-wide offscreen credits override a fragment that permits onscreen attribution", async () => {
+  const scene = storyboard.scenes[0];
+  const onlyScript = { scenes: [script.scenes[0]] };
+  const timings = await estimatedTimings(onlyScript, config);
+  for (const pipeline of ["code-footage", "documentary"]) {
+    for (const allowOnscreenAttribution of [true, false]) {
+      const fragments = [{
+        id: "intersection-fragment",
+        sceneIds: [scene.id],
+        pipelineDef: { assetPolicy: { allowOnscreenAttribution } },
+      }];
+      const result = compileTimeline({ config: { ...config, pipeline }, script: onlyScript, storyboard: { scenes: [scene] }, timings, assets, fragments });
+      assert.deepEqual(result.errors, []);
+      assert.equal(result.timeline.scenes[0].fragmentId, fragments[0].id);
+      assert.equal(result.timeline.assets.intersection.hideCredit, pipeline === "code-footage" || !allowOnscreenAttribution ? true : undefined);
+      assert.match(result.timeline.assets.intersection.credit, /Thomas1313/);
+    }
+  }
+});
+
 test("tracked qualitative evidence can provide the authored explanation", () => {
   const fact = { id: "signal", claim: "黄灯提示绿灯即将结束", scope: "常亮信号", source: { title: "信号说明", locator: "黄灯" } };
   const scenes = [

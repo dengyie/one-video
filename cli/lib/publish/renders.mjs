@@ -19,8 +19,8 @@ export const readRenders = (project) => (readJson(logPath(project), { renders: [
   return { ...entry, file: portablePath(entry.file), ...(entry.alias && { alias: portablePath(entry.alias) }) };
 });
 
-// --frames a-b, --scenes a,b (first to last named scene) or --from/--to seconds → an inclusive frame range.
-export function frameRange(timeline, { scenes, from, to, frames } = {}) {
+// --frames a-b, --fragment id, --scenes a,b (first to last named scene) or --from/--to seconds → an inclusive frame range.
+export function frameRange(timeline, { scenes, from, to, frames, fragment } = {}) {
   const fps = timeline.fps, last = Math.round(timeline.duration * fps) - 1;
   if (frames !== undefined) {
     const m = /^(\d+)-(\d+)$/.exec(String(frames).trim());
@@ -29,6 +29,17 @@ export function frameRange(timeline, { scenes, from, to, frames } = {}) {
     const a = Number(m[1]), b = Math.min(last, Number(m[2]));
     if (a > b) throw new UserError(`empty range: --frames ${frames} (the cut has frames 0-${last})`);
     return [a, b];
+  }
+  if (fragment !== undefined) {
+    if (typeof fragment === "boolean" || String(fragment).trim() === "") throw new UserError("--fragment takes a fragment id");
+    const id = String(fragment).trim();
+    const list = timeline.fragments ?? [];
+    const hit = list.find((f) => f.id === id);
+    if (!hit) {
+      const known = list.map((f) => f.id).join(", ");
+      throw new UserError(`unknown fragment "${id}"${known ? ` (have: ${known})` : " (this project has no fragments)"}`);
+    }
+    return [hit.from, Math.min(hit.to, last)];
   }
   if (scenes) {
     const ids = String(scenes).split(",").map((x) => x.trim()).filter(Boolean);

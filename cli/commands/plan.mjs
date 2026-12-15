@@ -27,13 +27,15 @@ export async function init(args) {
 
   const base = exampleDir ? readJson(join(exampleDir, CONFIG_FILE)) : {};
   const pipeline = pipelineDef(args.pipeline ?? base.pipeline ?? "data-explainer");
+  const brightStyles = new Set(["playful-collage", "bright-play", "bright-paper"]);
+  const defaultStyle = brightStyles.has(pipeline.defaults?.style) ? pipeline.defaults.style : "playful-collage";
   const config = {
     name: basename(dir),
     title: args.title ?? base.title ?? basename(dir),
     pipeline: pipeline.name,
     ...pipeline.defaults,
     ...(!exampleDir && {
-      style: pipeline.initStyle ?? "playful-collage",
+      style: defaultStyle,
       directorIntent: true,
       soundDirection: true,
       tts: { ...pipeline.defaults.tts, acceptance: true },
@@ -129,7 +131,24 @@ export async function fix(args) {
   }
   if (!args.apply) {
     log(upstream ? "dry run only: apply a new upstream storyboard candidate to change the storyboard"
+      : plan.fragmented ? "dry run: onevideo fix --apply writes these back to each plan/fragments/<id>/storyboard.json"
       : "dry run: onevideo fix --apply writes these to plan/storyboard.json");
+    return;
+  }
+  if (plan.fragmented) {
+    const byId = new Map((plan.storyboard.scenes ?? []).map((s) => [s.id, s]));
+    const touched = [];
+    for (const frag of plan.fragments ?? []) {
+      const fragPath = join(project.paths.fragmentsDir, frag.id, "storyboard.json");
+      const raw = readJson(fragPath, { scenes: [] });
+      const prevScenes = raw.scenes ?? [];
+      const nextScenes = prevScenes.map((s) => (byId.has(s.id) ? byId.get(s.id) : s));
+      if (JSON.stringify(nextScenes) === JSON.stringify(prevScenes)) continue;
+      writeJson(join(project.paths.out, "qc", `fragment-${frag.id}.storyboard.before-fix.json`), raw);
+      writeJson(fragPath, { ...raw, scenes: nextScenes });
+      touched.push(`plan/fragments/${frag.id}/storyboard.json`);
+    }
+    log(`wrote ${touched.join(", ")}; run onevideo timeline, then preview, and approve storyboard again if it was approved`);
     return;
   }
   writeJson(join(project.paths.out, "qc", "storyboard.before-fix.json"), original);

@@ -1,7 +1,7 @@
 import React from "react";
 import { AbsoluteFill } from "remotion";
 import { useLayout, useScene, useTheme, useTime } from "../engine/context";
-import { City, Crowd, SteppedCliff } from "../components/TableauProps";
+import { Badge, City, Crowd, Divider, SteppedCliff, Threshold } from "../components/TableauProps";
 import {
   SEA_BANDS, bandBase, bandDepth, bandFor, boltPath, cameraAt, cameraMoving, elementAt, flashAt, flashTotal, hash, lampLevel,
   layerView, mixHex, noise, paletteAt, ridgeDepth, stateAt, stageOf, ridgeTop, townBlocks, treeRow, waveY, windowOn,
@@ -548,6 +548,9 @@ export const TableauScene: React.FC<Props> = ({ elements = [], camera = [] }) =>
         case "city": return <City W={SW} H={H} s={s} />;
         case "stepped-cliff": return <SteppedCliff W={SW} H={H} s={s} />;
         case "crowd": return <Crowd W={SW} H={H} s={s} t={scene.start + t} />;
+        case "threshold": return <Threshold W={SW} H={H} s={s} font={c.fonts.body} />;
+        case "divider": return <Divider W={SW} H={H} s={s} font={c.fonts.body} />;
+        case "badge": return <Badge W={SW} H={H} s={s} font={c.fonts.body} />;
         case "trees": return <Trees c={c} s={s} />;
         case "birds": return <Birds c={c} s={s} />;
         case "hills": {

@@ -37,22 +37,27 @@
 
 ## 游戏 HUD 与明亮世界
 
-`canvas.props.items` 可选游戏面板（沿用画布的 `id/x/y/w/h`、`at` / `cue`、`morph` 和镜头定位）：
+`canvas.props.items` 和通用 `overlays`（`{ "type": "hud", "hud": "<kind>", ... }`）可选游戏面板（画布沿用 `id/x/y/w/h`、`at` / `cue`、`morph` 和镜头定位；`hud` 叠层支持在 `tableau` 常驻世界上直接弹出，配 `narrationTerm` 与自动 `ui-pop` 音效）：
 
-| `type` | 面板字段 |
+| `type` / `hud` | 面板字段 |
 |---|---|
 | `route-tree` | `label` 标题、`text` 起点、`entries` 1–4 条分支，连线依次展开 |
 | `comment-feed` | `label` 标题、`entries` 1–4 条评论，逐行出现 |
 | `progress-bar` | `label` 标题、`text` 说明、`value` 当前值、`max` 总值（默认 100），按百分比填充 |
 | `lock` | `label` 标题、`text` 状态文字、`locked: false` 开锁（默认上锁） |
+| `choice-card` | `label` 标题、`entries` 2–3 张角色/方案选择卡、`value` 高亮选中序号（0 起） |
+| `counter` | `label` 标题、`value` 动态计数、`text` 单位或倍率文字（如 `×2`）、`scan: true` 四角扫描框脉冲 |
 
 面板使用明亮底板，强调色取条目的 `color` 或影片的主题色；文字过长时截断。横竖版都可用，换构图时可用画布镜头对准面板 `id`。
 
-`tableau.props.elements` 可选三种有独立景深的道具。建议搭配 `{ "id": "sky", "type": "sky", "tone": "day" }`：
+`tableau.props.elements` 可选多种有独立景深的纯代码世界道具。明亮纯代码管线（`code-world`）建议搭配 `{ "id": "sky", "type": "sky", "tone": "bright" }`（或 `"day"`）：
 
 - `city`：彩色城市天际线，`y` 是地面，`spread` 是宽度，`size` 是最大楼高（短边比例），`count` 是楼栋数。
 - `stepped-cliff`：分层台地，`y` 是底边，`h` 是高度，`spread` 是宽度，`count` 控制台阶数（限制为 2–8），`side` 指定高处在左或右。可用 `anchor: "ledge"` 瞄准最高台阶。
 - `crowd`：两排手绘人物，`count` 是人数，`spread` 控制间距，`size` 控制人高，`seed` 改变颜色、发型、肤色与动作相位；`speed: 0` 静止，默认 1。用 `at` / `cue` 让整组进场。
+- `threshold`：横向虚线门槛线，`x`/`y` 中心、`spread` 宽度、`text` 标签文字、`color` 强调色。
+- `divider`：竖向分割线或锯齿裂缝，`x`/`y` 中心、`h` 高度、`variant: "line" | "rift"`、`leftLabel` / `rightLabel` 左右标题、`color` 强调色。
+- `badge`：随镜头视差移动的世界内引线标签/数字牌，`x`/`y` 锚点、`dx`/`dy` 引线偏移、`text` 主文案、`subtext` 副文案、`status: "ok" | "no" | "warn"` 状态徽章、`color` 强调色。
 
 首尾呼应：在开场关键帧后添加 `{ "at": 8, "returnToOpening": true, "dur": 1.2 }`，或在 `inherit: true` 的后续场景中使用它。它复用这个世界首场的构图（包括竖版调整），不会重置人物或道具状态。可配 `cut: true` 跳回，不能同时指定 `x/y/zoom/sway/on/anchor/place/fill`。
 

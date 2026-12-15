@@ -37,6 +37,7 @@ export function upstreamCommandStage(command, args = {}) {
     (command === "assets" && ["suggest", "fetch", "cutout"].includes(args._?.[0]));
   const cutPreparation = ["build", "music", "bgm", "sfx", "narration", "mix", "timeline", "stills", "video-handoff",
     "preview", "render", "studio", "qc", "publish"].includes(command) ||
+    (command === "fragment" && ["preview", "render"].includes(args._?.[0])) ||
     (command === "tts" && (!args.dry || args.sample || args.audition));
   return assetPreparation ? "script" : cutPreparation ? "storyboard" : null;
 }

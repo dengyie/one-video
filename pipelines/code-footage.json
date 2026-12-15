@@ -1,7 +1,6 @@
 {
   "name": "code-footage",
   "description": "Code + footage/material (16:9): short contextual footage cuts, bright cutout evidence boards and drawn explanations.",
-  "initStyle": "bright-paper",
   "initUpstream": true,
   "defaults": {
     "style": "bright-paper",
