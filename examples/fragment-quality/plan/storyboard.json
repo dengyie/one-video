@@ -14,7 +14,7 @@
           { "id": "fold", "kind": "burst", "cue": "crease", "x": 0.7, "y": 0.43, "size": 0.22, "color": "#AA4A23", "duration": 0.55 }
         ] }
       },
-      "sfx": [{ "sound": "pop", "cue": "crease" }],
+      "sfx": [{ "sound": "pop", "at": "压出折痕" }],
       "props": {
         "kicker": "折纸小实验 · 对角",
         "lines": [
@@ -38,7 +38,7 @@
           { "id": "midline", "kind": "burst", "cue": "line", "x": 0.72, "y": 0.55, "size": 0.22, "color": "#AA4A23", "duration": 0.55 }
         ] }
       },
-      "sfx": [{ "sound": "pop", "cue": "line" }],
+      "sfx": [{ "sound": "pop", "at": "找到" }],
       "props": {
         "kicker": "折纸小实验 · 对边",
         "lines": [
