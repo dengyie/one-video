@@ -7,11 +7,11 @@ import { fragmentPipelineDef, isBrightStyle } from "./registry.mjs";
 
 const INHERITABLE_SCENES = new Set(["canvas", "tableau"]);
 
-function continuityContext(project, blueprint, target) {
+function continuityContext(project, blueprint, target, first) {
   const context = [];
   for (let i = blueprint.fragments.findIndex(({ id }) => id === target); i > 0;) {
     const entry = blueprint.fragments[i];
-    if (!entry.continueVisualState) break;
+    if (!entry.continueVisualState || !INHERITABLE_SCENES.has(first?.type) || first.props?.inherit !== true) break;
     const previous = blueprint.fragments[--i];
     if (previous.pipeline !== entry.pipeline || previous.style !== entry.style) break;
     try {
@@ -20,8 +20,10 @@ function continuityContext(project, blueprint, target) {
       if (validate(schema, board).length
         || board.scenes.some((scene) => validate(schema.props?.[scene.type], scene.props ?? {}, schema).length)
         || board.scenes.length !== previous.sceneIds.length
-        || board.scenes.some((scene, index) => scene.id !== previous.sceneIds[index])) break;
+        || board.scenes.some((scene, index) => scene.id !== previous.sceneIds[index])
+        || board.scenes.at(-1)?.type !== first.type) break;
       context.unshift({ ...previous, scenes: board.scenes });
+      first = board.scenes[0];
     } catch {
       break;
     }
@@ -79,6 +81,7 @@ export function loadFragmentPlan(project, { script = null, baseAssets = null, ta
   if (!narrativeOnly) for (const item of baseAssets?.items ?? []) assetItems.set(item.id, item);
 
   const fragments = [];
+  let context = [];
   for (const [index, entry] of blueprint.fragments.entries()) {
     if (target && entry.id !== target) continue;
     const addIssue = (issue) => issues.push({ ...issue, at: { ...issue.at, fragment: entry.id } });
@@ -199,12 +202,13 @@ export function loadFragmentPlan(project, { script = null, baseAssets = null, ta
     }
 
     const previous = blueprint.fragments[index - 1];
-    const predecessor = mergedScenes.at(-1);
     const first = sb.scenes?.[0];
+    if (target) context = continuityContext(project, blueprint, target, first);
+    const predecessor = target ? context.at(-1)?.scenes.at(-1) : mergedScenes.at(-1);
     const availableWorlds = new Set();
     if (entry.continueVisualState) {
       if (previous?.pipeline === entry.pipeline && previous?.style === entry.style
-        && (target || (predecessor?.id === previous.sceneIds.at(-1) && predecessor?.type === first?.type))
+        && predecessor?.id === previous.sceneIds.at(-1) && predecessor?.type === first?.type
         && INHERITABLE_SCENES.has(first?.type) && first.props?.inherit === true) {
         availableWorlds.add(first.type);
       } else {
@@ -302,7 +306,7 @@ export function loadFragmentPlan(project, { script = null, baseAssets = null, ta
     blueprint,
     fragments,
     storyboard: mergedScenes.length ? { scenes: mergedScenes } : null,
-    continuityContext: target && !narrativeOnly ? continuityContext(project, blueprint, target) : [],
+    continuityContext: context,
     assets: mergedAssets,
     visualAnchor,
     issues,
