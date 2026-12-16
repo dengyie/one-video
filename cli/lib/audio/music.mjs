@@ -9,7 +9,7 @@ import { writeMusic, MUSIC_PRESETS } from "./synth.mjs";
 import { STORY_BPM, storyArc, writeStory } from "./story.mjs";
 import { MUSIC_INGEST_VERSION, catalogMusicSrc, musicHash, normalizeMusicFile } from "./music-ingest.mjs";
 import { readWav } from "./wav.mjs";
-import { prepareSectionBed, sectionMusicPlan } from "./section-music.mjs";
+import { copySectionMusicPlan, prepareSectionBed, sectionMusicPlan } from "./section-music.mjs";
 
 const DEFAULT_MUSIC_SRC = "music/bgm.wav";
 export const MUSIC_SELECTION = "plan/music-selection.json";
@@ -341,6 +341,13 @@ export function hasPendingStoryScore(timeline) {
 
 export function timelineMusicEntry(timeline) {
   return musicMetadata.get(timeline)?.catalogMusic?.entry;
+}
+
+export function keepMusicMetadata(timeline, derived) {
+  const metadata = musicMetadata.get(timeline);
+  if (metadata) musicMetadata.set(derived, metadata);
+  copySectionMusicPlan(timeline, derived);
+  return derived;
 }
 
 export async function recordMusicTrack(project, timeline, { sampleRate, sampleAtFrame, totalSamples, track }) {

@@ -107,14 +107,14 @@ export async function collectAudioManifest(project, timeline, { catalog = loadCa
     ...bgm };
 }
 
-export async function recordAudioManifest(project, timeline, { snapshot = false } = {}) {
+export async function recordAudioManifest(project, timeline, { snapshot = false, updateCurrent = true } = {}) {
   try {
     const manifest = await collectAudioManifest(project, timeline);
     const bytes = JSON.stringify(manifest, null, 2) + "\n";
     const digest = hash(bytes);
     const current = posix.join("plan", "audio", `${manifest.cutId}.json`);
     const path = snapshot ? posix.join("plan", "audio", "snapshots", `${digest}.json`) : current;
-    for (const target of new Set([path, current])) {
+    for (const target of new Set(updateCurrent ? [path, current] : [path])) {
       const file = project.p(target);
       if (!existsSync(file) || readFileSync(file, "utf8") !== bytes) writeJson(file, manifest);
     }

@@ -6,14 +6,15 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { UserError, loadProject, pipelineDef, readJson, writeJson, log, warn, ONEVIDEO_ROOT } from "../lib/core/project.mjs";
 import { archiveProject, driveConfig, forgetArchivedFiles, sha256File } from "../lib/archive/index.mjs";
-import { aspectReviewPath, aspectReviewStatus, aspectReviewSubject, aspectTimelinePath, aspectVideoPath, productsHash, requireDirectorIntentApproval, requireFragmentApproval, reviewSubject, stageStatus } from "../lib/core/state.mjs";
+import { aspectReviewPath, aspectReviewStatus, aspectReviewSubject, aspectTimelinePath, aspectVideoPath, productsHash, requireDirectorIntentApproval, requireFragmentApproval, requireUpstreamCommand, reviewSubject, stageStatus } from "../lib/core/state.mjs";
 import { fileSha256 } from "../lib/core/content-hash.mjs";
 import { checkProject, loadPlan, printIssues } from "../lib/review/check.mjs";
 import { REMOTION_BIN, TEMPLATE_DIR, requireRemotion, run, ffmpeg, ffprobe } from "../lib/core/ffmpeg.mjs";
-import { qcSampleStep, repeatedSfx, runQc } from "../lib/vision/qc.mjs";
+import { qcSampleStep, repeatedSfx, runQc, sampleGrayFrames } from "../lib/vision/qc.mjs";
 import { qcBoundsPath, readQcBounds, writeQcBounds } from "../lib/core/qc-bounds.mjs";
 import { legacyAspectStemsPath, removeDeliveryStems } from "../lib/core/render-stems.mjs";
 import { DELIVERY_AUDIO_BITRATE, muxDeliveryAudio, readDeliveryStems, regenerateDeliveryStems } from "../lib/audio/mux.mjs";
+import { measureMix } from "../lib/audio/mix-compare.mjs";
 import { readWav } from "../lib/audio/wav.mjs";
 import { aspectTag, DIMENSIONS, withAspect } from "../lib/timeline/index.mjs";
 import { recordAudioManifest } from "../lib/timeline/audio-manifest.mjs";
@@ -31,11 +32,12 @@ import { overlayProbeFrames, probeIssues, saveProbe } from "../lib/review/probe.
 import { contrastIssues, contrastReport } from "../lib/review/contrast.mjs";
 import { portraitStillsSamples, previewSamples } from "../lib/review/preview-samples.mjs";
 import { frameLocation, qcEvidence } from "../lib/review/evidence.mjs";
+import { applyFragmentRedos, fragmentQualityConfig, fragmentRedo, fragmentSampleFrames, fragmentVisualMetrics, noQualityRegression, retryPasses, scoreFragment } from "../lib/review/fragment-quality.mjs";
 import { frameRgb } from "../lib/vision/screen.mjs";
 import { assetFileExists, depthTools, ensureClipFrames, fetchProjectAssets, prepareDepth, projectMedia } from "../lib/assets/index.mjs";
 import { IMAGE_DEFAULTS, VIDEO_DEFAULTS } from "../lib/generate/index.mjs";
 import { llmConfig } from "../lib/llm/client.mjs";
-import { effectiveMusicConfig, prepareCutMusic } from "../lib/audio/music.mjs";
+import { effectiveMusicConfig, keepMusicMetadata, prepareCutMusic } from "../lib/audio/music.mjs";
 import { prepareRenderBeats, prepareSoundtrack } from "../lib/soundtrack/index.mjs";
 import { writeImageSheets } from "../lib/vision/sheet.mjs";
 import { workerHosts } from "../lib/core/worker.mjs";
@@ -57,7 +59,7 @@ export const autoConcurrency = (cpus = availableParallelism(), mem = totalmem())
   Math.max(1, Math.min(4, cpus, Math.floor(mem / 1.5e9)));
 
 // Compile + gate the timeline; renders never start from a stale or failing plan.
-function freshTimeline(project, { force = false, onCheck, prepareSounds = false, visualOnly = false, plan } = {}) {
+function freshTimeline(project, { force = false, onCheck, prepareSounds = false, visualOnly = false, plan, writeTimeline = true } = {}) {
   let res = checkProject(project, { needTimings: true, visualOnly, plan });
   if (prepareSounds && res.timeline?.sfx.length) {
     prepareSfx(project, { allowLocal: true }, res);
@@ -72,7 +74,7 @@ function freshTimeline(project, { force = false, onCheck, prepareSounds = false,
   onCheck?.(res);
   if (visualOnly) return res.timeline;
   const timeline = withFragmentRangeProvenance(project, res.timeline);
-  writeJson(project.paths.timeline, timeline);
+  if (writeTimeline) writeJson(project.paths.timeline, timeline);
   return timeline;
 }
 
@@ -86,7 +88,7 @@ function commonFlags(project) {
 
 export const h264OutputPath = (file) => basename(file).includes(".") ? file : `${file}.mp4`;
 
-async function renderWithBounds(project, flags, tl, file, range, manifest, { legacy, audioIssue, cleanMaster, fragment }) {
+async function renderWithBounds(project, flags, tl, file, range, manifest, { legacy, audioIssue, cleanMaster, fragment, requireExternalAudio }) {
   const id = `qc-${randomUUID()}`;
   const start = range?.[0] ?? 0;
   const end = range?.[1] ?? tl.totalFrames - 1;
@@ -104,6 +106,7 @@ async function renderWithBounds(project, flags, tl, file, range, manifest, { leg
     try {
       stems = await muxDeliveryAudio({ video, project, cutId, timeline: tl, snapshot: manifest,
         frames: [start, end], legacy, audioIssue });
+      if (requireExternalAudio && !stems) throw new UserError("fragment quality needs verified external PCM stems (see external audio diagnostics)");
     } catch (error) {
       rmSync(video, { force: true });
       throw error;
@@ -131,22 +134,27 @@ export async function render(args) {
 }
 
 async function renderProject(project, args) {
+  const { tl, audioIssue } = await prepareRenderTimeline(project, args);
+  return renderCut(project, tl, args, audioIssue);
+}
+
+async function prepareRenderTimeline(project, { force, writeTimeline } = {}) {
   requireDirectorIntentApproval(project);
   requireFragmentApproval(project);
   requireFragmentApproval(project, "storyboard");
   requireProjectRenderer(project);
   await ensureClipFrames(project, { log });
   await prepareRenderBeats(project, { log });
-  await ensureVariantTimings(project);
+  await ensureVariantTimings(project, { reuseOnly: writeTimeline === false });
   let audioIssue;
-  const tl = prepareCutTimeline(project, { force: Boolean(args.force), onCheck({ errors }) {
+  const tl = prepareCutTimeline(project, { force: Boolean(force), writeTimeline, onCheck({ errors }) {
     audioIssue = errors.find(({ gate }) => gate === "timings" || gate === "timeline")?.msg;
   } });
-  return renderCut(project, tl, args, audioIssue);
+  return { tl, audioIssue };
 }
 
-async function renderCut(project, tl, args, audioIssue) {
-  mkdirSync(join(project.paths.out, "versions"), { recursive: true });
+async function renderCut(project, tl, args, audioIssue, { qualityCandidate = false } = {}) {
+  if (!qualityCandidate) mkdirSync(join(project.paths.out, "versions"), { recursive: true });
   const draft = Boolean(args.draft);
   if (args.fragment !== undefined && [args.frames, args.scenes, args.from, args.to].some((v) => v !== undefined)) {
     throw new UserError("--fragment cannot be combined with --frames, --scenes, --from, or --to");
@@ -189,10 +197,10 @@ async function renderCut(project, tl, args, audioIssue) {
   const span = range ? `${(range[0] / tl.fps).toFixed(1)}–${((range[1] + 1) / tl.fps).toFixed(1)}s of ` : "";
   log(`rendering ${span}${tl.duration.toFixed(1)}s ${tl.width}x${tl.height}${draft ? " (draft, half scale)" : ""}${v ? ` as v${v}` : ""} → ${file}`);
   const t0 = Date.now();
-  const manifest = await recordAudioManifest(project, tl, { snapshot: true });
+  const manifest = await recordAudioManifest(project, tl, { snapshot: true, updateCurrent: !qualityCandidate });
   const renderTo = (target, cleanMaster) => renderWithBounds(project,
     ["render", ENTRY, COMPOSITION, target, ...flags], tl, target, range, manifest,
-    { legacy: Boolean(args.legacyAudio), audioIssue, cleanMaster, fragment: Boolean(args.fragment) });
+    { legacy: Boolean(args.legacyAudio), audioIssue, cleanMaster, fragment: Boolean(args.fragment), requireExternalAudio: qualityCandidate });
   const removeOutput = (target) => {
     const path = resolve(TEMPLATE_DIR, target);
     removeDeliveryStems(path);
@@ -203,7 +211,7 @@ async function renderCut(project, tl, args, audioIssue) {
   let overlays, overlayError;
   const ext = extname(file);
   const target = `${ext ? file.slice(0, -ext.length) : file}.with-overlays.mp4`;
-  if (args.withOverlays === true || project.config.render?.withOverlays === true) {
+  if (args.withOverlays === true || (!qualityCandidate && project.config.render?.withOverlays === true)) {
     log(`rendering optional caption/watermark composite → ${target}`);
     try {
       await renderTo(target, false);
@@ -237,6 +245,131 @@ async function renderCut(project, tl, args, audioIssue) {
   if (prev) log(`compare: onevideo sheet --vs v${prev.v}`);
   if (overlayError) throw overlayError;
   return alias;
+}
+
+async function measureFragments(video, tl, scenes, offset, config) {
+  const selections = scenes.map((scene) => fragmentSampleFrames(scene, tl.fps, config.sampleFps));
+  const wanted = new Set(selections.flatMap(({ frames }) => frames));
+  const decoded = wanted.size ? await sampleGrayFrames(video, 1, (frame) => wanted.has(frame + offset)) : [];
+  if (decoded.length !== wanted.size) throw new UserError("fragment quality: rendered picture is shorter than its timeline");
+  const frames = new Map([...wanted].sort((a, b) => a - b).map((frame, i) => [frame, decoded[i]]));
+  const stems = await readDeliveryStems(video);
+  if (!stems) throw new UserError("fragment quality needs verified external PCM stems (see external audio diagnostics)");
+  const { normalization, sampleRate, startSample: stemStart } = stems.report;
+  const direction = new Map(tl.soundDirection?.scenes.map((sc) => [sc.sceneId, sc]));
+  const results = [];
+  for (const [i, scene] of scenes.entries()) {
+    const selection = selections[i];
+    const visual = fragmentVisualMetrics(selection.frames.map((frame) => frames.get(frame)), selection.frames, selection.end, tl.fps, config, scene.id);
+    const startSample = Math.round(scene.from * sampleRate / tl.fps) - stemStart;
+    const endSample = Math.round((scene.from + scene.durationInFrames) * sampleRate / tl.fps) - stemStart;
+    const audio = (endSample - startSample) / sampleRate < 0.4 ? null : Object.fromEntries(await Promise.all(
+      ["voice", "music", "sfx"].map(async (role) => {
+        const { integratedLufs } = await measureMix(join(stems.dir, `${role}.wav`), { ...normalization, rate: sampleRate, startSample, endSample });
+        return [role, integratedLufs];
+      }),
+    ));
+    const planned = direction.get(scene.id);
+    results.push(scoreFragment({ scene, visual, audio, expectVoice: Boolean(scene.audio),
+      expectMusic: Boolean(tl.music) && (!planned || planned.music.some(({ mode }) => mode !== "silent")) }, config));
+  }
+  return results;
+}
+
+function writeFragmentQualityReport(dir, report) {
+  writeJson(join(dir, "report.json"), report);
+  const fmt = (value, places = 1) => value === null ? "—" : value.toFixed(places);
+  const line = ({ id, profile, score, verdict, checks, visual, audio }, label) =>
+    `| ${id} | ${profile} | ${label} | ${fmt(score, 0)} (${verdict}) | ${fmt(visual.maxNoveltyGapSeconds)} | ${fmt(visual.staticRatio, 2)} | ${fmt(audio.voice)} / ${fmt(audio.music)} / ${fmt(audio.sfx)} | ${fmt(audio.musicVsVoiceLu)} | ${Object.entries(checks).filter(([, status]) => ["fail", "unavailable"].includes(status)).map(([name, status]) => `${name}: ${status}`).join(", ") || "—"} |`;
+  writeFileSync(join(dir, "report.md"), [
+    "# Fragment quality",
+    "",
+    `Baseline: ${report.baseline} · Kept clean master: ${report.cleanMaster}${report.overlays ? ` · Overlays: ${report.overlays}` : ""}`,
+    report.decision,
+    "",
+    "| Scene | Profile | Cut | Score | Novelty gap (s) | Static ratio | Voice / music / SFX (LUFS) | Music − voice (LU) | Needs review |",
+    "|---|---|---|---|---|---|---|---|---|",
+    ...report.fragments.flatMap(({ before, after }) => [line(before, "before"), line(after, "kept")]),
+    "",
+    "## Redo decisions",
+    ...report.fragments.map(({ before, attempts, outcome }) => `- ${before.id}: ${outcome}${attempts.length
+      ? ` (${attempts.map(({ attempt, actions, result, error, accepted }) =>
+        `#${attempt} ${Object.keys(actions).join(" + ")}: ${error ?? `${result.score}/100, ${accepted ? "selected" : "rejected"}`}`).join("; ")})` : ""}`),
+    "",
+  ].join("\n"));
+}
+
+export async function fragmentQuality(args) {
+  const project = withAspect(loadProject(), args.aspect);
+  requireUpstreamCommand(project, "render", args);
+  if (args.config === true) throw new UserError("--config needs a JSON file");
+  const configFile = args.config ? readJson(resolve(args.config)) : {};
+  const config = fragmentQualityConfig(args.profile, configFile);
+  const { tl } = await prepareRenderTimeline(project, { writeTimeline: false });
+  for (const id of Object.keys(config.sceneProfiles)) {
+    if (!tl.scenes.some((scene) => scene.id === id)) throw new UserError(`unknown fragment quality scene: ${id}`);
+  }
+  const output = project.p("out", "fragment-quality");
+  mkdirSync(output, { recursive: true });
+  const dir = mkdtempSync(join(output, "run-"));
+  const wantsOverlays = args.withOverlays === true || project.config.render?.withOverlays === true;
+  const renderCandidate = (timeline, name, options = {}) => renderCut(project, timeline,
+    { concurrency: args.concurrency, ...options, out: join(dir, name) }, undefined, { qualityCandidate: true });
+  const baseline = "before.mp4";
+  const beforeFile = await renderCandidate(tl, baseline, { withOverlays: wantsOverlays });
+  const initial = await measureFragments(beforeFile, tl, tl.scenes, 0, config);
+  const fragments = [];
+  const chosen = new Map();
+  for (const [i, scene] of tl.scenes.entries()) {
+    const before = initial[i], attempts = [];
+    let best = before;
+    const direction = tl.soundDirection?.scenes.find(({ sceneId }) => sceneId === scene.id);
+    let outcome = before.verdict === "low" ? "retries disabled" : before.verdict;
+    for (let attempt = 1; best.verdict === "low" && attempt <= config.maxRetries; attempt++) {
+      const redo = fragmentRedo(scene, tl.music, direction, before, config, attempt);
+      const actions = { ...chosen.get(scene.id), ...Object.fromEntries(Object.entries(redo).filter(([key]) =>
+        key === "camera" ? best.checks.static === "fail" || best.checks.novelty === "fail" : best.checks.balance === "fail")) };
+      if (!Object.keys(actions).length) { outcome = "no safe redo available"; break; }
+      if (attempts.some((trial) => JSON.stringify(trial.actions) === JSON.stringify(actions))) break;
+      const candidate = keepMusicMetadata(tl, applyFragmentRedos(tl, new Map([[scene.id, actions]])));
+      const file = `trial-${i + 1}-${attempt}.mp4`;
+      try {
+        const part = await renderCandidate(candidate, file, { frames: `${before.from}-${before.to - 1}` });
+        const [result] = await measureFragments(part, candidate, [candidate.scenes[i]], before.from, config);
+        const accepted = retryPasses(best, result);
+        attempts.push({ attempt, file, actions, result, accepted });
+        if (accepted) {
+          chosen.set(scene.id, actions);
+          best = result;
+        }
+      } catch (error) {
+        attempts.push({ attempt, file, actions, error: error.message, accepted: false });
+      }
+      outcome = best.verdict === "pass" ? "resolved in trial" : chosen.has(scene.id) ? "partially improved in trial" : "no improvement accepted";
+    }
+    fragments.push({ before, after: before, best, attempts, outcome });
+  }
+  let cleanMaster = baseline;
+  let decision = "Baseline kept; no fragment redo cleared the acceptance checks.";
+  if (chosen.size) {
+    const candidate = keepMusicMetadata(tl, applyFragmentRedos(tl, chosen));
+    try {
+      const file = await renderCandidate(candidate, "after.mp4", { withOverlays: wantsOverlays });
+      const after = await measureFragments(file, candidate, candidate.scenes, 0, config);
+      if (fragments.every(({ best }, i) => noQualityRegression(best, after[i]))) {
+        cleanMaster = "after.mp4";
+        decision = "Redos kept after checking the complete cut.";
+        fragments.forEach((fragment, i) => { fragment.after = after[i]; });
+      } else {
+        decision = "Baseline kept: final cut regressed after combining the selected redos.";
+      }
+    } catch (error) {
+      decision = `Baseline kept: final cut could not be verified (${error.message}).`;
+    }
+  }
+  const overlays = wantsOverlays ? cleanMaster.replace(/\.mp4$/, ".with-overlays.mp4") : undefined;
+  writeFragmentQualityReport(dir, { version: 1, fps: tl.fps, config, baseline, cleanMaster, overlays, decision, fragments });
+  log(`fragment quality: ${decision} → ${relative(project.root, join(dir, "report.md"))}`);
 }
 
 export async function versions(args) {

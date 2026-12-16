@@ -13,12 +13,13 @@ import { clipFrames, countFrames } from "../cli/lib/assets/media.mjs";
 import { readMixManifest } from "../cli/lib/audio/mix-inputs.mjs";
 import { recordAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
 import { loadMusicCatalog, prepareCatalogMusic, selectedMusicEntry } from "../cli/lib/library/music.mjs";
-import { effectiveMusicConfig, timelineMusicEntry } from "../cli/lib/audio/music.mjs";
+import { effectiveMusicConfig, keepMusicMetadata, timelineMusicEntry } from "../cli/lib/audio/music.mjs";
 import { prepareSectionBed, resolveSectionMusic, sectionMusicPlan } from "../cli/lib/audio/section-music.mjs";
 import { readWav, writeWav } from "../cli/lib/audio/wav.mjs";
 import { withFragmentRangeProvenance } from "../cli/lib/timeline/fragment-provenance.mjs";
 import { prepareSfx } from "../cli/lib/timeline/sfx.mjs";
 import { measurePauseBed } from "../cli/lib/audio/pause-bed.mjs";
+import { applyFragmentRedos } from "../cli/lib/review/fragment-quality.mjs";
 import { fragmentPacingGate } from "../cli/lib/review/gates-entries.mjs";
 import {
   listFragmentPipelines,
@@ -744,8 +745,8 @@ test("crossfades layered fragments and adds a chapter card without shifting the 
   assert.equal(overridden.chapterCard.title, "Field Evidence");
 });
 
-test("sectioned score uses a single clock and mixes equal-power crossfades sample-accurately", (t) => {
-  const root = makeTempProject({});
+test("sectioned score uses a single clock and mixes equal-power crossfades sample-accurately", async (t) => {
+  const root = makeTempProject({ "onevideo.json": { name: "sectioned-score", title: "Sectioned score" } });
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const sources = ["one", "two"].map((id, i) => {
     const src = `music/${id}.wav`;
@@ -759,7 +760,7 @@ test("sectioned score uses a single clock and mixes equal-power crossfades sampl
   const cut = [{ id: "one", from: 0, durationInFrames: 60 }, { id: "two", from: 60, durationInFrames: 60 }];
   const arc = { mode: "sectioned", sections: [{ id: "intro", crossfadeSec: 1 }, { id: "lift" }] };
   const score = resolveSectionMusic(arc, { root, cut, fps: 30, sources });
-  const timeline = { music: score.compile() };
+  const timeline = { music: score.compile(), fps: 30, totalFrames: 120, scenes: cut, sfx: [], beats: score.beats };
   assert.equal(timeline.music.volume, 0.52);
   assert.equal(timeline.music.duckTo, 0.35);
   const authored = resolveSectionMusic(arc, { root, cut, fps: 30, sources, config: { volume: 0.2, duckTo: 0.1 } }).compile();
@@ -777,6 +778,20 @@ test("sectioned score uses a single clock and mixes equal-power crossfades sampl
   assert.deepEqual(stereoAt(2), [10000, 0]);
   assert.deepEqual(stereoAt(2.5), [7071, 7071]);
   assert.deepEqual(stereoAt(3), [0, 10000]);
+  const project = loadProject(root);
+  const redo = applyFragmentRedos(timeline, new Map([["one", { camera: { move: "push" } }]]));
+  const renderManifest = async (cut) => {
+    const snapshot = await recordAudioManifest(project, cut, { snapshot: true, updateCurrent: false });
+    assert.ok(snapshot);
+    return readJson(project.p(snapshot.path));
+  };
+  const baseline = await renderManifest(timeline);
+  const candidate = await renderManifest(keepMusicMetadata(timeline, redo));
+  assert.deepEqual(baseline.musicSections.map(({ sectionId, track, crossfadeSamples }) => [sectionId, track, crossfadeSamples]),
+    [["intro", "music/one.wav", 48000], ["lift", "music/two.wav", 0]]);
+  assert.deepEqual(baseline.beatGrid.downbeatSamples, [0, 96000]);
+  assert.deepEqual(candidate.musicSections, baseline.musicSections);
+  assert.deepEqual(candidate.beatGrid, baseline.beatGrid);
 });
 
 test("a target ignores unrelated bridges and validates its incoming and outgoing bridges", (t) => {
