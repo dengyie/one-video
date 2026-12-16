@@ -8,8 +8,8 @@
     "targetSeconds": 360,
     "music": {
       "preset": "documentary",
-      "volume": 0.22,
-      "duckTo": 0.08
+      "volume": 0.58,
+      "duckTo": 0.46
     },
     "sfx": {
       "transition": null,
