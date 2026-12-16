@@ -684,6 +684,23 @@ test("a snapped authored bridge respects a muted transition type with scene snap
   assert.ok(timeline.sfx.every(({ at }) => at !== 4), "the fallback sound still plays for the next transition, not this bridge");
 });
 
+test("a fragment opening with snap false does not pad the preceding fragment", (t) => {
+  const fixture = baseMixedFixture({ config: { beats: { bpm: 120, scenes: true } } });
+  fixture["plan/fragments/f2_evidence/storyboard.json"].scenes[0].snap = false;
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { timeline } = checkProject(loadProject(root));
+  assert.equal(timeline.scenes[0].durationInFrames, 90);
+  assert.equal(timeline.scenes[1].from, 90);
+  assert.equal(timeline.totalFrames, 300, "the last fragment still pads to the next bar");
+  assert.ok(!timeline.accents?.some(({ sceneId, kind }) => sceneId === "s2" && kind === "cut"));
+  const project = loadProject(root);
+  const { beats: _beats, ...config } = project.config;
+  const withoutGrid = checkProject({ ...project, config });
+  assert.equal(withoutGrid.timeline?.totalFrames, 270);
+  assert.ok(!withoutGrid.errors.some(({ msg }) => msg.includes("no future music beat")));
+});
+
 test("authored lift and drop replace fragment intensity only during the bridge envelope", (t) => {
   const fixture = baseMixedFixture({ config: { soundDirection: true, beats: { bpm: 120, phase: 0.2, scenes: false } } });
   const blueprint = fixture["plan/blueprint.json"];
