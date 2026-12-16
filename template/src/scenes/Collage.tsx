@@ -1,6 +1,6 @@
 import React from "react";
 import { AbsoluteFill } from "remotion";
-import { MediaAsset, mediaGrade, mediaStyle } from "../components/Media";
+import { MediaAsset } from "../components/Media";
 import { FragmentFrame, FragmentGrid } from "../components/FragmentFrame";
 import { fitFont, useLayout, useTheme, useTime, useTimeline } from "../engine/context";
 import { progress } from "../engine/motion";
@@ -25,8 +25,8 @@ export const CollageScene: React.FC<{ title: string; pieces: Piece[] }> = ({ tit
         transform: `translate(${direction * (1 - p) * 70 * u}px,${(1 - p) * 66 * u}px) rotate(${direction * (3 + (1 - p) * 13) + Math.sin(time * 1.8 + i) * 0.65}deg)` }}>
         <div style={{ position: "relative", flex: 1, minHeight: 0, overflow: "hidden", background: colors.bgAlt }}>
           {time >= t && <AbsoluteFill>
-            <MediaAsset a={a} style={mediaStyle({ width: "100%", height: "100%", objectFit: "cover",
-              transform: `scale(${1.02 + p * 0.06})` }, mediaGrade(timeline.grade, a))}
+            <MediaAsset a={a} applyProjectGrade style={{ width: "100%", height: "100%", objectFit: "cover",
+              transform: `scale(${1.02 + p * 0.06})` }}
               time={a.kind === "video" ? Math.max(0, time - t) : undefined} />
           </AbsoluteFill>}
         </div>

@@ -91,8 +91,10 @@ const GradedMedia: React.FC<MediaProps & { color: MediaColor }> = ({ a, style, c
   </>;
 };
 
-export const MediaAsset: React.FC<MediaProps> = ({ a, style, ...video }) => {
-  const color = mediaColor(a, useTimeline().colorBackend);
+export const MediaAsset: React.FC<MediaProps & { applyProjectGrade?: boolean }> = ({ a, style: baseStyle, applyProjectGrade, ...video }) => {
+  const { colorBackend, grade } = useTimeline();
+  const color = mediaColor(a, colorBackend);
+  const style = applyProjectGrade ? mediaStyle(baseStyle, mediaGrade(grade, a)) : baseStyle;
   return color ? <GradedMedia a={a} style={style} color={color} {...video} />
     : a.kind === "video" ? <ClipVideo a={a} style={style} {...video} /> : <Img src={staticFile(a.src)} style={style} />;
 };
