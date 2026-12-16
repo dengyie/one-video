@@ -28,6 +28,8 @@
 
 以[架构及依赖表](../architecture.md)与 [`architecture.test.mjs`](../../tests/architecture.test.mjs) 为准：仅 dispatcher 可导入命令；CLI 领域只循白名单，不导入模板；`shared/` 用 `// @ts-check` 的纯 ESM，测试只接受形如 `./[a-z]+.mjs` 的相对同层 import，不读文件或网络。模板按纯 engine → components → scenes → 独立轨 → Video → Root 自下而上，只由 Visuals 挂载场景；不加跨轨导入。上游领域不得互引、写项目文件、导入审批实现；下游只用正式 plan 与 core 通用状态，不读私有路径或上游提示词。
 
+[片段质量评分与局部重试](fragment-quality.md) 在干净成片与已交付音频分轨上验收，不替代人工审批。
+
 ## 一次深做一条：派单顺序和停点
 
 | 顺序 | 何时开下一步 |

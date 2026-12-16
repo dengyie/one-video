@@ -1,11 +1,11 @@
 import { rmSync } from "node:fs";
-import { effectiveMusicConfig, hasPendingStoryScore, MUSIC_SELECTION, prepareCutMusic, prepareMusic, preparedMusicSourceIssue } from "../lib/audio/music.mjs";
+import { effectiveMusicConfig, hasPendingStoryScore, musicFragments, MUSIC_SELECTION, prepareCutMusic, prepareMusic, preparedMusicSourceIssue } from "../lib/audio/music.mjs";
 import { sceneLines } from "../lib/captions/lines.mjs";
 import { loadProject, readJson, warn } from "../lib/core/project.mjs";
 import { prepareCatalogMusic, preparedCatalogMusic, selectedMusicEntry } from "../lib/library/music.mjs";
 import { checkProject } from "../lib/review/check.mjs";
 import { timingsGate } from "../lib/review/gates-plan.mjs";
-import { prepareArcMusic } from "../lib/soundtrack/index.mjs";
+import { prepareArcMusic, prepareDirectedMusic } from "../lib/soundtrack/index.mjs";
 import { recordAudioManifest } from "../lib/timeline/audio-manifest.mjs";
 import { withAspect } from "../lib/timeline/aspect.mjs";
 import { ensureVariantTimings } from "../lib/voice/variant.mjs";
@@ -33,7 +33,7 @@ export async function bgm(args) {
     }
     return;
   }
-  const music = project.aspect ? effectiveMusicConfig(project.root, project.config) : project.config.music;
+  let music = project.aspect ? effectiveMusicConfig(project.root, project.config) : project.config.music;
   if (project.aspect) {
     const issue = preparedMusicSourceIssue(project);
     if (issue) return warn(`bgm: ${issue}`);
@@ -42,8 +42,11 @@ export async function bgm(args) {
       return warn("bgm: prepared music failed verification; run onevideo bgm without --aspect first");
     }
   }
+  const directed = !project.aspect && project.config.soundDirection === true && music?.enabled !== false &&
+    !args.force && args.duration === undefined && args.preset === undefined &&
+    (music?.allowRemote || musicFragments(project.root, project.config).length > 0);
   const useCatalog = music?.track && music.enabled !== false;
-  if (useCatalog && !project.aspect) await prepareCatalogMusic(project, args);
+  if (useCatalog && !project.aspect && !directed) await prepareCatalogMusic(project, args);
   const needsSceneAnchors = args.duration && music?.enabled !== false && !music?.file && !music?.track &&
     (args.preset ?? music?.preset) === "story" && music?.arc?.some(({ at }) => typeof at === "string");
   let ready = false;
@@ -77,11 +80,14 @@ export async function bgm(args) {
     await recordAudioManifest(project, pre.timeline);
     return;
   }
-  if (!pre.timeline && music?.enabled !== false && !music?.file && !music?.track && !args.duration) {
+  if (!pre.timeline && !directed && music?.enabled !== false && !music?.file && !music?.track && !args.duration) {
     return warn("bgm: need fresh timings to size the music; run: onevideo tts (or pass --duration <sec>)");
   }
-  if (!useCatalog) await prepareMusic(project, args, pre);
-  if (music?.enabled !== false) rmSync(project.p(MUSIC_SELECTION), { force: true });
+  if (directed) music = await prepareDirectedMusic(project);
+  else {
+    if (!useCatalog) await prepareMusic(project, args, pre);
+    if (music?.enabled !== false) rmSync(project.p(MUSIC_SELECTION), { force: true });
+  }
   if (!ready || !pre.timeline) return;
   let { timeline } = checkProject(project, { plan: pre.plan });
   if (prepareCutMusic(project.root, music, timeline, pre.plan.script)) {

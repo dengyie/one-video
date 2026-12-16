@@ -1,0 +1,8 @@
+{
+  "title": "小芽的表演练习",
+  "summary": "纯代码角色表演测试：问好，停顿，再用动作回答。",
+  "scenes": [
+    { "id": "hello", "beat": "hook", "question": "谁在和我们打招呼？", "narration": "你好，我是小芽。先挥挥手，再想一想。" },
+    { "id": "answer", "beat": "landing", "question": "答案在哪儿？", "narration": "答案在哪儿？找到了！就在这儿。" }
+  ]
+}

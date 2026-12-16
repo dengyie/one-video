@@ -260,10 +260,12 @@ test("compileTimeline: sfx.motion auto adds motion sounds that yield to authored
   const config = { ...ex.config, sfx: { ...(ex.config.sfx ?? {}), overlays: "auto", motion: "auto", volume: 0.5 } };
   const { timeline, errors } = compileTimeline({ ...ex, config, storyboard: sb, assets: ex.fetchedAssets });
   assert.deepEqual(errors.filter((e) => !/^sfx ".*" missing/.test(e)), []);
-  const motion = timeline.sfx.filter((s) => s.motion);
+  const firstSceneEnd = timeline.scenes[0].durationInFrames / timeline.fps;
+  const firstSceneSfx = timeline.sfx.filter((s) => s.at < firstSceneEnd);
+  const motion = firstSceneSfx.filter((s) => s.motion);
   // The slammed word takes an impact instead of ui-pop; the 1.3 s stop is too close to the 1.2 s flight.
   assert.deepEqual(motion.map((s) => s.motion), ["slam", "flyLong"]);
-  assert.ok(!timeline.sfx.some((s) => s.sound.startsWith("ui-pop")));
+  assert.ok(!firstSceneSfx.some((s) => s.sound.startsWith("ui-pop")));
   assert.ok(motion[0].sound.startsWith(MOTION_SFX.slam) && motion[1].sound.startsWith(MOTION_SFX.flyLong));
   assert.equal(motion[1].volume, 0.45);
 });

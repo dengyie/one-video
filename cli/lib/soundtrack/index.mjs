@@ -1,9 +1,9 @@
 import { existsSync, rmSync } from "node:fs";
-import { effectiveMusicConfig, ensureMusicBeats, localSectionMusicPath, MUSIC_SELECTION, prepareMusic, preparedMusicPath, prepareProvidedPlayback } from "../audio/music.mjs";
+import { effectiveMusicConfig, ensureMusicBeats, localSectionMusicPath, musicFragments, MUSIC_SELECTION, prepareMusic, preparedMusicPath, prepareProvidedPlayback } from "../audio/music.mjs";
 import { hasFragments, requireFragmentSources, sectionMusicConfig } from "../core/fragment-inputs.mjs";
 import { requireFreeRoute } from "../core/production.mjs";
 import { warn, writeJson } from "../core/project.mjs";
-import { loadMusicCatalog, musicCacheStatus, prepareCatalogMusic, selectedSectionMusicEntry } from "../library/music.mjs";
+import { isFreeMusicDownload, loadMusicCatalog, musicCacheStatus, prepareCatalogMusic, preparedCatalogMusic, selectedSectionMusicEntry } from "../library/music.mjs";
 import { checkProject } from "../review/check.mjs";
 import { prepareSfx } from "../timeline/sfx.mjs";
 
@@ -52,24 +52,40 @@ const PRESET_MOODS = {
   story: ["cinematic", "dramatic", "hopeful", "uplifting"],
 };
 
-export async function prepareDirectedMusic(project, { context, catalog = loadMusicCatalog() } = {}) {
+export async function prepareDirectedMusic(project, { context, catalog = loadMusicCatalog(), fetchBytes } = {}) {
   const authored = project.config.music ?? {};
+  if (authored.enabled === false) return authored;
+  const fragments = musicFragments(project.root, project.config);
   const personal = project.config.usage === "personal";
   const effective = effectiveMusicConfig(project.root, project.config);
   const selection = project.p(MUSIC_SELECTION);
   const withMusic = (music) => ({ ...project, config: { ...project.config, music } });
-  const ready = async (music) => {
-    if (music?.track) return Boolean(await prepareCatalogMusic(withMusic(music), { context, catalog }));
+  const available = (entry) => entry.bundled_file || preparedCatalogMusic(project.root, entry) ||
+    musicCacheStatus(entry).startsWith("ok") || (authored.allowRemote && isFreeMusicDownload(entry));
+  const ready = async (music, automatic = false) => {
+    if (music?.track) {
+      if (automatic && !catalog.entries.some((entry) => entry.id === music.track && available(entry))) return false;
+      const entry = await prepareCatalogMusic(withMusic(music), { context, catalog, fetchBytes, allowFreeDownload: authored.allowRemote });
+      if (!entry) return false;
+      if (!automatic || typeof music.offset !== "number") return true;
+      const fps = project.config.fps ?? 30;
+      return Math.round(music.offset * fps) / fps < preparedCatalogMusic(project.root, entry)?.duration;
+    }
     if (!existsSync(preparedMusicPath(project, music ?? {}))) return false;
     await prepareProvidedPlayback(project.root, music);
+    if (music?.file) await ensureMusicBeats(project.root, music);
     return true;
   };
-  if (authored.track || authored.file || effective === project.config.music) {
+  if (authored.track || authored.file) {
+    if (!await ready(authored)) {
+      if (authored.url) requireFreeRoute(context, "unknown", `music ${authored.file} download`);
+      await prepareMusic(project, {}, {});
+    }
+    rmSync(selection, { force: true });
+    return authored;
+  }
+  if (!fragments.length && !authored.allowRemote && effective === project.config.music) {
     try {
-      if (!authored.track && authored.file && authored.url && !existsSync(preparedMusicPath(project, authored))) {
-        requireFreeRoute(context, "unknown", `music ${authored.file} download`);
-        await prepareMusic(project, {}, {});
-      }
       if (await ready(authored)) {
         rmSync(selection, { force: true });
         return authored;
@@ -79,20 +95,25 @@ export async function prepareDirectedMusic(project, { context, catalog = loadMus
     }
   }
   if (effective !== project.config.music) {
-    try { if (await ready(effective)) return effective; }
+    try { if (await ready(effective, true)) return effective; }
     catch (error) { warn(`sound direction could not reuse its selected BGM: ${error.message}`); }
   }
-  const { file: _file, track: _track, url: _url, credit: _credit, offset: _offset, ...settings } = authored;
+  const { file: _file, track: _track, url: _url, credit: _credit, ...settings } = authored;
   const preset = authored.preset ?? (project.config.pipeline === "shorts" ? "bright" : "documentary");
-  const moods = authored.mood ? [authored.mood.toLowerCase()] : PRESET_MOODS[preset];
-  const score = (entry) => entry.mood.reduce((n, mood) => n + (moods.includes(mood.toLowerCase()) ? 1 : 0), 0);
-  const candidates = catalog.entries.filter((entry) => (personal || entry.commercial_ok) && score(entry) > 0 &&
-    (entry.bundled_file || musicCacheStatus(entry).startsWith("ok"))).sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id));
+  const moods = authored.mood ? [authored.mood.toLowerCase()] : PRESET_MOODS[preset] ?? [];
+  const matches = (entry, wanted) => entry.mood.filter((mood) => wanted.includes(mood.toLowerCase())).length;
+  const score = (entry) => fragments.length ? fragments.reduce((sum, fragment) => {
+    const fit = matches(entry, fragment.mood ? [fragment.mood.toLowerCase()] : moods);
+    const energyFit = fragment.energy == null ? 0 : (4 - Math.abs(entry.energy - fragment.energy)) / 5;
+    return sum + fragment.duration * (fit * 2 + energyFit);
+  }, 0) : matches(entry, moods);
+  const candidates = catalog.entries.filter((entry) => (personal || entry.commercial_ok) && score(entry) > 0)
+    .sort((a, b) => score(b) - score(a) || a.id.localeCompare(b.id));
   let chosen;
   for (const { id } of candidates) {
     try {
       const music = { ...settings, track: id };
-      if (await ready(music)) { chosen = music; break; }
+      if (await ready(music, true)) { chosen = music; break; }
     } catch (error) {
       warn(`sound direction could not prepare BGM ${id}: ${error.message}`);
     }
@@ -102,7 +123,7 @@ export async function prepareDirectedMusic(project, { context, catalog = loadMus
     const pre = checkProject(withMusic(chosen));
     await prepareMusic(withMusic(chosen), pre.timeline ? {} : { duration: 30 }, pre);
   }
-  writeJson(selection, { authored: JSON.stringify(authored), personal, music: chosen });
+  writeJson(selection, { authored: JSON.stringify(authored), personal, fragments: JSON.stringify(fragments), music: chosen });
   return chosen;
 }
 

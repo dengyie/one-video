@@ -1,0 +1,32 @@
+{
+  "scenes": [
+    {
+      "id": "prism",
+      "type": "footage",
+      "duration": 12,
+      "props": { "dim": 0.04 },
+      "shots": [
+        {
+          "at": 0,
+          "visualSource": { "footage": "optics-loop" }
+        },
+        {
+          "at": 4,
+          "snap": false,
+          "visualSource": {
+            "footage": "optional-bench-insert",
+            "prompt": "Wide editorial science photograph, hands-free tabletop optics experiment: a clear triangular glass prism centered on pastel peach paper, a narrow white beam enters from the left, fans out in a small rainbow on the right. Bright warm natural light, clean teal shadows, colorful and playful, widescreen composition with the object in the middle, no text, lettering or captions."
+          }
+        },
+        {
+          "at": 8,
+          "snap": false,
+          "visualSource": {
+            "order": ["ai-video"],
+            "prompt": "A close-up tabletop optics experiment, clear triangular glass prism on bright turquoise paper, a small vivid rainbow spectrum slowly sweeps across the paper as the angle of a white light changes. Playful bright daylight, clean composition, horizontal 16:9, one continuous locked shot with subtle motion, no people, no text or labels."
+          }
+        }
+      ]
+    }
+  ]
+}

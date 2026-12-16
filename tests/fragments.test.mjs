@@ -13,12 +13,13 @@ import { clipFrames, countFrames } from "../cli/lib/assets/media.mjs";
 import { readMixManifest } from "../cli/lib/audio/mix-inputs.mjs";
 import { recordAudioManifest } from "../cli/lib/timeline/audio-manifest.mjs";
 import { loadMusicCatalog, prepareCatalogMusic, selectedMusicEntry } from "../cli/lib/library/music.mjs";
-import { effectiveMusicConfig, timelineMusicEntry } from "../cli/lib/audio/music.mjs";
+import { effectiveMusicConfig, keepMusicMetadata, timelineMusicEntry } from "../cli/lib/audio/music.mjs";
 import { prepareSectionBed, resolveSectionMusic, sectionMusicPlan } from "../cli/lib/audio/section-music.mjs";
 import { readWav, writeWav } from "../cli/lib/audio/wav.mjs";
 import { withFragmentRangeProvenance } from "../cli/lib/timeline/fragment-provenance.mjs";
 import { prepareSfx } from "../cli/lib/timeline/sfx.mjs";
 import { measurePauseBed } from "../cli/lib/audio/pause-bed.mjs";
+import { applyFragmentRedos } from "../cli/lib/review/fragment-quality.mjs";
 import { fragmentPacingGate } from "../cli/lib/review/gates-entries.mjs";
 import {
   listFragmentPipelines,
@@ -27,6 +28,7 @@ import {
   loadFragmentPlan,
 } from "../cli/lib/fragments/index.mjs";
 import { checkProject, loadPlan } from "../cli/lib/review/check.mjs";
+import { prepareDirectedMusic } from "../cli/lib/soundtrack/index.mjs";
 import { fragmentVideoPath, frameRange, readRenders } from "../cli/lib/publish/renders.mjs";
 import { estimatedTimings } from "./helpers.mjs";
 
@@ -392,6 +394,41 @@ test("fragment approval and target validation count carried canvas explanations"
   }
 });
 
+test("a code-footage fragment with only a resolved shot picture passes untimed and timed policy", (t) => {
+  const fixture = baseMixedFixture();
+  const [scene] = fixture["plan/fragments/f2_evidence/storyboard.json"].scenes;
+  scene.type = "footage";
+  delete scene.props;
+  scene.shots = [{ at: 0, visualSource: { footage: "sample_photo" } }];
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const plan = loadPlan(project);
+  for (const timings of [null, plan.timings]) {
+    const result = checkProject(project, { plan: { ...plan, timings } });
+    assert.deepEqual(result.errors, []);
+    if (timings) assert.equal(result.timeline.scenes[1].props.sourceShots[0].asset, "sample_photo");
+  }
+});
+
+test("a fragment preview retains shared footage referenced only by a shot source", (t) => {
+  const fixture = baseMixedFixture();
+  const local = "plan/fragments/f2_evidence/assets.json";
+  fixture["plan/assets.json"] = fixture[local];
+  delete fixture[local];
+  const [scene] = fixture["plan/fragments/f2_evidence/storyboard.json"].scenes;
+  scene.type = "footage";
+  delete scene.props;
+  scene.shots = [{ at: 0, visualSource: { footage: "sample_photo" } }];
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const plan = loadPlan(project, { target: "f2_evidence" });
+  const result = checkProject(project, { plan, visualOnly: true });
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.timeline.scenes[0].props.sourceShots[0].asset, "sample_photo");
+});
+
 test("untimed target validation does not require a predecessor canvas backdrop", (t) => {
   const fixture = carriedCanvasFixture();
   delete fixture["plan/timings.json"];
@@ -552,6 +589,38 @@ test("a snapped bridge sound coexists with an authored opening effect", (t) => {
   assert.deepEqual(timeline.sfx.filter(({ at }) => at === start).map(({ sound }) => sound).sort(), ["synth:pop", "synth:tick"]);
 });
 
+test("authored lift and drop replace fragment intensity only during the bridge envelope", (t) => {
+  const fixture = baseMixedFixture({ config: { soundDirection: true, beats: { bpm: 120, phase: 0.2, scenes: false } } });
+  const blueprint = fixture["plan/blueprint.json"];
+  const board = fixture["plan/fragments/f2_evidence/storyboard.json"];
+  board.scenes[0].music = { energy: 2 };
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const [cue, levels] of [["lift", [0.55, 0.7, 0.85, 1]], ["drop", [1, 0.85, 0.7, 0.55]]]) {
+    blueprint.fragments[0].bridgeOut.musicCue = cue;
+    writeJson(join(root, "plan/blueprint.json"), blueprint);
+    const { timeline } = checkProject(loadProject(root));
+    const { fromFrame, music } = timeline.soundDirection.scenes[1];
+    assert.deepEqual(music.slice(0, 5).map((w) => [w.fromFrame - fromFrame, w.gain]),
+      [...levels, 0.7].map((gain, i) => [8 * i, gain]));
+  }
+});
+
+test("unsectioned cuts select a bed from local fragment storyboard music requests", async (t) => {
+  const fixture = baseMixedFixture({ config: { soundDirection: true, music: { mood: "calm" } } });
+  const scene = fixture["plan/fragments/f2_evidence/storyboard.json"].scenes[0];
+  scene.duration = 8;
+  scene.music = { mood: "energetic", energy: 5 };
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const bundled = loadMusicCatalog().entries.find(({ id }) => id === "incompetech-stoic-morning");
+  const lively = { ...bundled, id: "fixture-lively", mood: ["energetic"], energy: 5 };
+  const calm = { ...bundled, mood: ["calm"], energy: 1 };
+  const project = loadProject(root);
+  assert.equal((await prepareDirectedMusic(project, { catalog: { entries: [calm, lively] } })).track, lively.id);
+  assert.equal(effectiveMusicConfig(root, project.config).track, lively.id);
+});
+
 test("a snapped bridge and opening effect using the same prepared WAV play only once", (t) => {
   const fixture = baseMixedFixture({ config: { beats: { bpm: 120, scenes: true } } });
   fixture["plan/blueprint.json"].fragments[0].bridgeOut.sfx = "synth:tick";
@@ -647,6 +716,20 @@ test("sectioned BGM reuses the prepared sources for an alternate aspect", async 
   assert.equal(readFileSync(current, "utf8"), main);
 });
 
+test("authored section tracks override automatic fragment soundtrack requests", async (t) => {
+  const { root, project } = await sectionedBgmFixture(t);
+  writeJson(project.paths.config, { ...project.config, soundDirection: true, music: { allowRemote: true } });
+  const path = project.p("plan/fragments/f2_evidence/storyboard.json");
+  const board = readJson(path);
+  board.scenes[0].music = { mood: "energetic", energy: 5 };
+  writeJson(path, board);
+  const result = onevideo(root, "bgm");
+  assert.equal(result.status, 0, result.stderr);
+  const manifest = readJson(project.p("plan", "audio", "main.json"));
+  assert.deepEqual(manifest.musicSections.map(({ track }) => track), ["music/pulse.wav"]);
+  assert.equal(existsSync(project.p("plan", "music-selection.json")), false);
+});
+
 test("sectioned BGM cannot reuse a personal-use catalog track for a commercial aspect", async (t) => {
   const { root, project } = await sectionedBgmFixture(t);
   const bundled = loadMusicCatalog().entries.find(({ id }) => id === "incompetech-stoic-morning");
@@ -697,8 +780,8 @@ test("crossfades layered fragments and adds a chapter card without shifting the 
   assert.equal(overridden.chapterCard.title, "Field Evidence");
 });
 
-test("sectioned score uses a single clock and mixes equal-power crossfades sample-accurately", (t) => {
-  const root = makeTempProject({});
+test("sectioned score uses a single clock and mixes equal-power crossfades sample-accurately", async (t) => {
+  const root = makeTempProject({ "onevideo.json": { name: "sectioned-score", title: "Sectioned score" } });
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const sources = ["one", "two"].map((id, i) => {
     const src = `music/${id}.wav`;
@@ -712,7 +795,7 @@ test("sectioned score uses a single clock and mixes equal-power crossfades sampl
   const cut = [{ id: "one", from: 0, durationInFrames: 60 }, { id: "two", from: 60, durationInFrames: 60 }];
   const arc = { mode: "sectioned", sections: [{ id: "intro", crossfadeSec: 1 }, { id: "lift" }] };
   const score = resolveSectionMusic(arc, { root, cut, fps: 30, sources });
-  const timeline = { music: score.compile() };
+  const timeline = { music: score.compile(), fps: 30, totalFrames: 120, scenes: cut, sfx: [], beats: score.beats };
   assert.equal(timeline.music.volume, 0.52);
   assert.equal(timeline.music.duckTo, 0.35);
   const authored = resolveSectionMusic(arc, { root, cut, fps: 30, sources, config: { volume: 0.2, duckTo: 0.1 } }).compile();
@@ -730,6 +813,20 @@ test("sectioned score uses a single clock and mixes equal-power crossfades sampl
   assert.deepEqual(stereoAt(2), [10000, 0]);
   assert.deepEqual(stereoAt(2.5), [7071, 7071]);
   assert.deepEqual(stereoAt(3), [0, 10000]);
+  const project = loadProject(root);
+  const redo = applyFragmentRedos(timeline, new Map([["one", { camera: { move: "push" } }]]));
+  const renderManifest = async (cut) => {
+    const snapshot = await recordAudioManifest(project, cut, { snapshot: true, updateCurrent: false });
+    assert.ok(snapshot);
+    return readJson(project.p(snapshot.path));
+  };
+  const baseline = await renderManifest(timeline);
+  const candidate = await renderManifest(keepMusicMetadata(timeline, redo));
+  assert.deepEqual(baseline.musicSections.map(({ sectionId, track, crossfadeSamples }) => [sectionId, track, crossfadeSamples]),
+    [["intro", "music/one.wav", 48000], ["lift", "music/two.wav", 0]]);
+  assert.deepEqual(baseline.beatGrid.downbeatSamples, [0, 96000]);
+  assert.deepEqual(candidate.musicSections, baseline.musicSections);
+  assert.deepEqual(candidate.beatGrid, baseline.beatGrid);
 });
 
 test("a target ignores unrelated bridges and validates its incoming and outgoing bridges", (t) => {

@@ -5,7 +5,7 @@ import { assetRefs } from "../core/asset-references.mjs";
 import { fragmentUpstreamIssue } from "../core/state.mjs";
 import { sceneLines } from "../captions/lines.mjs";
 import { schemaGate, numbersGate, captionGate, storyboardGate, rateGate, assetsGate, budgetGate, drawnGate, timingsGate, pronunciationGate, rhythmGate, revealGate, openingGate, questionGate, echoGate, deviceGate, layoutGate, fitOverlays, densityGate, footageUpscaleGate, framingGate, groundingGate, slideshowRiskGate, summarize } from "./gates.mjs";
-import { compileTimeline, inheritCanvasItems, OffscreenSourcesError } from "../timeline/index.mjs";
+import { compileTimeline, inheritCanvasItems, OffscreenSourcesError, resolveTimelineSources } from "../timeline/index.mjs";
 import { slideshowRisk } from "./gates-slideshow.mjs";
 import { issueEvidence, qcEvidence } from "./evidence.mjs";
 import { claimEvidenceGate, claimSourceGate } from "./gates-intent.mjs";
@@ -15,7 +15,7 @@ import { pipelinePolicyGate } from "./gates-plan.mjs";
 import { portraitMapGate } from "./map-model.mjs";
 import { hasFragments, loadFragmentPlan } from "../fragments/index.mjs";
 
-function fragmentPolicyIssues(plan, config, timeline) {
+function fragmentPolicyIssues(plan, config, timeline, assets, selectedSources) {
   let items = [];
   function inheritForPolicy(fragment, scenes) {
     if (!fragment.continueVisualState || scenes[0]?.type !== "canvas") items = [];
@@ -35,8 +35,11 @@ function fragmentPolicyIssues(plan, config, timeline) {
     const slice = timeline && { ...timeline, scenes: timeline.scenes.filter((scene) => ids.has(scene.id)) };
     const refs = assetRefs([storyboard.scenes, slice?.scenes]);
     for (const id of fragment.localAssetIds ?? []) refs.add(id);
-    const assets = { items: (plan.assets?.items ?? []).filter((asset) => refs.has(asset.id)) };
-    const issues = pipelinePolicyGate(storyboard, script, config, assets, { fragment, timeline: slice });
+    for (const scene of scenes) {
+      for (const { asset } of selectedSources.get(scene.id)?.values() ?? []) refs.add(asset.id);
+    }
+    const scopedAssets = { items: (assets?.items ?? []).filter((asset) => refs.has(asset.id)) };
+    const issues = pipelinePolicyGate(storyboard, script, config, scopedAssets, { fragment, timeline: slice, selectedSources });
     if (slice && (fragment.pipelineDef.gates?.includes("event-density") || config.gates?.elementDensity === true)) {
       const { targetEventIntervalSec, maxStillSec } = fragment.pipelineDef.rhythmDefaults ?? {};
       issues.push(...elementDensityGate(slice, { gates: { elementDensity: true } }, {
@@ -92,6 +95,12 @@ export function loadPlan(project, { target, narrativeOnly = false } = {}) {
     const carried = (frag.continuityContext ?? []).flatMap(({ scenes }) => scenes.map(({ type, props }) =>
       type === "canvas" ? props?.items : type === "tableau" ? props?.elements : null));
     for (const id of assetRefs([frag.storyboard, carried, project.config.watermark])) scopedAssets.add(id);
+    for (const { shots } of frag.storyboard?.scenes ?? []) {
+      if (!Array.isArray(shots)) continue;
+      for (const shot of shots) {
+        if (shot.visualSource?.footage) scopedAssets.add(shot.visualSource.footage);
+      }
+    }
   }
   return {
     ...base,
@@ -157,30 +166,42 @@ export function checkProject(project, { needTimings = false, staleVariantTimings
     issues.push(...questionGate(plan.script));
   }
   if (boardOk) {
+    const authoredConfig = project.main?.config ?? config;
+    const { assets, selectedSources, candidates, errors: sourceErrors } = resolveTimelineSources({
+      root: project.root, storyboard: plan.storyboard, config: authoredConfig, assets: plan.assets,
+    });
+    const gatedAssets = (used) => candidates.size ? {
+      items: (assets?.items ?? []).filter(({ id, file }) => file || !candidates.has(id) || used.has(id)),
+    } : assets;
+    issues.push(...sourceErrors.map((msg) => ({ level: "error", gate: "shot-sources", msg })));
     if (fragmentApproval === "storyboard") issues.push(...budgetGate(plan.script, config, null, plan.storyboard));
     let res;
-    if (plan.timings && !(plan.target && plan.fragments[0]?.continueVisualState)) {
+    const needsContinuity = plan.target && plan.fragments[0]?.continueVisualState;
+    if (!sourceErrors.length && plan.timings && !needsContinuity) {
       try {
-        res = compileTimeline({ config, authoredConfig: project.main?.config, script: plan.script, storyboard: plan.storyboard, timings: plan.timings, assets: plan.assets, research: plan.research, root: project.root, visualOnly, fragments: plan.fragments, blueprint: plan.blueprint, fragmentTarget: plan.target });
+        res = compileTimeline({ config, authoredConfig, script: plan.script, storyboard: plan.storyboard, timings: plan.timings, assets, research: plan.research, root: project.root, visualOnly, fragments: plan.fragments, blueprint: plan.blueprint, fragmentTarget: plan.target, selectedSources });
       } catch (error) {
         if (!(error instanceof OffscreenSourcesError)) throw error;
         res = { timeline: null, errors: [], warnings: [] };
       }
-    } else if (plan.timings) {
+    } else if (plan.timings && needsContinuity) {
       issues.push({ level: "warn", gate: "fragment-continuity", at: { fragment: plan.target }, msg: "timed checks require the preceding world state; use the full-cut render" });
     }
-    issues.push(...storyboardGate(plan.storyboard, plan.script, config, plan.assets, { timeline: res?.timeline, fragmented: plan.fragmented, wholeCut: !plan.target }));
+    issues.push(...storyboardGate(plan.storyboard, plan.script, config, assets, { timeline: res?.timeline, fragmented: plan.fragmented, wholeCut: !plan.target, selectedSources }));
     issues.push(...slideshowRiskGate(plan.storyboard, plan.assets));
-    const policy = plan.fragmented ? fragmentPolicyIssues(plan, config, res?.timeline) : drawnGate(plan.storyboard, plan.assets, config);
+    const policy = plan.fragmented ? fragmentPolicyIssues(plan, config, res?.timeline, assets, selectedSources) : drawnGate(plan.storyboard, plan.assets, config);
     issues.push(...policy);
     if (plan.fragmented && !plan.target && res?.timeline) issues.push(...fragmentPacingGate(res.timeline));
-    if (plan.assets && !plan.timings) issues.push(...assetsGate(plan.assets, config));
+    if (assets && !plan.timings) issues.push(...assetsGate(gatedAssets(assetRefs(plan.storyboard)), config));
     if (plan.timings && res) {
       issues.push(...timingsGate(plan.script, plan.timings, config, project.root));
       issues.push(...pronunciationGate(plan.script, plan.timings, config, project.root));
       issues.push(...rateGate(plan.script, plan.timings, config));
       if (!plan.target) issues.push(...budgetGate(plan.script, config, res.timeline));
-      if (plan.assets) issues.push(...assetsGate(plan.assets, config, res.timeline && new Set(Object.keys(res.timeline.assets ?? {}))));
+      if (assets) {
+        const used = res.timeline && new Set(Object.keys(res.timeline.assets ?? {}));
+        issues.push(...assetsGate(gatedAssets(used ?? assetRefs(plan.storyboard)), config, used));
+      }
       issues.push(...res.errors.map((msg) => ({ level: "error", gate: "timeline", msg })));
       issues.push(...res.warnings.map((msg) => ({ level: "warn", gate: "timeline", msg })));
       // A variant frame (project.aspect, from --aspect) refits overlays placed for the main frame.
@@ -190,11 +211,11 @@ export function checkProject(project, { needTimings = false, staleVariantTimings
         for (const m of last.values()) issues.push({ level: "info", gate: "layout", msg: `scene "${m.scene}" overlay ${m.i} moved to ${Object.entries(m.set).map(([k, v]) => `${k} ${v}`).join(", ")} for ${project.aspect}` });
       }
       if (res.timeline) {
-        issues.push(...footageUpscaleGate(res.timeline, plan.assets), ...portraitMediaGate(res.timeline, plan.assets), ...portraitMapGate(res.timeline));
+        issues.push(...footageUpscaleGate(res.timeline, assets), ...portraitMediaGate(res.timeline, assets), ...portraitMapGate(res.timeline));
         const rhythm = rhythmGate(res.timeline, config);
         if (!plan.fragmented) issues.push(...elementDensityGate(res.timeline, config));
         const covered = new Set(rhythm.filter((i) => i.fix?.with && i.fix.path[0] === "cues").map((i) => i.fix.scene));
-        issues.push(...revealGate(res.timeline).filter((i) => !covered.has(i.at.scene)), ...rhythm, ...openingGate(res.timeline, config), ...echoGate(res.timeline, config), ...deviceGate(res.timeline, config), ...layoutGate(res.timeline, config), ...framingGate(res.timeline, config), ...groundingGate(res.timeline, config, plan.storyboard), ...densityGate(res.timeline, plan.assets, config, { wholeCut: !plan.target }));
+        issues.push(...revealGate(res.timeline).filter((i) => !covered.has(i.at.scene)), ...rhythm, ...openingGate(res.timeline, config), ...echoGate(res.timeline, config), ...deviceGate(res.timeline, config), ...layoutGate(res.timeline, config), ...framingGate(res.timeline, config), ...groundingGate(res.timeline, config, plan.storyboard), ...densityGate(res.timeline, assets, config, { wholeCut: !plan.target }));
       }
       if (!plan.fragmented || !policy.some((i) => i.level === "error")) timeline = res.timeline;
     } else if (staleVariantTimings) {

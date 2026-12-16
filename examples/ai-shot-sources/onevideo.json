@@ -1,0 +1,23 @@
+{
+  "name": "ai-shot-sources",
+  "title": "光怎样穿过玻璃",
+  "pipeline": "documentary",
+  "productionMode": "preview",
+  "style": "playful-collage",
+  "language": "zh-CN",
+  "aspect": "16:9",
+  "width": 1280,
+  "height": 720,
+  "fps": 24,
+  "visualSources": { "order": ["footage", "ai-image", "ai-video"], "videoProvider": "local" },
+  "soundDirection": true,
+  "captions": { "style": "line", "maxChars": 24 },
+  "tts": {
+    "provider": "mango",
+    "protocol": "speech",
+    "model": "s3-pro",
+    "voice": "048222d36be842f199ec8ac71993dce4",
+    "unit": "scene"
+  },
+  "music": { "preset": "documentary", "volume": 0.23, "duckTo": 0.13 }
+}

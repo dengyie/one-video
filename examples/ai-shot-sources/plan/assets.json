@@ -1,0 +1,14 @@
+{
+  "items": [
+    {
+      "id": "optics-loop",
+      "kind": "video",
+      "file": "assets/optics-loop.mp4",
+      "width": 640,
+      "height": 360,
+      "license": "cc-by",
+      "author": "Learn Hub (Wikimedia Commons uploader attribution)",
+      "source": "https://commons.wikimedia.org/wiki/File:01_Physics_02_Newton%27s_Prism_Experiment.webm"
+    }
+  ]
+}

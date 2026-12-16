@@ -7,9 +7,12 @@ import { runTts, ttsConfig } from "../lib/voice/tts.mjs";
 import { prepareNarration } from "../lib/voice/narration.mjs";
 import { sceneLines } from "../lib/captions/index.mjs";
 import { prepareSoundtrack } from "../lib/soundtrack/index.mjs";
-import { checkProject, printIssues } from "../lib/review/check.mjs";
+import { checkProject, loadPlan, printIssues } from "../lib/review/check.mjs";
+import { schemaGate } from "../lib/review/gates.mjs";
 import { search, fetchProjectAssets, requireProjectMedia, scoreCandidate, sceneQueries, sceneCandidates, candidateItems, generatedItem, captureItem, prepareDepth } from "../lib/assets/index.mjs";
 import { prepareCutout } from "../lib/assets/cutout.mjs";
+import { createShotSourceResolver, shotSourceRequests } from "../lib/assets/shot-sources.mjs";
+import { shotSourceProviders } from "../lib/assets/shot-source-providers.mjs";
 import { ask } from "../lib/llm/client.mjs";
 import { projectCosts } from "../lib/core/costs.mjs";
 import { DIMENSIONS } from "../lib/timeline/index.mjs";
@@ -119,6 +122,32 @@ export async function assets(args) {
   const sub = args._[0];
   const project = loadProject();
   const { paths, config } = project;
+  if (sub === "shot-sources") {
+    requireProjectMedia(project);
+    const { storyboard, assets: manifest } = loadPlan(project);
+    if (!storyboard) throw new UserError("missing plan/storyboard.json");
+    const issues = [...schemaGate("project", config), ...schemaGate("storyboard", storyboard), ...(manifest ? schemaGate("assets", manifest) : [])];
+    if (issues.length) {
+      printIssues(issues);
+      throw new UserError("fix invalid plan files before preparing shot sources");
+    }
+    const { requests, errors } = shotSourceRequests(storyboard, config);
+    if (errors.length) throw new UserError(errors.join("\n"));
+    const resolver = createShotSourceResolver({ root: project.root, assets: manifest, aspect: config.aspect, providers: shotSourceProviders(config, projectCosts(project)) });
+    let failed = 0;
+    for (const request of requests) {
+      const { source, asset, failures } = await resolver.prepare(request);
+      if (!asset) {
+        failed++;
+        warn(`${request.label}: no visual source available (${failures.join("; ")})`);
+      } else {
+        log(`✓ ${request.label}: ${source}${asset.author ? ` (${asset.author})` : ""} → public/${asset.file}`);
+      }
+    }
+    if (failed) throw new UserError(`${failed} shot source chain(s) exhausted`);
+    log(`${requests.length} shot source(s) ready`);
+    return;
+  }
   if (sub === "cutout") {
     requireProjectMedia(project);
     const id = args._[1];

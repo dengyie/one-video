@@ -17,6 +17,37 @@ const json = (value) => JSON.stringify(value);
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const projectAt = (root, config) => ({ p: (...parts) => join(root, ...parts), paths: { timeline: "plan/timeline.json" }, config });
 
+test("fragment intensity follows the beat grid while chart and counter cues use the final motion timing", () => {
+  const config = { soundDirection: true, fps: 30, beats: { bpm: 120, phase: 0.2, scenes: false } };
+  const script = { scenes: [{ id: "cards", narration: "Count the cards." }, { id: "race" }] };
+  const timings = { scenes: { cards: { duration: 2, file: "voice.wav", lines: [{ start: 0, end: 2, text: "Count the cards." }] } } };
+  const storyboard = { scenes: [
+    { id: "cards", type: "stat-cards", duration: 4, music: { mood: "calm", energy: 1 },
+      cues: { a: 0.5, b: 1.5, c: 2.5, d: 3.5 },
+      sfx: [{ sound: "synth:pop", at: 1.55 }],
+      overlays: [{ type: "word", text: "Muted", at: 3, sfx: null }],
+      props: { cards: ["a", "b", "c", "d"].map((cue, i) => ({ label: cue, value: i + 1, cue })) } },
+    { id: "race", type: "bar-race", duration: 5, music: { mood: "bright", energy: 5 },
+      cues: { move: 1.25, finish: 3 },
+      props: { periods: ["one", "two", "three"], periodCues: ["opening", "move", "finish"],
+        series: [{ label: "a", values: [1, 3, 2] }] } },
+  ] };
+  const { timeline } = compileTimeline({ config, script, storyboard, timings });
+  const [cards, race] = timeline.soundDirection.scenes;
+  assert.ok(Math.abs(cards.music[0].gain - 0.3) < 1e-9);
+  assert.equal(cards.music[0].mode, "duck");
+  assert.deepEqual(race.music.map(({ fromFrame }) => fromFrame), [120, 126]);
+  assert.ok(race.music[1].gain > race.music[0].gain);
+  assert.equal(race.music[1].gain, 1);
+  assert.deepEqual(timeline.sfx.filter(({ motion }) => motion === "counter").map(({ at }) => at), [0.5, 2.5]);
+  assert.deepEqual(timeline.sfx.filter(({ motion }) => motion === "chart").map(({ at }) => at), [5.25, 7]);
+  assert.ok(timeline.sfx.find(({ at }) => at === 0.5).volume < timeline.sfx.find(({ at }) => at === 2.5).volume);
+  assert.equal(timeline.sfx.find(({ at }) => at === 1.55).sound, "synth:pop");
+  assert.match(timeline.sfx.find(({ at }) => at === 5.25).sound, /^tick-\d+/u);
+  const muted = compileTimeline({ config: { ...config, soundDirection: false, sfx: { motion: "auto" } }, script, storyboard, timings });
+  assert.ok(!muted.timeline.sfx.some(({ motion }) => motion === "slam"));
+});
+
 test("a legacy project without director intent or sound direction keeps its timeline and audio manifest bytes", async (t) => {
   const fixture = example();
   t.after(() => rmSync(fixture.root, { recursive: true, force: true }));

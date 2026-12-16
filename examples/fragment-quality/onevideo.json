@@ -1,0 +1,17 @@
+{
+  "name": "fragment-quality",
+  "title": "折纸：两次对齐",
+  "pipeline": "graphics",
+  "style": "bright-play",
+  "aspect": "16:9",
+  "language": "zh-CN",
+  "fps": 24,
+  "targetSeconds": 12,
+  "drawn": true,
+  "soundDirection": true,
+  "music": { "preset": "pulse", "volume": 0.02, "duckTo": 0.012, "offset": 0 },
+  "sfx": { "transition": "auto", "motion": "auto", "volume": 0.35 },
+  "captions": { "style": "line", "preset": "clean-lower" },
+  "gates": { "minAssetsPerMinute": 0, "goodAssetsPerMinute": 0 },
+  "tts": { "provider": "fish-s3", "model": "relay/s3-pro", "voice": "female" }
+}

@@ -24,6 +24,7 @@ import { CAMERA_DEFAULT, boundaryTransition, normTransition } from "./transition
 import { createSfxCuePlan, overlaySound, resolveSfxSettings, slamWord } from "./sfx.mjs";
 import { alignSceneBoundaries, beatFrame } from "./rhythm.mjs";
 import { compileShots, hardCuts, laidOut, rampShots, stillShots } from "./shots.mjs";
+import { compileShotSourceTrack } from "../assets/shot-sources.mjs";
 import { MAX_STILL, OVERLAY_EFFECTS, screenEvents } from "./events.mjs";
 import { anchorNames } from "./anchors.mjs";
 import { inheritCanvasItems, resolveDeviceRects, resolvePropTimes, settledElement } from "./props.mjs";
@@ -72,7 +73,7 @@ export function compileWatermark(wm, { assetById, usedAssets, icons, errors, roo
   return w;
 }
 
-export function compileTimeline({ config, authoredConfig = config, script, storyboard, timings, assets, research, root, musicCatalog, visualOnly = false, fragments = null, blueprint = null, fragmentTarget }) {
+export function compileTimeline({ config, authoredConfig = config, script, storyboard, timings, assets, research, root, musicCatalog, visualOnly = false, fragments = null, blueprint = null, fragmentTarget, selectedSources }) {
   const errors = [];
   const warnings = [];
   const offscreenCredits = config.pipeline === "code-footage";
@@ -186,7 +187,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       return boundaryFrames.size > 0;
     } : undefined,
     dryHits: () => {
-      const dry = compileTimeline({ config: { ...config, music: { ...musicConfig, offset: 0 }, beats: { ...config.beats, snap: false } }, authoredConfig, script, storyboard, timings, assets, research, root, musicCatalog, visualOnly, fragments, blueprint });
+      const dry = compileTimeline({ config: { ...config, music: { ...musicConfig, offset: 0 }, beats: { ...config.beats, snap: false } }, authoredConfig, script, storyboard, timings, assets, research, root, musicCatalog, visualOnly, fragments, blueprint, selectedSources });
       return dry.timeline ? hardCuts(dry.timeline) : [];
     },
   });
@@ -295,6 +296,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
         }
       }
       if (before === accents.length) sfxPlan.overlay(ov, start, t, sb.id);
+      if (ov.sfx !== undefined) sfxPlan.excludeOverlayMotion(o);
       overlays.push(o);
     }
 
@@ -313,6 +315,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       return frame === undefined ? t : (frame - from) / fps;
     } : null;
     const actors = compileActors(sb.actors ?? [], { ...ctx, snapTime }, errors, `scene "${sb.id}"`);
+    const mouthTrack = actors.some((a) => a.kind === "character" && a.lipSync) ? voiceTake.mouthTrack(sb.id, fps, durationInFrames) : undefined;
     const layers = compileLayers(sb.layers ?? (fragment ? {} : undefined), { ...ctx, snapTime }, errors, `scene "${sb.id}"`, warnings);
     let inheritedCamera = false;
     // A canvas scene with `inherit` continues the previous canvas: same world, camera picks up
@@ -361,9 +364,13 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     if (sb.type === "canvas") lastCanvas = { items: props.items ?? [], path: props.path ?? [] };
     let shots;
     if (sb.shots) {
-      const res = compileShots(sb.shots, { ...ctx, gentle: laidOut(sb.type) });
+      const res = compileShots(sb.shots, { ...ctx, fps, gentle: laidOut(sb.type) });
       res.errors.forEach((e) => errors.push(`scene "${sb.id}" ${e}`));
       if (res.shots.length) shots = res.shots;
+    }
+    if (selectedSources?.has(sb.id)) {
+      const error = compileShotSourceTrack(shots, selectedSources.get(sb.id), fps, durationInFrames, props);
+      if (error) errors.push(`scene "${sb.id}" ${error}`);
     }
     if (sb.type === "footage" && props.ramp?.length && assetById.get(props.asset)?.kind === "image") {
       const s2 = rampShots(props.ramp, shots, duration);
@@ -425,6 +432,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
         ...(l.lineTimingSource === "imported-line" && { lineTimingSource: l.lineTimingSource }) })),
       props,
       ...(actors.length ? { actors } : {}),
+      ...(mouthTrack && { mouthTrack }),
       ...(layers && { layers }),
       ...(overlays.length ? { overlays } : {}),
       ...(shots ? { shots } : {}),
@@ -511,9 +519,10 @@ export function compileTimeline({ config, authoredConfig = config, script, story
   }
   const last = scenes[scenes.length - 1];
   if (last) last.transitionOut = { type: normTransition(last.exit)?.type === "cut" ? "cut" : "fade", frames: normTransition(last.exit)?.type === "cut" ? 0 : Math.round(0.6 * fps), tail: 0, direction: "left", nextOpaque: false };
-  const soundDirection = config.soundDirection === true ? compileSoundDirection(cut, scenes, fps, bridgeBeforeScene) : undefined;
+  const soundDirection = config.soundDirection === true
+    ? compileSoundDirection(cut, scenes, fps, { grid, bridges: bridgeBeforeScene }) : undefined;
   accents.sort((a, b) => a.frame - b.frame);
-  const sfx = visualOnly ? [] : sfxPlan.resolve(scenes, { root, errors, catalog, soundDirection, accents });
+  const sfx = visualOnly ? [] : sfxPlan.resolve(scenes, { root, errors, catalog, soundDirection, accents, theme });
   const music = visualOnly && sectionArc ? null : bgm.compile(scenes, warnings);
   if (!visualOnly && root && soundDirection && musicConfig?.enabled !== false && !music) errors.push("sound direction needs background music; run: onevideo render to prepare it or set music.enabled to false");
   const requestedMusicOffset = typeof musicConfig?.offset === "number" ? musicConfig.offset : music?.offset;

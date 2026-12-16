@@ -76,6 +76,7 @@
         "text": { "type": "string", "minLength": 1, "maxLength": 28 },
         "value": { "type": "integer", "minimum": 0, "maximum": 9999 },
         "idle": { "type": "boolean" },
+        "lipSync": { "type": "boolean" },
         "actions": { "type": "array", "maxItems": 48, "items": { "$ref": "#/$defs/actorAction" } }
       },
       "oneOf": [
@@ -89,8 +90,8 @@
       "required": ["type"],
       "additionalProperties": false,
       "properties": {
-        "type": { "enum": ["walk", "hop", "look", "point", "react", "emote", "drop", "throw", "spin", "wobble", "pop", "draw", "pulse", "orbit", "count"] },
-        "expression": { "enum": ["focus", "surprise", "delight"] },
+        "type": { "enum": ["walk", "hop", "look", "point", "react", "emote", "wave", "nod", "shrug", "drop", "throw", "spin", "wobble", "pop", "draw", "pulse", "orbit", "count"] },
+        "expression": { "enum": ["focus", "surprise", "delight", "thinking", "sad", "angry", "wink"] },
         "at": { "$ref": "#/$defs/when" },
         "cue": { "type": "string", "minLength": 1 },
         "offset": { "type": "number" },
@@ -435,6 +436,15 @@
         "chapterStyle": {
           "enum": ["bright-paper", "bright-play"],
           "description": "Visual style for this chapter until the next chapter marker; requires chapter"
+        },
+        "music": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "mood": { "type": "string", "minLength": 1 },
+            "energy": { "type": "integer", "minimum": 1, "maximum": 5 }
+          }
         },
         "cues": {
           "type": "object",
@@ -1020,6 +1030,21 @@
       "additionalProperties": false,
       "description": "one framing on the scene's shot track; cut = jump on this frame, else travel in `ease` s",
       "properties": {
+        "visualSource": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "footage": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+            "prompt": { "type": "string", "pattern": "\\S", "maxLength": 6000 },
+            "order": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "uniqueItems": true,
+              "items": { "enum": ["footage", "ai-image", "ai-video"] }
+            }
+          }
+        },
         "at": {
           "$ref": "#/$defs/when"
         },
@@ -2600,9 +2625,6 @@
     },
     "footage": {
       "type": "object",
-      "required": [
-        "asset"
-      ],
       "additionalProperties": false,
       "properties": {
         "grade": { "$ref": "#/$defs/grade" },
