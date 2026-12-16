@@ -33,7 +33,7 @@
 
 `onevideo validate` 会检查：numbers（旁白数字有出处）、captions（行宽）、budget（估算时长 vs targetSeconds，±12% 警告 / ±25% 报错）、question（旁白场景缺观众问题时警告）。
 
-审批：`onevideo approve script`。
+审批：普通项目用 `onevideo approve script`。如果项目有 `plan/blueprint.json`（或设置了 `mode: "fragmented"`），用 `onevideo approve blueprint` 一并签核脚本与片段蓝图；改任一文件后都需要重新签核。
 
 ## 可选：上游脚本草案（U3）
 
