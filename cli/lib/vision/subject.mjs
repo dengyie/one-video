@@ -7,7 +7,7 @@ import { gradeLuma, gradeRgbLuminance, resolveGrade } from "../../../shared/grad
 import { mediaColorTransform } from "../../../shared/media-color.mjs";
 import { mediaFillFraming } from "../../../shared/media-framing.mjs";
 import { mediaDimTransmission } from "../../../shared/mediadim.mjs";
-import { footageTime, mediaFrame } from "../../../shared/media-timing.mjs";
+import { footageTime, mediaFrame, sourceShotAt } from "../../../shared/media-timing.mjs";
 import { backdropMediaMotion, backgroundMotion } from "../../../shared/background-motion.mjs";
 
 // Depth relative to its row median: a floor or water plane (near at the bottom, even across the
@@ -47,22 +47,24 @@ export function coverPoint(p, aw, ah, fw, fh) {
 }
 
 // The layer a scene's subject lives on: footage/parallax content, else its media backdrop.
-function subjectLayer(scene, assets) {
+function subjectLayer(scene, assets, fps, t) {
   const fill = scene.type === "footage" || scene.type === "parallax";
-  const id = fill ? scene.props?.asset : scene.backdrop?.asset;
+  const shot = scene.type === "footage" ? sourceShotAt(scene.props?.sourceShots, Math.round(t * fps)) : undefined;
+  const id = shot?.asset ?? (fill ? scene.props?.asset : scene.backdrop?.asset);
   const a = id && assets[id];
-  return a ? { a, fill, start: (fill ? scene.props.startFrom : scene.backdrop.startFrom) ?? 0 } : null;
+  return a ? { a, fill, shot, start: (fill ? scene.props.startFrom : scene.backdrop.startFrom) ?? 0 } : null;
 }
 
 // Source frame (1-based, of a video asset) shown at scene time t.
 function sourceFrame(scene, layer, fps, t) {
-  const s = scene.type === "footage" ? footageTime(t, layer.start, scene.props.ramp, fps) : layer.start + t;
+  const s = layer.shot ? Math.max(0, Math.round(t * fps) - layer.shot.frame) / fps
+    : scene.type === "footage" ? footageTime(t, layer.start, scene.props.ramp, fps) : layer.start + t;
   return mediaFrame(s, layer.a.fps ?? 30, layer.a.frames);
 }
 
 // Depth map of a compiled scene's subject layer at scene time t: { width, height, pixels, fill } or null.
 export function depthAt(root, scene, assets, fps, t) {
-  const layer = subjectLayer(scene, assets);
+  const layer = subjectLayer(scene, assets, fps, t);
   if (!root || !layer?.a.depth) return null;
   let file = join(root, "public", layer.a.depth);
   if (layer.a.kind === "video") {
@@ -74,7 +76,7 @@ export function depthAt(root, scene, assets, fps, t) {
 }
 
 function lumaGridAt(root, scene, assets, fps, t, projectGrade) {
-  const layer = subjectLayer(scene, assets);
+  const layer = subjectLayer(scene, assets, fps, t);
   if (!root || !layer?.a.luma) return null;
   const file = join(root, "public", layer.a.luma);
   const stat = statSync(file, { throwIfNoEntry: false });

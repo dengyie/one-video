@@ -1026,6 +1026,21 @@
       "additionalProperties": false,
       "description": "one framing on the scene's shot track; cut = jump on this frame, else travel in `ease` s",
       "properties": {
+        "visualSource": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "footage": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+            "prompt": { "type": "string", "pattern": "\\S", "maxLength": 6000 },
+            "order": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 3,
+              "uniqueItems": true,
+              "items": { "enum": ["footage", "ai-image", "ai-video"] }
+            }
+          }
+        },
         "at": {
           "$ref": "#/$defs/when"
         },
@@ -2548,9 +2563,6 @@
     },
     "footage": {
       "type": "object",
-      "required": [
-        "asset"
-      ],
       "additionalProperties": false,
       "properties": {
         "grade": { "$ref": "#/$defs/grade" },

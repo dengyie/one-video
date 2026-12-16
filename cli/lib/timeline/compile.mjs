@@ -24,6 +24,7 @@ import { CAMERA_DEFAULT, boundaryTransition, normTransition } from "./transition
 import { createSfxCuePlan, overlaySound, resolveSfxSettings, slamWord } from "./sfx.mjs";
 import { alignSceneBoundaries, beatFrame } from "./rhythm.mjs";
 import { compileShots, hardCuts, laidOut, rampShots, stillShots } from "./shots.mjs";
+import { compileShotSourceTrack } from "../assets/shot-sources.mjs";
 import { MAX_STILL, OVERLAY_EFFECTS, screenEvents } from "./events.mjs";
 import { anchorNames } from "./anchors.mjs";
 import { inheritCanvasItems, resolveDeviceRects, resolvePropTimes, settledElement } from "./props.mjs";
@@ -71,7 +72,7 @@ export function compileWatermark(wm, { assetById, usedAssets, icons, errors, roo
   return w;
 }
 
-export function compileTimeline({ config, authoredConfig = config, script, storyboard, timings, assets, research, root, musicCatalog, visualOnly = false, fragments = null, blueprint = null, fragmentTarget }) {
+export function compileTimeline({ config, authoredConfig = config, script, storyboard, timings, assets, research, root, musicCatalog, visualOnly = false, fragments = null, blueprint = null, fragmentTarget, selectedSources }) {
   const errors = [];
   const warnings = [];
   const offscreenCredits = config.pipeline === "code-footage";
@@ -185,7 +186,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       return boundaryFrames.size > 0;
     } : undefined,
     dryHits: () => {
-      const dry = compileTimeline({ config: { ...config, music: { ...musicConfig, offset: 0 }, beats: { ...config.beats, snap: false } }, authoredConfig, script, storyboard, timings, assets, research, root, musicCatalog, visualOnly, fragments, blueprint });
+      const dry = compileTimeline({ config: { ...config, music: { ...musicConfig, offset: 0 }, beats: { ...config.beats, snap: false } }, authoredConfig, script, storyboard, timings, assets, research, root, musicCatalog, visualOnly, fragments, blueprint, selectedSources });
       return dry.timeline ? hardCuts(dry.timeline) : [];
     },
   });
@@ -357,9 +358,13 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     if (sb.type === "canvas") lastCanvas = { items: props.items ?? [], path: props.path ?? [] };
     let shots;
     if (sb.shots) {
-      const res = compileShots(sb.shots, { ...ctx, gentle: laidOut(sb.type) });
+      const res = compileShots(sb.shots, { ...ctx, fps, gentle: laidOut(sb.type) });
       res.errors.forEach((e) => errors.push(`scene "${sb.id}" ${e}`));
       if (res.shots.length) shots = res.shots;
+    }
+    if (selectedSources?.has(sb.id)) {
+      const error = compileShotSourceTrack(shots, selectedSources.get(sb.id), fps, durationInFrames, props);
+      if (error) errors.push(`scene "${sb.id}" ${error}`);
     }
     if (sb.type === "footage" && props.ramp?.length && assetById.get(props.asset)?.kind === "image") {
       const s2 = rampShots(props.ramp, shots, duration);

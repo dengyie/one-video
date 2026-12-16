@@ -59,7 +59,7 @@ export function drawnGate(storyboard, assets, config) {
   return pipelinePolicyGate(storyboard, null, config, assets, { mode: "drawn-only" });
 }
 
-export function pipelinePolicyGate(storyboard, script, config, assets, { mode, fragment, timeline } = {}) {
+export function pipelinePolicyGate(storyboard, script, config, assets, { mode, fragment, timeline, selectedSources } = {}) {
   const definition = fragment?.pipelineDef;
   const policy = definition?.assetPolicy ?? (mode === "drawn-only" ? { mode } : config.pipeline === "code-footage"
     ? { mode: "required-mixed", requireMediaAsset: true, requireDrawnExplanation: true }
@@ -70,7 +70,7 @@ export function pipelinePolicyGate(storyboard, script, config, assets, { mode, f
   let pictured = false;
   for (const sc of storyboard.scenes ?? []) {
     const material = classifySceneMaterial(sc, assetsById);
-    if (!timeline) pictured ||= material.pictured;
+    if (!timeline) pictured ||= material.pictured || Boolean(selectedSources?.get(sc.id)?.size);
     if (definition && !definition.allowedScenes.includes(sc.type)) {
       out.push(issue("error", "fragment-pipeline", `scene "${sc.id}": scene type "${sc.type}" is not allowed in pipeline "${fragment.pipeline}"`));
     }
@@ -145,7 +145,7 @@ export function numbersGate(script, research, config = {}) {
   return out;
 }
 
-export function storyboardGate(storyboard, script, config, assets, { timeline, fragmented = false, wholeCut = true } = {}) {
+export function storyboardGate(storyboard, script, config, assets, { timeline, fragmented = false, wholeCut = true, selectedSources } = {}) {
   const g = { ...GATE_DEFAULTS, ...(config.gates ?? {}) };
   const out = [];
   const ids = script.scenes.map((s) => s.id);
@@ -170,7 +170,7 @@ export function storyboardGate(storyboard, script, config, assets, { timeline, f
   }
 
   const assetIds = new Set((assets?.items ?? []).map((a) => a.id));
-  if (!fragmented) out.push(...pipelinePolicyGate(storyboard, script, config, assets, { timeline }));
+  if (!fragmented) out.push(...pipelinePolicyGate(storyboard, script, config, assets, { timeline, selectedSources }));
   for (const sb of storyboard.scenes) {
     const sc = script.scenes.find((s) => s.id === sb.id);
     if (!sc) continue;
