@@ -1,0 +1,50 @@
+{
+  "scenes": [
+    {
+      "id": "hello",
+      "type": "canvas",
+      "enter": "cut",
+      "camera": "static",
+      "hold": 0.65,
+      "header": { "title": "小芽的表演练习", "subtitle": "01 / 问好" },
+      "props": { "floor": false, "items": [] },
+      "layers": { "background": { "depth": 0.05 }, "content": {}, "animation": {}, "fx": {} },
+      "actors": [
+        { "id": "hello-card", "kind": "word", "x": 0.73, "y": 0.47, "size": 0.38, "text": "你好！", "color": "#ffe184",
+          "actions": [{ "type": "pop", "at": "你好" }] },
+        { "id": "hero", "kind": "character", "shape": "sprout", "x": 0.35, "y": 0.5, "size": 0.52, "color": "#9ce2c4", "lipSync": true,
+          "actions": [
+            { "type": "wave", "at": "你好", "direction": "left", "duration": 1.25 },
+            { "type": "emote", "expression": "delight", "at": "你好", "duration": 1.4 },
+            { "type": "emote", "expression": "thinking", "at": "想一想", "duration": 1.3 },
+            { "type": "nod", "at": { "phrase": "想一想", "offset": 0.28 } }
+          ] }
+      ],
+      "sfx": [{ "sound": "synth:pop", "at": "你好", "volume": 0.25 }]
+    },
+    {
+      "id": "answer",
+      "type": "canvas",
+      "enter": "cut",
+      "camera": "static",
+      "hold": 0.8,
+      "header": { "title": "小芽的表演练习", "subtitle": "02 / 找到答案" },
+      "props": { "floor": false, "items": [] },
+      "layers": { "background": { "depth": 0.05 }, "content": {}, "animation": {}, "fx": {} },
+      "actors": [
+        { "id": "answer-star", "kind": "icon", "shape": "star", "x": 0.735, "y": 0.49, "size": 0.22, "color": "#ffe184",
+          "actions": [{ "type": "pop", "at": "找到了" }, { "type": "pulse", "at": "就在这儿" }] },
+        { "id": "hero", "kind": "character", "shape": "sprout", "x": 0.35, "y": 0.5, "size": 0.52, "color": "#9ce2c4", "lipSync": true,
+          "actions": [
+            { "type": "shrug", "at": "答案在哪儿", "duration": 1.1 },
+            { "type": "emote", "expression": "thinking", "at": "答案在哪儿", "duration": 1.1 },
+            { "type": "hop", "at": "找到了", "dx": 0, "height": 0.055 },
+            { "type": "emote", "expression": "surprise", "at": "找到了", "duration": 0.9 },
+            { "type": "point", "at": "就在这儿", "duration": 1.2 },
+            { "type": "emote", "expression": "wink", "at": { "phrase": "就在这儿", "offset": 0.4 } }
+          ] }
+      ],
+      "sfx": [{ "sound": "synth:chime", "at": "找到了", "volume": 0.32 }]
+    }
+  ]
+}

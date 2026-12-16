@@ -3,6 +3,7 @@ import { clampT, r3 } from "./util.mjs";
 
 const kinds = {
   walk: "character", hop: "character", look: "character", point: "character", react: "character", emote: "character",
+  wave: "character", nod: "character", shrug: "character",
   draw: "icon", count: "badge",
 };
 const shapes = { character: ["sprout", "spark"], prop: ["orb", "heart", "star"], icon: ["bolt", "heart", "star", "check"] };
@@ -16,6 +17,7 @@ export function compileActors(actors, ctx, errors, where) {
   return actors.map((a) => {
     const label = `${where} actor "${a.id}"`;
     if (a.shape && !shapes[a.kind]?.includes(a.shape)) errors.push(`${label}: shape "${a.shape}" is not available for ${a.kind}`);
+    if (a.lipSync !== undefined && a.kind !== "character") errors.push(`${label}: lipSync requires a character actor`);
     if (a.parent && a.space) errors.push(`${label}: only a root actor may specify space`);
     const seen = new Set([a.id]);
     for (let parent = a.parent; parent; parent = byId.get(parent).parent) {

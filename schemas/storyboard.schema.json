@@ -76,6 +76,7 @@
         "text": { "type": "string", "minLength": 1, "maxLength": 28 },
         "value": { "type": "integer", "minimum": 0, "maximum": 9999 },
         "idle": { "type": "boolean" },
+        "lipSync": { "type": "boolean" },
         "actions": { "type": "array", "maxItems": 48, "items": { "$ref": "#/$defs/actorAction" } }
       },
       "oneOf": [
@@ -89,8 +90,8 @@
       "required": ["type"],
       "additionalProperties": false,
       "properties": {
-        "type": { "enum": ["walk", "hop", "look", "point", "react", "emote", "drop", "throw", "spin", "wobble", "pop", "draw", "pulse", "orbit", "count"] },
-        "expression": { "enum": ["focus", "surprise", "delight"] },
+        "type": { "enum": ["walk", "hop", "look", "point", "react", "emote", "wave", "nod", "shrug", "drop", "throw", "spin", "wobble", "pop", "draw", "pulse", "orbit", "count"] },
+        "expression": { "enum": ["focus", "surprise", "delight", "thinking", "sad", "angry", "wink"] },
         "at": { "$ref": "#/$defs/when" },
         "cue": { "type": "string", "minLength": 1 },
         "offset": { "type": "number" },

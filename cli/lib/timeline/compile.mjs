@@ -310,6 +310,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       return frame === undefined ? t : (frame - from) / fps;
     } : null;
     const actors = compileActors(sb.actors ?? [], { ...ctx, snapTime }, errors, `scene "${sb.id}"`);
+    const mouthTrack = actors.some((a) => a.kind === "character" && a.lipSync) ? voiceTake.mouthTrack(sb.id, fps, durationInFrames) : undefined;
     const layers = compileLayers(sb.layers, { ...ctx, snapTime }, errors, `scene "${sb.id}"`, warnings);
     let inheritedCamera = false;
     // A canvas scene with `inherit` continues the previous canvas: same world, camera picks up
@@ -426,6 +427,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
         ...(l.lineTimingSource === "imported-line" && { lineTimingSource: l.lineTimingSource }) })),
       props,
       ...(actors.length ? { actors } : {}),
+      ...(mouthTrack && { mouthTrack }),
       ...(layers && { layers }),
       ...(overlays.length ? { overlays } : {}),
       ...(shots ? { shots } : {}),

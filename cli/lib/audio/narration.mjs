@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readJson } from "../core/project.mjs";
+import { estimatedMouthEnvelope, mouthEnvelope } from "./mouth.mjs";
 import { findPauses, readWav, toMono } from "./wav.mjs";
 
 const timelineTakes = new WeakMap();
@@ -57,6 +58,16 @@ export function resolveNarration(timings, root) {
       } catch {
         return [];
       }
+    },
+    mouthTrack(id, fps, frames) {
+      const take = timings?.scenes?.[id];
+      if (root && take?.file && !timings.estimated) {
+        try {
+          const wav = readWav(join(root, "public", take.file));
+          if (wav.samples.length && wav.channels > 0 && wav.sampleRate > 0) return mouthEnvelope(wav, fps, frames);
+        } catch { /* Preview may have timings but no playable narration. */ }
+      }
+      return estimatedMouthEnvelope(take?.lines ?? [], fps, frames);
     },
     timelineVoice(hasSpeech) {
       return {
