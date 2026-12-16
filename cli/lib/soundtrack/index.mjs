@@ -73,6 +73,7 @@ export async function prepareDirectedMusic(project, { context, catalog = loadMus
     }
     if (!existsSync(preparedMusicPath(project, music ?? {}))) return false;
     await prepareProvidedPlayback(project.root, music);
+    if (music?.file) await ensureMusicBeats(project.root, music);
     return true;
   };
   if (authored.track || authored.file || (!fragments.length && !authored.allowRemote && effective === project.config.music)) {
