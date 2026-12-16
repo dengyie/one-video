@@ -291,6 +291,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
         }
       }
       if (before === accents.length) sfxPlan.overlay(ov, start, t, sb.id);
+      if (ov.sfx !== undefined) sfxPlan.excludeOverlayMotion(o);
       overlays.push(o);
     }
 
@@ -506,9 +507,10 @@ export function compileTimeline({ config, authoredConfig = config, script, story
   }
   const last = scenes[scenes.length - 1];
   if (last) last.transitionOut = { type: normTransition(last.exit)?.type === "cut" ? "cut" : "fade", frames: normTransition(last.exit)?.type === "cut" ? 0 : Math.round(0.6 * fps), tail: 0, direction: "left", nextOpaque: false };
-  const soundDirection = config.soundDirection === true ? compileSoundDirection(cut, scenes, fps, bridgeBeforeScene) : undefined;
+  const soundDirection = config.soundDirection === true
+    ? compileSoundDirection(cut, scenes, fps, { grid, bridges: bridgeBeforeScene }) : undefined;
   accents.sort((a, b) => a.frame - b.frame);
-  const sfx = visualOnly ? [] : sfxPlan.resolve(scenes, { root, errors, catalog, soundDirection, accents });
+  const sfx = visualOnly ? [] : sfxPlan.resolve(scenes, { root, errors, catalog, soundDirection, accents, theme });
   const music = visualOnly && sectionArc ? null : bgm.compile(scenes, warnings);
   if (!visualOnly && root && soundDirection && musicConfig?.enabled !== false && !music) errors.push("sound direction needs background music; run: onevideo render to prepare it or set music.enabled to false");
   const requestedMusicOffset = typeof musicConfig?.offset === "number" ? musicConfig.offset : music?.offset;

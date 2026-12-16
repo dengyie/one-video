@@ -513,6 +513,10 @@
           "minLength": 1,
           "description": "preferred catalog mood for automatic sound direction"
         },
+        "allowRemote": {
+          "type": "boolean",
+          "description": "allow sound direction to download eligible hash-pinned catalog tracks"
+        },
         "seed": {
           "type": "integer"
         },

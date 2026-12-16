@@ -2,7 +2,7 @@
 // (the rhythm gate and look's note checks read it; the compiler fills long still stretches from it).
 import { weakMove } from "./shots.mjs";
 import { linePointTimes, lineSegmentStart } from "../../../shared/line-reveal.mjs";
-import { paceOf, TITLE_DETAIL } from "../../../shared/reveal.mjs";
+import { paceOf, revealAt, TITLE_DETAIL } from "../../../shared/reveal.mjs";
 
 // Longest stretch with nothing new on screen before it reads as a stall (gates.maxStill).
 export const MAX_STILL = 4.5;
@@ -38,6 +38,24 @@ export const racePeriods = (sc) => periodTimes(sc.props?.periods?.length ?? 0, s
   const t = sc.cues?.[sc.props?.periodCues?.[k]];
   return Number.isFinite(t) ? t : undefined;
 });
+
+function linePoints(sc) {
+  const n = Math.max(sc.props.pointCues.length, ...(sc.props.series ?? []).map((s) => s.points.length));
+  return linePointTimes(sc, n, sc.props.pointCues, sc.cues?.[sc.props.drawCue] ?? 0.5) ?? [];
+}
+
+export function dataMotionEvents(sc) {
+  const { type, props = {}, theme } = sc;
+  if (type === "bar-race") return racePeriods(sc).slice(1).map((t) => ({ t, role: "chart" }));
+  if (type === "line-chart" && Array.isArray(props.pointCues)) {
+    return linePoints(sc).slice(1).map((t) => ({ t, role: "chart" }));
+  }
+  const items = type === "stat-cards" ? props.cards : type === "bar-compare" ? props.items : undefined;
+  return (items ?? []).map(({ cue }, i) => ({
+    t: revealAt(sc, paceOf(theme?.motion?.pace), i, items.length, cue),
+    role: "counter",
+  }));
+}
 
 // Every string a scene's props, overlays or shots carry: a cue no element names (a compare side
 // with no `cue`, a name left over from an edit) changes nothing on screen.
@@ -81,8 +99,7 @@ export function screenEvents(timeline) {
       racePeriods(sc).slice(1).forEach((t) => at(t, "prop"));
     }
     if (sc.type === "line-chart" && Array.isArray(sc.props?.pointCues)) {
-      const n = Math.max(sc.props.pointCues.length, ...(sc.props.series ?? []).map((s) => s.points.length));
-      const T = linePointTimes(sc, n, sc.props.pointCues, sc.cues?.[sc.props.drawCue] ?? 0.5) ?? [];
+      const T = linePoints(sc);
       for (let k = 1; k < T.length; k++) at(lineSegmentStart(T[k - 1], T[k]), "prop");
     }
   }

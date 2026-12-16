@@ -10,13 +10,14 @@ import { ffmpeg } from "../cli/lib/core/ffmpeg.mjs";
 import { readJson, writeJson } from "../cli/lib/core/project.mjs";
 import { estimatedTimings, example, ROOT } from "./helpers.mjs";
 
-function fixture(t) {
+function fixture(t, { fragmentMusic } = {}) {
   const ex = example({ media: [] });
   t.after(() => rmSync(ex.root, { recursive: true, force: true }));
   const path = (...parts) => join(ex.root, ...parts);
   const config = { ...ex.config, music: { preset: "pulse", offset: "auto" }, sfx: {}, tts: { provider: "fish-s3", unit: "scene" } };
   for (const scene of ex.storyboard.scenes) delete scene.sfx;
   ex.storyboard.scenes[0].sfx = [{ sound: "synth:tick", at: 0 }];
+  if (fragmentMusic) ex.storyboard.scenes[0].music = fragmentMusic;
   const save = () => {
     writeJson(path("onevideo.json"), config);
     writeJson(path("plan", "script.json"), ex.script);
@@ -208,6 +209,44 @@ test("alternate BGM uses the existing grid for a looping track and does not publ
   run("music", "--duration", "1");
   assert.match(run("bgm", "--aspect", "9:16").stderr, /story score for this cut has not been rendered yet/);
   assert.equal(readFileSync(manifest, "utf8"), before);
+});
+
+test("directed BGM analyzes a provided file before compiling an alternate cut", async (t) => {
+  const { path, config, save, time, run } = fixture(t, { fragmentMusic: { energy: 3 } });
+  config.soundDirection = true;
+  config.music = { file: "music/short.wav" };
+  save();
+  await time();
+  writeWav(path("public", "music", "short.wav"), {
+    samples: Int16Array.from({ length: 16000 }, (_, n) => Math.round(Math.sin(n * Math.PI * 0.11) * 8000)),
+    sampleRate: 8000, channels: 1,
+  });
+  run("bgm");
+  const { tracks } = readJson(path("plan", "audio", "main.json"));
+  const [asset] = tracks.find(({ role }) => role === "music").assets;
+  assert.ok(existsSync(path(`${asset.path}.beats.json`)));
+  run("bgm", "--aspect", "9:16");
+  const manifest = readJson(path("plan", "audio", "main-9x16.json"));
+  assert.equal(manifest.tracks.find(({ role }) => role === "music").assets[0].sha256, asset.sha256);
+});
+
+test("directed BGM reports a missing explicit track or file instead of selecting another bed", async (t) => {
+  const { path, config, save, time } = fixture(t, { fragmentMusic: { mood: "hopeful" } });
+  config.soundDirection = true;
+  for (const [music, error] of [
+    [{ track: "missing-explicit-track" }, /unknown music track "missing-explicit-track"/],
+    [{ file: "music/missing-explicit.wav" }, /music.file public\/music\/missing-explicit\.wav is missing/],
+  ]) {
+    config.music = music;
+    save();
+    await time();
+    const result = spawnSync(process.execPath, [join(ROOT, "cli", "onevideo.mjs"), "bgm"], {
+      cwd: path(), encoding: "utf8", env: { ...process.env, ONEVIDEO_MUSIC_CACHE: path("music-cache") },
+    });
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, error);
+    assert.equal(existsSync(path("plan", "music-selection.json")), false);
+  }
 });
 
 test("alternate BGM accepts an AAC beat cache that reaches into decoded padding", async (t) => {

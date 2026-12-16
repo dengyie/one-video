@@ -9,6 +9,46 @@ export function soundDirectionCue(type, beat, cues = {}) {
   if (!isCredits(type, beat)) return (BEAT_ANCHORS[beat] ?? ["reveal"]).find((name) => Object.hasOwn(cues, name));
 }
 
+function intensitySteps(cut, fps, { beats = [], downbeats = [] }) {
+  if (!cut.some(({ sb }) => sb.music?.energy != null)) return [];
+  const nearest = (grid, frame, radius, after, before) => grid.reduce((best, beat) => {
+    const at = Math.round(beat * fps);
+    return at > after && at < before && Math.abs(at - frame) <= radius &&
+      (best == null || Math.abs(at - frame) < Math.abs(best - frame)) ? at : best;
+  }, undefined);
+  const steps = [];
+  for (const { sb, from, durationInFrames } of cut) {
+    const gain = 0.5 + 0.1 * (sb.music?.energy ?? 5);
+    if (steps.at(-1)?.gain === gain) continue;
+    const after = steps.at(-1)?.frame ?? -1;
+    const before = from + durationInFrames;
+    const frame = from === 0 ? 0 : nearest(downbeats, from, fps / 2, after, before) ??
+      nearest(beats, from, fps / 4, after, before) ?? from;
+    steps.push({ frame, gain });
+  }
+  return steps;
+}
+
+function shapeMusic(windows, steps, from, fps, cue) {
+  const levels = cue === "lift" ? [0.55, 0.7, 0.85, 1] : cue === "drop" ? [1, 0.85, 0.7, 0.55] : [];
+  if (!steps.length && !levels.length) return windows;
+  const step = Math.max(1, Math.round(fps / 4));
+  const bridgeEnd = from + levels.length * step;
+  const points = [
+    ...levels.map((_, i) => from + (i + 1) * step),
+    ...steps.map(({ frame }) => frame).filter((frame) => frame > bridgeEnd),
+  ];
+  return windows.flatMap((window) => {
+    const edges = [window.fromFrame, ...points
+      .filter((frame) => window.fromFrame < frame && frame < window.toFrame), window.toFrame];
+    return edges.slice(0, -1).map((fromFrame, i) => {
+      const bridgeGain = levels[Math.floor((fromFrame - from) / step)];
+      const gain = bridgeGain ?? steps.findLast(({ frame }) => frame <= fromFrame)?.gain ?? 1;
+      return { ...window, fromFrame, toFrame: edges[i + 1], gain: window.gain * gain };
+    });
+  });
+}
+
 function gainWindows(from, end, speech, silent, duckGain) {
   const points = [...new Set([from, end, ...silent.flat(), ...speech.flat()])].sort((a, b) => a - b);
   const windows = [];
@@ -23,21 +63,8 @@ function gainWindows(from, end, speech, silent, duckGain) {
   return windows;
 }
 
-function bridgeMusic(windows, from, fps, cue) {
-  if (cue !== "lift" && cue !== "drop") return windows;
-  const step = Math.max(1, Math.round(fps / 4));
-  const points = [1, 2, 3, 4].map((n) => from + n * step);
-  const levels = cue === "lift" ? [0.55, 0.7, 0.85, 1] : [1, 0.85, 0.7, 0.55];
-  return windows.flatMap((window) => {
-    const edges = [window.fromFrame, ...points.filter((p) => window.fromFrame < p && p < window.toFrame), window.toFrame];
-    return edges.slice(0, -1).map((fromFrame, i) => {
-      const phase = points.findIndex((p) => fromFrame < p);
-      return { ...window, fromFrame, toFrame: edges[i + 1], gain: window.gain * (levels[phase] ?? 1) };
-    });
-  });
-}
-
-export function compileSoundDirection(cut, scenes, fps, bridges = new Map()) {
+export function compileSoundDirection(cut, scenes, fps, { grid = {}, bridges = new Map() } = {}) {
+  const intensity = intensitySteps(cut, fps, grid);
   return {
     version: 1,
     listening: "not_checked",
@@ -72,7 +99,8 @@ export function compileSoundDirection(cut, scenes, fps, bridges = new Map()) {
         sceneId: sb.id, fromFrame: from, toFrame: end,
         reason: credits ? "source-reading" : sc.beat ?? (evidence ? "evidence" : chapter ? "chapter" : "scene"),
         ...(anchor && { anchor }),
-        music: bridgeMusic(gainWindows(from, end, speech, silent, evidence ? 0.5 : 1), from, fps, bridges.get(sb.id)?.musicCue),
+        music: shapeMusic(gainWindows(from, end, speech, silent, evidence ? 0.5 : 1), intensity,
+          from, fps, bridges.get(sb.id)?.musicCue),
         sfx: {
           maxAutomatic: !credits && anchor && sc.beat !== "landing" ? 1 : 0,
           windows: gainWindows(from, end, speech, credits ? [[from, end]] : [[tail, end]], evidence ? 0.25 : 0.4),
