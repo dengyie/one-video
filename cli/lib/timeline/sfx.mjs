@@ -161,13 +161,15 @@ export function createSfxCuePlan(config, fps, { automaticLimit = Infinity } = {}
       }
     },
     boundaryAccent(b) {
-      const sound = b.sfx !== undefined ? b.sfx : cfg.transition === null && config?.transition === null
-        ? null : transitionSfx(cfg.transition, b.type) ?? undefined;
+      const transition = config?.transition;
+      const muted = transition === null || (transition && typeof transition === "object" &&
+        (Object.hasOwn(transition, b.type) ? transition[b.type] : transition["*"]) === null);
+      const sound = b.sfx !== undefined ? b.sfx : muted ? null : transitionSfx(cfg.transition, b.type) ?? undefined;
       return { ...(sound !== undefined && { sound }), ...(b.bridgeSound && { bridgeSound: true }), volume: r3(cfg.volume * 0.7) };
     },
     resolve(scenes, { root, errors, catalog, soundDirection, accents = [], theme }) {
       const direction = soundDirection && directedSfx(soundDirection, fps);
-      const accentFrames = new Set(accents.map(({ frame }) => frame));
+      const accentFrames = new Set(accents.filter(({ sound }) => sound !== null).map(({ frame }) => frame));
       const separate = (c) => ownership.get(c).authored || !accentFrames.has(Math.round(c.at * fps));
       const scheduled = cues.filter((c) => separate(c) && (!direction || ownership.get(c).authored && direction.apply(c, ownership.get(c))));
       const occupied = new Set(scheduled.map(({ at }) => Math.round(at * fps)));

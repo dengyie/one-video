@@ -166,7 +166,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
       const settled = alignFragmentBoundaries(cut, fragmentStartByScene, { fps, subdivision, gridAt: fragmentGrid });
       for (const [scene, frame] of settled.starts) boundaryFrames.set(scene, frame);
       beatLengths = settled.beatLengths;
-      if (!visualOnly && (config.beats?.fragments || settled.missed.length < fragmentList.length)) {
+      if (!visualOnly && (config.beats?.fragments || settled.matched)) {
         for (const scene of settled.missed) errors.push(`scene "${scene}": no future music beat for fragment ending; prepare BGM or set beats.bpm`);
       }
     }

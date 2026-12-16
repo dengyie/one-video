@@ -30,12 +30,13 @@ export function alignFragmentBoundaries(cut, fragmentStarts, { fps, subdivision,
   const starts = new Map();
   const beatLengths = new Map();
   const missed = [];
+  let matched = false;
   let padding = 0;
   for (const [i, scene] of cut.entries()) {
     scene.from += padding;
     scene.start = Math.round(scene.from * 1000 / fps) / 1000;
     const next = cut[i + 1];
-    if (next && !fragmentStarts.has(next.id)) continue;
+    if (next && (!fragmentStarts.has(next.id) || next.sb?.snap === false)) continue;
     const end = scene.from + scene.durationInFrames;
     const { beats, downbeats } = gridAt(scene, end / fps);
     const pulse = subdivision === "bar" && downbeats.length ? downbeats : beats;
@@ -44,6 +45,7 @@ export function alignFragmentBoundaries(cut, fragmentStarts, { fps, subdivision,
       missed.push(scene.id);
       continue;
     }
+    matched = true;
     const frame = Math.round(beat * fps);
     padding += frame - end;
     scene.durationInFrames += frame - end;
@@ -54,7 +56,7 @@ export function alignFragmentBoundaries(cut, fragmentStarts, { fps, subdivision,
       if (length !== undefined) beatLengths.set(next.id, length);
     }
   }
-  return { starts, beatLengths, missed };
+  return { starts, beatLengths, missed, matched };
 }
 
 export function alignSceneBoundaries(cut, grid, sceneGrid, locked = new Set()) {
