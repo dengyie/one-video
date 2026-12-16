@@ -9,7 +9,7 @@
   "allowedScenes": [
     "title", "chapter", "headline", "canvas", "timeline", "tableau",
     "stat-cards", "bar-compare", "line-chart", "share", "compare",
-    "unit-grid", "scale-compare", "quote"
+    "unit-grid", "scale-compare", "quote", "paper-explainer", "data-animation"
   ],
   "assetPolicy": {
     "mode": "drawn-only",

@@ -369,6 +369,9 @@
             "parallax",
             "canvas",
             "tableau",
+            "paper-explainer",
+            "collage",
+            "data-animation",
             "device",
             "match-cut"
           ]
@@ -1114,6 +1117,64 @@
     }
   },
   "props": {
+    "paper-explainer": {
+      "type": "object",
+      "required": ["title", "pieces"],
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "pieces": {
+          "type": "array", "minItems": 2, "maxItems": 3,
+          "items": {
+            "type": "object", "required": ["label", "shape"], "additionalProperties": false,
+            "properties": {
+              "label": { "type": "string", "minLength": 1, "maxLength": 18 },
+              "shape": { "enum": ["drop", "leaf", "sun", "cloud", "spark"] },
+              "cue": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
+    "collage": {
+      "type": "object",
+      "required": ["title", "pieces"],
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "pieces": {
+          "type": "array", "minItems": 2, "maxItems": 3,
+          "items": {
+            "type": "object", "required": ["asset"], "additionalProperties": false,
+            "properties": {
+              "asset": { "type": "string", "minLength": 1 },
+              "label": { "type": "string", "minLength": 1, "maxLength": 18 },
+              "cue": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
+    "data-animation": {
+      "type": "object",
+      "required": ["title", "unit", "series"],
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "unit": { "type": "string", "pattern": "\\S", "maxLength": 12 },
+        "series": {
+          "type": "array", "minItems": 2, "maxItems": 4,
+          "items": {
+            "type": "object", "required": ["label", "value"], "additionalProperties": false,
+            "properties": {
+              "label": { "type": "string", "minLength": 1, "maxLength": 18 },
+              "value": { "type": "number", "minimum": 0, "maximum": 1000000000000 },
+              "cue": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
     "title": {
       "type": "object",
       "required": [

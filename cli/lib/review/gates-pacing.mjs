@@ -4,6 +4,7 @@ import { normalizeForMatch } from "../core/text.mjs";
 import { OVERLAY_EFFECTS, REFRAMING, named, propTimes, sameDevice, sameWorld, screenEvents } from "../timeline/index.mjs";
 import { LAID_OUT_ZOOM, laidOut, weakMove } from "../timeline/shots.mjs";
 import { CUE_LEAD, phraseTime } from "../timeline/cues.mjs";
+import { fragmentDef } from "../timeline/fragments.mjs";
 import { numberReveals } from "./reveals.mjs";
 import { GATE_DEFAULTS, issue } from "./issue.mjs";
 
@@ -19,7 +20,7 @@ const uncued = (v) => Array.isArray(v)
 export function openingGate(timeline, config) {
   const g = { ...GATE_DEFAULTS, ...(config.gates ?? {}) };
   const sc = timeline.scenes?.[0];
-  if (!sc || !g.hookReveal || OPENING_VISUAL.has(sc.type) || sc.header) return [];
+  if (!sc || !g.hookReveal || OPENING_VISUAL.has(sc.type) || sc.header || fragmentDef(sc.type) && sc.props?.title) return [];
   const props = sc.props ?? {};
   if (!/"(t|\w*[cC]ues?)":/.test(JSON.stringify(props)) || uncued(props)) return [];
   const times = [...Object.values(sc.cues ?? {}), ...(sc.overlays ?? []).filter((o) => !OVERLAY_EFFECTS.has(o.type)).map((o) => o.t)];

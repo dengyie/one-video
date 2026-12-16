@@ -1,0 +1,34 @@
+{
+  "name": "fragment-collage",
+  "title": "雨后观察册",
+  "pipeline": "documentary",
+  "style": "playful-collage",
+  "aspect": "16:9",
+  "fps": 30,
+  "directorIntent": true,
+  "soundDirection": true,
+  "targetSeconds": 12,
+  "tts": {
+    "provider": "mango",
+    "protocol": "speech",
+    "baseUrl": "https://api.mangoqwq.com/v1",
+    "keyEnv": "MANGO_API_KEY",
+    "model": "s3-pro",
+    "voice": "048222d36be842f199ec8ac71993dce4",
+    "unit": "line"
+  },
+  "music": {
+    "preset": "pulse",
+    "volume": 0.33,
+    "duckTo": 0.21
+  },
+  "sfx": {
+    "motion": "auto",
+    "transition": "auto",
+    "volume": 0.55
+  },
+  "captions": {
+    "style": "line",
+    "maxChars": 21
+  }
+}

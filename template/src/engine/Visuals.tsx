@@ -15,7 +15,7 @@ import { Credit, MediaFill } from "../components/Media";
 import { Header } from "../components/Header";
 import { ChapterCard } from "../components/ChapterCard";
 import { isFrameLowerThird, Overlays } from "../components/Overlay";
-import { SCENES } from "../scenes";
+import { SCENES, SCENE_BACKDROPS } from "../scenes";
 import { canvasBackdrop } from "../scenes/Canvas";
 import { closingFade, dipOpacity, throughScale, transitionProgress, whipBlur, wipeMask, zoomScale } from "../../../shared/transition.mjs";
 import { backdropMediaMotion, backgroundDepth, backgroundMotion } from "../../../shared/background-motion.mjs";
@@ -255,6 +255,7 @@ const SceneVisual: React.FC<{ scene: Scene; theme: Theme; ownBackdrop: boolean }
   const lead = scene.transitionIn?.lead ?? 0;
   const length = lead + scene.durationInFrames + (scene.transitionOut?.tail ?? 0);
   const collage = theme.name === "playful-collage" && theme.background === "plain" && (!scene.background || scene.background === "default");
+  const SceneBackdrop = SCENE_BACKDROPS.get(scene.type);
   return (
     <Sequence name={`${scene.id} · ${scene.type}`} from={scene.from - lead} durationInFrames={length}>
       <SceneContext.Provider value={scene}>
@@ -267,6 +268,7 @@ const SceneVisual: React.FC<{ scene: Scene; theme: Theme; ownBackdrop: boolean }
         >
           {scene.backdrop
             ? <><MediaFill asset={scene.backdrop.asset} motion={backdropMediaMotion(scene.backdrop.motion, !!scene.layers)} dim={scene.backdrop.dim} blur={scene.backdrop.blur} startFrom={scene.backdrop.startFrom} grade={scene.backdrop.grade} /><Credit asset={scene.backdrop.asset} corner="bottom-right" /></>
+            : SceneBackdrop && (!scene.background || scene.background === "default") ? <SceneBackdrop />
             : collage ? <CollageBackdrop />
               : scene.layers ? <Freeze frame={0}><Backdrop variant={scene.background ?? "default"} /></Freeze>
                 : ownBackdrop ? <Backdrop variant={scene.background ?? theme.background} />

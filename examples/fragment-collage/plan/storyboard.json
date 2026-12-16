@@ -1,0 +1,97 @@
+{
+  "scenes": [
+    {
+      "id": "album",
+      "type": "collage",
+      "layers": {
+        "content": {
+          "depth": 1
+        },
+        "animation": {
+          "depth": 1
+        },
+        "fx": {
+          "depth": 0
+        },
+        "background": {
+          "depth": 0.08
+        }
+      },
+      "enter": "cut",
+      "exit": "cut",
+      "shots": [
+        {
+          "at": 0,
+          "zoom": 1,
+          "evidence": [
+            {
+              "claim": "rain-study",
+              "shows": "三张原创画面依次贴入画框。"
+            }
+          ]
+        }
+      ],
+      "cues": {
+        "window": "窗玻璃",
+        "leaf": "叶尖",
+        "puddle": "浅水洼"
+      },
+      "props": {
+        "title": "雨停了，水去哪儿了？",
+        "pieces": [
+          {
+            "asset": "window",
+            "label": "窗上的雨珠",
+            "cue": "window"
+          },
+          {
+            "asset": "leaf",
+            "label": "叶尖的一滴",
+            "cue": "leaf"
+          },
+          {
+            "asset": "puddle",
+            "label": "水洼的涟漪",
+            "cue": "puddle"
+          }
+        ]
+      },
+      "actors": [
+        {
+          "id": "spark",
+          "kind": "icon",
+          "shape": "star",
+          "space": "screen",
+          "x": 0.86,
+          "y": 0.155,
+          "size": 0.043,
+          "color": "#7334A5",
+          "actions": [
+            {
+              "type": "pop",
+              "at": 0.6,
+              "duration": 0.55
+            }
+          ]
+        }
+      ],
+      "sfx": [
+        {
+          "sound": "synth:pop",
+          "at": "窗玻璃",
+          "volume": 0.59
+        },
+        {
+          "sound": "synth:tick",
+          "at": "叶尖",
+          "volume": 0.56
+        },
+        {
+          "sound": "synth:chime",
+          "at": "浅水洼",
+          "volume": 0.62
+        }
+      ]
+    }
+  ]
+}

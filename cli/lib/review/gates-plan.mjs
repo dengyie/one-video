@@ -13,7 +13,7 @@ import { inheritCanvasItems, isAutoSources, named, offscreenSourcesMessage, reso
 import { GATE_DEFAULTS, STATIC_TYPES, issue } from "./issue.mjs";
 
 const DEFAULT_HOLD_EST = 0.5;
-const EXPLANATORY_TYPES = new Set(["bullets", "canvas", "tableau", "timeline", "map", "line-chart", "bar-race", "bar-compare", "price-chart", "unit-grid", "scale-compare", "stat-cards", "compare", "share"]);
+const EXPLANATORY_TYPES = new Set(["bullets", "canvas", "tableau", "timeline", "map", "line-chart", "bar-race", "bar-compare", "price-chart", "unit-grid", "scale-compare", "stat-cards", "compare", "share", "paper-explainer", "data-animation"]);
 const explainsOnCanvas = (type) => type !== undefined && !["text", "dot", "image"].includes(type);
 
 function hasAuthoredExplanation(storyboard, script, config, timeline) {

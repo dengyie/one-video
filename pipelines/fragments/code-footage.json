@@ -8,7 +8,7 @@
   "allowedScenes": [
     "title", "chapter", "footage", "media", "photo-stack", "focus", "split",
     "canvas", "timeline", "tableau", "stat-cards", "bar-compare",
-    "line-chart", "compare", "unit-grid", "quote", "headline"
+    "line-chart", "compare", "unit-grid", "quote", "headline", "paper-explainer", "collage", "data-animation"
   ],
   "assetPolicy": {
     "mode": "required-mixed",

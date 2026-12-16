@@ -30,6 +30,7 @@ import { anchorNames } from "./anchors.mjs";
 import { inheritCanvasItems, resolveDeviceRects, resolvePropTimes, settledElement } from "./props.mjs";
 import { compileActors } from "./actors.mjs";
 import { compileLayers } from "./layers.mjs";
+import { compileFragment, fragmentDef } from "./fragments.mjs";
 import { resolveTableauRefs } from "./tableau.mjs";
 import { isAutoSources, libraryCredit, OffscreenSourcesError, sourceList } from "./credits.mjs";
 import { clampT, r3 } from "./util.mjs";
@@ -220,7 +221,10 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     }
     if (sb.chapterStyle && !chapter) errors.push(`scene "${sb.id}": chapterStyle needs a chapter marker`);
     if (!frag && chapter) chapterTheme = sb.chapterStyle ? styleDef(sb.chapterStyle) : undefined;
-    const sceneThemeOverride = frag ? frag.theme : chapterTheme;
+    const fragment = fragmentDef(sb.type);
+    const sceneThemeOverride = frag ? frag.theme : fragment
+      ? (theme.name === fragment.style ? theme : styleDef(fragment.style))
+      : chapterTheme;
     const sceneTheme = sceneThemeOverride ?? theme;
     const playful = sceneTheme.name === "playful-collage";
     const prev = scenes.at(-1);
@@ -297,6 +301,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     }
 
     const props = structuredClone(sb.props ?? {});
+    if (fragment) compileFragment(sb, props, { assetById, config, cues, duration, theme: sceneTheme, align, errors });
     if (playful && sb.type === "media" && assetById.get(props.asset)?.kind === "image") props.collage = true;
     if (sb.type === "focus" && height >= width * 1.5) {
       const [w, h] = authoredConfig.width && authoredConfig.height
@@ -311,7 +316,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     } : null;
     const actors = compileActors(sb.actors ?? [], { ...ctx, snapTime }, errors, `scene "${sb.id}"`);
     const mouthTrack = actors.some((a) => a.kind === "character" && a.lipSync) ? voiceTake.mouthTrack(sb.id, fps, durationInFrames) : undefined;
-    const layers = compileLayers(sb.layers, { ...ctx, snapTime }, errors, `scene "${sb.id}"`, warnings);
+    const layers = compileLayers(sb.layers ?? (fragment ? {} : undefined), { ...ctx, snapTime }, errors, `scene "${sb.id}"`, warnings);
     let inheritedCamera = false;
     // A canvas scene with `inherit` continues the previous canvas: same world, camera picks up
     // where it left off (cut into it for a seamless join).

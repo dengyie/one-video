@@ -9,6 +9,9 @@ import { FootageScene, ParallaxScene } from "./Footage";
 import { CanvasScene } from "./Canvas";
 import { TableauScene } from "./Tableau";
 import { DeviceScene, MatchCutScene } from "./Promo";
+import { PaperBackdrop, PaperExplainerScene } from "./PaperExplainer";
+import { CollageScene } from "./Collage";
+import { DataAnimationScene, DataBackdrop } from "./DataAnimation";
 
 // Scene registry: keys must match the storyboard schema's scene type enum.
 export const SCENES: Record<string, React.FC<any>> = {
@@ -38,6 +41,14 @@ export const SCENES: Record<string, React.FC<any>> = {
   parallax: ParallaxScene,
   canvas: CanvasScene,
   tableau: TableauScene,
+  "paper-explainer": PaperExplainerScene,
+  collage: CollageScene,
+  "data-animation": DataAnimationScene,
   device: DeviceScene,
   "match-cut": MatchCutScene,
 };
+
+export const SCENE_BACKDROPS = new Map<string, React.FC>([
+  ["paper-explainer", PaperBackdrop],
+  ["data-animation", DataBackdrop],
+]);

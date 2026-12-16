@@ -8,6 +8,7 @@ import { log, readJson, UserError, warn, writeJson } from "../core/project.mjs";
 import { categories, entryAvailable, entryPath, loadCatalog, resolveSfx, sha256 } from "../library/catalog.mjs";
 import { resolveAt } from "./cues.mjs";
 import { dataMotionEvents } from "./events.mjs";
+import { fragmentDef } from "./fragments.mjs";
 import { clampT, r3 } from "./util.mjs";
 
 // config.sfx.transition: one sound for every boundary, or a map by transition type ("*" = rest).
@@ -55,6 +56,8 @@ export const slamWord = (ov) => ov.type === "word" && (ov.style ?? "slam") === "
 export function motionCues(sc, theme, excludedOverlays) {
   const out = [];
   const at = (t, role) => out.push({ role, at: r3(sc.start + Math.max(0, t)) });
+  const fragment = fragmentDef(sc.type);
+  if (fragment) for (const { t } of sc.props[fragment.group] ?? []) if (Number.isFinite(t)) at(t, fragment.motion);
   if (sc.type === "media" && sc.props.collage) at(0, "push");
   // Stop 0 frames the opening (and an inherited canvas's join), so it makes no sound.
   if (sc.type === "canvas") for (const [i, st] of (sc.props.path ?? []).entries()) {

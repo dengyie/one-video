@@ -1,0 +1,184 @@
+{
+  "scenes": [
+    {
+      "id": "paper",
+      "type": "paper-explainer",
+      "enter": "cut",
+      "layers": {
+        "content": {
+          "depth": 1
+        },
+        "animation": {
+          "depth": 1
+        },
+        "fx": {
+          "depth": 0
+        },
+        "background": {
+          "depth": 0.08
+        }
+      },
+      "shots": [
+        {
+          "at": 0,
+          "zoom": 1,
+          "evidence": [
+            {
+              "claim": "rain-path",
+              "shows": "三块纸片按过程依次落位。"
+            }
+          ]
+        }
+      ],
+      "cues": {
+        "vapor": "先看水汽",
+        "cloud": "到了冷处",
+        "rain": "等水滴长大了"
+      },
+      "props": {
+        "title": "一滴雨，从哪儿来？",
+        "pieces": [
+          {
+            "label": "水汽升起",
+            "shape": "spark",
+            "cue": "vapor"
+          },
+          {
+            "label": "小滴聚成云",
+            "shape": "cloud",
+            "cue": "cloud"
+          },
+          {
+            "label": "雨滴落下",
+            "shape": "drop",
+            "cue": "rain"
+          }
+        ]
+      },
+      "actors": [
+        {
+          "id": "spark",
+          "kind": "icon",
+          "shape": "star",
+          "space": "screen",
+          "x": 0.87,
+          "y": 0.17,
+          "size": 0.046,
+          "color": "#87361C",
+          "actions": [
+            {
+              "type": "pop",
+              "at": 0.5,
+              "duration": 0.5
+            }
+          ]
+        }
+      ],
+      "sfx": [
+        {
+          "sound": "synth:pop",
+          "at": "先看水汽",
+          "volume": 0.55
+        },
+        {
+          "sound": "synth:tick",
+          "at": "到了冷处",
+          "volume": 0.55
+        },
+        {
+          "sound": "synth:chime",
+          "at": "滴答一声",
+          "volume": 0.58
+        }
+      ]
+    },
+    {
+      "id": "data",
+      "type": "data-animation",
+      "enter": "wipe",
+      "exit": "cut",
+      "layers": {
+        "content": {
+          "depth": 1
+        },
+        "animation": {
+          "depth": 1
+        },
+        "fx": {
+          "depth": 0
+        },
+        "background": {
+          "depth": 0.08
+        }
+      },
+      "shots": [
+        {
+          "at": 0,
+          "zoom": 1,
+          "evidence": [
+            {
+              "claim": "mock-scale",
+              "shows": "同一零起点下显示三个虚构读数。"
+            }
+          ]
+        }
+      ],
+      "cues": {
+        "low": "浅杯",
+        "mid": "蓝杯",
+        "high": "红杯"
+      },
+      "props": {
+        "title": "同一把尺，比较模拟雨量",
+        "unit": "毫米",
+        "series": [
+          {
+            "label": "浅杯",
+            "value": 4,
+            "cue": "low"
+          },
+          {
+            "label": "蓝杯",
+            "value": 8,
+            "cue": "mid"
+          },
+          {
+            "label": "红杯",
+            "value": 12,
+            "cue": "high"
+          }
+        ]
+      },
+      "actors": [
+        {
+          "id": "compare",
+          "kind": "icon",
+          "shape": "check",
+          "space": "screen",
+          "x": 0.92,
+          "y": 0.15,
+          "size": 0.046,
+          "color": "#006C60",
+          "actions": [{ "type": "draw", "at": "刻度一样", "duration": 0.55 }]
+        }
+      ],
+      "sfx": [
+        {
+          "sound": "synth:tick",
+          "at": "浅杯",
+          "volume": 0.54
+        },
+        {
+          "sound": "synth:pop",
+          "at": "蓝杯",
+          "volume": 0.57
+        },
+        {
+          "sound": "synth:chime",
+          "at": "红杯",
+          "volume": 0.6
+        }
+      ]
+    }
+  ]
+}

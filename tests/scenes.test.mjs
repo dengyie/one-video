@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { anchorNames, compileTimeline, motionCues, overlaySound } from "../cli/lib/timeline/index.mjs";
+import { styleDef } from "../cli/lib/core/project.mjs";
+import { fragmentPipelineDef } from "../cli/lib/fragments/index.mjs";
+import { pipelinePolicyGate } from "../cli/lib/review/gates-plan.mjs";
+import { anchorNames, compileTimeline, motionCues, overlaySound, screenEvents } from "../cli/lib/timeline/index.mjs";
 import { findScreen } from "../cli/lib/vision/screen.mjs";
 import { normRects, parseRects } from "../cli/lib/vision/capture.mjs";
 import { isMonoDark, tintLottie } from "../cli/lib/library/catalog.mjs";
@@ -8,6 +11,7 @@ import { deviceGate, schemaGate } from "../cli/lib/review/gates.mjs";
 import { resolveCountry } from "../cli/lib/library/geo.mjs";
 import { collectIcons, resolveIcon } from "../cli/lib/library/icons.mjs";
 import { phoneEarpiece } from "../template/src/scenes/device-chrome.mjs";
+import { dataReveal } from "../template/src/scenes/data-reveal.mjs";
 import { example } from "./helpers.mjs";
 
 test("phone chrome stays in the bezel, clear of the captured page", () => {
@@ -40,6 +44,135 @@ test("storyboard schema accepts every new scene type and rejects bad props", () 
   assert.ok(badRegion.some((i) => /x/.test(i.msg)));
   const badScale = schemaGate("storyboard", { scenes: [{ id: "x", type: "line-chart", props: { xScale: "log", series: [{ name: "v", points: [[1, 1], [2, 2]] }] } }] });
   assert.ok(badScale.some((i) => /xScale/.test(i.msg)));
+});
+
+const fragments = [
+  { id: "paper", type: "paper-explainer", duration: 8, cues: { next: 3 }, props: {
+    title: "Paper", pieces: [{ label: "Sun", shape: "sun" }, { label: "Cloud", shape: "cloud", cue: "next" }],
+  } },
+  { id: "data", type: "data-animation", duration: 8, props: {
+    title: "Data", unit: "mm", series: [{ label: "Empty", value: 0 }, { label: "Full", value: 20.5 }],
+  } },
+  { id: "images", type: "collage", duration: 8, props: { title: "Collage", pieces: [{ asset: "a" }, { asset: "b" }] } },
+];
+const fragmentAssets = { items: [
+  { id: "a", file: "assets/a.svg", kind: "image", license: "own" },
+  { id: "b", file: "assets/b.mp4", kind: "video", license: "own" },
+] };
+const compileFragments = (scenes, extra = {}) => compileTimeline({
+  config: { style: "bright-paper", music: { enabled: false } },
+  storyboard: { scenes }, script: { scenes: scenes.map(({ id }) => ({ id })) }, assets: fragmentAssets, ...extra,
+});
+
+test("fragment schema enforces distinct paper shapes, collage media and nonnegative data", () => {
+  assert.deepEqual(schemaGate("storyboard", { scenes: fragments }), []);
+  const bad = structuredClone(fragments);
+  bad[0].props.pieces[0].shape = "square";
+  bad[1].props.series[0].value = -1;
+  delete bad[2].props.pieces[0].asset;
+  assert.deepEqual(schemaGate("storyboard", { scenes: bad }).map((i) => i.msg.match(/\((\w+)\)/)?.[1]), ["paper", "data", "images"]);
+});
+
+test("fragment compilation isolates styles, keeps layers and shares its event clock with QC and SFX", () => {
+  const before = structuredClone(fragments);
+  const { timeline, errors } = compileFragments([...fragments, { id: "end", type: "quote", duration: 4, props: { text: "End" } }]);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(fragments, before);
+  const [paper, data, collage, end] = timeline.scenes;
+  assert.deepEqual([paper, data, collage, end].map((s) => s.theme?.name), ["bright-paper", "bright-play", "playful-collage", undefined]);
+  assert.ok([paper, data, collage].every((s) => s.layers.background.depth <= 0.15));
+  assert.deepEqual(paper.props.pieces[1], { label: "Cloud", shape: "cloud", t: 3 });
+  assert.ok(screenEvents(timeline).some(({ scene, t }) => scene === "paper" && t === 3));
+  assert.ok(motionCues(paper).some(({ role, at }) => role === "page" && at === 3));
+  assert.deepEqual(data.props.series.map(({ value }) => value), [0, 20.5]);
+  assert.deepEqual(Object.values(timeline.assets).map(({ kind }) => kind), ["image", "video"]);
+});
+
+test("a blueprint fragment keeps its explicit theme and uses the new scene's cue clock", () => {
+  const theme = styleDef("bright-play");
+  const { timeline, errors } = compileFragments([fragments[0]], {
+    fragments: [{ id: "rain", sceneIds: ["paper"], theme }],
+  });
+  assert.deepEqual(errors, []);
+  assert.equal(timeline.scenes[0].fragmentId, "rain");
+  assert.equal(timeline.scenes[0].theme, theme);
+  assert.equal(timeline.scenes[0].props.pieces[1].t, 3);
+});
+
+test("blueprint policies admit the new scene types without allowing collage in drawn pipelines", () => {
+  for (const pipeline of ["paper-explainer", "pure-code", "code-footage"]) {
+    const definition = fragmentPipelineDef(pipeline);
+    const scenes = pipeline === "code-footage" ? fragments : fragments.slice(0, 2);
+    const issues = pipelinePolicyGate({ scenes }, { scenes: [] }, {}, pipeline === "code-footage" ? fragmentAssets : null,
+      { fragment: { pipeline, pipelineDef: definition } });
+    assert.deepEqual(issues.filter((issue) => issue.gate === "fragment-pipeline"), [], pipeline);
+    if (pipeline !== "code-footage") {
+      const collage = pipelinePolicyGate({ scenes: [fragments[2]] }, { scenes: [] }, {}, fragmentAssets,
+        { fragment: { pipeline, pipelineDef: definition } });
+      assert.ok(collage.some((issue) => issue.gate === "fragment-pipeline"), pipeline);
+    }
+  }
+});
+
+test("mixed pipeline counts a paper or data scene as the explanation alongside collage material", () => {
+  const config = { pipeline: "code-footage", style: "bright-paper", music: { enabled: false } };
+  for (const explanation of fragments.slice(0, 2)) {
+    const scenes = [fragments[2], explanation];
+    const script = { scenes: scenes.map(({ id }) => ({ id })) };
+    const { timeline, errors } = compileFragments(scenes, { config, script });
+    assert.deepEqual(errors, []);
+    assert.deepEqual(pipelinePolicyGate({ scenes }, script, config, fragmentAssets), []);
+    assert.deepEqual(pipelinePolicyGate({ scenes }, script, config, fragmentAssets, { timeline }), []);
+  }
+});
+
+test("data numbers and bars complete by the last visible frame of a short reveal", () => {
+  const last = 239 / 30;
+  assert.equal(dataReveal(236 / 30, 7.9, last), 0);
+  assert.ok(dataReveal(238 / 30, 7.9, last) < 1);
+  assert.equal(dataReveal(last, 7.9, last), 1);
+  assert.equal(dataReveal(last, last, last), 1);
+  assert.equal(dataReveal(1.5, 1, last), 0.875);
+  assert.equal(dataReveal(2, 1, last), 1);
+});
+
+test("a data cue rounded past the last frame still reveals only on that frame", () => {
+  const last = 239 / 30;
+  const cue = Math.round(last * 1000) / 1000;
+  assert.ok(cue > last);
+  assert.equal(dataReveal(0, cue, last), 0);
+  assert.equal(dataReveal(238 / 30, cue, last), 0);
+  assert.equal(dataReveal(last, cue, last), 1);
+});
+
+test("phrase cue names are not asset references in drawn fragment validation or compilation", () => {
+  for (const seed of fragments.slice(0, 2)) for (const name of ["asset", "logo", "avatar"]) {
+    const scene = structuredClone(seed);
+    scene.cues = { [name]: "Next" };
+    const items = scene.props.pieces ?? scene.props.series;
+    items[1].cue = name;
+    const config = { drawn: true, music: { enabled: false } };
+    const script = { scenes: [{ id: scene.id, lines: ["Next"] }] };
+    const timings = { scenes: { [scene.id]: { duration: 2, lines: [{ text: "Next", start: 1, end: 2 }] } } };
+    const { errors } = compileFragments([scene], { config, script, timings, assets: null });
+    assert.deepEqual(errors, [], `${scene.type} cue ${name}`);
+    assert.deepEqual(pipelinePolicyGate({ scenes: [scene] }, script, config, null, { mode: "drawn-only" }), []);
+    scene.backdrop = { asset: "photo" };
+    assert.ok(pipelinePolicyGate({ scenes: [scene] }, script, config, null, { mode: "drawn-only" })
+      .some(({ msg }) => msg.includes('backdrop.asset "photo"')));
+  }
+});
+
+test("fragment compiler rejects media in pure-code scenes and validates collage asset kinds and cues", () => {
+  const [paper, data, collage] = structuredClone(fragments);
+  paper.props.pieces[1].cue = "missing";
+  data.backdrop = { asset: "a" };
+  collage.props.pieces[1].asset = "missing";
+  const assets = { items: [{ ...fragmentAssets.items[0], kind: "audio" }] };
+  const { errors } = compileFragments([paper, data, collage], { assets, config: { style: "bright-paper", drawn: true, music: { enabled: false } } });
+  for (const message of [/unknown cue "missing"/, /pure-code fragments cannot use media/, /collage cannot be used in a drawn project/, /must be image or video/, /references unknown asset "missing"/]) {
+    assert.ok(errors.some((e) => message.test(e)), String(message));
+  }
 });
 
 test("resolveCountry: numeric, ISO alpha-2, Chinese and Natural Earth names", () => {

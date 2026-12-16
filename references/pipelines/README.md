@@ -17,6 +17,11 @@
 
 制作类型：[代码＋素材 / Code + Footage](code-footage.md) 是单独可选的项目 manifest，沿用下列轨道边界。
 
+片段用 storyboard 的 `type` 逐场选用；这是画面管线，不是根目录的整片制作 manifest：
+[纸艺解说](paper-explainer.md)（纯代码）、[拼贴](collage.md)（代码 + 素材）、
+[数据动画](data-animation.md)（纯代码）。同一纯代码样片可用纸艺和数据动画；
+素材拼贴另作样片。三者均沿用 [分层画面](layers.md) 及 [交付渲染](../architecture.md#字幕声音画面如何扩展)。
+
 1. 上游只交正式提案、证据、`script.json`、`storyboard.json` 与已批 `assets.json` 等 `plan/` 产品，旧工程亦可沿用手写路线。素材准备把受许可的媒体落到项目 `public/`；配音把 WAV 和实测 `plan/timings.json` 交编译。字幕、视频、音效可用旁白短语作作者 cue，不另立绝对时间轴。
 2. [`compileTimeline`](../../cli/lib/timeline/compile.mjs) 统一编译 `plan/timeline.json`（`version: 1`；`fps/width/height/aspect/totalFrames/duration`）。场景画面使用全片帧 `from`、长度 `durationInFrames` 和场内秒 `cues` / `shots[].t`；字幕行 `start/end` 是全片秒，词与词卡以毫秒表达；声音按同一 cut 的时间定位，`soundDirection` 用帧区间。变体单独编译、保留切版身份。任何新增字段需写清产生者、读者、时钟/单位、缺省/关闭和老数据回退，不让层之间直接调用。
 3. [`Video.tsx`](../../template/src/engine/Video.tsx) 依次组装 VisualTrack、AudioTracks、FilmLook、Captions、水印和 QcBounds。素材调色在 VisualTrack 内的媒体节点。成片的音频可由 CLI 外部母带封装，不改变模板职责。预览/成片探针产出证据，不能反写创作输入；发布/归档/播放站只消费交付物。

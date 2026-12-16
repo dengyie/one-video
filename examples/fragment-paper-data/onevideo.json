@@ -1,0 +1,36 @@
+{
+  "name": "fragment-paper-data",
+  "title": "一场雨的两种读法",
+  "pipeline": "graphics",
+  "style": "bright-paper",
+  "aspect": "16:9",
+  "fps": 30,
+  "directorIntent": true,
+  "soundDirection": true,
+  "drawn": true,
+  "targetSeconds": 27,
+  "tts": {
+    "provider": "mango",
+    "protocol": "speech",
+    "baseUrl": "https://api.mangoqwq.com/v1",
+    "keyEnv": "MANGO_API_KEY",
+    "model": "s3-pro",
+    "voice": "048222d36be842f199ec8ac71993dce4",
+    "unit": "line"
+  },
+  "music": {
+    "preset": "pulse",
+    "volume": 0.33,
+    "duckTo": 0.21
+  },
+  "sfx": {
+    "motion": "auto",
+    "transition": "auto",
+    "volume": 0.55
+  },
+  "captions": {
+    "preset": "clean-lower",
+    "style": "line",
+    "maxChars": 25
+  }
+}

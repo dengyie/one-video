@@ -4,6 +4,9 @@ import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { ROOT } from "./helpers.mjs";
 import { inspectClipPrompt, lookPrompt, pickTakePrompt, sceneLine } from "../cli/lib/prompts/index.mjs";
+import { loadSchema } from "../cli/lib/core/schema.mjs";
+import { styleDef } from "../cli/lib/core/project.mjs";
+import { fragmentDef } from "../cli/lib/timeline/fragments.mjs";
 
 const CLI = join(ROOT, "cli");
 const LIB = join(CLI, "lib");
@@ -132,6 +135,19 @@ test("template layers only import downward", () => {
     if (d === "engine" && PURE.has(f) && /from\s*["'](react|remotion)["']/.test(src)) bad.push(`${d}/${f}: pure engine module imports react/remotion`);
   }
   assert.deepEqual(bad, []);
+});
+
+test("visual fragments register a storyboard contract, scene and style without changing other tracks", () => {
+  const schema = loadSchema("storyboard");
+  const registry = readFileSync(join(ROOT, "template", "src", "scenes", "index.ts"), "utf8");
+  for (const [id, styleClass] of [["paper-explainer", "pure-code"], ["collage", "code-plus-footage"], ["data-animation", "pure-code"]]) {
+    const fragment = fragmentDef(id);
+    assert.equal(fragment.styleClass, styleClass);
+    assert.equal(styleDef(fragment.style).name, fragment.style);
+    assert.ok(schema.$defs.scene.properties.type.enum.includes(id));
+    assert.ok(schema.props[id]);
+    assert.match(registry, new RegExp(`^  "?${id}"?: \\w+Scene,`, "m"));
+  }
 });
 
 test("prompt builders are pure and fill every field", () => {
