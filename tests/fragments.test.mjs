@@ -701,6 +701,22 @@ test("a fragment opening with snap false does not pad the preceding fragment", (
   assert.ok(!withoutGrid.errors.some(({ msg }) => msg.includes("no future music beat")));
 });
 
+test("a muted snapped bridge leaves room for an automatic opening overlay sound", (t) => {
+  const fixture = baseMixedFixture({ config: {
+    beats: { bpm: 120, scenes: false },
+    sfx: { transition: { push: null }, overlays: "auto" },
+  } });
+  fixture["plan/blueprint.json"].fragments[0].bridgeOut = { transition: "push" };
+  fixture["plan/fragments/f2_evidence/storyboard.json"].scenes[0].overlays = [{ type: "flash", at: 0 }];
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { timeline } = checkProject(loadProject(root));
+  const { from, start } = timeline.scenes[1];
+  assert.equal(from, 120);
+  assert.ok(timeline.accents.some(({ frame, kind, sound }) => frame === from && kind === "cut" && sound === null));
+  assert.deepEqual(timeline.sfx.filter(({ at }) => at === start).map(({ sound }) => sound), ["boom"]);
+});
+
 test("authored lift and drop replace fragment intensity only during the bridge envelope", (t) => {
   const fixture = baseMixedFixture({ config: { soundDirection: true, beats: { bpm: 120, phase: 0.2, scenes: false } } });
   const blueprint = fixture["plan/blueprint.json"];

@@ -169,7 +169,7 @@ export function createSfxCuePlan(config, fps, { automaticLimit = Infinity } = {}
     },
     resolve(scenes, { root, errors, catalog, soundDirection, accents = [], theme }) {
       const direction = soundDirection && directedSfx(soundDirection, fps);
-      const accentFrames = new Set(accents.map(({ frame }) => frame));
+      const accentFrames = new Set(accents.filter(({ sound }) => sound !== null).map(({ frame }) => frame));
       const separate = (c) => ownership.get(c).authored || !accentFrames.has(Math.round(c.at * fps));
       const scheduled = cues.filter((c) => separate(c) && (!direction || ownership.get(c).authored && direction.apply(c, ownership.get(c))));
       const occupied = new Set(scheduled.map(({ at }) => Math.round(at * fps)));
