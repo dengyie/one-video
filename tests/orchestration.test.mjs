@@ -206,6 +206,9 @@ test("blank init enables director intent, sound direction and pronunciation acce
     assert.equal(config.directorIntent, true, pipeline);
     assert.equal(config.soundDirection, true, pipeline);
     assert.equal(config.tts?.acceptance, true, pipeline);
+    if (pipeline === "documentary") {
+      assert.deepEqual(config.music, { preset: "documentary", volume: 0.58, duckTo: 0.46 });
+    }
   }
 });
 
