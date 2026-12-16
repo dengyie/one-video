@@ -86,7 +86,7 @@ export function compileSoundDirection(cut, scenes, fps, { grid = {}, bridges = n
         : BEAT_ANCHORS[sc.beat] || chapter
           ? { kind: BEAT_ANCHORS[sc.beat] ? sc.beat : "chapter", frame: speech[0]?.[0] ?? from }
           : null;
-      const evidence = Boolean(sc.claims?.length || sb.shots?.some((shot) => shot.evidence?.length) || DATA_SCENES.has(sb.type));
+      const evidence = Boolean(sc.claims?.length || (Array.isArray(sb.shots) && sb.shots.some((shot) => shot.evidence?.length)) || DATA_SCENES.has(sb.type));
       const credits = isCredits(sb.type, sc.beat);
       const tail = sc.beat === "landing"
         ? (cue ? anchor.frame : Math.max(from, (speech.at(-1)?.[1] ?? end) - Math.round(0.45 * fps)))

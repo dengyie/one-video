@@ -17,6 +17,22 @@ const json = (value) => JSON.stringify(value);
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const projectAt = (root, config) => ({ p: (...parts) => join(root, ...parts), paths: { timeline: "plan/timeline.json" }, config });
 
+test("automatic shots compile with sound direction without changing evidence ducking", () => {
+  const config = { soundDirection: true, fps: 30 };
+  const script = { scenes: [{ id: "auto" }, { id: "annotated" }] };
+  const timings = { scenes: Object.fromEntries(script.scenes.map(({ id }) => [id, {
+    duration: 2, file: `${id}.wav`, lines: [{ start: 0, end: 2, text: "Narration." }],
+  }])) };
+  const storyboard = { scenes: [
+    { id: "auto", type: "canvas", shots: "auto", props: { items: [] } },
+    { id: "annotated", type: "canvas", shots: [{ at: 0, zoom: 1, evidence: [{ claim: "fact", shows: "Comparison" }] }], props: { items: [] } },
+  ] };
+  const { timeline, errors } = compileTimeline({ config, script, storyboard, timings });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(timeline.soundDirection.scenes.map(({ reason, music }) =>
+    [reason, music.find(({ mode }) => mode === "duck").gain]), [["scene", 1], ["evidence", 0.5]]);
+});
+
 test("fragment intensity follows the beat grid while chart and counter cues use the final motion timing", () => {
   const config = { soundDirection: true, fps: 30, beats: { bpm: 120, phase: 0.2, scenes: false } };
   const script = { scenes: [{ id: "cards", narration: "Count the cards." }, { id: "race" }] };
