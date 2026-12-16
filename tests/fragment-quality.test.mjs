@@ -87,3 +87,20 @@ test("redo uses local bounded gain and camera without changing the cut clock or 
   assert.equal(scene.camera.move, "static");
   assert.deepEqual(fragmentRedo({ ...scene, shots: [{}] }, music, undefined, low, settings, 1), {});
 });
+
+test("pure-code kinetic redo moves the foreground without changing background, cues or authored shots", () => {
+  const kinetic = { ...scene, type: "kinetic", camera: { move: "drift", amount: 0.35 },
+    layers: { background: { depth: 0.06 }, content: { depth: 1 }, fx: { depth: 0 } },
+    cues: { fold: 1.25 } };
+  const result = { profile: "pure-code", checks: { static: "fail", novelty: "fail" } };
+  const redo = (input, attempt, profile = "pure-code") => fragmentRedo(input, null, null, { ...result, profile }, settings, attempt);
+  assert.deepEqual(redo(kinetic, 1), { camera: { move: "pan-right", amount: 1.5 } });
+  const actions = redo(kinetic, 2);
+  assert.deepEqual(actions, { camera: { move: "pan-right", amount: 3 } });
+  const cut = applyFragmentRedos({ scenes: [kinetic] }, new Map([[kinetic.id, actions]]));
+  assert.deepEqual(cut.scenes, [{ ...kinetic, ...actions }]);
+  assert.deepEqual(redo(kinetic, 1, "code-plus-footage"), {});
+  assert.deepEqual(redo({ ...kinetic, shots: [{}] }, 1), {});
+  assert.deepEqual(redo({ ...kinetic, camera: { move: "push", amount: 1 } }, 1), {});
+  assert.deepEqual(redo({ ...kinetic, layers: { content: { depth: 0 } } }, 1), {});
+});

@@ -120,10 +120,15 @@ export function retryPasses(before, after) {
 export function fragmentRedo(scene, music, direction, result, settings, attempt) {
   const actions = {};
   const { checks, profile, audio } = result;
-  if ((checks.static === "fail" || checks.novelty === "fail") &&
-      ["media", "footage", "canvas"].includes(scene.type) && scene.camera?.move === "static" &&
-      !scene.shots?.length && !scene.overlays?.length && !scene.actors && !scene.props?.camera?.length && !scene.props?.path?.length) {
-    actions.camera = { move: "push", amount: attempt === 1 ? 0.75 : 1.5 };
+  if ((checks.static === "fail" || checks.novelty === "fail") && !scene.shots?.length &&
+      !scene.overlays?.length && !scene.actors && !scene.props?.camera?.length && !scene.props?.path?.length) {
+    if (profile === "pure-code" && scene.type === "kinetic" && scene.layers &&
+        (scene.layers.content?.depth ?? 1) > 0 && (scene.camera?.move === "static" ||
+        (scene.camera?.move === "drift" && scene.camera.amount <= 0.35))) {
+      actions.camera = { move: "pan-right", amount: attempt === 1 ? 1.5 : 3 };
+    } else if (["media", "footage", "canvas"].includes(scene.type) && scene.camera?.move === "static") {
+      actions.camera = { move: "push", amount: attempt === 1 ? 0.75 : 1.5 };
+    }
   }
   if (checks.balance === "fail" && music && direction?.music.some(({ gain }) => gain > 0)) {
     const { minMusicVsVoiceLu, maxMusicVsVoiceLu } = settings.profiles[profile];

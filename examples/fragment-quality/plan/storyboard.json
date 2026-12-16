@@ -18,8 +18,8 @@
       "props": {
         "kicker": "折纸小实验 · 对角",
         "lines": [
-          { "text": "纸角碰头", "style": "slam", "cue": "touch", "size": 1.35 },
-          { "text": "对齐 → 压痕", "style": "type", "cue": "crease", "size": 0.75 }
+          { "text": "纸角碰头", "style": "slam", "cue": "touch", "size": 2.4 },
+          { "text": "对齐 → 压痕", "style": "type", "cue": "crease", "size": 1.5 }
         ]
       }
     },
@@ -42,9 +42,9 @@
       "props": {
         "kicker": "折纸小实验 · 对边",
         "lines": [
-          { "text": "展开", "style": "slam", "cue": "open", "size": 1.2 },
-          { "text": "边缘贴住折痕", "style": "type", "cue": "crease", "size": 0.75 },
-          { "text": "找到中线", "style": "slam", "cue": "line", "size": 0.82 }
+          { "text": "展开", "style": "slam", "cue": "open", "size": 2.4 },
+          { "text": "边缘贴住折痕", "style": "type", "cue": "crease", "size": 1.5 },
+          { "text": "找到中线", "style": "slam", "cue": "line", "size": 1.5 }
         ]
       }
     }
