@@ -155,7 +155,8 @@ export function createSfxCuePlan(config, fps, { automaticLimit = Infinity } = {}
     boundary(b, from, sceneId) {
       const sound = b.sfx !== undefined ? b.sfx : transitionSfx(cfg.transition, b.type);
       if (sound) {
-        add(sound, r3(Math.max(0, (from - b.lead) / fps - 0.06)), cfg.volume * 0.7);
+        const at = b.atCut ? from / fps : Math.max(0, (from - b.lead) / fps - 0.06);
+        add(sound, r3(at), cfg.volume * 0.7);
         ownership.set(cues.at(-1), { sceneId, authored: b.sfx !== undefined, boundary: true });
       }
     },

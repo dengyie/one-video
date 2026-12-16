@@ -83,6 +83,9 @@ engine/Video                               只做合成，由 Root 引用
 - `onevideo fragment render <id>`（或 `render --fragment <id>`）从全片渲染包含首尾的帧区间。主画幅别名为 `out/<name>.fragment-<id>[.draft].mp4`，版本和音轨依据 `out/renders.json`；指定画幅时文件名另加 `.9x16` 等。它不替换主片或通用 `.part.mp4`，即使全片只有一段。
 - `onevideo fragment list --json` 给出 `rangeStatus`；仅当缓存时间线来源与当前文件（含旁白时间、音乐与节拍）一致时显示帧区间。旧缓存或变更后执行 `onevideo timeline` 刷新。
 - 支持 `pure-code` 与 `code-footage` 的混编、连续或分节床乐、桥接转场与音效。分节声源由 `soundtrack/` 准备，`audio/section-music.mjs` 按统一时钟合成单一床乐。视觉轨仅消费场景已编译的交叠和卡片元数据；章节卡留在干净母版，字幕仍独立。主题回环机位检查仍待实现；`paper-explainer` 的专用开发标为 Phase 4 planned。片段模式不支持 upstream。见[片段架构设计](fragment-architecture-design.md)。
+- 有节拍网格时，片段默认在下一小节起拍交接：完整保留旁白，尾镜等到起拍才交棒，后续片段整体顺延；片内切点另由 `beats.scenes` 控制。`beats.fragments: "beat"` 可改为逐拍，`false` 可关闭。片头仍从第 0 帧开始，轨道开头可以有弱起；分节床乐的交接以出段曲目的网格为准。
+- 未指定转场时，编译器按两侧镜头和片段设计交接：有横移或升镜就顺势推入（1 拍），能量上升至少两级时改用甩镜（¾ 拍）；前镜头向前推时穿入主体（1½ 拍）；风格或镜头类型切换时向上擦入新主题（1 拍）。延续同一画布、绘景或设备时保留画面主体，只做半拍柔接。其余同风格交接用推入，能量上升时用短促的冲击变焦。
+- 自动交接在剪辑拍触发匹配的扫声或点音，不重启 BGM；自动配乐停顿避开交叠窗口（来源阅读仍保持静音）。交接按局部拍长计算并受镜头重叠上限约束；没有节拍网格时不强移剪辑点，以 80 BPM 计算时长。可在蓝图的 `bridgeOut` 覆盖 `transition`、`durationBeats`、`sfx`（`null` 静音）；分镜入/出场优先于蓝图转场，分镜叙事意图优先于自动选择。
 
 ## 依赖方向
 

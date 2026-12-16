@@ -19,6 +19,7 @@ import { readWav, writeWav } from "../cli/lib/audio/wav.mjs";
 import { withFragmentRangeProvenance } from "../cli/lib/timeline/fragment-provenance.mjs";
 import { prepareSfx } from "../cli/lib/timeline/sfx.mjs";
 import { measurePauseBed } from "../cli/lib/audio/pause-bed.mjs";
+import { alignFragmentBoundaries } from "../cli/lib/timeline/rhythm.mjs";
 import { applyFragmentRedos } from "../cli/lib/review/fragment-quality.mjs";
 import { fragmentPacingGate } from "../cli/lib/review/gates-entries.mjs";
 import {
@@ -575,6 +576,85 @@ test("bridge sound is independent of the scene transition and honors its explici
   assert.equal(compile().sfx.some(({ sound }) => sound === "synth:tick"), false);
 });
 
+test("fragment bars pad the outgoing shot without shifting or truncating its local narration", async (t) => {
+  const fixture = baseMixedFixture({ config: { beats: { bpm: 120, scenes: false } } });
+  const entry = fixture["plan/blueprint.json"].fragments[0];
+  entry.bridgeOut = { durationBeats: 1.5, sfx: "synth:tick" };
+  const script = fixture["plan/script.json"];
+  script.scenes[0].narration = "Flow.";
+  fixture["plan/timings.json"] = await estimatedTimings(script, fixture["onevideo.json"]);
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const compile = () => checkProject(loadProject(root)).timeline;
+  const timeline = compile();
+  const [outgoing, incoming, interior] = timeline.scenes;
+  assert.deepEqual(timeline.fragments.map(({ from, to }) => [from, to]), [[0, 119], [120, 299]]);
+  assert.deepEqual([outgoing.durationInFrames, incoming.from, interior.from], [120, 120, 210]);
+  assert.deepEqual(incoming.transitionIn, { type: "wipe", frames: 23, lead: 11, direction: "up" });
+  assert.equal(outgoing.transitionOut.tail, 12);
+  assert.ok(timeline.sfx.some(({ sound, at }) => sound === "synth:tick" && at === 4));
+  assert.ok(timeline.narration.length > 0);
+  assert.ok(timeline.narration.at(-1)[1] < incoming.start);
+  for (const [fragments, totalFrames] of [["beat", 270], [false, 270]]) {
+    writeJson(join(root, "onevideo.json"), { ...fixture["onevideo.json"], beats: { bpm: 120, scenes: false, fragments } });
+    const alternate = compile();
+    assert.equal(alternate.totalFrames, totalFrames);
+    assert.deepEqual(alternate.narration, timeline.narration);
+    assert.equal(alternate.scenes[1].from, 90);
+    assert.equal(alternate.accents?.some(({ frame, kind }) => frame === 90 && kind === "cut") ?? false, fragments === "beat");
+  }
+});
+
+test("automatic fragment bridges follow the neighbouring shots and keep one beat and music clock", (t) => {
+  const fixture = baseMixedFixture({ config: {
+    beats: { bpm: 120, scenes: false },
+    music: { file: "music/bed.wav" },
+    soundDirection: true,
+    sfx: { transition: "auto" },
+  } });
+  fixture["plan/script.json"].scenes[1].beat = "turn";
+  const blueprint = fixture["plan/blueprint.json"];
+  const [head, tail] = blueprint.fragments;
+  delete head.bridgeOut;
+  const boardPath = "plan/fragments/f1_world/storyboard.json";
+  const board = fixture[boardPath];
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeWav(join(root, "public/music/bed.wav"), { samples: new Int16Array(48_000), sampleRate: 48_000, channels: 1 });
+  const project = loadProject(root);
+  const compile = () => checkProject(project);
+  prepareSfx(project, {}, compile());
+  const { timeline: wipe } = compile();
+  const cut = wipe.scenes[1].from;
+  assert.equal(cut, 120);
+  assert.deepEqual(wipe.scenes[1].transitionIn, { type: "wipe", frames: 15, lead: 7, direction: "up" });
+  assert.ok(wipe.sfx.some(({ at, sound, duration }) => at === cut / 30 && sound === "synth:whoosh" && duration > 0));
+  assert.equal(wipe.music.src, "music/bed.wav");
+  assert.ok(wipe.soundDirection.scenes[0].music.at(-1).gain > 0);
+  assert.ok(wipe.soundDirection.scenes[1].music[0].gain > 0, "the automatic turn pause must not mute the bridge");
+  for (const [move, energy, type, frames, direction] of [
+    ["pan-right", 4, "whip", 11, "right"],
+    ["pan-left", 3, "push", 15, "left"],
+    ["push", 3, "through", 23, "left"],
+  ]) {
+    board.scenes[0].camera = move;
+    tail.energy = energy;
+    writeJson(join(root, boardPath), board);
+    writeJson(join(root, "plan/blueprint.json"), blueprint);
+    writeJson(join(root, "plan/fragments/f2_evidence/fragment.json"),
+      { ...fixture["plan/fragments/f2_evidence/fragment.json"], energy });
+    const { timeline } = compile();
+    assert.equal(timeline.scenes[1].from, cut);
+    assert.deepEqual(timeline.scenes[1].transitionIn, { type, frames, lead: Math.floor(frames / 2), direction });
+    assert.deepEqual(timeline.music, wipe.music);
+  }
+  head.bridgeOut = { durationBeats: 2, sfx: null };
+  writeJson(join(root, "plan/blueprint.json"), blueprint);
+  const { timeline: muted } = compile();
+  assert.equal(muted.scenes[1].transitionIn.frames, 30);
+  assert.equal(muted.sfx.length, 0);
+});
+
 test("a snapped bridge sound coexists with an authored opening effect", (t) => {
   const fixture = baseMixedFixture({ config: { beats: { bpm: 120, scenes: true } } });
   fixture["plan/blueprint.json"].fragments[0].bridgeOut.sfx = "synth:tick";
@@ -827,6 +907,31 @@ test("sectioned score uses a single clock and mixes equal-power crossfades sampl
   assert.deepEqual(baseline.beatGrid.downbeatSamples, [0, 96000]);
   assert.deepEqual(candidate.musicSections, baseline.musicSections);
   assert.deepEqual(candidate.beatGrid, baseline.beatGrid);
+});
+
+test("grid-locked section changes recompute the BGM start and end samples from the settled cut", (t) => {
+  const root = makeTempProject({ "onevideo.json": { name: "sectioned-beats", title: "Sectioned beats" } });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const sources = [0.5, 0.4].map((period, i) => {
+    const id = `scene-${i}`, src = `music/${id}.wav`, path = join(root, "public", src);
+    const beats = Array.from({ length: 8 }, (_, beat) => period * beat);
+    writeWav(path, { samples: new Int16Array(period * 8 * 48000), sampleRate: 48000, channels: 1 });
+    writeJson(`${path}.beats.json`, { beats, downbeats: [0, beats[4]] });
+    return { src, duration: period * 8, sceneId: id, track: src };
+  });
+  const cut = sources.map(({ sceneId }, i) => ({ id: sceneId, from: i * 93, durationInFrames: 93 }));
+  const arc = { sections: [{ id: "opening" }, { id: "landing" }] };
+  const score = resolveSectionMusic(arc, {
+    root, cut, fps: 30, sources, align: (gridAt) => alignFragmentBoundaries(cut, new Set(cut.map(({ id }) => id)), {
+      fps: 30, subdivision: "bar", gridAt: (scene, end) => gridAt(scene, end + 8),
+    }),
+  });
+  assert.deepEqual(cut.map(({ from, durationInFrames }) => [from, durationInFrames]), [[0, 120], [120, 96]]);
+  assert.deepEqual(score.downbeats, [0, 2, 4, 5.6]);
+  const timeline = {};
+  score.recordMetadata(timeline);
+  assert.deepEqual(sectionMusicPlan(timeline).segments.map(({ startSample, endSample }) =>
+    [startSample, endSample]), [[0, 192000], [192000, 345600]]);
 });
 
 test("a target ignores unrelated bridges and validates its incoming and outgoing bridges", (t) => {

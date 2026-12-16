@@ -279,7 +279,7 @@ function repeatGrid(list = [], start, end, duration) {
   return [...result].sort((a, b) => a - b);
 }
 
-export function resolveMusic(config, { root, cut, script, duration, fps = 30, dryHits, catalogMusic, manual, alignCut }) {
+export function resolveMusic(config, { root, cut, script, duration, fps = 30, dryHits, catalogMusic, manual, alignCut, gridPadding = 0 }) {
   const grid = config?.track && !catalogMusic ? {} : loadMusicGrid(root, config);
   const sourceDuration = playbackDuration(root, config, grid, catalogMusic);
   const points = catalogMusic?.entry.loop_points;
@@ -298,11 +298,12 @@ export function resolveMusic(config, { root, cut, script, duration, fps = 30, dr
   const resolveScore = () => cutStory(config, { offset, grid, scenes: cut, script, duration });
   const shift = (list) => (list ?? []).map((b) => r3(b - offset)).filter((b) => b >= 0);
   const effectiveStart = playbackStart(offset, fps);
-  const manualGrid = manual?.bpm > 0 ? gridBeats(manual.bpm, duration, manual.phase ?? 0) : null;
-  const playbackGrid = (score) => {
-    const beatGrid = score ? storyBeatGrid(score.duration) : grid;
+  const useStoryGrid = grid.source === "synth:story" && !config?.file && !config?.track && !offset;
+  const playbackGrid = (score, horizon) => {
+    const manualGrid = manual?.bpm > 0 ? gridBeats(manual.bpm, horizon, manual.phase ?? 0) : null;
+    const beatGrid = score || (gridPadding && useStoryGrid) ? storyBeatGrid(Math.max(score?.duration ?? 0, horizon)) : grid;
     const mapGrid = !score && effectiveEnd > effectiveStart
-      ? (list) => repeatGrid(list, effectiveStart, effectiveEnd, duration)
+      ? (list) => repeatGrid(list, effectiveStart, effectiveEnd, horizon)
       : shift;
     return {
       beatGrid,
@@ -311,10 +312,13 @@ export function resolveMusic(config, { root, cut, script, duration, fps = 30, dr
     };
   };
   let score = resolveScore();
-  let playback = playbackGrid(score);
-  if (alignCut?.(playback) && grid.scored) {
-    score = resolveScore();
-    playback = playbackGrid(score);
+  let playback = playbackGrid(score, duration + gridPadding);
+  const changed = alignCut?.(playback);
+  if ((changed && grid.scored) || gridPadding) {
+    const last = cut.at(-1);
+    duration = last ? r3((last.from + last.durationInFrames) / fps) : duration;
+    if (grid.scored) score = resolveScore();
+    playback = playbackGrid(score, duration);
   }
   const { beatGrid, beats, downbeats } = playback;
   return {
@@ -326,8 +330,8 @@ export function resolveMusic(config, { root, cut, script, duration, fps = 30, dr
       const sourceGrid = generated ? beatGrid : grid;
       musicMetadata.set(timeline, {
         sections: generated ? score.sections : grid.scored && Array.isArray(grid.sections) ? grid.sections : undefined,
-        beats: score && !manualGrid ? shift(sourceGrid.beats) : beats,
-        downbeats: score && !manualGrid ? shift(sourceGrid.downbeats) : downbeats,
+        beats: score && !manual?.bpm ? shift(sourceGrid.beats) : beats,
+        downbeats: score && !manual?.bpm ? shift(sourceGrid.downbeats) : downbeats,
         pendingScore: Boolean(score && !generated),
         catalogMusic,
       });

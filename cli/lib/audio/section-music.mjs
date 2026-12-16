@@ -13,9 +13,8 @@ const sampleAt = (seconds) => Math.round(seconds * RATE);
 const digest = (value) => musicBytesHash(Buffer.from(JSON.stringify(value)));
 const planByTimeline = new WeakMap();
 
-export function resolveSectionMusic(arc, { config, sources, root, cut, fps, manual, align }) {
-  const frames = cut.at(-1).from + cut.at(-1).durationInFrames;
-  const duration = frames / fps;
+export function resolveSectionMusic(arc, { config, sources, root, cut, fps, manual, align, gridPadding = 0 }) {
+  const endFrame = () => cut.at(-1).from + cut.at(-1).durationInFrames;
   const firstScene = new Map(cut.map((scene) => [scene.id, scene]));
   const entries = arc.sections.map((section, i) => {
     const source = sources[i];
@@ -42,14 +41,22 @@ export function resolveSectionMusic(arc, { config, sources, root, cut, fps, manu
         return out;
       }).sort((a, b) => a - b);
   };
-  const manualBeats = manual?.bpm > 0 ? gridBeats(manual.bpm, duration, manual.phase ?? 0) : null;
-  // Align using the outgoing grid at a section change; then rebuild from the settled scene starts.
-  if (align) align((scene, field) => {
-    if (manualBeats) return field === "beats" ? manualBeats : everyFourth(manualBeats);
-    const next = entries.findIndex((entry) => entry.scene.from >= scene.from);
-    const index = next < 0 ? entries.length - 1 : Math.max(0, next - 1);
-    return times(entries[index], field, scene.from / fps + 0.26);
-  });
+  const manualGrid = (duration) => manual?.bpm > 0 ? gridBeats(manual.bpm, duration, manual.phase ?? 0) : null;
+  if (align) {
+    const manualBeats = manualGrid(endFrame() / fps + gridPadding);
+    const manualDownbeats = manualBeats && everyFourth(manualBeats);
+    const owner = new Map();
+    let index = 0;
+    for (const scene of cut) {
+      if (scene === entries[index + 1]?.scene) index++;
+      owner.set(scene.id, entries[index]);
+    }
+    align((scene, end) => manualBeats ? { beats: manualBeats, downbeats: manualDownbeats } : {
+      beats: times(owner.get(scene.id), "beats", end), downbeats: times(owner.get(scene.id), "downbeats", end),
+    });
+  }
+  const frames = endFrame();
+  const manualBeats = manualGrid(frames / fps);
   const segments = entries.map((entry, i) => {
     const startSample = sampleAt(entry.scene.from / fps);
     const endSample = sampleAt((entries[i + 1]?.scene.from ?? frames) / fps);

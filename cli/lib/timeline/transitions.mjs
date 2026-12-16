@@ -15,6 +15,31 @@ export const sameDevice = (prev, next) => prev.type === "device" && next.type ==
 // glitch (the picture jumps away and lands back where it was), so the rhythm gate flags them there.
 export const REFRAMING = new Set(["slide", "push", "whip", "zoom", "punch", "iris", "wipe", "clock", "through"]);
 
+const MOVE_DIRECTION = { "pan-left": "left", "pan-right": "right", rise: "up" };
+const cameraMove = (camera) => typeof camera === "string" ? camera : camera?.amount === 0 ? undefined : camera?.move;
+
+export function designFragmentBridge(prev, next, outgoing, incoming, outgoingCamera) {
+  if ((incoming.continueVisualState && sameWorld(prev, next)) || sameDevice(prev, next)) {
+    return { type: "fade", durationBeats: 0.5, sound: "synth:pop" };
+  }
+  const outMove = cameraMove(outgoingCamera);
+  const inMove = cameraMove(next.camera);
+  const direction = MOVE_DIRECTION[outMove] ?? MOVE_DIRECTION[inMove];
+  const accelerates = incoming.energy - outgoing.energy >= 2;
+  if (direction) return accelerates
+    ? { type: "whip", direction, durationBeats: 0.75, sound: "synth:whoosh" }
+    : { type: "push", direction, durationBeats: 1, sound: "synth:whoosh" };
+  if (outMove === "push" && inMove !== "pull") {
+    return { type: "through", durationBeats: 1.5, sound: "synth:whoosh" };
+  }
+  if (outgoing.style !== incoming.style || prev.type !== next.type) {
+    return { type: "wipe", direction: "up", durationBeats: 1, sound: "synth:whoosh" };
+  }
+  return accelerates
+    ? { type: "punch", durationBeats: 0.75, sound: "synth:impact" }
+    : { type: "push", durationBeats: 1, sound: "synth:whoosh" };
+}
+
 // The boundary between two scenes is one transition: the incoming scene's enter wins, then the
 // outgoing scene's exit, then continuity, the style's chapter transition and the style default.
 // Narration never moves; only visuals overlap.
