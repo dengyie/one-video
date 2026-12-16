@@ -161,8 +161,10 @@ export function createSfxCuePlan(config, fps, { automaticLimit = Infinity } = {}
       }
     },
     boundaryAccent(b) {
-      const sound = b.sfx !== undefined ? b.sfx : cfg.transition === null && config?.transition === null
-        ? null : transitionSfx(cfg.transition, b.type) ?? undefined;
+      const transition = config?.transition;
+      const muted = transition === null || (transition && typeof transition === "object" &&
+        (Object.hasOwn(transition, b.type) ? transition[b.type] : transition["*"]) === null);
+      const sound = b.sfx !== undefined ? b.sfx : muted ? null : transitionSfx(cfg.transition, b.type) ?? undefined;
       return { ...(sound !== undefined && { sound }), ...(b.bridgeSound && { bridgeSound: true }), volume: r3(cfg.volume * 0.7) };
     },
     resolve(scenes, { root, errors, catalog, soundDirection, accents = [], theme }) {

@@ -669,6 +669,21 @@ test("a snapped bridge sound coexists with an authored opening effect", (t) => {
   assert.deepEqual(timeline.sfx.filter(({ at }) => at === start).map(({ sound }) => sound).sort(), ["synth:pop", "synth:tick"]);
 });
 
+test("a snapped authored bridge respects a muted transition type with scene snapping disabled", (t) => {
+  const fixture = baseMixedFixture({ config: {
+    beats: { bpm: 120, scenes: false },
+    sfx: { transition: { push: null, "*": "synth:whoosh" } },
+  } });
+  fixture["plan/blueprint.json"].fragments[0].bridgeOut = { transition: "push" };
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { timeline } = checkProject(loadProject(root));
+  assert.equal(timeline.scenes[1].from, 120);
+  assert.equal(timeline.scenes[1].transitionIn.type, "push");
+  assert.deepEqual(timeline.sfx.map(({ sound }) => sound), ["synth:whoosh"]);
+  assert.ok(timeline.sfx.every(({ at }) => at !== 4), "the fallback sound still plays for the next transition, not this bridge");
+});
+
 test("authored lift and drop replace fragment intensity only during the bridge envelope", (t) => {
   const fixture = baseMixedFixture({ config: { soundDirection: true, beats: { bpm: 120, phase: 0.2, scenes: false } } });
   const blueprint = fixture["plan/blueprint.json"];
