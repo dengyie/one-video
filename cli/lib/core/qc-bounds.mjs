@@ -24,7 +24,7 @@ const isFrameRange = (frames) => Array.isArray(frames) && frames.length === 2
   && frames.every((f) => Number.isSafeInteger(f) && f >= 0) && frames[0] <= frames[1];
 const isAudioRef = (a) => a && a.profile === "legacy-shadow" && /^[a-f0-9]{64}$/.test(a.sha256)
   && a.path === `plan/audio/snapshots/${a.sha256}.json` && isFrameRange(a.frames);
-const isAspectCut = (cut) => cut && typeof cut.aspect === "string" && /^\d+:\d+$/.test(cut.aspect) && Number.isFinite(cut.fps) && cut.fps > 0
+const isAspectCut = (cut) => cut && (cut.aspect === undefined || typeof cut.aspect === "string" && /^\d+:\d+$/.test(cut.aspect)) && Number.isFinite(cut.fps) && cut.fps > 0
   && typeof cut.part === "boolean" && isFrameRange(cut.frames);
 
 export function readQcBounds(video) {

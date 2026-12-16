@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, sep } from "node:path";
+import { hasFragments, resolveFragmentSources } from "../core/fragment-inputs.mjs";
 import { download } from "../core/http.mjs";
 import { UserError, log, readJson } from "../core/project.mjs";
 import { beatsFile, ensureBeats, everyFourth, gridBeats } from "./beats.mjs";
@@ -8,6 +9,7 @@ import { writeMusic, MUSIC_PRESETS } from "./synth.mjs";
 import { STORY_BPM, storyArc, writeStory } from "./story.mjs";
 import { MUSIC_INGEST_VERSION, catalogMusicSrc, musicHash, normalizeMusicFile } from "./music-ingest.mjs";
 import { readWav } from "./wav.mjs";
+import { prepareSectionBed, sectionMusicPlan } from "./section-music.mjs";
 
 const DEFAULT_MUSIC_SRC = "music/bgm.wav";
 export const MUSIC_SELECTION = "plan/music-selection.json";
@@ -18,6 +20,22 @@ function normalizedProvidedSrc(config, root) {
   const source = join(root, "public", config.file);
   if (!existsSync(source)) return null;
   return `music/onevideo-normalized/v${MUSIC_INGEST_VERSION}-${musicHash(source)}.wav`;
+}
+
+export function localSectionMusicPath(root, file) {
+  const source = join(root, "public", file);
+  if (!existsSync(source) || !realpathSync(source).startsWith(realpathSync(join(root, "public")) + sep)) {
+    throw new UserError(`section track public/${file} is missing or outside public/`);
+  }
+  return source;
+}
+
+export function preparedLocalSection(root, file) {
+  localSectionMusicPath(root, file);
+  const src = normalizedProvidedSrc({ file }, root);
+  const path = join(root, "public", src);
+  if (!existsSync(path) || !existsSync(beatsFile(path))) return null;
+  return { src, duration: readWav(path).duration };
 }
 
 export async function prepareProvidedPlayback(root, config, { force = false } = {}) {
@@ -109,9 +127,12 @@ const MUSIC_PROVIDERS = {
 
 const musicProvider = (config) => MUSIC_PROVIDERS[config?.file ? "provided" : "procedural"];
 
-export function musicFragments(root) {
+export function musicFragments(root, config) {
   if (!root) return [];
-  const scenes = readJson(join(root, "plan", "storyboard.json"), null)?.scenes;
+  const project = { root, config };
+  const scenes = hasFragments(project)
+    ? resolveFragmentSources(project, { allowMissingBoards: true }).storyboard.scenes
+    : readJson(join(root, "plan", "storyboard.json"), null)?.scenes;
   if (!Array.isArray(scenes) || !scenes.some((scene) => scene?.music)) return [];
   const timings = readJson(join(root, "plan", "timings.json"), null)?.scenes;
   return scenes.filter(Boolean).map(({ id, music, duration = 0, minDuration = 0, hold = 0.5 }) => {
@@ -132,7 +153,7 @@ function sourcePath(config, root) {
 export function effectiveMusicConfig(root, config) {
   if (!root || config.soundDirection !== true || config.music?.enabled === false) return config.music;
   const selection = readJson(join(root, MUSIC_SELECTION), null);
-  const fragments = musicFragments(root);
+  const fragments = musicFragments(root, config);
   return selection?.authored === JSON.stringify(config.music ?? {}) && selection.personal === (config.usage === "personal") &&
     (selection.fragments ?? "[]") === JSON.stringify(fragments)
     ? selection.music : config.music;
@@ -190,6 +211,8 @@ function storyBeatGrid(duration) {
 }
 
 export function prepareCutMusic(root, config, timeline, script) {
+  const sectionPlan = sectionMusicPlan(timeline);
+  if (sectionPlan) return prepareSectionBed(root, sectionPlan);
   if (!timeline?.music || timeline.music.src !== DEFAULT_MUSIC_SRC) return false;
   const { duration, scenes, music: { offset } } = timeline;
   const score = cutStory(config, { offset, grid: loadMusicGrid(root, config), scenes, script, duration });
@@ -325,7 +348,8 @@ export async function recordMusicTrack(project, timeline, { sampleRate, sampleAt
   if (!music) return {};
   const sourceInSample = sampleAtFrame(Math.round((music.offset ?? 0) * fps));
   const placementIds = ["music:bed"];
-  const metadata = musicMetadata.get(timeline);
+  const sectionPlan = sectionMusicPlan(timeline);
+  const metadata = sectionPlan ?? musicMetadata.get(timeline);
   await track("music", [{
     src: music.src, id: placementIds[0], start: 0, end: totalFrames, gain: music.volume,
     sourceInSample, ...(music.trimAfter !== undefined && { sourceOutSample: sampleAtFrame(Math.round(music.trimAfter * fps)) }),
@@ -348,7 +372,9 @@ export async function recordMusicTrack(project, timeline, { sampleRate, sampleAt
   });
   const samples = (seconds) => Math.round(seconds * sampleRate);
   const clamp = (sample) => Math.min(totalSamples, Math.max(0, sample));
-  const sections = metadata?.sections?.flatMap(({ mood, start, end }, i) => {
+  const sections = sectionPlan ? sectionPlan.segments.map(({ id, track, startSample, endSample, crossfadeSamples }) => ({
+    sectionId: id, mode: "bed", track, startSample, endSample, crossfadeSamples, placementIds,
+  })) : metadata?.sections?.flatMap(({ mood, start, end }, i) => {
     const startSample = clamp(samples(start) - sourceInSample);
     const endSample = clamp(samples(end) - sourceInSample);
     return endSample > startSample ? [{ sectionId: `story-${i + 1}`, mode: "bed", mood, startSample, endSample, placementIds }] : [];

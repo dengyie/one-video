@@ -68,3 +68,12 @@ export function loadSchema(name) {
 export function validateNamed(name, value) {
   return validate(loadSchema(name), value);
 }
+
+export function validateStoryboard(value) {
+  const schema = loadSchema("storyboard");
+  const errors = validate(schema, value);
+  if (!errors.length) {
+    value.scenes.forEach((scene, i) => validate(schema.props[scene.type], scene.props ?? {}, schema, `$.scenes[${i}](${scene.id}).props`, errors));
+  }
+  return errors;
+}

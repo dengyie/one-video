@@ -1,0 +1,33 @@
+{
+  "name": "code-footage",
+  "description": "Code + footage/material (16:9): short contextual footage cuts, bright cutout evidence boards and drawn explanations.",
+  "initUpstream": true,
+  "defaults": {
+    "style": "bright-paper",
+    "aspect": "16:9",
+    "fps": 30,
+    "targetSeconds": 240,
+    "tts": { "provider": "fish-s3", "model": "relay/s3-pro", "voice": "female" },
+    "music": { "preset": "documentary", "volume": 0.48, "duckTo": 0.27 },
+    "sfx": { "transition": "auto", "motion": "auto", "volume": 0.55 },
+    "captions": { "preset": "documentary-bar" },
+    "gates": { "maxStill": 3 }
+  },
+  "sceneMix": {
+    "prefer": ["footage", "media", "photo-stack", "canvas", "timeline", "tableau"],
+    "limit": { "static": 0.3 }
+  },
+  "stages": [
+    { "id": "research", "director": "references/pipelines/code-footage.md", "purpose": "Collect usable picture material first, then record dated evidence and the offscreen asset ledger.", "produces": ["plan/research.json"], "approval": true, "schema": "research" },
+    { "id": "proposal", "director": "stages/proposal.md", "purpose": "Plan chapter modes, material-led cuts and authored explanations.", "produces": ["plan/proposal.md"], "approval": true },
+    { "id": "script", "director": "stages/script.md", "purpose": "Write against collected material and have a human review the narration before production.", "produces": ["plan/script.json"], "approval": true, "schema": "script" },
+    { "id": "assets", "director": "stages/assets.md", "purpose": "Prepare selected clip trims, stills and transparent cutouts.", "produces": ["plan/assets.json"], "approval": true, "schema": "assets" },
+    { "id": "storyboard", "director": "references/pipelines/code-footage.md", "purpose": "Mix short footage cuts with bright evidence boards and phrase-timed drawn explanations.", "produces": ["plan/storyboard.json"], "approval": true, "schema": "storyboard" },
+    { "id": "voice", "director": "stages/voice.md", "purpose": "Measure narration timings.", "produces": ["plan/timings.json"], "command": "onevideo tts" },
+    { "id": "compose", "director": "stages/compose.md", "purpose": "Compile timed picture planes and audio.", "produces": ["plan/timeline.json"], "command": "onevideo music && onevideo timeline" },
+    { "id": "preview", "director": "stages/compose.md", "purpose": "Inspect the shot variety, caption clearance and reveal cadence.", "produces": ["plan/preview.json"], "approval": true, "command": "onevideo preview" },
+    { "id": "render", "director": "stages/compose.md", "purpose": "Deliver a clean master and an optional caption composite.", "produces": ["out/{name}.mp4"], "command": "onevideo render --with-overlays" },
+    { "id": "review", "director": "stages/review.md", "purpose": "Check picture, caption and mix evidence.", "produces": ["plan/review.json"], "approval": true, "command": "onevideo qc" },
+    { "id": "publish", "director": "stages/publish.md", "purpose": "Package the clean master and separate tracks.", "produces": ["plan/publish.json"], "command": "onevideo publish" }
+  ]
+}

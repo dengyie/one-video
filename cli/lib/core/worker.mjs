@@ -153,7 +153,7 @@ export async function dispatch(cmd, argv, { jobEnv = () => ({}) } = {}) {
   // Licensed sound files live outside the repo; the raw import area stays here.
   const ext = process.env.ONEVIDEO_LIBRARY_EXT || "/srv/onevideo/library";
   if (existsSync(ext)) rsync(["--exclude", "_raw", `${ext}/`, `${host}:${ext}/`]);
-  const { code, id } = await runJob(host, project, cmd, argv, root, jobEnv(readJson(join(project, CONFIG_FILE))));
+  const { code, id } = await runJob(host, project, cmd, argv, root, jobEnv(refreshed.config, project));
   // --update: a file edited here while the job ran is newer than the worker's copy and is kept.
   rsync(["--update", ...exclusions, `${host}:${project}/`, `${project}/`]);
   ssh(host, `touch ${JOBS}/${id}.synced`);

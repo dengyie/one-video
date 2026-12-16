@@ -125,7 +125,7 @@ export function archiveFiles(root, { name, stems = false, library = process.env.
     let src;
     try { src = JSON.parse(readFileSync(join(root, path), "utf8"))?.music?.src; }
     catch (e) { if (e.code === "ENOENT" || e instanceof SyntaxError) continue; throw e; }
-    if (typeof src === "string" && /^music\/story-[a-f0-9]{16}\.wav$/.test(src)) scores.add(`public/${src}`);
+    if (typeof src === "string" && /^music\/(?:story-[a-f0-9]{16}|fragment-score-[a-f0-9]{24})\.wav$/.test(src)) scores.add(`public/${src}`);
   }
   for (const score of scores) {
     if (lstatSync(join(root, score), { throwIfNoEntry: false })?.isFile()) add(score);

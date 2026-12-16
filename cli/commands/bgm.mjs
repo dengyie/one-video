@@ -5,7 +5,7 @@ import { loadProject, readJson, warn } from "../lib/core/project.mjs";
 import { prepareCatalogMusic, preparedCatalogMusic, selectedMusicEntry } from "../lib/library/music.mjs";
 import { checkProject } from "../lib/review/check.mjs";
 import { timingsGate } from "../lib/review/gates-plan.mjs";
-import { prepareDirectedMusic } from "../lib/soundtrack/index.mjs";
+import { prepareArcMusic, prepareDirectedMusic } from "../lib/soundtrack/index.mjs";
 import { recordAudioManifest } from "../lib/timeline/audio-manifest.mjs";
 import { withAspect } from "../lib/timeline/aspect.mjs";
 import { ensureVariantTimings } from "../lib/voice/variant.mjs";
@@ -13,11 +13,28 @@ import { ensureVariantTimings } from "../lib/voice/variant.mjs";
 export async function bgm(args) {
   const main = loadProject();
   const project = withAspect(main, args.aspect);
+  if (project.aspect && (args.preset !== undefined || args.duration !== undefined || args.force)) {
+    return warn("bgm: alternate aspects reuse prepared music; run onevideo bgm without --aspect to change it");
+  }
+  if (await prepareArcMusic(project, { ...args, reuseOnly: Boolean(project.aspect) })) {
+    if (project.aspect && !await ensureVariantTimings(project, { reuseOnly: true })) {
+      return warn("bgm: need fresh narration timings; run: onevideo tts");
+    }
+    const { timeline, errors } = checkProject(project);
+    if (errors.some(({ gate }) => gate === "timings")) {
+      return warn("bgm: need fresh narration timings; run: onevideo tts");
+    }
+    if (timeline?.music) {
+      prepareCutMusic(project.root, project.config.music, timeline);
+      await recordAudioManifest(project, timeline);
+    } else if (project.aspect) {
+      const issue = errors.find(({ gate }) => gate === "timeline");
+      if (issue) warn(`bgm: ${issue.msg}`);
+    }
+    return;
+  }
   let music = project.aspect ? effectiveMusicConfig(project.root, project.config) : project.config.music;
   if (project.aspect) {
-    if (args.preset !== undefined || args.duration !== undefined || args.force) {
-      return warn("bgm: alternate aspects reuse prepared music; run onevideo bgm without --aspect to change it");
-    }
     const issue = preparedMusicSourceIssue(project);
     if (issue) return warn(`bgm: ${issue}`);
     const entry = selectedMusicEntry(music);
@@ -27,7 +44,7 @@ export async function bgm(args) {
   }
   const directed = !project.aspect && project.config.soundDirection === true && music?.enabled !== false &&
     !args.force && args.duration === undefined && args.preset === undefined &&
-    (music?.allowRemote || musicFragments(project.root).length > 0);
+    (music?.allowRemote || musicFragments(project.root, project.config).length > 0);
   const useCatalog = music?.track && music.enabled !== false;
   if (useCatalog && !project.aspect && !directed) await prepareCatalogMusic(project, args);
   const needsSceneAnchors = args.duration && music?.enabled !== false && !music?.file && !music?.track &&

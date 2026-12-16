@@ -15,7 +15,7 @@ export function beatFrame(time, { beats, downbeats, fps, preferBar = false, min 
   return (preferBar ? nearest(downbeats, 0.25) : undefined) ?? nearest(beats, 0.12);
 }
 
-export function alignSceneBoundaries(cut, grid) {
+export function alignSceneBoundaries(cut, grid, sceneGrid) {
   const { fps } = grid;
   const minimum = ({ sb, tm, lines }) => Math.ceil(Math.max(
     1 / fps, tm?.duration ?? 0, lines.at(-1)?.end ?? 0, sb.duration ?? 0, sb.minDuration ?? 0,
@@ -26,7 +26,7 @@ export function alignSceneBoundaries(cut, grid) {
     if (next.sb.snap === false) continue;
     const end = next.from + next.durationInFrames;
     const frame = beatFrame(next.from / fps, {
-      ...grid, preferBar: true, min: prev.from + minimum(prev), max: end - minimum(next),
+      ...grid, ...sceneGrid?.(next), preferBar: true, min: prev.from + minimum(prev), max: end - minimum(next),
     });
     if (frame === undefined) continue;
     prev.durationInFrames = frame - prev.from;

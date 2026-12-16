@@ -1,0 +1,81 @@
+{
+  "scenes": [
+    {
+      "id": "hook", "type": "footage", "enter": "cut",
+      "chapter": "路口实拍",
+      "header": { "variant": "field-note", "title": "黄灯在等什么？", "subtitle": "蒙特利尔 · 路口观察" },
+      "props": { "asset": "intersection", "startFrom": 5, "dim": 0 },
+      "shots": [{ "at": 0 }, { "at": 1.65, "zoom": 1.18, "x": 0.55, "y": 0.46, "cut": true }],
+      "layers": { "background": { "depth": 0 }, "content": { "depth": 1 }, "animation": { "depth": 1 }, "fx": { "depth": 0 } }
+    },
+    {
+      "id": "approach", "type": "footage", "enter": "cut",
+      "header": { "variant": "field-note", "title": "同一个路口", "subtitle": "单车经过" },
+      "props": { "asset": "intersection", "startFrom": 0, "dim": 0 },
+      "shots": [{ "at": 0 }, { "at": 2, "zoom": 1.23, "x": 0.55, "y": 0.54, "cut": true }]
+    },
+    {
+      "id": "signal", "type": "footage", "enter": "cut",
+      "header": { "variant": "field-note", "title": "泰国 · 清迈", "subtitle": "交叉方向 · 轮流放行" },
+      "props": { "asset": "chiang-mai", "dim": 0 },
+      "shots": [{ "at": 0 }, { "at": 1.65, "zoom": 1.32, "x": 0.50, "y": 0.44, "cut": true }],
+      "sfx": [{ "sound": "synth:tick", "at": 1.65, "volume": 0.55 }]
+    },
+    {
+      "id": "board", "type": "canvas",
+      "chapter": "纸上拆解", "chapterStyle": "bright-paper",
+      "header": { "title": "一盏灯，三道指令", "subtitle": "STEADY SIGNAL   /   常亮信号示意" },
+      "cues": { "go": "放行这一边", "change": "黄灯", "wait": "到红灯" },
+      "props": {
+        "floor": false,
+        "items": [
+          { "id": "rail", "type": "dot", "x": 745, "y": 526, "w": 16, "h": 16, "color": "#926646", "at": 0.25 },
+          { "id": "go-card", "type": "text", "x": 1250, "y": 330, "w": 630, "h": 108, "size": 56, "text": "绿灯 · 这一边走", "color": "#22653C", "cue": "go" },
+          { "id": "change-card", "type": "text", "x": 1250, "y": 526, "w": 720, "h": 108, "size": 56, "text": "黄灯 · 这一轮快结束", "color": "#865D12", "cue": "change" },
+          { "id": "wait-card", "type": "text", "x": 1250, "y": 715, "w": 640, "h": 108, "size": 56, "text": "红灯 · 等下一轮", "color": "#A23134", "cue": "wait" }
+        ],
+        "links": [
+          { "from": "rail", "to": "go-card", "cue": "go", "color": "#22653C" },
+          { "from": "rail", "to": "change-card", "cue": "change", "color": "#B47A16" },
+          { "from": "rail", "to": "wait-card", "cue": "wait", "color": "#A23134" }
+        ]
+      },
+      "shots": [{ "at": 0, "evidence": [{ "claim": "yellow-phase", "shows": "常亮信号的暖纸拆解板依次露出绿灯放行、黄灯提示本轮将结束、红灯等候。" }] }],
+      "layers": { "background": { "depth": 0.08 }, "content": { "depth": 1 }, "animation": { "depth": 0.95 }, "fx": { "depth": 0 } },
+      "overlays": [
+        { "type": "sticker", "asset": "light-cutout", "at": 0, "x": 0.25, "y": 0.49, "size": 455, "rotate": -6, "outlineWidth": 12, "entry": "slap", "tags": ["路口信号"], "shadow": { "color": "#e98a53", "x": 15, "y": 12, "blur": 1 }, "sfx": "synth:pop" },
+        { "type": "stamp", "text": "下一轮", "at": "等一等", "x": 0.86, "y": 0.76, "size": 56, "sfx": "synth:tick" }
+      ],
+      "sfx": [
+        { "sound": "synth:tick", "at": "放行这一边", "volume": 0.75 },
+        { "sound": "synth:tick", "at": "黄灯", "volume": 0.85 },
+        { "sound": "synth:tick", "at": "到红灯", "volume": 0.75 }
+      ]
+    },
+    {
+      "id": "return", "type": "footage", "duration": 4, "enter": "cut",
+      "chapter": "回到路口", "chapterStyle": "bright-play",
+      "header": { "variant": "field-note", "title": "绿灯接力", "subtitle": "下一批车辆驶入" },
+      "props": { "asset": "intersection", "startFrom": 10, "dim": 0 },
+      "shots": [{ "at": 0, "zoom": 1.13, "x": 0.54, "y": 0.48 }, { "at": 1.85, "zoom": 1, "cut": true }]
+    },
+    {
+      "id": "end", "type": "canvas", "enter": "cut",
+      "header": { "variant": "field-note", "title": "路口观察", "subtitle": "结论 · 轮流通行" },
+      "cues": { "order": "排了个顺序" },
+      "props": {
+        "floor": false,
+        "items": [
+          { "id": "takeaway", "type": "text", "x": 1010, "y": 410, "w": 1250, "h": 130, "size": 104, "text": "不是抢先，是轮流。", "at": 0.3 },
+          { "id": "order-line", "type": "text", "x": 1050, "y": 605, "w": 1000, "h": 100, "size": 54, "text": "这一边走   →   下一边走", "cue": "order", "color": "#006C60" }
+        ]
+      },
+      "layers": { "background": { "depth": 0.08 }, "content": { "depth": 1 }, "animation": { "depth": 0.92 }, "fx": { "depth": 0 } },
+      "actors": [
+        { "id": "guide", "kind": "character", "shape": "spark", "x": 0.18, "y": 0.65, "size": 0.22, "color": "#F29451", "idle": true,
+          "actions": [{ "type": "walk", "at": 0.1, "duration": 0.8, "dx": 0.035 }, { "type": "point", "cue": "order", "direction": "right", "duration": 0.55 }, { "type": "hop", "cue": "order", "offset": 0.5, "duration": 0.5 }] }
+      ],
+      "sfx": [{ "sound": "synth:pop", "at": "排了个顺序", "volume": 0.7 }]
+    }
+  ]
+}

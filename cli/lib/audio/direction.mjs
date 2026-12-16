@@ -29,15 +29,23 @@ function intensitySteps(cut, fps, { beats = [], downbeats = [] }) {
   return steps;
 }
 
-function shapeMusic(windows, steps) {
-  if (!steps.length) return windows;
+function shapeMusic(windows, steps, from, fps, cue) {
+  const levels = cue === "lift" ? [0.55, 0.7, 0.85, 1] : cue === "drop" ? [1, 0.85, 0.7, 0.55] : [];
+  if (!steps.length && !levels.length) return windows;
+  const step = Math.max(1, Math.round(fps / 4));
+  const bridgeEnd = from + levels.length * step;
+  const points = [
+    ...levels.map((_, i) => from + (i + 1) * step),
+    ...steps.map(({ frame }) => frame).filter((frame) => frame > bridgeEnd),
+  ];
   return windows.flatMap((window) => {
-    const points = [window.fromFrame, ...steps.map(({ frame }) => frame)
+    const edges = [window.fromFrame, ...points
       .filter((frame) => window.fromFrame < frame && frame < window.toFrame), window.toFrame];
-    return points.slice(0, -1).map((fromFrame, i) => ({
-      ...window, fromFrame, toFrame: points[i + 1],
-      gain: window.gain * steps.findLast(({ frame }) => frame <= fromFrame).gain,
-    }));
+    return edges.slice(0, -1).map((fromFrame, i) => {
+      const bridgeGain = levels[Math.floor((fromFrame - from) / step)];
+      const gain = bridgeGain ?? steps.findLast(({ frame }) => frame <= fromFrame)?.gain ?? 1;
+      return { ...window, fromFrame, toFrame: edges[i + 1], gain: window.gain * gain };
+    });
   });
 }
 
@@ -55,7 +63,7 @@ function gainWindows(from, end, speech, silent, duckGain) {
   return windows;
 }
 
-export function compileSoundDirection(cut, scenes, fps, grid = {}) {
+export function compileSoundDirection(cut, scenes, fps, { grid = {}, bridges = new Map() } = {}) {
   const intensity = intensitySteps(cut, fps, grid);
   return {
     version: 1,
@@ -91,7 +99,8 @@ export function compileSoundDirection(cut, scenes, fps, grid = {}) {
         sceneId: sb.id, fromFrame: from, toFrame: end,
         reason: credits ? "source-reading" : sc.beat ?? (evidence ? "evidence" : chapter ? "chapter" : "scene"),
         ...(anchor && { anchor }),
-        music: shapeMusic(gainWindows(from, end, speech, silent, evidence ? 0.5 : 1), intensity),
+        music: shapeMusic(gainWindows(from, end, speech, silent, evidence ? 0.5 : 1), intensity,
+          from, fps, bridges.get(sb.id)?.musicCue),
         sfx: {
           maxAutomatic: !credits && anchor && sc.beat !== "landing" ? 1 : 0,
           windows: gainWindows(from, end, speech, credits ? [[from, end]] : [[tail, end]], evidence ? 0.25 : 0.4),
