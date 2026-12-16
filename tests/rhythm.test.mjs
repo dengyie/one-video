@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -106,6 +107,38 @@ test("fragment music selects one verified bed by measured duration and energy, a
   assert.equal((await prepareDirectedMusic(remoteProject, options)).track, bundled.id);
   const explicit = { ...project, config: { ...remoteConfig, music: { track: remote.id } } };
   assert.equal((await prepareDirectedMusic(explicit, options)).track, remote.id);
+});
+
+test("a fixed offset disqualifies catalog tracks ending at the rounded playback frame", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ov-music-offset-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const cache = process.env.ONEVIDEO_MUSIC_CACHE;
+  process.env.ONEVIDEO_MUSIC_CACHE = join(root, "music-cache");
+  t.after(() => {
+    if (cache === undefined) delete process.env.ONEVIDEO_MUSIC_CACHE;
+    else process.env.ONEVIDEO_MUSIC_CACHE = cache;
+  });
+  const config = { soundDirection: true, music: { mood: "calm", offset: 1.99, allowRemote: true } };
+  writeJson(join(root, "onevideo.json"), config);
+  const project = loadProject(root);
+  const downloads = new Map();
+  const catalog = { entries: [2, 4].map((duration, i) => {
+    const id = i ? "b-long" : "a-short";
+    const file = join(root, `${id}.wav`);
+    const samples = Int16Array.from({ length: 8000 * duration }, (_, n) => Math.round(Math.sin(n * Math.PI * 0.11) * 8000));
+    writeWav(file, { samples, sampleRate: 8000, channels: 1 });
+    const bytes = readFileSync(file);
+    const download_url = `https://incompetech.com/music/royalty-free/mp3-royaltyfree/${id}.wav`;
+    downloads.set(download_url, bytes);
+    return { id, mood: ["calm"], commercial_ok: true, download_url,
+      sha256: createHash("sha256").update(bytes).digest("hex"), audio: { duration } };
+  }) };
+  const options = { catalog, fetchBytes: async (url) => downloads.get(url) };
+  assert.equal((await prepareDirectedMusic(project, options)).track, "b-long");
+  writeJson(project.p("plan", "music-selection.json"), {
+    authored: JSON.stringify(config.music), personal: false, music: { ...config.music, track: "a-short" },
+  });
+  assert.equal((await prepareDirectedMusic(project, options)).track, "b-long");
 });
 
 test("manual phase snaps compatible cuts and their shared accents without shortening narration", async (t) => {

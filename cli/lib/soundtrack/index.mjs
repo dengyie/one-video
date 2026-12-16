@@ -65,7 +65,11 @@ export async function prepareDirectedMusic(project, { context, catalog = loadMus
   const ready = async (music, automatic = false) => {
     if (music?.track) {
       if (automatic && !catalog.entries.some((entry) => entry.id === music.track && available(entry))) return false;
-      return Boolean(await prepareCatalogMusic(withMusic(music), { context, catalog, fetchBytes, allowFreeDownload: authored.allowRemote }));
+      const entry = await prepareCatalogMusic(withMusic(music), { context, catalog, fetchBytes, allowFreeDownload: authored.allowRemote });
+      if (!entry) return false;
+      if (!automatic || typeof music.offset !== "number") return true;
+      const fps = project.config.fps ?? 30;
+      return Math.round(music.offset * fps) / fps < preparedCatalogMusic(project.root, entry)?.duration;
     }
     if (!existsSync(preparedMusicPath(project, music ?? {}))) return false;
     await prepareProvidedPlayback(project.root, music);
