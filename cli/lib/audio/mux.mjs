@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 import { LOUDNESS_DEFAULTS } from "../core/audio-settings.mjs";
 import { ffmpeg, ffprobe } from "../core/ffmpeg.mjs";
 import { readJson, UserError, warn, writeJson } from "../core/project.mjs";
+import { readQcBounds } from "../core/qc-bounds.mjs";
 import { deliveryStemsPath, removeDeliveryStems } from "../core/render-stems.mjs";
 import { measureMix, mixFfmpeg, readFloatPcm } from "./mix-compare.mjs";
 import { measurePauseBed } from "./pause-bed.mjs";
@@ -76,10 +77,26 @@ const stemSources = { voice: "master-voice", music: "master-music", sfx: "master
 
 export async function readDeliveryStems(video) {
   const dir = deliveryStemsPath(video);
-  const report = readJson(join(dir, "stems.json"), null);
-  if (!report || report.videoSha256 !== await fileHash(video) || !Array.isArray(report.tracks) || !report.tracks.every(({ role, file }) =>
-    Object.hasOwn(stemSources, role) && file === `${role}.wav` && existsSync(join(dir, file)))) return null;
-  return { dir, report };
+  try {
+    const report = readJson(join(dir, "stems.json"), null);
+    const roles = Object.keys(stemSources);
+    if (!report || !Array.isArray(report.tracks) || !report.tracks.length ||
+        !report.tracks.every((track) => track && Object.hasOwn(stemSources, track.role) && track.file === `${track.role}.wav`) ||
+        report.videoSha256 !== await fileHash(video)) return null;
+    const audio = readQcBounds(video)?.audio;
+    if (!audio && report.version === undefined) {
+      return report.tracks.every(({ file }) => existsSync(join(dir, file))) ? { dir, report } : null;
+    }
+    if (report.version !== 1 || report.tracks.length !== roles.length ||
+        new Set(report.tracks.map(({ role }) => role)).size !== roles.length) return null;
+    if (audio && (report.manifestSha256 !== audio.sha256 || !Array.isArray(report.frames) ||
+        report.frames.length !== audio.frames.length || audio.frames.some((frame, i) => frame !== report.frames[i]))) return null;
+    const matches = await Promise.all(report.tracks.map(async ({ file, sha256 }) =>
+      /^[a-f0-9]{64}$/.test(sha256) && sha256 === await fileHash(join(dir, file))));
+    return matches.every(Boolean) ? { dir, report } : null;
+  } catch {
+    return null;
+  }
 }
 
 export function regenerateDeliveryStems(options) {
