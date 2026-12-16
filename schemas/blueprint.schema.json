@@ -74,13 +74,13 @@
   "$defs": {
     "transition": {
       "oneOf": [
-        { "enum": ["cut", "fade", "crossfade", "wipe", "push", "zoom", "dip", "through", "flash", "slide", "iris", "blur"] },
+        { "enum": ["cut", "fade", "crossfade", "wipe", "push", "zoom", "dip", "through", "flash", "slide", "iris", "blur", "whip"] },
         {
           "type": "object",
           "required": ["type"],
           "additionalProperties": false,
           "properties": {
-            "type": { "enum": ["cut", "fade", "crossfade", "wipe", "push", "zoom", "dip", "through", "flash", "slide", "iris", "blur"] },
+            "type": { "enum": ["cut", "fade", "crossfade", "wipe", "push", "zoom", "dip", "through", "flash", "slide", "iris", "blur", "whip"] },
             "duration": { "type": "number", "minimum": 0, "maximum": 2 },
             "direction": { "enum": ["left", "right", "up", "down"] },
             "easing": { "enum": ["ease-in-out", "linear", "ease-out"] }
@@ -93,6 +93,7 @@
       "additionalProperties": false,
       "properties": {
         "transition": { "$ref": "#/$defs/transition" },
+        "durationBeats": { "type": "number", "exclusiveMinimum": 0, "maximum": 4 },
         "sfx": { "type": "string", "minLength": 1 },
         "musicCue": { "enum": ["hold", "lift", "drop", "switch-section"] },
         "chapterCard": { "type": "boolean" }

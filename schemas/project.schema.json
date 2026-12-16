@@ -754,6 +754,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "fragments": {
+          "enum": ["bar", "beat", false],
+          "description": "Pad each fragment to the next downbeat (default when a grid is available) or beat; false disables fragment quantization."
+        },
         "snap": {
           "type": "boolean",
           "description": "snap shots and eligible scene boundaries to music (default true)"

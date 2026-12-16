@@ -11,7 +11,7 @@ const rangeSourceHash = (project) => {
   } catch {
     return null;
   }
-  return sha256(JSON.stringify([mixInputHashes(project, entry), music, loadMusicGrid(project.root, music)]));
+  return sha256(JSON.stringify([2, mixInputHashes(project, entry), music, loadMusicGrid(project.root, music)]));
 };
 
 export function withFragmentRangeProvenance(project, timeline) {
