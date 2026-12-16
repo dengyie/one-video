@@ -35,7 +35,9 @@ Compiled motion cues include chart/counter beats. The director uses the existing
 ## 分阶段 TODO 与验收
 
 - [x] **A0 · 固定音频（机械）。** [冻结清单、离线双幅 A/B 与复现命令](../audio-a0-evidence.md)：记录 P0 原件 hash，并在合成夹具中验证同 WAV 的独立竖幅时序、PCM 分轨与 AAC/MP4 可复现。P0 竖幅 MP4/PCM 未入冻结包，恢复附件后另留；真实外呼及人工试听未验收。
-- [ ] **A1 · B1/B2 配音。** 在获批生产测试里验证 relay 的权限/额度，核对 Fish 首选、整片 Qwen3 回退、错误归因、缓存和 fallback provenance；复核专名、数字、停连与同 WAV 的横竖字幕，记录误差而非重测冻结基准。
+- [x] **A1 · B1/B2 配音（机械）。** [单句 relay 实测、离线验收矩阵与复现命令](../audio-a1-evidence.md)：核对 Fish 首选、整片 Qwen3 回退、错误归因、缓存、来源和同 WAV 横竖字幕误差。单句请求成功，响度与真峰值未测得；未重测冻结基准。
+  - [ ] 人工核读专名、数字与停连，并试听。
+  - [ ] Qwen3 本地 GPU 运行验收。
 - [ ] **A2 · B3/B4 配乐与拟音。** 以同一旁白分别比较合法免费源、已授权可复用的 AI 音乐/音效、程序预设回退；验证显式 ID、缓存、缺文件、授权/能力限制及 provenance。不把可个人使用当对外再分发许可。
 - [ ] **A3 · B5/E3 混音与交付。** `onevideo mix --compare <MP4>` 做同版比较；用 `onevideo stems` 核实 voice/music/sfx/master，分别核 `qc`、`qc --aspect 9:16` 对应母带，保留切版、音频偏移、响度报告和人审。
 - **机械门：** `node --test tests/{architecture,tts,fish,qwen3,variant,narration,bgm,sfx,sound-direction,audio-manifest,audio-mux,mix,loudness,qc}.test.mjs`，加真实输出的 WAV/PCM/AAC 长度、样本边界、版别和 provenance。按 [QC 门槛](../qc-thresholds.md)记录 LUFS、dBTP 和旁白窗内静音；归一化后再做听感 A/B，不改阈值换绿灯。
