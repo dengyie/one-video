@@ -23,7 +23,8 @@ import { STATIC_TYPES, issue } from "./issue.mjs";
 // - an overlay partly out of frame, two stickers on top of each other, a sticker too small to read,
 //   a keyword or sticker over a map pin or a pin, country or route label;
 // - a shot pushed in so far that left-aligned or wide text leaves the frame.
-const BOXED = new Set(["image", "icon", "lottie", "stamp", "sticker"]);
+const BOXED = new Set(["image", "icon", "lottie", "stamp", "sticker", "hud"]);
+const HUD_ASPECT = { "route-tree": 220 / 480, "comment-feed": 220 / 480, "progress-bar": 132 / 480, lock: 132 / 480, "choice-card": 188 / 480, counter: 156 / 480 };
 const LEFT_TEXT = (sc, portrait) => (sc.type === "kinetic" && sc.props?.align === "left") || sc.type === "bullets" || (sc.type === "chapter" && !portrait);
 const TEXT_TYPES = new Set([...STATIC_TYPES, "kinetic"]);
 export const LAYOUT_DEFAULTS = { minSticker: 240, maxTextZoom: 1.25 };
@@ -51,7 +52,7 @@ export function portraitMediaGate(timeline, assets) {
 function overlayBoxes(o, width, height) {
   // A lower-third (source strip, name plate) hangs from its top-left corner, sized from its text.
   if (o.type === "lower-third" && !o.on) return [lowerThirdBox(o, width, height)];
-  if (o.on || (!BOXED.has(o.type) && o.type !== "word") || (o.type !== "sticker" && o.x === undefined && o.y === undefined)) return [];
+  if (o.on || (!BOXED.has(o.type) && o.type !== "word") || (o.type !== "sticker" && o.type !== "hud" && o.x === undefined && o.y === undefined)) return [];
   const u = Math.min(width, height) / 1080;
   const x = o.x ?? 0.5, y = o.y ?? 0.5;
   // A keyword is one line at `size` px (CJK ≈ 1em per character, the rest ≈ 0.6em).
@@ -79,6 +80,13 @@ function overlayBoxes(o, width, height) {
       parts.push(part(sw, sh, h / 4, o.stamp.angle ?? -9));
     }
     return parts;
+  }
+  if (o.type === "hud") {
+    const pxW = (o.size ?? 520) * u;
+    const pxH = pxW * (HUD_ASPECT[o.hud ?? "progress-bar"] ?? (180 / 480));
+    const hw = pxW / (2 * width), hh = pxH / (2 * height);
+    const hy = o.y ?? 0.45;
+    return [[x - hw, hy - hh, x + hw, hy + hh]];
   }
   // A stamp's box is its text at `size` px per character plus padding; the rest are size×size.
   const w = (o.type === "stamp" ? ((o.size ?? 72) * [...(o.text ?? "")].length + 80) : (o.size ?? 160)) * u / width;
@@ -237,7 +245,7 @@ export function fitOverlays(timeline, config) {
 // and clips alike) per minute, and text-only scenes held with nothing to look at.
 // Charts, maps and timelines are their own evidence and are not flagged.
 export const DENSITY_DEFAULTS = { minAssetsPerMinute: 4, goodAssetsPerMinute: 8, bareTextMax: 6 };
-export function densityGate(timeline, assets, config) {
+export function densityGate(timeline, assets, config, { wholeCut = true } = {}) {
   const g = { ...DENSITY_DEFAULTS, ...(config.gates ?? {}) };
   // A drawn project has no media by design (the drawn gate holds it to that).
   if (config.drawn) return [];
@@ -252,9 +260,9 @@ export function densityGate(timeline, assets, config) {
   const ai = refs.filter((r) => generated.has(r)).length;
   const msg = measured ? `${refs.length} assets${ai ? ` (${ai} AI-generated)` : ""} in ${Math.round(timeline.duration)}s (${rate.toFixed(1)}/min)`
     : "0 assets referenced (0.0/min)";
-  if (g.minAssetsPerMinute && rate < g.minAssetsPerMinute) out.push(issue("error", "density", `${msg}; min ${g.minAssetsPerMinute}/min — run onevideo assets suggest and put photos/footage behind the talk (gates.minAssetsPerMinute, 0 disables)`));
+  if (wholeCut && g.minAssetsPerMinute && rate < g.minAssetsPerMinute) out.push(issue("error", "density", `${msg}; min ${g.minAssetsPerMinute}/min — run onevideo assets suggest and put photos/footage behind the talk (gates.minAssetsPerMinute, 0 disables)`));
   if (!measured) return out;
-  if (!out.length && g.goodAssetsPerMinute && rate < g.goodAssetsPerMinute) out.push(issue("warn", "density", `${msg}; ${g.goodAssetsPerMinute}/min reads as well-sourced — onevideo assets suggest finds more (gates.goodAssetsPerMinute)`));
+  if (wholeCut && !out.length && g.goodAssetsPerMinute && rate < g.goodAssetsPerMinute) out.push(issue("warn", "density", `${msg}; ${g.goodAssetsPerMinute}/min reads as well-sourced — onevideo assets suggest finds more (gates.goodAssetsPerMinute)`));
   for (const sc of timeline.scenes) {
     if (!TEXT_TYPES.has(sc.type) || sc.type === "sources" || sc.duration <= g.bareTextMax) continue;
     if (!assetRefs(sc).size) out.push(issue("warn", "density", `scene "${sc.id}" is ${sc.duration.toFixed(1)}s of ${sc.type} text with no photo, footage or logo — add a backdrop, photo-stack or image overlay`));

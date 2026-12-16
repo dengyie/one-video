@@ -52,6 +52,8 @@ export function loadProject(start) {
       state: p("state.json"),
       research: p("plan", "research.json"),
       intent: p(DIRECTOR_INTENT),
+      blueprint: p("plan", "blueprint.json"),
+      fragmentsDir: p("plan", "fragments"),
       script: p("plan", "script.json"),
       storyboard: p("plan", "storyboard.json"),
       assets: p("plan", "assets.json"),

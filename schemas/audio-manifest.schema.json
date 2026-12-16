@@ -204,6 +204,8 @@
         "sectionId": { "type": "string" },
         "mode": { "enum": ["bed", "silence"] },
         "mood": { "type": "string" },
+        "track": { "type": "string" },
+        "crossfadeSamples": { "$ref": "#/$defs/sample" },
         "startSample": { "$ref": "#/$defs/sample" },
         "endSample": { "$ref": "#/$defs/sample" },
         "placementIds": { "type": "array", "items": { "type": "string" } }

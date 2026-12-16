@@ -28,6 +28,7 @@
       "additionalProperties": false,
       "properties": {
         "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+        "fragmentId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
         "chapter": { "type": "string" },
         "beat": { "enum": ["hook", "setup", "build", "turn", "climax", "landing", "credits"] },
         "narration": { "type": "string" },

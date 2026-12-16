@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { adoptLegacy, frameRange, publishedVersion, readRenders, recordRender, resolveVideo, versionFile } from "../cli/lib/publish/renders.mjs";
+import { adoptLegacy, fragmentVideoPath, frameRange, publishedVersion, readRenders, recordRender, resolveVideo, versionFile } from "../cli/lib/publish/renders.mjs";
 import { qcBoundsPath, readQcBounds, writeQcBounds } from "../cli/lib/core/qc-bounds.mjs";
 import { deliveryStemsPath } from "../cli/lib/core/render-stems.mjs";
 import { approveStage, reviewSubject, stageStatus } from "../cli/lib/core/state.mjs";
@@ -162,6 +162,26 @@ test("render bounds follow the alias, reject substituted MP4s, and are pruned wi
   render(p);
   assert.equal(existsSync(qcBoundsPath(file)), false);
   assert.equal(existsSync(stems), false);
+});
+
+test("a named fragment retains its main-timeline range after version pruning", (t) => {
+  const p = project();
+  t.after(() => rmSync(p.root, { recursive: true, force: true }));
+  const { file, v } = versionFile(p, { part: true });
+  const alias = fragmentVideoPath(p, "evidence");
+  const frames = [90, 149];
+  writeFileSync(file, "fragment");
+  writeQcBounds(file, { step: 15, samples: [], timeline: "0123456789ab", aspectCut: { fps: 30, frames, part: true } });
+  recordRender(p, { file, v, part: true, frames, offset: 3 }, { alias, keep: 1 });
+  render(p);
+  render(p);
+  assert.equal(existsSync(file), false);
+  const selected = resolveVideo(p, alias);
+  assert.equal(selected.offset, 3);
+  assert.deepEqual(selected.entry.frames, frames);
+  assert.equal(selected.entry.part, true);
+  assert.equal(selected.entry.aspect, undefined);
+  assert.equal(selected.entry.timeline, "0123456789ab");
 });
 
 test("recordRender: numbered versions, alias to the newest, old ones pruned but logged", () => {

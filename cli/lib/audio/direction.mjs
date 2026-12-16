@@ -23,7 +23,21 @@ function gainWindows(from, end, speech, silent, duckGain) {
   return windows;
 }
 
-export function compileSoundDirection(cut, scenes, fps) {
+function bridgeMusic(windows, from, fps, cue) {
+  if (cue !== "lift" && cue !== "drop") return windows;
+  const step = Math.max(1, Math.round(fps / 4));
+  const points = [1, 2, 3, 4].map((n) => from + n * step);
+  const levels = cue === "lift" ? [0.55, 0.7, 0.85, 1] : [1, 0.85, 0.7, 0.55];
+  return windows.flatMap((window) => {
+    const edges = [window.fromFrame, ...points.filter((p) => window.fromFrame < p && p < window.toFrame), window.toFrame];
+    return edges.slice(0, -1).map((fromFrame, i) => {
+      const phase = points.findIndex((p) => fromFrame < p);
+      return { ...window, fromFrame, toFrame: edges[i + 1], gain: window.gain * (levels[phase] ?? 1) };
+    });
+  });
+}
+
+export function compileSoundDirection(cut, scenes, fps, bridges = new Map()) {
   return {
     version: 1,
     listening: "not_checked",
@@ -58,7 +72,7 @@ export function compileSoundDirection(cut, scenes, fps) {
         sceneId: sb.id, fromFrame: from, toFrame: end,
         reason: credits ? "source-reading" : sc.beat ?? (evidence ? "evidence" : chapter ? "chapter" : "scene"),
         ...(anchor && { anchor }),
-        music: gainWindows(from, end, speech, silent, evidence ? 0.5 : 1),
+        music: bridgeMusic(gainWindows(from, end, speech, silent, evidence ? 0.5 : 1), from, fps, bridges.get(sb.id)?.musicCue),
         sfx: {
           maxAutomatic: !credits && anchor && sc.beat !== "landing" ? 1 : 0,
           windows: gainWindows(from, end, speech, credits ? [[from, end]] : [[tail, end]], evidence ? 0.25 : 0.4),

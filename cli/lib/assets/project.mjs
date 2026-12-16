@@ -1,7 +1,10 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, rmSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { isWorkingSpace } from "../../../shared/colorspace.mjs";
 import { projectCosts } from "../core/costs.mjs";
+import { fileSha256 } from "../core/content-hash.mjs";
+import { unmutedVideoRefs } from "../core/asset-references.mjs";
+import { hasFragments, requireFragmentSources } from "../core/fragment-inputs.mjs";
 import { run } from "../core/ffmpeg.mjs";
 import { pool } from "../core/http.mjs";
 import { ONEVIDEO_ROOT, UserError, readJson, writeJson } from "../core/project.mjs";
@@ -10,52 +13,97 @@ import { fetchAsset } from "./fetch.mjs";
 import { readAssetLut } from "./lut.mjs";
 import { assetFileExists, clipFrames, countFrames, depthPath, depthStep, framesDir, lumaPath } from "./media.mjs";
 
-export function requireProjectMedia({ config }) {
-  if (config.drawn) throw new UserError(`this project is drawn by code (pipeline ${config.pipeline}): it takes no photos, footage or generated media — draw the scene instead (references/scene-catalog.md), or set "drawn": false in onevideo.json to leave the pipeline's rule`);
+export function requireProjectMedia(project) {
+  const { config } = project;
+  if (config.drawn && !hasFragments(project)) throw new UserError(`this project is drawn by code (pipeline ${config.pipeline}): it takes no photos, footage or generated media — draw the scene instead (references/scene-catalog.md), or set "drawn": false in onevideo.json to leave the pipeline's rule`);
+}
+
+export function projectMedia(project, { target, allowMissingBoards = false, withStoryboard = false } = {}) {
+  if (hasFragments(project)) return requireFragmentSources(project, { target, allowMissingBoards });
+  const path = project.paths.assets;
+  const manifest = readJson(path, { items: [] });
+  return { assets: manifest, manifests: [{ path, manifest }], storyboard: withStoryboard ? readJson(project.paths.storyboard, null) : null };
 }
 
 export async function fetchProjectAssets(project, { aspect, only = [], force, jobs = 3, context }, { log, warn }) {
   requireProjectMedia(project);
-  const { paths, config } = project;
-  const manifest = readJson(paths.assets, { items: [] });
+  const { config } = project;
+  const entries = [];
+  const manifests = new Map();
+  for (const { path, manifest } of projectMedia(project, { allowMissingBoards: true }).manifests) {
+    const mp = resolve(project.root, path);
+    manifests.set(mp, manifest);
+    (manifest.items ?? []).forEach((item, idx) => entries.push({ mp, idx, item }));
+  }
   const publicDir = project.p("public");
   let changed = 0, failed = 0;
   const costs = projectCosts(project);
   const gen = { aspect: config.aspect ?? "16:9", image: config.image, video: config.video, llm: config.llm, costs,
-    ask: (opts) => ask({ ...opts, costs }), onWarn: warn, lookup: (id) => manifest.items.find((x) => x.id === id) };
+    ask: (opts) => ask({ ...opts, costs }), onWarn: warn, lookup: (id) => entries.find((e) => e.item.id === id)?.item };
   // Clips animated from generated stills are fetched in a second round, after the stills.
-  const todo = manifest.items.map((_, i) => i).filter((i) => {
-    const item = manifest.items[i];
-    return (!only.length || only.includes(item.id)) && (!assetFileExists(publicDir, item) || force || (!context && item.fallback));
+  const byId = new Map();
+  for (const e of entries) {
+    if (!byId.has(e.item.id)) byId.set(e.item.id, []);
+    byId.get(e.item.id).push(e);
+  }
+  const uniqueIds = [...byId.keys()];
+  const todo = uniqueIds.filter((id) => {
+    const copies = byId.get(id);
+    if (only.length && !only.includes(id)) return false;
+    return copies.length > 1 || !assetFileExists(publicDir, copies[0].item) || force || (!context && copies[0].item.fallback);
   });
-  const one = async (i) => {
-    const item = manifest.items[i];
+  const one = async (id) => {
+    const copies = byId.get(id);
+    if (copies.length > 1) {
+      failed++;
+      warn(`${id}: duplicate asset id across manifests; declare shared assets once in plan/assets.json`);
+      return;
+    }
+    const entry = copies[0];
+    const item = entry.item;
     try {
       const updated = await fetchAsset(item, { publicDir, aspect, gen, context });
-      manifest.items[i] = updated;
       changed++;
       log(`✓ ${item.id}: ${updated.file} · ${updated.license}${updated.author ? ` · ${updated.author.slice(0, 40)}` : ""}`);
-      writeJson(paths.assets, manifest);
+      const m = manifests.get(entry.mp);
+      m.items[entry.idx] = updated;
+      entry.item = updated;
+      writeJson(entry.mp, m);
     } catch (e) {
       failed++;
       warn(`${item.id}: ${e.message}`);
     }
   };
-  for (const round of [false, true]) await pool(todo.filter((i) => Boolean(manifest.items[i].generate?.from) === round), jobs, one);
+  for (const round of [false, true]) await pool(todo.filter((id) => Boolean(byId.get(id)[0].item.generate?.from) === round), jobs, one);
   log(`${changed} fetched, ${failed} failed`);
   if (failed && context) throw new UserError(`${failed} required asset(s) could not be prepared; see asset messages above`);
   return { failed };
 }
 
 // Projects fetched before frame sequences existed get them on first render.
-export async function ensureClipFrames(project, { log }) {
-  if (!existsSync(project.paths.assets)) return;
-  for (const a of readJson(project.paths.assets).items ?? []) {
-    if (a.kind !== "video" || !a.file) continue;
+export async function ensureClipFrames(project, { log, fragment }) {
+  const fragmented = hasFragments(project);
+  const { assets, storyboard } = projectMedia(project, { target: fragment });
+  const unmuted = fragmented ? unmutedVideoRefs(storyboard) : new Set();
+  for (const a of assets.items ?? []) {
+    if (a.kind !== "video" || !a.file || unmuted.has(a.id)) continue;
     const mp4 = project.p("public", a.file), dir = project.p("public", framesDir(a.file));
-    if (!existsSync(mp4) || countFrames(dir)) continue;
+    if (!existsSync(mp4)) continue;
+    const cache = join(dir, ".source.json");
+    const sha256 = fragmented ? fileSha256(mp4) : null;
+    const previous = fragmented ? readJson(cache, null)?.sha256 : undefined;
+    const changed = previous !== undefined && previous !== sha256;
+    if (countFrames(dir) && !changed) {
+      if (fragmented && previous === undefined) writeJson(cache, { sha256 });
+      continue;
+    }
+    if (changed) {
+      rmSync(project.p("public", depthPath(a)), { recursive: true, force: true });
+      rmSync(project.p("public", lumaPath(a)), { force: true });
+    }
     log(`extracting frames: ${a.id} → public/${framesDir(a.file)}/`);
     await clipFrames(mp4, dir);
+    if (fragmented) writeJson(cache, { sha256 });
   }
 }
 
@@ -76,14 +124,13 @@ function needsRgbGrid(root, asset) {
 }
 
 export async function prepareDepth(project, { ids, step, force }, { log }) {
-  const items = existsSync(project.paths.assets) ? readJson(project.paths.assets).items ?? [] : [];
+  const { assets: { items = [] }, storyboard } = projectMedia(project, { withStoryboard: true });
   const { py, model, missing } = depthTools();
   if (missing) throw new UserError(missing);
   const todo = items.filter((a) => a.file && (a.kind === "image" || a.kind === "video") && (!ids || ids.includes(a.id)));
   for (const id of ids ?? []) if (!items.some((a) => a.id === id)) throw new UserError(`unknown asset "${id}"`);
   if (!todo.length) return log("no image/video assets to process");
   const script = join(ONEVIDEO_ROOT, "cli", "py", "depth.py");
-  const storyboard = existsSync(project.paths.storyboard) ? readJson(project.paths.storyboard) : null;
   for (const a of todo) {
     const out = project.p("public", depthPath(a));
     let src = project.p("public", a.file);
