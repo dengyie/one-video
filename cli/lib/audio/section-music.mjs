@@ -78,6 +78,11 @@ export function resolveSectionMusic(arc, { config, sources, root, cut, fps, manu
 
 export const sectionMusicPlan = (timeline) => planByTimeline.get(timeline);
 
+export function copySectionMusicPlan(timeline, derived) {
+  const plan = sectionMusicPlan(timeline);
+  if (plan) planByTimeline.set(derived, plan);
+}
+
 export function prepareSectionBed(root, { src, segments }) {
   const dest = join(root, "public", src);
   if (existsSync(dest)) return false;
