@@ -76,12 +76,16 @@ export async function prepareDirectedMusic(project, { context, catalog = loadMus
     if (music?.file) await ensureMusicBeats(project.root, music);
     return true;
   };
-  if (authored.track || authored.file || (!fragments.length && !authored.allowRemote && effective === project.config.music)) {
+  if (authored.track || authored.file) {
+    if (!await ready(authored)) {
+      if (authored.url) requireFreeRoute(context, "unknown", `music ${authored.file} download`);
+      await prepareMusic(project, {}, {});
+    }
+    rmSync(selection, { force: true });
+    return authored;
+  }
+  if (!fragments.length && !authored.allowRemote && effective === project.config.music) {
     try {
-      if (!authored.track && authored.file && authored.url && !existsSync(preparedMusicPath(project, authored))) {
-        requireFreeRoute(context, "unknown", `music ${authored.file} download`);
-        await prepareMusic(project, {}, {});
-      }
       if (await ready(authored)) {
         rmSync(selection, { force: true });
         return authored;

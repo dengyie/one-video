@@ -230,6 +230,25 @@ test("directed BGM analyzes a provided file before compiling an alternate cut", 
   assert.equal(manifest.tracks.find(({ role }) => role === "music").assets[0].sha256, asset.sha256);
 });
 
+test("directed BGM reports a missing explicit track or file instead of selecting another bed", async (t) => {
+  const { path, config, save, time } = fixture(t, { fragmentMusic: { mood: "hopeful" } });
+  config.soundDirection = true;
+  for (const [music, error] of [
+    [{ track: "missing-explicit-track" }, /unknown music track "missing-explicit-track"/],
+    [{ file: "music/missing-explicit.wav" }, /music.file public\/music\/missing-explicit\.wav is missing/],
+  ]) {
+    config.music = music;
+    save();
+    await time();
+    const result = spawnSync(process.execPath, [join(ROOT, "cli", "onevideo.mjs"), "bgm"], {
+      cwd: path(), encoding: "utf8", env: { ...process.env, ONEVIDEO_MUSIC_CACHE: path("music-cache") },
+    });
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, error);
+    assert.equal(existsSync(path("plan", "music-selection.json")), false);
+  }
+});
+
 test("alternate BGM accepts an AAC beat cache that reaches into decoded padding", async (t) => {
   const { path, config, save, time, run } = fixture(t);
   config.music = { file: "music/padded.m4a", credit: "Test tone" };
