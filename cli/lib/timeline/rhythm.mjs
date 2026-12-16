@@ -1,5 +1,14 @@
 export const MAX_BAR_SECONDS = 4 * 60 / 30;
 
+export function localBeatLength(beats, time) {
+  const earlier = beats.findLast((beat) => beat < time - 0.001);
+  const later = beats.find((beat) => beat > time + 0.001);
+  const atBeat = beats.some((beat) => Math.abs(beat - time) <= 0.001);
+  if (!atBeat && earlier !== undefined && later !== undefined) return later - earlier;
+  const distances = [time - earlier, later - time].filter(Number.isFinite);
+  return atBeat && distances.length ? Math.min(...distances) : undefined;
+}
+
 export function beatFrame(time, { beats, downbeats, fps, preferBar = false, min = 0, max = Infinity }) {
   const nearest = (grid, window) => {
     let frame, distance = window + 1e-9;
@@ -41,10 +50,8 @@ export function alignFragmentBoundaries(cut, fragmentStarts, { fps, subdivision,
     scene.duration = scene.durationInFrames / fps;
     if (next) {
       starts.set(next.id, frame);
-      const earlier = beats.findLast((time) => time < beat - 0.001);
-      const later = beats.find((time) => time > beat + 0.001);
-      const distances = [beat - earlier, later - beat].filter(Number.isFinite);
-      if (distances.length) beatLengths.set(next.id, Math.min(...distances));
+      const length = localBeatLength(beats, beat);
+      if (length !== undefined) beatLengths.set(next.id, length);
     }
   }
   return { starts, beatLengths, missed };

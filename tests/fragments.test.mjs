@@ -590,7 +590,7 @@ test("fragment bars pad the outgoing shot without shifting or truncating its loc
   const [outgoing, incoming, interior] = timeline.scenes;
   assert.deepEqual(timeline.fragments.map(({ from, to }) => [from, to]), [[0, 119], [120, 299]]);
   assert.deepEqual([outgoing.durationInFrames, incoming.from, interior.from], [120, 120, 210]);
-  assert.deepEqual(incoming.transitionIn, { type: "fade", frames: 23, lead: 11, direction: "left", solidCrossfade: true });
+  assert.deepEqual(incoming.transitionIn, { type: "wipe", frames: 23, lead: 11, direction: "up" });
   assert.equal(outgoing.transitionOut.tail, 12);
   assert.ok(timeline.sfx.some(({ sound, at }) => sound === "synth:tick" && at === 4));
   assert.ok(timeline.narration.length > 0);
@@ -603,6 +603,56 @@ test("fragment bars pad the outgoing shot without shifting or truncating its loc
     assert.equal(alternate.scenes[1].from, 90);
     assert.equal(alternate.accents?.some(({ frame, kind }) => frame === 90 && kind === "cut") ?? false, fragments === "beat");
   }
+});
+
+test("automatic fragment bridges follow the neighbouring shots and keep one beat and music clock", (t) => {
+  const fixture = baseMixedFixture({ config: {
+    beats: { bpm: 120, scenes: false },
+    music: { file: "music/bed.wav" },
+    soundDirection: true,
+    sfx: { transition: "auto" },
+  } });
+  fixture["plan/script.json"].scenes[1].beat = "turn";
+  const blueprint = fixture["plan/blueprint.json"];
+  const [head, tail] = blueprint.fragments;
+  delete head.bridgeOut;
+  const boardPath = "plan/fragments/f1_world/storyboard.json";
+  const board = fixture[boardPath];
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  writeWav(join(root, "public/music/bed.wav"), { samples: new Int16Array(48_000), sampleRate: 48_000, channels: 1 });
+  const project = loadProject(root);
+  const compile = () => checkProject(project);
+  prepareSfx(project, {}, compile());
+  const { timeline: wipe } = compile();
+  const cut = wipe.scenes[1].from;
+  assert.equal(cut, 120);
+  assert.deepEqual(wipe.scenes[1].transitionIn, { type: "wipe", frames: 15, lead: 7, direction: "up" });
+  assert.ok(wipe.sfx.some(({ at, sound, duration }) => at === cut / 30 && sound === "synth:whoosh" && duration > 0));
+  assert.equal(wipe.music.src, "music/bed.wav");
+  assert.ok(wipe.soundDirection.scenes[0].music.at(-1).gain > 0);
+  assert.ok(wipe.soundDirection.scenes[1].music[0].gain > 0, "the automatic turn pause must not mute the bridge");
+  for (const [move, energy, type, frames, direction] of [
+    ["pan-right", 4, "whip", 11, "right"],
+    ["pan-left", 3, "push", 15, "left"],
+    ["push", 3, "through", 23, "left"],
+  ]) {
+    board.scenes[0].camera = move;
+    tail.energy = energy;
+    writeJson(join(root, boardPath), board);
+    writeJson(join(root, "plan/blueprint.json"), blueprint);
+    writeJson(join(root, "plan/fragments/f2_evidence/fragment.json"),
+      { ...fixture["plan/fragments/f2_evidence/fragment.json"], energy });
+    const { timeline } = compile();
+    assert.equal(timeline.scenes[1].from, cut);
+    assert.deepEqual(timeline.scenes[1].transitionIn, { type, frames, lead: Math.floor(frames / 2), direction });
+    assert.deepEqual(timeline.music, wipe.music);
+  }
+  head.bridgeOut = { durationBeats: 2, sfx: null };
+  writeJson(join(root, "plan/blueprint.json"), blueprint);
+  const { timeline: muted } = compile();
+  assert.equal(muted.scenes[1].transitionIn.frames, 30);
+  assert.equal(muted.sfx.length, 0);
 });
 
 test("a snapped bridge sound coexists with an authored opening effect", (t) => {

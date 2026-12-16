@@ -95,11 +95,17 @@ export function compileSoundDirection(cut, scenes, fps, { grid = {}, bridges = n
         : sc.beat === "hook" ? [[from, frameFor(0.45)]]
           : sc.beat === "turn" ? [[bounds(anchor.frame - Math.round(0.18 * fps)), bounds(anchor.frame + Math.ceil(0.22 * fps))]]
             : tail < end ? [[tail, end]] : [];
+      const { transitionIn, transitionOut } = scenes[i];
+      const bridgeInEnd = bridges.has(sb.id) ? from + transitionIn.frames - transitionIn.lead : from;
+      const bridgeOutStart = bridges.has(cut[i + 1]?.sb.id) ? end - (transitionOut.frames - transitionOut.tail) : end;
+      const musicSilence = credits ? silent : silent
+        .map(([a, b]) => [Math.max(a, bridgeInEnd), Math.min(b, bridgeOutStart)])
+        .filter(([a, b]) => a < b);
       return {
         sceneId: sb.id, fromFrame: from, toFrame: end,
         reason: credits ? "source-reading" : sc.beat ?? (evidence ? "evidence" : chapter ? "chapter" : "scene"),
         ...(anchor && { anchor }),
-        music: shapeMusic(gainWindows(from, end, speech, silent, evidence ? 0.5 : 1), intensity,
+        music: shapeMusic(gainWindows(from, end, speech, musicSilence, evidence ? 0.5 : 1), intensity,
           from, fps, bridges.get(sb.id)?.musicCue),
         sfx: {
           maxAutomatic: !credits && anchor && sc.beat !== "landing" ? 1 : 0,

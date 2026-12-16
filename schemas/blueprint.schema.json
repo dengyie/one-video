@@ -94,7 +94,7 @@
       "properties": {
         "transition": { "$ref": "#/$defs/transition" },
         "durationBeats": { "type": "number", "exclusiveMinimum": 0, "maximum": 4 },
-        "sfx": { "type": "string", "minLength": 1 },
+        "sfx": { "oneOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
         "musicCue": { "enum": ["hold", "lift", "drop", "switch-section"] },
         "chapterCard": { "type": "boolean" }
       }

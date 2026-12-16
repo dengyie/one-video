@@ -13,6 +13,7 @@ import { resolveNarration } from "../audio/narration.mjs";
 import { collectAssetRefs, compileSceneVisuals, opaqueSceneContent } from "../assets/compile.mjs";
 import { effectiveMusicConfig, preparedLocalSection, resolveMusic } from "../audio/music.mjs";
 import { resolveSectionMusic } from "../audio/section-music.mjs";
+import { STORY_BPM } from "../audio/story.mjs";
 import { sectionMusicConfig } from "../core/fragment-inputs.mjs";
 import { compileSoundDirection } from "../audio/direction.mjs";
 import { depthAt, dodgeX, hexLuminance, scrimForLuminance, subjectFocus, wordBackgroundLuminance, wordBox } from "../vision/subject.mjs";
@@ -20,9 +21,9 @@ import { compileCaptions, sceneCaptions } from "../captions/compile.mjs";
 import { sceneLines } from "../captions/lines.mjs";
 import { resolveAt } from "./cues.mjs";
 import { narrationEntries } from "./narration-entries.mjs";
-import { CAMERA_DEFAULT, boundaryTransition, normTransition } from "./transitions.mjs";
-import { createSfxCuePlan, overlaySound, resolveSfxSettings, slamWord } from "./sfx.mjs";
-import { alignFragmentBoundaries, alignSceneBoundaries, beatFrame, MAX_BAR_SECONDS } from "./rhythm.mjs";
+import { CAMERA_DEFAULT, boundaryTransition, designFragmentBridge, normTransition } from "./transitions.mjs";
+import { createSfxCuePlan, overlaySound, resolveSfxSettings, slamWord, transitionSfx } from "./sfx.mjs";
+import { alignFragmentBoundaries, alignSceneBoundaries, beatFrame, localBeatLength, MAX_BAR_SECONDS } from "./rhythm.mjs";
 import { compileShots, hardCuts, laidOut, rampShots, stillShots } from "./shots.mjs";
 import { compileShotSourceTrack } from "../assets/shot-sources.mjs";
 import { MAX_STILL, OVERLAY_EFFECTS, screenEvents } from "./events.mjs";
@@ -215,6 +216,7 @@ export function compileTimeline({ config, authoredConfig = config, script, story
   let lastCanvas = null;
   let lastTableau = null;
   let chapterTheme;
+  let previousBoard;
 
   for (const { sb, sc, tm, lines, duration, durationInFrames, from } of cut) {
     const start = from / fps;
@@ -245,23 +247,36 @@ export function compileTimeline({ config, authoredConfig = config, script, story
     const sceneTheme = sceneThemeOverride ?? theme;
     const playful = sceneTheme.name === "playful-collage";
     const prev = scenes.at(-1);
-    const automaticBridge = fragBridge && !Object.hasOwn(INTENT_TRANSITION, sb.transitionIntent)
-      ? { type: fragStart.continueVisualState ? "fade" : "crossfade" } : null;
-    const bridgeSpec = !sb.enter && !prev?.exit ? normTransition(fragBridge?.transition) ?? automaticBridge : null;
+    const outgoingFrag = prev && fragmentByScene.get(prev.id);
+    const authoredBridge = normTransition(fragBridge?.transition);
+    const automaticBridge = outgoingFrag && fragBridge && !authoredBridge && !sb.enter && !prev.exit
+      && !Object.hasOwn(INTENT_TRANSITION, sb.transitionIntent)
+      ? designFragmentBridge(prev, sb, outgoingFrag, fragStart, previousBoard.camera) : null;
+    const bridgeSpec = !sb.enter && !prev?.exit ? authoredBridge ?? automaticBridge : null;
     const crossfade = bridgeSpec?.type === "crossfade";
-    const beatLength = beatLengths?.get(sb.id);
+    const durationBeats = fragBridge?.durationBeats ?? automaticBridge?.durationBeats;
+    const beatLength = durationBeats && (beatLengths?.get(sb.id) ?? localBeatLength(beats, start)
+      ?? 60 / (config.beats?.bpm || STORY_BPM));
     const bridgeEnter = bridgeSpec ? {
-      ...bridgeSpec, type: crossfade ? "fade" : bridgeSpec.type,
-      ...(fragBridge.durationBeats && beatLength && { duration: fragBridge.durationBeats * beatLength }),
+      type: crossfade ? "fade" : bridgeSpec.type,
+      direction: bridgeSpec.direction,
+      easing: bridgeSpec.easing,
+      duration: durationBeats && beatLength ? durationBeats * beatLength : bridgeSpec.duration,
     } : sb.enter;
     const next = { ...sb, ...(bridgeEnter !== undefined && { enter: bridgeEnter }), durationInFrames };
     const boundaryOptions = { chapterTurn: Boolean(chapter || fragStart), consecutiveFades };
     const boundary = prev && boundaryTransition(prev, next, sceneTheme, fps, boundaryOptions);
     const soundBoundary = boundary?.intent ? boundaryTransition(prev, next, sceneTheme, fps, { ...boundaryOptions, useIntent: false }) : boundary;
     boundaries.push(crossfade && boundary ? { ...boundary, solidCrossfade: true } : boundary);
-    const bridgeSound = soundBoundary && soundBoundary.sfx === undefined && fragBridge?.sfx;
-    soundBoundaries.push(soundBoundary && { ...soundBoundary, sfx: bridgeSound || soundBoundary.sfx, bridgeSound: Boolean(bridgeSound) });
+    const configuredTransition = config.sfx?.transition;
+    const automaticSound = automaticBridge ? (configuredTransition === undefined || configuredTransition === "auto"
+      ? automaticBridge.sound : transitionSfx(configuredTransition, automaticBridge.type)) : undefined;
+    const bridgeSound = fragBridge?.sfx !== undefined ? fragBridge.sfx : automaticSound;
+    const sfx = soundBoundary?.sfx === undefined ? bridgeSound : soundBoundary.sfx;
+    soundBoundaries.push(soundBoundary && { ...soundBoundary, sfx, bridgeSound: Boolean(bridgeSound && sfx === bridgeSound),
+      atCut: Boolean(automaticBridge) });
     consecutiveFades = soundBoundary?.type === "fade" ? consecutiveFades + 1 : 0;
+    previousBoard = sb;
 
     const cues = {};
     for (const [name, at] of Object.entries(sb.cues ?? {})) {

@@ -115,7 +115,7 @@ export function resolveFragmentSources(project, { target, narrativeOnly = false,
       else if (bridge?.musicCue && project.config.music?.enabled !== false && project.config.soundDirection !== true) {
         report("fragment-music", "bridgeOut.musicCue requires soundDirection: true when background music is enabled", at);
       }
-      if (bridge && index === blueprint.fragments.length - 1 && (bridge.transition || bridge.durationBeats || bridge.sfx || bridge.musicCue || bridge.chapterCard)) {
+      if (bridge && index === blueprint.fragments.length - 1 && (bridge.transition || bridge.durationBeats || bridge.sfx !== undefined || bridge.musicCue || bridge.chapterCard)) {
         report("fragment-bridge", `the last fragment has no outgoing boundary${bridge.chapterCard ? " for chapterCard" : ""}`, at);
       }
       if (declared.has(entry.id)) {
