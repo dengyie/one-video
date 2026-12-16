@@ -136,6 +136,15 @@ test("data numbers and bars complete by the last visible frame of a short reveal
   assert.equal(dataReveal(2, 1, last), 1);
 });
 
+test("a data cue rounded past the last frame still reveals only on that frame", () => {
+  const last = 239 / 30;
+  const cue = Math.round(last * 1000) / 1000;
+  assert.ok(cue > last);
+  assert.equal(dataReveal(0, cue, last), 0);
+  assert.equal(dataReveal(238 / 30, cue, last), 0);
+  assert.equal(dataReveal(last, cue, last), 1);
+});
+
 test("phrase cue names are not asset references in drawn fragment validation or compilation", () => {
   for (const seed of fragments.slice(0, 2)) for (const name of ["asset", "logo", "avatar"]) {
     const scene = structuredClone(seed);
