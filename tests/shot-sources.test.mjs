@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { compileShotSourceTrack, createShotSourceResolver, shotSourceRequests } from "../cli/lib/assets/shot-sources.mjs";
 import { shotSourceProviders } from "../cli/lib/assets/shot-source-providers.mjs";
@@ -78,6 +78,22 @@ test("shot source cache replaces missing media and reuses the repaired entry", a
   assert.deepEqual(await resolver().prepare(request), first);
   assert.deepEqual(await resolver().prepare(request), first);
   assert.equal(calls, 2);
+});
+
+test("failed regeneration leaves cached media with unreadable metadata in place", async (t) => {
+  const root = fixture(t);
+  const provider = { id: "image-v1", kind: "image", generate: mockMedia("assets/media.jpg", "original") };
+  const resolver = () => createShotSourceResolver({ root, providers: { "ai-image": [provider] } });
+  const request = { order: ["ai-image"], prompt: "prism" };
+  const first = await resolver().prepare(request);
+  const media = join(root, "public", first.asset.file);
+  const metadata = join(dirname(media), "..", "asset.json");
+  writeFileSync(metadata, "{");
+  provider.generate = async () => { throw new Error("provider unavailable"); };
+  const result = await resolver().prepare(request);
+  assert.deepEqual(result.failures, ["image-v1: provider unavailable"]);
+  assert.equal(readFileSync(media, "utf8"), "original");
+  assert.equal(readFileSync(metadata, "utf8"), "{");
 });
 
 test("schema rejects malformed choices and the source gate rejects non-footage and drawn use", () => {

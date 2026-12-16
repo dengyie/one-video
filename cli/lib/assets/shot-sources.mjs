@@ -75,18 +75,8 @@ export function createShotSourceResolver({ root, assets, providers, aspect = "16
       const parent = join(publicDir, CACHE);
       mkdirSync(parent, { recursive: true });
       const tmp = mkdtempSync(join(parent, ".prepare-"));
+      let keepBackup = false;
       try {
-        const stale = join(tmp, "stale");
-        try { renameSync(entry.abs, stale); }
-        catch (error) { if (error.code !== "ENOENT") throw error; }
-        function publish(dir) {
-          if (!read(entry)) {
-            try { renameSync(dir, entry.abs); }
-            catch (error) { if (!read(entry)) throw error; }
-          }
-          return read(entry);
-        }
-        if (read({ ...entry, abs: stale })) return publish(stale);
         const dir = join(tmp, "replacement");
         mkdirSync(join(dir, "assets"), { recursive: true });
         const asset = await entry.provider.generate({ prompt, aspect, dir, image: async () => {
@@ -96,8 +86,25 @@ export function createShotSourceResolver({ root, assets, providers, aspect = "16
         } });
         writeFileSync(join(dir, "asset.json"), JSON.stringify(asset) + "\n");
         if (!read({ ...entry, abs: dir })) throw new Error("provider did not produce usable media");
-        return publish(dir);
-      } finally { rmSync(tmp, { recursive: true, force: true }); }
+        const ready = read(entry);
+        if (ready) return ready;
+        const stale = join(tmp, "stale");
+        try { renameSync(entry.abs, stale); keepBackup = true; }
+        catch (error) { if (error.code !== "ENOENT") throw error; }
+        try {
+          renameSync(read({ ...entry, abs: stale }) ? stale : dir, entry.abs);
+        } catch (error) {
+          const winner = read(entry);
+          if (winner) { keepBackup = false; return winner; }
+          if (keepBackup) {
+            try { renameSync(stale, entry.abs); keepBackup = false; }
+            catch { throw new Error(`could not replace shot source; previous cache kept at ${stale}`, { cause: error }); }
+          }
+          throw error;
+        }
+        keepBackup = false;
+        return read(entry);
+      } finally { if (!keepBackup) rmSync(tmp, { recursive: true, force: true }); }
     })();
     attempted.set(entry.id, pending);
     return pending;
