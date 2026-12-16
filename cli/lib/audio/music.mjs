@@ -259,7 +259,7 @@ const musicMetadata = new WeakMap();
 
 function playbackDuration(root, config, grid, catalogMusic) {
   if (catalogMusic) return catalogMusic.duration;
-  if (!root || grid.scored || !grid.beats?.length) return;
+  if (!root || (grid.scored && !(typeof config?.offset === "number" && config.offset)) || !grid.beats?.length) return;
   const src = sourcePath(config, root);
   if (/\.wav$/iu.test(src)) {
     try { return readWav(join(root, "public", src)).duration; } catch { /* Unknown source duration. */ }

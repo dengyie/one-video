@@ -38,6 +38,23 @@ test("a story score prepared after snapping is selected on recompile", async (t)
   assert.equal(hasPendingStoryScore(ready), false);
 });
 
+test("fixed-offset story music repeats its audible beats to snap late fragment endings", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "ov-rhythm-story-loop-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const config = { fps: 30, beats: { fragments: "beat", scenes: false }, music: { preset: "story", offset: 1.5 },
+    sfx: { transition: null } };
+  writeJson(join(root, "onevideo.json"), config);
+  const script = { scenes: [{ id: "intro" }, { id: "turn" }] };
+  const storyboard = { scenes: [title("intro", { duration: 2 }), title("turn", { duration: 5 })] };
+  const fragments = [{ id: "first", sceneIds: ["intro"] }, { id: "last", sceneIds: ["turn"] }];
+  await prepareMusic(loadProject(root), { duration: 4 }, { plan: { script } });
+  const { timeline, errors } = compileTimeline({ root, config, script, storyboard, fragments });
+  assert.deepEqual(errors, []);
+  assert.equal(timeline.scenes[1].from, 68);
+  assert.equal(timeline.totalFrames, 218);
+  assert.ok(timeline.beats.includes(2.5), "the source restarts at its fixed offset after 2.5 seconds");
+});
+
 test("automatic music observes project usage even for previously prepared tracks", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "ov-music-usage-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
