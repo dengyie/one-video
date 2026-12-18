@@ -1,6 +1,8 @@
 // @ts-check
 import { contrastRatio, highlightInk, relativeLuminance } from "./contrast.mjs";
 
+export const BRIGHT_STYLE_NAMES = /** @type {const} */ (["playful-collage", "bright-play", "bright-paper", "bright-coral"]);
+
 const surfaces = /** @type {const} */ ({
   card: ["surface", "onSurface", "transparent"],
   mediaCard: ["surfaceElevated", "onSurfaceElevated", "rgba(6,10,24,0.58)"],

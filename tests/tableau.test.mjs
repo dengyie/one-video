@@ -4,7 +4,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   KIND_NAMES, PALETTES, bandDepth, bandFor, cameraAt, cameraMoving, cameraPoseAt, elementAt, flashAt, flashTotal, lampLevel, layerView,
-  mixHex, paletteAt, settledElement, tableauTimes, waveY, SEA_BANDS,
+  mixHex, moonFraction, moonLightPath, paletteAt, settledElement, tableauTimes, waveY, SEA_BANDS,
   boxOnScreen, cameraFor, elementGeometry, insideShare, onScreen, stageOf, zoomToFit, STAGE_ASPECT,
   crowdRow, horizonAt, ridgeDepth, ridgeTop, stateAt, townBlocks, treeRow, windowOn,
 } from "../shared/tableau.mjs";
@@ -19,6 +19,54 @@ import { example, ROOT, estimatedTimings } from "./helpers.mjs";
 import { readFileSync } from "node:fs";
 
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${a} ≉ ${b}`);
+
+test("tableau moon keeps old defaults and animates named and numeric phases", () => {
+  assert.equal(elementAt({ type: "moon" }, 0).phase, undefined);
+  assert.equal(moonFraction(undefined), 1);
+  assert.deepEqual(["new", "crescent", "quarter", "gibbous", "full"].map(moonFraction), [0, .25, .5, .75, 1]);
+  assert.equal(moonLightPath(0), "");
+  assert.equal(moonLightPath(.25), "M0 -1A1 1 0 0 1 0 1A0.5 1 0 0 0 0 -1Z");
+  assert.equal(moonLightPath(.5), "M0 -1A1 1 0 0 1 0 1Z");
+  assert.equal(moonLightPath(.75), "M0 -1A1 1 0 0 1 0 1A0.5 1 0 0 1 0 -1Z");
+  assert.equal(moonLightPath(1), "M0 -1A1 1 0 0 1 0 1A1 1 0 0 1 0 -1Z");
+  const moon = { type: "moon", phase: "new", litSide: "left", to: [{ t: 1, dur: 2, phase: "quarter" }, { t: 3, dur: 2, phase: .8, litSide: "right" }] };
+  near(moonFraction(elementAt(moon, .5).phase), 0);
+  near(elementAt(moon, 2).phase, .25);
+  assert.equal(elementAt(moon, 2).litSide, "left");
+  near(elementAt(moon, 4).phase, .65);
+  assert.equal(elementAt(moon, 4).litSide, "right");
+  near(elementAt(settledElement(moon), 0).phase, .8);
+});
+
+test("tableau diagram props validate and compile with aimable bodies", () => {
+  const elements = [
+    { id: "track", type: "orbit", r: .3, h: .3, facing: -1 },
+    { id: "fixture", type: "lamp", beam: .5, facing: -1 },
+    { id: "planet", type: "earth", litSide: "left" },
+    { id: "beam", type: "ray", angle: 0, count: 3, to: [{ at: 1, dur: 2, angle: 90 }] },
+    { id: "disc", type: "moon", phase: "new", to: [{ at: 1, phase: .5, litSide: "right" }] },
+  ];
+  const scene = { id: "astronomy", type: "tableau", duration: 4, props: { elements, camera: [{ on: "track" }, { at: 2, on: "planet" }] } };
+  assert.deepEqual(schemaGate("storyboard", { scenes: [scene] }), []);
+  assert.deepEqual(schemaGate("storyboard", { scenes: [{ ...scene, props: { elements: [] } }] }), []);
+  for (const invalid of [
+    { phase: -1 }, { phase: 1.01 }, { phase: "waxing" }, { litSide: "top" },
+    { to: [{ phase: false }] }, { to: [{ litSide: "top" }] }, { to: [{ angle: "up" }] },
+  ]) {
+    const bad = { ...scene, props: { elements: [{ id: "disc", type: "moon", ...invalid }] } };
+    assert.ok(schemaGate("storyboard", { scenes: [bad] }).length > 0, JSON.stringify(invalid));
+  }
+  const { timeline, errors } = compileTimeline({ config: { style: "bright-coral", music: { enabled: false } }, script: { scenes: [{ id: scene.id }] }, storyboard: { scenes: [scene] } });
+  assert.deepEqual(errors, []);
+  const { camera, elements: compiled } = timeline.scenes[0].props;
+  for (const key of camera) assert.ok(Number.isFinite(key.zoom) && key.on === undefined);
+  assert.equal(camera[0].x, .5);
+  assert.equal(compiled[3].to[0].t, 1);
+  near(elementAt(compiled[3], 2).angle, 45);
+  assert.equal(compiled[4].to[0].phase, .5);
+  const mirrored = elementGeometry(elementAt(compiled[1], 0), { W: 1920, H: 1080 });
+  assert.ok(mirrored.anchors.lamp[0] < mirrored.anchors.base[0]);
+});
 
 test("tableau local key light blends and carries into inherited scenes", () => {
   for (const type of ["lighthouse", "figure"]) {

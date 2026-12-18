@@ -16,6 +16,7 @@ import { claimSourceGate } from "../lib/review/gates-intent.mjs";
 import { DIMENSIONS, withAspect } from "../lib/timeline/index.mjs";
 import { ensureVariantTimings } from "../lib/voice/variant.mjs";
 import { buildMode, lockedRenderRuntime, renderRuntime } from "../lib/core/production.mjs";
+import { BRIGHT_STYLE_NAMES } from "../../shared/theme.mjs";
 
 export async function init(args) {
   const dir = resolve(args._[0] ?? ".");
@@ -28,7 +29,7 @@ export async function init(args) {
 
   const base = exampleDir ? readJson(join(exampleDir, CONFIG_FILE)) : {};
   const pipeline = pipelineDef(args.pipeline ?? base.pipeline ?? "data-explainer");
-  const brightStyles = new Set(["playful-collage", "bright-play", "bright-paper"]);
+  const brightStyles = new Set(BRIGHT_STYLE_NAMES);
   const defaultStyle = brightStyles.has(pipeline.defaults?.style) ? pipeline.defaults.style : "playful-collage";
   const config = {
     name: basename(dir),

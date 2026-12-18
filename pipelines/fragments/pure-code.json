@@ -4,7 +4,7 @@
   "title": "纯代码世界 / 游戏 HUD",
   "description": "常驻代码世界与站点机位推拉、游戏 HUD 面板、Q 版角色与群像、引线标签与数字牌；不引用外部实拍素材。",
   "defaultStyle": "bright-play",
-  "allowedStyles": ["bright-play", "bright-paper", "playful-collage", "vector-flow"],
+  "allowedStyles": ["bright-play", "bright-paper", "playful-collage", "vector-flow", "bright-coral"],
   "vividNightStyles": ["neon-tech"],
   "allowedScenes": [
     "title", "chapter", "headline", "tableau", "canvas", "stat-cards",

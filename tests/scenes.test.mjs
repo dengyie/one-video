@@ -73,6 +73,69 @@ test("fragment schema enforces distinct paper shapes, collage media and nonnegat
   assert.deepEqual(schemaGate("storyboard", { scenes: bad }).map((i) => i.msg.match(/\((\w+)\)/)?.[1]), ["paper", "data", "images"]);
 });
 
+test("paper, canvas and stat cards compile rich visual options without media", () => {
+  const shapes = ["moon-new", "moon-crescent", "moon-quarter", "moon-gibbous", "moon-full", "earth", "lamp", "orbit",
+    "eye", "compass", "bulb", "clock", "gear", "chart", "rocket"];
+  const papers = Array.from({ length: 5 }, (_, i) => ({
+    id: `paper${i}`, type: "paper-explainer", duration: 4, props: {
+      title: "Paper", pieces: shapes.slice(i * 3, i * 3 + 3).map((shape) => ({ label: "Prop", shape, detail: "切纸图例", badge: "观察" })),
+    },
+  }));
+  const canvas = { id: "canvas", type: "canvas", duration: 4, props: {
+    items: [
+      { id: "dot", type: "dot", x: 450, y: 400, ring: true, sublabel: "起点" },
+      { id: "text", type: "text", x: 1150, y: 400, plate: true, text: "终点",
+        morph: [{ at: 2, ring: true, sublabel: "第二步", plate: false }, { at: 3, color: "#123456" }] },
+      { id: "stat", type: "stat", x: 1200, y: 700, value: 4, ring: true, sublabel: "次" },
+    ],
+    links: [{ from: "dot", to: "text", at: 1, dashed: true, arrow: true, flow: true }],
+  } };
+  const stats = { id: "stat", type: "stat-cards", duration: 4, props: { cards: [{ label: "周期", value: 29.5, badge: "天", icon: "clock" }] } };
+  const continuation = { ...canvas, id: "carry", props: { inherit: true } };
+  const rich = [...papers, canvas, stats, continuation];
+  assert.deepEqual(schemaGate("storyboard", { scenes: rich }), []);
+  const { timeline, errors } = compileFragments(rich, { assets: null });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(timeline.assets, {});
+  assert.equal(timeline.scenes[0].props.pieces[0].detail, "切纸图例");
+  assert.equal(timeline.scenes[0].props.pieces[0].badge, "观察");
+  assert.equal(timeline.scenes[5].props.items[0].ring, true);
+  assert.equal(timeline.scenes[5].props.items[1].morph[0].sublabel, "第二步");
+  assert.equal(timeline.scenes[5].props.items[1].morph[0].plate, false);
+  assert.deepEqual(timeline.scenes[5].props.links[0], { ...canvas.props.links[0], t: 1 });
+  assert.ok(timeline.icons.clock?.body);
+  assert.equal(timeline.scenes[6].props.cards[0].badge, "天");
+  const carried = timeline.scenes[7].props.items.find(({ id }) => id === "text");
+  assert.deepEqual([carried.ring, carried.plate, carried.sublabel], [true, false, "第二步"]);
+
+  for (const [scene, props] of [
+    [papers[0], { title: "Empty", pieces: [] }],
+    [papers[0], { title: "Type", pieces: [{ label: "Moon", shape: "moon-new", detail: false }, { label: "Lamp", shape: "lamp" }] }],
+    [canvas, { items: [{ id: "x", ring: "yes" }] }],
+    [canvas, { items: [{ id: "x", morph: [{ plate: 1 }] }] }],
+    [canvas, { links: [{ from: "a", to: "b", arrow: 1, flow: "yes" }] }],
+    [stats, { cards: [] }],
+    [stats, { cards: [{ label: "周期", value: 29.5, badge: 1, icon: "" }] }],
+  ]) assert.ok(schemaGate("storyboard", { scenes: [{ ...scene, props }] }).length > 0);
+  assert.deepEqual(schemaGate("storyboard", { scenes: [{ ...canvas, props: { items: [], links: [] } }] }), []);
+  const badIcon = { ...stats, props: { cards: [{ label: "周期", value: 29.5, icon: "not-a-onevideo-icon" }] } };
+  assert.ok(compileFragments([badIcon]).errors.some((e) => e.includes('unknown icon "not-a-onevideo-icon"')));
+});
+
+test("bright-coral is available as a chapter or fragment theme without changing defaults", () => {
+  const first = { id: "first", type: "quote", duration: 4, props: { text: "First" } };
+  const chapter = { ...first, id: "chapter", chapter: "Coral", chapterStyle: "bright-coral" };
+  assert.deepEqual(schemaGate("storyboard", { scenes: [first, chapter] }), []);
+  const { timeline, errors } = compileFragments([first, chapter]);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(timeline.scenes.map((scene) => scene.theme?.name), [undefined, "bright-coral"]);
+  const frag = compileFragments([fragments[0]], { fragments: [{ id: "coral", sceneIds: ["paper"], theme: styleDef("bright-coral") }] });
+  assert.deepEqual(frag.errors, []);
+  assert.equal(frag.timeline.scenes[0].theme.name, "bright-coral");
+  for (const pipeline of ["pure-code", "paper-explainer"]) assert.ok(fragmentPipelineDef(pipeline).allowedStyles.includes("bright-coral"));
+  assert.ok(!fragmentPipelineDef("code-footage").allowedStyles.includes("bright-coral"));
+});
+
 test("fragment compilation isolates styles, keeps layers and shares its event clock with QC and SFX", () => {
   const before = structuredClone(fragments);
   const { timeline, errors } = compileFragments([...fragments, { id: "end", type: "quote", duration: 4, props: { text: "End" } }]);
