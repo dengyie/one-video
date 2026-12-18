@@ -122,6 +122,26 @@ test("paper, canvas and stat cards compile rich visual options without media", (
   assert.ok(compileFragments([badIcon]).errors.some((e) => e.includes('unknown icon "not-a-onevideo-icon"')));
 });
 
+test("inherited canvas items retain every morph and reset dimensions on type changes", () => {
+  const canvas = { id: "canvas", type: "canvas", duration: 6, props: { items: [
+    { id: "moon", type: "dot", x: 420, y: 320, w: 60, h: 60, morph: [
+      { at: 1, type: "text", text: "月球", plate: true, w: 200 },
+      { at: 3, color: "#175D7C" },
+    ] },
+    { id: "sun", type: "dot", x: 220, y: 320, w: 80, h: 80 },
+  ] } };
+  const carry = { id: "carry", type: "canvas", duration: 4, props: { inherit: true } };
+  assert.deepEqual(schemaGate("storyboard", { scenes: [canvas, carry] }), []);
+  const { timeline, errors } = compileFragments([canvas, carry]);
+  assert.deepEqual(errors, []);
+  const [moon, sun] = timeline.scenes[1].props.items;
+  assert.deepEqual(moon, {
+    id: "moon", type: "text", x: 420, y: 320, w: 200, text: "月球",
+    plate: true, color: "#175D7C", t: 0, settled: true,
+  });
+  assert.deepEqual(sun, { ...canvas.props.items[1], t: 0, settled: true });
+});
+
 test("bright-coral is available as a chapter or fragment theme without changing defaults", () => {
   const first = { id: "first", type: "quote", duration: 4, props: { text: "First" } };
   const chapter = { ...first, id: "chapter", chapter: "Coral", chapterStyle: "bright-coral" };
