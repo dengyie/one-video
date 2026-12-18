@@ -52,7 +52,7 @@ test("a four-row comment feed stays revealed during a title-only morph", { skip 
 
 test("schema-valid canvas bars retain and render authored rings and sublabels", { skip }, async () => {
   const id = "score";
-  const item = { id: "bar", type: "bar", x: 960, y: 540, label: "Score", value: 8, max: 10 };
+  const item = { id: "bar", type: "bar", x: 960, y: 540, w: 450, h: 75, label: "Score", value: 8, max: 10 };
   const render = await loadCanvas();
   const config = { style: "bright-coral", music: { enabled: false } };
   for (const annotations of [{ ring: true, sublabel: "Points earned" }, { ring: false, sublabel: "" }]) {
@@ -66,5 +66,7 @@ test("schema-valid canvas bars retain and render authored rings and sublabels", 
     const html = render(timeline, scene, scene.props);
     assert.equal(/<span aria-hidden="true" style="position:absolute;inset:-/.test(html), ring);
     assert.equal(html.includes(">Points earned</div>"), Boolean(sublabel));
+    const trackHeight = sublabel ? 16.25 : 26;
+    assert.ok(html.includes(`height:${trackHeight}px;flex-shrink:0;`), "the compact track keeps its height");
   }
 });
