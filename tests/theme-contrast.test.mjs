@@ -40,6 +40,12 @@ test("bright-coral is a distinct bright theme with readable annotation and palet
   }
 });
 
+test("bright-coral supplies readable default subtitle and highlight inks on its caption plate", () => {
+  const { captionBg, captionText, captionHighlight } = JSON.parse(readFileSync(join(ROOT, "styles", "bright-coral.json"), "utf8"));
+  assert.ok(contrastRatio(captionText, captionBg) >= 4.5);
+  assert.ok(contrastRatio(captionHighlight, captionBg) >= 4.5);
+});
+
 test("field-journal text, annotation and series colors clear 4.5:1 on its opaque background stops", () => {
   const { colors, palette } = JSON.parse(readFileSync(join(ROOT, "styles", "field-journal.json"), "utf8"));
   for (const bg of [colors.bg, colors.bgAlt]) {

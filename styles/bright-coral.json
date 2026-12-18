@@ -17,5 +17,8 @@
   "camera": { "move": "static" },
   "transition": "fade",
   "chapterTransition": { "type": "wipe", "duration": 0.55 },
-  "motion": { "pace": "medium" }
+  "motion": { "pace": "medium" },
+  "captionBg": "#432635",
+  "captionText": "#FFF9F4",
+  "captionHighlight": "#FFE698"
 }
