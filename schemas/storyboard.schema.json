@@ -16,6 +16,13 @@
     }
   },
   "$defs": {
+    "moonPhase": {
+      "description": "Illuminated fraction of the visible disc; named phases are 0, 0.25, 0.5, 0.75 and 1.",
+      "anyOf": [
+        { "type": "number", "minimum": 0, "maximum": 1 },
+        { "enum": ["new", "crescent", "quarter", "gibbous", "full"] }
+      ]
+    },
     "hudEntries": {
       "type": "array",
       "minItems": 1,
@@ -434,7 +441,7 @@
           "type": "string"
         },
         "chapterStyle": {
-          "enum": ["bright-paper", "bright-play"],
+          "enum": ["bright-paper", "bright-play", "bright-coral"],
           "description": "Visual style for this chapter until the next chapter marker; requires chapter"
         },
         "music": {
@@ -1129,7 +1136,9 @@
             "type": "object", "required": ["label", "shape"], "additionalProperties": false,
             "properties": {
               "label": { "type": "string", "minLength": 1, "maxLength": 18 },
-              "shape": { "enum": ["drop", "leaf", "sun", "cloud", "spark"] },
+              "shape": { "enum": ["drop", "leaf", "sun", "cloud", "spark", "moon-new", "moon-crescent", "moon-quarter", "moon-gibbous", "moon-full", "earth", "lamp", "orbit", "eye", "compass", "bulb", "clock", "gear", "chart", "rocket"] },
+              "detail": { "type": "string" },
+              "badge": { "type": "string" },
               "cue": { "type": "string", "minLength": 1 }
             }
           }
@@ -1283,6 +1292,8 @@
                 "type": "string",
                 "description": "name of a cue in scene.cues; the note appears when it resolves, e.g. on the words that say it"
               },
+              "badge": { "type": "string", "minLength": 1 },
+              "icon": { "type": "string", "minLength": 1, "description": "Icon name from the OneVideo icon catalog" },
               "color": {
                 "type": "string",
                 "pattern": "^(#[0-9A-Fa-f]{3,8}|[a-z]+)$"
@@ -3144,6 +3155,9 @@
               "text": {
                 "type": "string"
               },
+              "ring": { "type": "boolean" },
+              "sublabel": { "type": "string" },
+              "plate": { "type": "boolean", "description": "Draw a rounded background behind a text item" },
               "size": {
                 "type": "number",
                 "minimum": 8
@@ -3234,6 +3248,9 @@
                     "text": {
                       "type": "string"
                     },
+                    "ring": { "type": "boolean" },
+                    "sublabel": { "type": "string" },
+                    "plate": { "type": "boolean" },
                     "size": {
                       "type": "number",
                       "minimum": 8
@@ -3364,6 +3381,8 @@
               "dashed": {
                 "type": "boolean"
               },
+              "arrow": { "type": "boolean" },
+              "flow": { "type": "boolean" },
               "offset": {
                 "type": "number",
                 "description": "seconds added to a cue"
@@ -3400,6 +3419,10 @@
                   "sky",
                   "stars",
                   "moon",
+                  "orbit",
+                  "lamp",
+                  "earth",
+                  "ray",
                   "sun",
                   "clouds",
                   "sea",
@@ -3428,6 +3451,9 @@
                 ]
               },
               "narrationTerm": { "$ref": "#/$defs/narrationTerm" },
+              "phase": { "$ref": "#/$defs/moonPhase" },
+              "litSide": { "enum": ["left", "right"], "description": "Illuminated side of the moon or Earth" },
+              "angle": { "type": "number", "description": "Ray angle in degrees; 0 points right" },
               "at": {
                 "$ref": "#/$defs/when"
               },
@@ -3692,6 +3718,9 @@
                       "maximum": 1,
                       "description": "0 = sky at infinity, 1 = nearest layer (parallax share of the camera)"
                     },
+                    "phase": { "$ref": "#/$defs/moonPhase" },
+                    "litSide": { "enum": ["left", "right"] },
+                    "angle": { "type": "number", "description": "Ray angle in degrees; 0 points right" },
                     "tone": {
                       "enum": [
                         "night",

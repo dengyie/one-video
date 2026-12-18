@@ -109,7 +109,7 @@ export function resolveTableauRefs(props, { width, height, duration = 0, inherit
 }
 
 // What a narrow frame should keep from a stage-wide shot, most telling first.
-const SUBJECT = ["figure", "boat", "fire", "lighthouse", "hut", "town", "sun", "moon", "crowd", "city", "stepped-cliff"];
+const SUBJECT = ["figure", "boat", "fire", "lighthouse", "hut", "town", "sun", "moon", "crowd", "city", "stepped-cliff", "earth", "lamp"];
 const EDGE = 0.05;
 
 // A key with hand-set x/y was composed for the whole stage. Where the camera comes to rest on it,

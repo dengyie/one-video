@@ -5,6 +5,7 @@ import { Roll } from "../components/Roll";
 import { clamp01, easeInOut, easeOut, lerp } from "../engine/motion";
 import type { Format } from "../engine/types";
 import { Card, useCardSurface } from "../components/Card";
+import { Icon } from "../components/Icon";
 import { Stage, Title } from "./Stage";
 import { statCardColumns } from "../../../shared/safe-layout.mjs";
 import { linePointTimes, lineProgress } from "../../../shared/line-reveal.mjs";
@@ -32,11 +33,11 @@ export function niceTicks(lo: number, hi: number, target = 4): number[] {
   return out;
 }
 
-type StatCard = { value: number; from?: number; format?: Format; label: string; note?: string; color?: string; cue?: string; noteCue?: string };
+type StatCard = { value: number; from?: number; format?: Format; label: string; note?: string; color?: string; cue?: string; noteCue?: string; badge?: string; icon?: string };
 
 export const StatCardsScene: React.FC<{ columns?: number; cards: StatCard[] }> = ({ columns, cards }) => {
   const theme = useTheme();
-  const { ink, muted } = useCardSurface();
+  const { ink, muted, onMedia } = useCardSurface();
   const labelFont = resolveLabelFont(theme.fonts);
   const { u, portrait, width, pad } = useLayout();
   const at = useRevealAt();
@@ -46,12 +47,14 @@ export const StatCardsScene: React.FC<{ columns?: number; cards: StatCard[] }> =
   const cols = statCardColumns(cards.length, columns, portrait);
   const big = cards.length <= 2 ? 1.4 : cards.length <= 4 ? 1.15 : 0.8;
   const gap = (portrait ? 24 : 36) * u, inset = (portrait ? 24 : 40) * u;
+  const available = width - 2 * pad;
+  const gridWidth = !onMedia && cards.length <= 2 ? Math.min(available, cols * 610 * u + (cols - 1) * gap) : available;
   // One value size for every card, small enough that the longest stays inside its card.
-  const room = (width - 2 * pad - (cols - 1) * gap) / cols - 2 * inset;
+  const room = (gridWidth - (cols - 1) * gap) / cols - 2 * inset;
   const valueSize = Math.min(...cards.map((c) => fitFont(fmtCount(c.value, c.value, c.format), room, 88 * u * big)));
   return (
     <Stage center>
-      <div style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap }}>
+      <div style={{ display: "grid", gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gap, width: gridWidth, alignSelf: "center" }}>
         {cards.map((c, i) => {
           const s = at(i, cards.length, c.cue);
           const o = easeOut((t - s) / 0.45);
@@ -60,7 +63,20 @@ export const StatCardsScene: React.FC<{ columns?: number; cards: StatCard[] }> =
           // A note with its own cue comes in when the narration says it.
           const no = c.noteCue ? easeOut((t - Math.max(s, cueOr(scene, c.noteCue, s))) / 0.4) : 1;
           return (
-            <Card key={i} o={o} accent={color} anchor={[`card${i + 1}`, c.cue].filter(Boolean).join(" ")} style={{ textAlign: "left", padding: `${34 * u}px ${inset}px`, overflowWrap: "anywhere" }}>
+            <Card key={i} o={o} accent={color} anchor={[`card${i + 1}`, c.cue].filter(Boolean).join(" ")} style={{
+              textAlign: "left", padding: `${34 * u}px ${inset}px`, overflowWrap: "anywhere",
+              ...(!onMedia && { isolation: "isolate", borderTopWidth: 7 * u }),
+            }}>
+              {!onMedia && <div aria-hidden style={{ position: "absolute", zIndex: -1, right: 0, bottom: 0,
+                width: `${Math.min(58, 44 + cards.length * 2)}%`, height: "100%", borderBottomRightRadius: theme.radius * u, opacity: .18,
+                background: `repeating-radial-gradient(circle at 90% 80%, transparent 0 ${18 * u}px, ${color} ${19 * u}px ${20 * u}px)`,
+                maskImage: "radial-gradient(circle at 90% 80%, #000 0%, transparent 75%)" }} />}
+              {(c.icon || c.badge) && <div style={{ display: "inline-flex", alignItems: "center", gap: 7 * u, color: ink ?? color,
+                fontFamily: labelFont, fontWeight: 750, fontSize: 19 * u, borderRadius: 100 * u, border: `1px solid ${theme.colors.border}`,
+                padding: `${4 * u}px ${10 * u}px`, marginBottom: 10 * u }}>
+                {c.icon && <Icon name={c.icon} size={23 * u} />}
+                {c.badge}
+              </div>}
               <div style={{ fontFamily: labelFont, fontSize: 28 * u * Math.max(0.85, big * 0.9), color: muted, textWrap: "balance" }}>{c.label}</div>
               <div style={{ fontFamily: theme.fonts.number, fontSize: valueSize, fontWeight: 800, color: c.color ?? ink ?? color, marginTop: 10 * u, lineHeight: 1.05, whiteSpace: "nowrap" }}>
                 {c.from === undefined && t - s < COUNT ? <Roll text={fmtCount(c.value, c.value, c.format)} p={easeOut((t - s) / COUNT)} was={easeOut((t - 1 / fps - s) / COUNT)} /> : fmtCount(v, c.value, c.format)}

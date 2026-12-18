@@ -20,6 +20,21 @@ export const PALETTES = {
 };
 export const TONES = /** @type {Tone[]} */ (Object.keys(PALETTES));
 
+export const MOON_PHASES = /** @type {const} */ ({ new: 0, crescent: 0.25, quarter: 0.5, gibbous: 0.75, full: 1 });
+
+/** @param {number | keyof typeof MOON_PHASES | undefined} phase */
+export function moonFraction(phase) {
+  return typeof phase === "number" ? clamp01(phase) : MOON_PHASES[phase ?? "full"] ?? 1;
+}
+
+/** Right-lit silhouette in a unit disc; mirror horizontally for a left-lit phase. @param {number} fraction */
+export function moonLightPath(fraction) {
+  if (fraction <= 0) return "";
+  const k = 2 * fraction - 1;
+  const edge = "M0 -1A1 1 0 0 1 0 1";
+  return k === 0 ? edge + "Z" : `${edge}A${Math.abs(k)} 1 0 0 ${k > 0 ? 1 : 0} 0 -1Z`;
+}
+
 /** @param {string} c */
 const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 /** @param {string} a @param {string} b @param {number} p */
@@ -46,6 +61,10 @@ export const KINDS = {
   sky: { depth: 0, tone: "night" },
   stars: { depth: 0, density: 1, opacity: 1 },
   moon: { depth: 0.04, x: 0.78, y: 0.2, r: 0.05, opacity: 1 },
+  orbit: { depth: 0.2, x: 0.5, y: 0.5, r: 0.3, facing: 1, opacity: 1 },
+  lamp: { depth: 0.46, x: 0.24, y: 0.5, size: 0.22, beam: 0.8, facing: 1, opacity: 1 },
+  earth: { depth: 0.46, x: 0.55, y: 0.5, r: 0.1, litSide: "left", opacity: 1 },
+  ray: { depth: 0.16, x: 0.33, y: 0.5, size: 0.34, h: 0.1, count: 5, angle: 0, speed: 1, opacity: 1 },
   sun: { depth: 0.04, x: 0.5, y: 0.66, r: 0.07, opacity: 1 },
   clouds: { depth: 0.18, y: 0.24, cover: 0.5, speed: 0.012, opacity: 1, seed: 3 },
   sea: { depth: 0.3, y: 0.66, swell: 0.3, opacity: 1, reflect: 1 },
@@ -77,7 +96,7 @@ export const KINDS = {
 export const KIND_NAMES = Object.keys(KINDS);
 
 /** Keys that blend when a keyframe changes them (the rest switch at the keyframe). */
-const NUMERIC = ["x", "y", "r", "h", "size", "opacity", "cover", "speed", "swell", "lit", "beam", "sweep", "window", "rock", "lantern", "keyLight", "intensity", "wind", "density", "reflect", "depth", "spread", "rough", "cap", "count", "dx", "dy"];
+const NUMERIC = ["x", "y", "r", "h", "size", "opacity", "cover", "speed", "swell", "lit", "beam", "sweep", "window", "rock", "lantern", "keyLight", "intensity", "wind", "density", "reflect", "depth", "spread", "rough", "cap", "count", "dx", "dy", "angle"];
 
 /**
  * An element's state at t: kind defaults, its own fields, then each due keyframe (`to`) blended in
@@ -100,6 +119,7 @@ export function elementAt(el, t) {
     /** @type {any} */
     const next = { ...target };
     for (const key of NUMERIC) if (typeof s[key] === "number" && typeof target[key] === "number") next[key] = lerp(s[key], target[key], p);
+    if (el.type === "moon" && k.phase !== undefined) next.phase = lerp(moonFraction(s.phase), moonFraction(k.phase), p);
     if (k.tone && PALETTES[/** @type {Tone} */ (k.tone)]) palette = mixPalette(palette, PALETTES[/** @type {Tone} */ (k.tone)], p);
     s = next;
   }
@@ -292,9 +312,9 @@ export function stageOf(W, H) {
   const SW = Math.max(W, H * STAGE_ASPECT);
   return { W: SW, H, kx: SW / W };
 }
-export const SOLID = ["lighthouse", "hut", "boat", "figure", "fire", "moon", "sun"];
+export const SOLID = ["lighthouse", "hut", "boat", "figure", "fire", "moon", "sun", "earth", "lamp"];
 /** Kinds a camera key or an `on` can name: the solid ones plus rows meant to run off the frame. */
-export const BODIES = [...SOLID, "town", "trees", "city", "stepped-cliff", "crowd"];
+export const BODIES = [...SOLID, "town", "trees", "city", "stepped-cliff", "crowd", "orbit"];
 /** @param {any} s an element state (elementAt) @param {{ W: number, H: number, horizon?: number }} frame @returns {Geometry | null} */
 export function elementGeometry(s, { W: frameW, H, horizon = 0.66 }) {
   const W = stageOf(frameW, H).W, S = Math.min(W, H), sx = S / W, sy = S / H;
@@ -338,9 +358,20 @@ export function elementGeometry(s, { W: frameW, H, horizon = 0.66 }) {
       const y = s.y, half = s.spread / 2 + s.size * sx * 0.44;
       return geo([x - half, y - 1.28 * s.size * sy, x + half, y + 0.025], { base: [x, y] });
     }
-    case "moon": case "sun": {
+    case "moon": case "sun": case "earth": {
       const r = s.r, y = s.y;
       return geo([x - r * sx, y - r * sy, x + r * sx, y + r * sy], { base: [x, y + r * sy] });
+    }
+    case "orbit": {
+      const y = s.y, rx = s.r * sx, ry = s.h === undefined ? s.r * sy : s.h / 2;
+      return geo([x - rx, y - ry, x + rx, y + ry], { top: [x, y - ry], base: [x, y + ry] });
+    }
+    case "lamp": {
+      const y = s.y, w = s.size * sx, h = s.size * sy;
+      const a = x - 0.49 * w * f, b = x + 0.5 * w * f;
+      return geo([Math.min(a, b), y - 0.47 * h, Math.max(a, b), y + 0.51 * h], {
+        base: [x - 0.19 * w * f, y + 0.51 * h], lamp: [x + 0.36 * w * f, y - 0.24 * h],
+      });
     }
     default: return null;
   }

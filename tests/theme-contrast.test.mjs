@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { contrastRatio, highlightInk, relativeLuminance } from "../shared/contrast.mjs";
-import { canvasItemUsesSurface, resolveCanvasBarColors, resolveCanvasItemInk, resolveLabelFont, resolveSurface } from "../shared/theme.mjs";
+import { BRIGHT_STYLE_NAMES, canvasItemUsesSurface, resolveCanvasBarColors, resolveCanvasItemInk, resolveLabelFont, resolveSurface } from "../shared/theme.mjs";
+import { isBrightStyle } from "../cli/lib/fragments/index.mjs";
 import { mergeTheme } from "../cli/lib/timeline/index.mjs";
 import { ROOT } from "./helpers.mjs";
 
@@ -25,6 +26,24 @@ test("highlight badge ink keeps the original color when readable and adapts to d
 test("vector-flow accent clears 4.5:1 against both base gradient stops", () => {
   const { colors } = JSON.parse(readFileSync(join(ROOT, "styles", "vector-flow.json"), "utf8"));
   for (const bg of [colors.bg, colors.bgAlt]) assert.ok(contrastRatio(colors.accent, bg) >= 4.5);
+});
+
+test("bright-coral is a distinct bright theme with readable annotation and palette inks", () => {
+  const presets = BRIGHT_STYLE_NAMES.map((name) => JSON.parse(readFileSync(join(ROOT, "styles", `${name}.json`), "utf8")));
+  assert.equal(new Set(presets.map(({ colors }) => colors.bg)).size, 4);
+  assert.ok(presets.every(isBrightStyle));
+  const { colors, palette } = presets.find(({ name }) => name === "bright-coral");
+  for (const bg of [colors.bg, colors.bgAlt, colors.surface]) {
+    for (const ink of [colors.text, colors.muted, colors.highlight, ...palette]) {
+      assert.ok(contrastRatio(ink, bg) >= 4.5, `${ink} on ${bg}`);
+    }
+  }
+});
+
+test("bright-coral supplies readable default subtitle and highlight inks on its caption plate", () => {
+  const { captionBg, captionText, captionHighlight } = JSON.parse(readFileSync(join(ROOT, "styles", "bright-coral.json"), "utf8"));
+  assert.ok(contrastRatio(captionText, captionBg) >= 4.5);
+  assert.ok(contrastRatio(captionHighlight, captionBg) >= 4.5);
 });
 
 test("field-journal text, annotation and series colors clear 4.5:1 on its opaque background stops", () => {

@@ -2,9 +2,10 @@ import React from "react";
 import { AbsoluteFill } from "remotion";
 import { useLayout, useScene, useTheme, useTime } from "../engine/context";
 import { Badge, City, Crowd, Divider, SteppedCliff, Threshold } from "../components/TableauProps";
+import { Earth, Lamp, Orbit, PhasedMoon, Ray } from "../components/TableauDiagram";
 import {
-  SEA_BANDS, bandBase, bandDepth, bandFor, boltPath, cameraAt, cameraMoving, elementAt, flashAt, flashTotal, hash, lampLevel,
-  layerView, mixHex, noise, paletteAt, ridgeDepth, stateAt, stageOf, ridgeTop, townBlocks, treeRow, waveY, windowOn,
+  PALETTES, SEA_BANDS, bandBase, bandDepth, bandFor, boltPath, cameraAt, cameraMoving, elementAt, flashAt, flashTotal, hash, lampLevel,
+  layerView, mixHex, moonFraction, noise, paletteAt, ridgeDepth, stateAt, stageOf, ridgeTop, townBlocks, treeRow, waveY, windowOn,
 } from "../../../shared/tableau.mjs";
 
 // Tableau: an illustrated place drawn by code, in layers at their own depth — sky, stars, moon or
@@ -17,6 +18,8 @@ import {
 type El = Record<string, any> & { id: string; type: string };
 type Props = { elements?: El[]; camera?: Record<string, any>[]; inherit?: boolean };
 type Ctx = { W: number; H: number; S: number; t: number; pal: ReturnType<typeof paletteAt>; horizon: number; swell: number; id: string; fonts: { body: string } };
+const hasMoonPhase = (el: El) => el.type === "moon" && (el.phase !== undefined || el.litSide !== undefined ||
+  el.to?.some((k: Record<string, unknown>) => k.phase !== undefined || k.litSide !== undefined) === true);
 
 const LANTERN = "#ffd48a";
 // How much a silhouette needs the sky's rim light to stay off it: full under a dark sky, none by day.
@@ -51,7 +54,8 @@ const Stars: React.FC<{ c: Ctx; s: any }> = ({ c, s }) => {
   );
 };
 
-const Moon: React.FC<{ c: Ctx; s: any }> = ({ c, s }) => {
+const Moon: React.FC<{ c: Ctx; s: any; phased: boolean }> = ({ c, s, phased }) => {
+  if (phased) return <PhasedMoon c={c} s={s} />;
   const r = s.r * c.S, x = s.x * c.W, y = s.y * c.H, o = s.opacity * s.enter;
   return (
     <g opacity={o}>
@@ -502,7 +506,9 @@ export const TableauScene: React.FC<Props> = ({ elements = [], camera = [] }) =>
   const t = useTime();
   const id = `tb-${scene.id}`.replace(/[^a-zA-Z0-9_-]/g, "_");
   const cam = cameraAt(camera, t);
-  const pal = paletteAt(elements, t);
+  const diagram = elements.some((el) => ["orbit", "lamp", "earth", "ray"].includes(el.type) || hasMoonPhase(el));
+  const implicitDiagramSky = diagram && !elements.some((el) => el.type === "sky");
+  const pal = implicitDiagramSky ? PALETTES.bright : paletteAt(elements, t);
   const states = elements.map((el) => ({ el, s: stateAt(el, elements, t) })).filter((x) => x.s.shown);
   const sea = states.find((x) => x.el.type === "sea")?.s;
   const hills = states.find((x) => x.el.type === "hills")?.s;
@@ -513,7 +519,7 @@ export const TableauScene: React.FC<Props> = ({ elements = [], camera = [] }) =>
   const flash = flashTotal(elements, t);
   const shore = states.find((x) => x.el.type === "shore")?.s;
   const moon = states.find((x) => x.el.type === "moon")?.s ?? states.find((x) => x.el.type === "sun")?.s;
-  const glint = moon && sea && sea.reflect > 0 ? { x: moon.x, a: moon.opacity * moon.enter * sea.reflect * (1 - 0.8 * (states.find((x) => x.el.type === "clouds")?.s.cover ?? 0) ** 2) } : null;
+  const glint = moon && sea && sea.reflect > 0 ? { x: moon.x, a: moon.opacity * moon.enter * moonFraction(moon.phase) * sea.reflect * (1 - 0.8 * (states.find((x) => x.el.type === "clouds")?.s.cover ?? 0) ** 2) } : null;
   // Horizon on screen, as the farthest sea band sees the camera: the sky gradient meets it.
   const fv = layerView(cam, sea || !hills ? bandDepth(0) : ridgeDepth(hills, 0));
   const hz = Math.min(0.98, Math.max(0.05, (horizon - fv.cy) * fv.scale + 0.5));
@@ -527,7 +533,11 @@ export const TableauScene: React.FC<Props> = ({ elements = [], camera = [] }) =>
     const node = (() => {
       switch (el.type) {
         case "stars": return <Stars c={c} s={s} />;
-        case "moon": return <Moon c={c} s={s} />;
+        case "moon": return <Moon c={c} s={s} phased={hasMoonPhase(el)} />;
+        case "orbit": return <Orbit c={c} s={s} />;
+        case "lamp": return <Lamp c={c} s={s} />;
+        case "earth": return <Earth c={c} s={s} />;
+        case "ray": return <Ray c={c} s={s} />;
         case "sun": return <Sun c={c} s={s} />;
         case "clouds": return <Clouds c={c} s={s} />;
         case "cliff": return <Cliff c={c} s={s} />;
@@ -640,7 +650,7 @@ export const TableauScene: React.FC<Props> = ({ elements = [], camera = [] }) =>
         {draws.filter((d) => d.depth >= bandDepth(0) - 0.05).map((d, i) => <g key={`f${i}`} transform={d.screen ? undefined : layerTransform(cam, d.depth, W, H, SW)}>{d.node}</g>)}
         {rain && <Rain c={{ ...c, W }} s={rain} />}
         {snow && <Snow c={{ ...c, W }} s={snow} />}
-        <rect width={W} height={H} fill={`url(#${id}-vignette)`} />
+        {(!diagram || pal !== PALETTES.bright) && <rect width={W} height={H} fill={`url(#${id}-vignette)`} />}
         {/* A strike lights the whole sky at once: over the vignette (under it the edges stay dark
             and the flash reads as a bright ellipse), strongest at the top, the foreground less. */}
         {flash > 0.01 && <rect width={W} height={H} fill={`url(#${id}-flash)`} opacity={flash * 0.42} />}

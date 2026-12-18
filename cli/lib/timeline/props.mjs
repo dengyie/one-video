@@ -6,15 +6,11 @@ import { settledElement } from "../../../shared/tableau.mjs";
 
 export { settledElement };
 
-const HUD_KINDS = new Set(["route-tree", "comment-feed", "progress-bar", "lock", "choice-card", "counter"]);
-
 // An inherited canvas item arrives in its final form: already shown, morphs applied.
 export const settled = (it) => {
   const { morph = [], at: _a, cue: _c, ...rest } = it;
-  const hud = HUD_KINDS.has(it.type) || morph.some(({ type }) => HUD_KINDS.has(type));
-  const updates = hud ? morph : morph.slice(-1);
-  for (const { at: _ma, cue: _mc, t: _mt, ...state } of updates) {
-    if (hud && state.type && state.type !== rest.type) {
+  for (const { at: _ma, cue: _mc, t: _mt, ...state } of morph) {
+    if (state.type && state.type !== rest.type) {
       delete rest.w;
       delete rest.h;
     }

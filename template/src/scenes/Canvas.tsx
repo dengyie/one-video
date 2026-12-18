@@ -1,6 +1,6 @@
 import React from "react";
 import { Img, staticFile, useVideoConfig } from "remotion";
-import { useLayout, useScene, useTheme, useTime, useTimeline } from "../engine/context";
+import { fitFont, useLayout, useScene, useTheme, useTime, useTimeline } from "../engine/context";
 import { clamp01, easeInOut, easeOut, easeOutBack, lerp } from "../engine/motion";
 import { fmtCount } from "../engine/format";
 import type { Format } from "../engine/types";
@@ -18,12 +18,13 @@ type Kind = "stat" | "text" | "bar" | "dot" | "image" | HudKind;
 type State = {
   type?: Kind; x?: number; y?: number; w?: number; h?: number; radius?: number; color?: string; opacity?: number;
   value?: number; max?: number; label?: string; text?: string; size?: number; asset?: string; format?: Format;
+  ring?: boolean; sublabel?: string; plate?: boolean;
   entries?: string[]; locked?: boolean; scan?: boolean;
 };
 type Item = State & { id: string; t?: number; settled?: boolean; morph?: (State & { t?: number; dur?: number })[] };
 type Focus = string | string[] | { x: number; y: number };
 type Stop = { t?: number; focus?: Focus; zoom?: number; cut?: boolean; fly?: number };
-type Link = { from: string; to: string; t?: number; color?: string; dashed?: boolean };
+type Link = { from: string; to: string; t?: number; color?: string; dashed?: boolean; arrow?: boolean; flow?: boolean };
 type Cam = { x: number; y: number; zoom: number };
 
 const NUM: (keyof State)[] = ["x", "y", "w", "h", "radius", "opacity", "value", "max", "size"];
@@ -132,6 +133,10 @@ const Content: React.FC<{ s: State; scale: number; theme: ReturnType<typeof useT
   const color = s.color ?? theme.colors.accent;
   const ink = resolveCanvasItemInk(theme.colors, s.type, s.color);
   const fs = (n: number) => n * scale;
+  const pulse = .5 + .5 * Math.sin((t - enter) * 3);
+  const ring = s.ring && <span aria-hidden style={{ position: "absolute", inset: fs(-9), pointerEvents: "none",
+    border: `${Math.max(1, fs(2))}px solid ${color}`, borderRadius: s.type === "dot" ? "50%" : fs((s.radius ?? theme.radius) + 10),
+    boxShadow: `0 0 0 ${fs(5 + 4 * pulse)}px color-mix(in srgb, ${color} 17%, transparent)`, opacity: .45 + .32 * pulse }} />;
   switch (s.type) {
     case "route-tree":
     case "comment-feed":
@@ -140,10 +145,30 @@ const Content: React.FC<{ s: State; scale: number; theme: ReturnType<typeof useT
     case "choice-card":
     case "counter":
       return <GameHud kind={s.type} state={s} age={hudAge} accent={color} font={theme.fonts.body} />;
-    case "text":
-      return <div style={{ fontSize: fs(s.size ?? 88), fontWeight: 800, color: s.color ?? theme.colors.text, lineHeight: 1.1, textAlign: "center", whiteSpace: "pre-wrap" }}>{s.text}</div>;
+    case "text": {
+      const surface = resolveSurface(theme.colors, "card");
+      const room = fs(Math.max(1, (s.w ?? DEFAULTS.text.w!) - 40));
+      return <>
+        {ring}
+        <div style={{ textAlign: "center", maxWidth: s.plate || s.sublabel ? "100%" : undefined, ...(s.plate && {
+          background: surface.background === "transparent" ? theme.colors.bgAlt : surface.background,
+          border: `${Math.max(1, fs(2))}px solid ${theme.colors.border}`,
+          borderRadius: fs(s.radius ?? theme.radius), padding: `${fs(10)}px ${fs(18)}px`,
+        }) }}>
+          <div style={{ fontSize: s.plate ? fitFont(s.text ?? "", room, fs(s.size ?? 88)) : fs(s.size ?? 88), fontWeight: 800,
+            color: s.color ?? (s.plate ? surface.color : theme.colors.text), lineHeight: 1.1, whiteSpace: "pre-wrap" }}>{s.text}</div>
+          {s.sublabel && <div style={{ fontSize: fitFont(s.sublabel, room, fs(27)), color: s.plate ? surface.muted : theme.colors.muted,
+            marginTop: fs(6), lineHeight: 1.15 }}>{s.sublabel}</div>}
+        </div>
+      </>;
+    }
     case "dot":
-      return <div style={{ width: "100%", height: "100%", borderRadius: "50%", background: color, boxShadow: `0 0 ${fs(40)}px ${color}` }} />;
+      return <>
+        {ring}
+        <div style={{ width: "100%", height: "100%", borderRadius: "50%", background: color, boxShadow: `0 0 ${fs(40)}px ${color}` }} />
+        {s.sublabel && <div style={{ position: "absolute", top: `calc(100% + ${fs(s.ring ? 25 : 10)}px)`, maxWidth: fs(260), width: "max-content",
+          textAlign: "center", color: theme.colors.text, fontSize: fs(23), fontWeight: 650 }}>{s.sublabel}</div>}
+      </>;
     case "image": {
       const a = s.asset ? tl.assets[s.asset] : null;
       return a ? <Img src={staticFile(a.src)} style={{ width: "100%", height: "100%", objectFit: "cover", borderRadius: fs(s.radius ?? theme.radius) }} /> : null;
@@ -168,10 +193,13 @@ const Content: React.FC<{ s: State; scale: number; theme: ReturnType<typeof useT
       const num = lay === undefined ? 1 : easeOut(clamp01((lay - 0.18) / 0.45));
       return (
         <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "center", padding: `0 ${fs(40)}px` }}>
+          {ring}
           {s.label && <div style={{ fontSize: fs(30), color: ink.label, opacity: label, transform: label < 1 ? `translateX(${(-(1 - label) * 36 * scale).toFixed(1)}px)` : undefined }}>{s.label}</div>}
           <div style={{ fontFamily: theme.fonts.number, fontSize: fs(s.size ?? 110), fontWeight: 800, color: ink.value, lineHeight: 1.05, whiteSpace: "nowrap", opacity: Math.min(1, num * 1.6), transform: num < 1 ? `translateY(${((1 - num) * 0.35).toFixed(3)}em)` : undefined }}>
             {roll && roll.p < 1 ? <Roll text={fmtCount(roll.full, roll.full, s.format)} p={roll.p} was={roll.was} /> : fmtCount(s.value ?? 0, s.value ?? 0, s.format)}
           </div>
+          {s.sublabel && <div style={{ fontSize: fitFont(s.sublabel, fs(Math.max(1, (s.w ?? DEFAULTS.stat.w!) - 80)), fs(26)),
+            marginTop: fs(8), color: ink.label, opacity: label }}>{s.sublabel}</div>}
         </div>
       );
     }
@@ -259,10 +287,25 @@ export const CanvasScene: React.FC<{ items?: Item[]; path?: Stop[]; links?: Link
             // Run edge to edge: trim each end to where it leaves its item's box.
             const A = edge(A0, B0, a.s.w! * k, a.s.h! * k, 10 * k), B = edge(B0, A0, b.s.w! * k, b.s.h! * k, 10 * k);
             const len = Math.hypot(B.x - A.x, B.y - A.y);
-            return (
-              <line key={i} x1={A.x} y1={A.y} x2={B.x} y2={B.y} stroke={l.color ?? theme.colors.muted} strokeWidth={4 * k} strokeLinecap="round"
+            const color = l.color ?? theme.colors.muted;
+            const line = (
+              <line key={i} x1={A.x} y1={A.y} x2={B.x} y2={B.y} stroke={color} strokeWidth={4 * k} strokeLinecap="round"
                 strokeDasharray={l.dashed ? `${12 * k} ${12 * k}` : `${len} ${len}`} strokeDashoffset={l.dashed ? 0 : len * (1 - p)} opacity={l.dashed ? p : 0.8} />
             );
+            if (!l.arrow && !l.flow) return line;
+            if (len < 1e-6 || p <= 0) return null;
+            const tip = l.dashed ? 1 : p;
+            const angle = Math.atan2(B.y - A.y, B.x - A.x) * 180 / Math.PI;
+            return <g key={i}>
+              {line}
+              {l.arrow && <path d="M-14-8 0 0-14 8-10 0Z" fill={color} opacity={p}
+                transform={`translate(${lerp(A.x, B.x, tip)} ${lerp(A.y, B.y, tip)}) rotate(${angle}) scale(${Math.min(k, len * tip / 22)})`} />}
+              {l.flow && [0, 1, 2].map((j) => {
+                const d = ((t - (l.t ?? 0)) * .55 + j / 3) % 1;
+                return <circle key={j} cx={lerp(A.x, B.x, d)} cy={lerp(A.y, B.y, d)} r={5.5 * k} fill={color}
+                  stroke={theme.colors.bgAlt} strokeWidth={1.5 * k} opacity={p * clamp01(Math.min(d, tip - d) * 9)} />;
+              })}
+            </g>;
           })}
         </svg>
         {shown.map(({ it, s, prev, p, e, enter, roll, lay }) => {
