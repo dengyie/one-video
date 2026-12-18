@@ -157,7 +157,7 @@ export function createSfxCuePlan(config, fps, { automaticLimit = Infinity } = {}
       if (sound) {
         const at = b.atCut ? from / fps : Math.max(0, (from - b.lead) / fps - 0.06);
         add(sound, r3(at), cfg.volume * 0.7);
-        ownership.set(cues.at(-1), { sceneId, authored: b.sfx !== undefined, boundary: true });
+        ownership.set(cues.at(-1), { sceneId, authored: b.sfx !== undefined, boundary: true, bridgeSound: b.bridgeSound });
       }
     },
     boundaryAccent(b) {
@@ -171,8 +171,7 @@ export function createSfxCuePlan(config, fps, { automaticLimit = Infinity } = {}
       const direction = soundDirection && directedSfx(soundDirection, fps);
       const accentFrames = new Set(accents.filter(({ sound }) => sound !== null).map(({ frame }) => frame));
       const separate = (c) => ownership.get(c).authored || !accentFrames.has(Math.round(c.at * fps));
-      const scheduled = cues.filter((c) => separate(c) && (!direction || ownership.get(c).authored && direction.apply(c, ownership.get(c))));
-      const occupied = new Set(scheduled.map(({ at }) => Math.round(at * fps)));
+      const eligible = cues.filter((c) => separate(c) && (!direction || ownership.get(c).authored && direction.apply(c, ownership.get(c))));
       const recordings = new Map();
       const recording = ({ src }) => {
         if (!recordings.has(src)) {
@@ -181,12 +180,18 @@ export function createSfxCuePlan(config, fps, { automaticLimit = Infinity } = {}
         }
         return recordings.get(src);
       };
+      const hasRecordingAt = (cues, cue, frame) => cues.some((c) =>
+        c.volume && Math.round(c.at * fps) === frame && recording(c) === recording(cue));
+      const nonBridge = eligible.some((c) => ownership.get(c).bridgeSound)
+        ? eligible.filter((c) => !ownership.get(c).bridgeSound) : [];
+      const scheduled = eligible.filter((cue) => !ownership.get(cue).bridgeSound ||
+        !hasRecordingAt(nonBridge, cue, Math.round(cue.at * fps)));
+      const occupied = new Set(scheduled.map(({ at }) => Math.round(at * fps)));
       for (const { frame, kind, sceneId, sound = kind === "cut" ? "whoosh-soft" : kind === "reveal" ? "impact" : "swish",
         volume = r3(cfg.volume * 0.65), bridgeSound } of accents) {
         if (!sound || !volume || (occupied.has(frame) && !bridgeSound)) continue;
         const cue = { at: r3(frame / fps), volume, sound, src: sfxFile(sound) };
-        if (bridgeSound && occupied.has(frame) && scheduled.some((c) =>
-          c.volume && Math.round(c.at * fps) === frame && recording(c) === recording(cue))) continue;
+        if (bridgeSound && occupied.has(frame) && hasRecordingAt(scheduled, cue, frame)) continue;
         if (direction && !direction.apply(cue, { sceneId, authored: true })) continue;
         occupied.add(frame);
         scheduled.push(cue);

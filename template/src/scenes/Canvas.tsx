@@ -177,7 +177,8 @@ const Content: React.FC<{ s: State; scale: number; theme: ReturnType<typeof useT
       const fill = clamp01((s.value ?? 0) / (s.max || s.value || 1)) * easeOut((t - enter) / 0.9);
       const bar = resolveCanvasBarColors(theme.colors, ink.value);
       return (
-        <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "center", gap: fs(10), padding: `0 ${fs(28)}px` }}>
+        <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", justifyContent: "center", gap: fs(s.sublabel ? 6 : 10), padding: `0 ${fs(28)}px` }}>
+          {ring}
           <div style={{ display: "flex", justifyContent: "space-between", fontSize: fs(30), color: ink.label }}>
             <span>{s.label}</span>
             <span style={{ fontFamily: theme.fonts.number, fontWeight: 800, color: ink.value }}>{fmtCount(s.value ?? 0, s.value ?? 0, s.format)}</span>
@@ -185,6 +186,8 @@ const Content: React.FC<{ s: State; scale: number; theme: ReturnType<typeof useT
           <div style={{ height: fs(26), borderRadius: fs(13), background: bar.track, overflow: "hidden" }}>
             <div style={{ width: `${fill * 100}%`, height: "100%", background: bar.fill, borderRadius: fs(13) }} />
           </div>
+          {s.sublabel && <div style={{ fontSize: fitFont(s.sublabel, fs(Math.max(1, (s.w ?? DEFAULTS.bar.w!) - 56)), fs(26)),
+            color: ink.label, lineHeight: 1.15 }}>{s.sublabel}</div>}
         </div>
       );
     }
