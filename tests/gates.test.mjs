@@ -607,6 +607,20 @@ test("densityGate: assets per minute, AI-generated ones counted, bare text scene
   assert.ok(bare.some((i) => /scene "q"/.test(i.msg)));
 });
 
+test("densityGate bypasses a compiled zero-asset cut only when drawn is enabled", () => {
+  const id = "stats";
+  const config = { drawn: true, music: { enabled: false } };
+  const { timeline, errors } = compileTimeline({
+    config,
+    script: { scenes: [{ id }] },
+    storyboard: { scenes: [{ id, type: "stat-cards", duration: 5, props: { cards: [{ label: "Samples", value: 10 }] } }] },
+  });
+  assert.deepEqual(errors, []);
+  assert.deepEqual(timeline.assets, {});
+  assert.deepEqual(densityGate(timeline, null, config), []);
+  assert.deepEqual(densityGate(timeline, null, { ...config, drawn: false }).map(({ level }) => level), ["error"]);
+});
+
 test("drawnGate holds a drawn project to code-drawn frames", () => {
   const drawn = { drawn: true };
   const board = { scenes: [

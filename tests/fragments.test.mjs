@@ -769,6 +769,33 @@ test("a snapped bridge and opening effect using the same prepared WAV play only 
   assert.deepEqual(timeline.sfx.filter(({ at }) => at === start).map(({ sound }) => sound), ["local-opening-alias"]);
 });
 
+test("an unsnapped automatic bridge deduplicates an opening WAV alias but keeps distinct sounds", (t) => {
+  const fixture = baseMixedFixture({ config: { beats: { bpm: 120, scenes: true } } });
+  delete fixture["plan/blueprint.json"].fragments[0].bridgeOut;
+  const opening = fixture["plan/fragments/f2_evidence/storyboard.json"].scenes[0];
+  opening.snap = false;
+  opening.sfx = [{ sound: "local-opening-alias", at: 0 }, { sound: "synth:pop", at: 0 }];
+  const root = makeTempProject(fixture);
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const project = loadProject(root);
+  const initial = checkProject(project);
+  prepareSfx(project, { names: "synth:whoosh" }, { plan: initial.plan, timeline: { sfx: [] } });
+  copyFileSync(project.p("public", "sfx", "synth-whoosh.wav"), project.p("public", "sfx", "local-opening-alias.wav"));
+  prepareSfx(project, { allowLocal: true }, initial);
+  const { timeline } = checkProject(project);
+  const { id, start, transitionIn } = timeline.scenes[1];
+  assert.equal(start, 3);
+  assert.equal(transitionIn.type, "wipe");
+  assert.ok(!timeline.accents?.some(({ sceneId, kind }) => sceneId === id && kind === "cut"));
+  assert.deepEqual(timeline.sfx.filter(({ at }) => at === start).map(({ sound }) => sound).sort(),
+    ["local-opening-alias", "synth:pop"]);
+  const boardPath = join(root, "plan/fragments/f2_evidence/storyboard.json");
+  opening.sfx.shift();
+  writeJson(boardPath, fixture["plan/fragments/f2_evidence/storyboard.json"]);
+  assert.deepEqual(checkProject(project).timeline.sfx.filter(({ at }) => at === start).map(({ sound }) => sound).sort(),
+    ["synth:pop", "synth:whoosh"]);
+});
+
 test("section boundaries must cover the film and switch-section cannot point to a missing section", (t) => {
   const fixture = baseMixedFixture({ blueprint: { musicArc: { mode: "sectioned" } } });
   Object.assign(fixture["plan/blueprint.json"].fragments[0].bridgeOut, { chapterCard: true, musicCue: "switch-section" });

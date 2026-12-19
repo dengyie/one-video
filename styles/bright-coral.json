@@ -4,7 +4,8 @@
   "colors": {
     "bg": "#FFDDD5", "bgAlt": "#FFF2E4", "surface": "#FFF9F4", "border": "#DDAEA7",
     "text": "#432635", "muted": "#694658", "accent": "#963444", "accent2": "#175D7C",
-    "positive": "#246343", "negative": "#963444", "highlight": "#755316"
+    "positive": "#246343", "negative": "#963444", "highlight": "#755316",
+    "surfaceElevated": "#432635", "onSurfaceElevated": "#FFF9F4"
   },
   "palette": ["#963444", "#175D7C", "#6C4084", "#246343", "#755316"],
   "fonts": {

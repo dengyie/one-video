@@ -46,6 +46,16 @@ test("bright-coral supplies readable default subtitle and highlight inks on its 
   assert.ok(contrastRatio(captionHighlight, captionBg) >= 4.5);
 });
 
+test("bright-coral stat-card badge, label and authored light text contrast over black media", () => {
+  const { colors } = JSON.parse(readFileSync(join(ROOT, "styles", "bright-coral.json"), "utf8"));
+  const { background, ink, muted } = resolveSurface(colors, "mediaCard");
+  // The opaque media card covers the black pixels beneath it.
+  assert.match(background, /^#[\da-f]{6}$/i);
+  assert.ok(contrastRatio(ink ?? colors.accent, background) >= 4.5, "badge ink");
+  assert.ok(contrastRatio(muted, background) >= 4.5, "label ink");
+  assert.ok(contrastRatio("#FFFFFF", background) >= 4.5, "authored light value or comparison title");
+});
+
 test("field-journal text, annotation and series colors clear 4.5:1 on its opaque background stops", () => {
   const { colors, palette } = JSON.parse(readFileSync(join(ROOT, "styles", "field-journal.json"), "utf8"));
   for (const bg of [colors.bg, colors.bgAlt]) {
@@ -64,7 +74,10 @@ test("existing styles and old timelines retain the original surface, ink, and in
     const preset = JSON.parse(readFileSync(join(ROOT, "styles", file), "utf8"));
     for (const theme of [preset, mergeTheme(preset, { colors: { text: "#DDD", muted: "#999", surface: "#222" }, fonts: { body: "serif" } })]) {
       for (const [role, background] of Object.entries({ ...defaults, card: theme.colors.surface })) {
-        assert.deepEqual(resolveSurface(theme.colors, role), {
+        const mediaCardOverride = file === "bright-coral.json" && role === "mediaCard";
+        assert.deepEqual(resolveSurface(theme.colors, role), mediaCardOverride ? {
+          background: "#432635", ink: "#FFF9F4", color: "#FFF9F4", muted: "#FFF9F4",
+        } : {
           background, ink: undefined, color: theme.colors.text, muted: theme.colors.muted,
         }, `${file}: ${role}`);
       }
